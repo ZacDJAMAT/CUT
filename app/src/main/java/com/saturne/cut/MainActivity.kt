@@ -4,7 +4,18 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.LocalActivity
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import com.saturne.cut.ui.screens.CardGalleryScreen
+import com.saturne.cut.ui.screens.PackOpeningScreen
 import com.saturne.cut.ui.theme.CUTTheme
 
 class MainActivity : ComponentActivity() {
@@ -12,8 +23,42 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            CUTTheme() {
-                CardGalleryScreen()
+            CUTTheme {
+                var currentTab by remember { mutableIntStateOf(0) }
+
+                Scaffold(
+                    bottomBar = {
+                        NavigationBar(
+                            containerColor = Color(0xFF14111D),
+                            contentColor = Color.White
+                        ) {
+                            NavigationBarItem(
+                                selected = currentTab == 0,
+                                onClick = { currentTab = 0 },
+                                icon = { Icon(Icons.Default.LocalActivity, contentDescription = "Packs") },
+                                label = { Text("Boosters") }
+                            )
+                            NavigationBarItem(
+                                selected = currentTab == 1,
+                                onClick = { currentTab = 1 },
+                                icon = { Icon(Icons.Default.Search, contentDescription = "Catalogue") },
+                                label = { Text("Catalogue") }
+                            )
+                        }
+                    }
+                ) { innerPadding ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = innerPadding.calculateBottomPadding())
+                    ) {
+                        if (currentTab == 0) {
+                            PackOpeningScreen()
+                        } else {
+                            CardGalleryScreen()
+                        }
+                    }
+                }
             }
         }
     }

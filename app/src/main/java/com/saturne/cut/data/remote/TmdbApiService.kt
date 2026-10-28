@@ -5,6 +5,7 @@ import com.saturne.cut.data.remote.dto.TmdbPageResponse
 import com.saturne.cut.data.remote.dto.TmdbPersonDto
 import com.saturne.cut.data.remote.dto.TmdbTvDto
 import retrofit2.http.GET
+import retrofit2.http.Path
 import retrofit2.http.Query
 
 interface TmdbApiService {
@@ -15,11 +16,35 @@ interface TmdbApiService {
         @Query("page") page: Int = 1
     ): TmdbPageResponse<TmdbMovieDto>
 
+    @GET("movie/top_rated")
+    suspend fun getTopRatedMovies(
+        @Query("language") language: String = "fr-FR",
+        @Query("page") page: Int = 1
+    ): TmdbPageResponse<TmdbMovieDto>
+
+    @GET("movie/{movie_id}")
+    suspend fun getMovieById(
+        @Path("movie_id") movieId: Int,
+        @Query("language") language: String = "fr-FR"
+    ): TmdbMovieDto
+
     @GET("tv/popular")
     suspend fun getPopularSeries(
         @Query("language") language: String = "fr-FR",
         @Query("page") page: Int = 1
     ): TmdbPageResponse<TmdbTvDto>
+
+    @GET("tv/top_rated")
+    suspend fun getTopRatedSeries(
+        @Query("language") language: String = "fr-FR",
+        @Query("page") page: Int = 1
+    ): TmdbPageResponse<TmdbTvDto>
+
+    @GET("tv/{series_id}")
+    suspend fun getSeriesById(
+        @Path("series_id") seriesId: Int,
+        @Query("language") language: String = "fr-FR"
+    ): TmdbTvDto
 
     @GET("person/popular")
     suspend fun getPopularPeople(

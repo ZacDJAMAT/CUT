@@ -1,0 +1,322 @@
+[
+  {
+    "tmdb_id": 774,
+    "media_type": "movie",
+    "title": "La Sortie de l'usine Lumière à Lyon",
+    "year": 1895,
+    "myth_title": "Le Premier Film",
+    "myth_description": "Première projection publique et payante de l'histoire du cinéma."
+  },
+  {
+    "tmdb_id": 775,
+    "media_type": "movie",
+    "title": "Le Voyage dans la Lune",
+    "year": 1902,
+    "myth_title": "Premiers Effets Spéciaux",
+    "myth_description": "Première utilisation de trucages visuels au service d'une histoire imaginaire."
+  },
+  {
+    "tmdb_id": 85221,
+    "media_type": "movie",
+    "title": "Fantasmagorie",
+    "year": 1908,
+    "myth_title": "Premier Dessin Animé",
+    "myth_description": "Premier film d'animation de l'histoire réalisé image par image sur pellicule."
+  },
+  {
+    "tmdb_id": 939,
+    "media_type": "movie",
+    "title": "Le Chanteur de jazz",
+    "year": 1927,
+    "myth_title": "Premier Film Parlant",
+    "myth_description": "Premier long-métrage synchronisant dialogues et chansons au son."
+  },
+  {
+    "tmdb_id": 408,
+    "media_type": "movie",
+    "title": "Blanche-Neige et les Sept Nains",
+    "year": 1937,
+    "myth_title": "Premier Long-Métrage Animé",
+    "myth_description": "Premier film d'animation de plus d'une heure, lançant l'industrie du dessin animé au cinéma."
+  },
+  {
+    "tmdb_id": 1580,
+    "media_type": "movie",
+    "title": "La Corde",
+    "year": 1948,
+    "myth_title": "Premier Faux Plan-Séquence",
+    "myth_description": "Premier film conçu pour donner l'illusion d'une seule prise continue grâce à des coupes masquées."
+  },
+  {
+    "tmdb_id": 539,
+    "media_type": "movie",
+    "title": "Psychose",
+    "year": 1960,
+    "myth_title": "Séance à Heure Fixe",
+    "myth_description": "Premier film à interdire l'entrée en salle après le début de la projection, créant la ponctualité au cinéma."
+  },
+  {
+    "tmdb_id": 240,
+    "media_type": "movie",
+    "title": "Le Parrain 2",
+    "year": 1974,
+    "myth_title": "Même Rôle, Deux Oscars",
+    "myth_description": "Première fois qu'un même personnage (Vito Corleone) fait remporter un Oscar à deux acteurs distincts (Marlon Brando et Robert De Niro)."
+  },
+  {
+    "tmdb_id": 578,
+    "media_type": "movie",
+    "title": "Les Dents de la mer",
+    "year": 1975,
+    "myth_title": "Le Premier Blockbuster",
+    "myth_description": "Premier film à inventer la sortie estivale massive avec campagne publicitaire télévisée nationale synchronisée."
+  },
+  {
+    "tmdb_id": 11,
+    "media_type": "movie",
+    "title": "Star Wars : Épisode IV - Un nouvel espoir",
+    "year": 1977,
+    "myth_title": "L'Empire du Jouet",
+    "myth_description": "Premier film dont les ventes de produits dérivés ont dépassé les recettes en salles, transformant l'économie des studios."
+  },
+  {
+    "tmdb_id": 329,
+    "media_type": "movie",
+    "title": "Jurassic Park",
+    "year": 1993,
+    "myth_title": "Révolution Numérique",
+    "myth_description": "Le film qui a prouvé le réalisme des images de synthèse et poussé Hollywood à délaisser la stop-motion."
+  },
+  {
+    "tmdb_id": 680,
+    "media_type": "movie",
+    "title": "Pulp Fiction",
+    "year": 1994,
+    "myth_title": "Le Triomphe Indé",
+    "myth_description": "Premier film indépendant à petit budget à remporter la Palme d'Or tout en devenant un raz-de-marée pop culture mondial."
+  },
+  {
+    "tmdb_id": 862,
+    "media_type": "movie",
+    "title": "Toy Story",
+    "year": 1995,
+    "myth_title": "Premier Film 100% 3D",
+    "myth_description": "Premier long-métrage entièrement conçu et animé par ordinateur."
+  },
+  {
+    "tmdb_id": 597,
+    "media_type": "movie",
+    "title": "Titanic",
+    "year": 1997,
+    "myth_title": "Le Cap du Milliard",
+    "myth_description": "Premier film de l'histoire à franchir le palier symbolique du milliard de dollars au box-office mondial."
+  },
+  {
+    "tmdb_id": 2667,
+    "media_type": "movie",
+    "title": "Le Projet Blair Witch",
+    "year": 1999,
+    "myth_title": "Le Phénomène Caméra au Poing",
+    "myth_description": "Premier film d'horreur vendu au public comme une authentique cassette retrouvée via une campagne web pionnière."
+  },
+  {
+    "tmdb_id": 603,
+    "media_type": "movie",
+    "title": "Matrix",
+    "year": 1999,
+    "myth_title": "Le Bullet Time",
+    "myth_description": "Premier film à figer l'action en rotation à 360° grâce à une couronne d'appareils photo synchronisés."
+  },
+  {
+    "tmdb_id": 121,
+    "media_type": "movie",
+    "title": "Le Seigneur des anneaux : Les Deux Tours",
+    "year": 2002,
+    "myth_title": "Révolution Motion Capture",
+    "myth_description": "Premier film intégrant un personnage principal numérique (Gollum) animé en direct par le jeu d'un acteur sur le tournage."
+  },
+  {
+    "tmdb_id": 1894,
+    "media_type": "movie",
+    "title": "Star Wars : Épisode II - L'Attaque des clones",
+    "year": 2002,
+    "myth_title": "Tournage Tout Numérique",
+    "myth_description": "Premier blockbuster majeur tourné intégralement avec des caméras numériques, sans aucune bobine de pellicule 35mm."
+  },
+  {
+    "tmdb_id": 11468,
+    "media_type": "movie",
+    "title": "L'Arche russe",
+    "year": 2002,
+    "myth_title": "Le Vrai Plan-Séquence",
+    "myth_description": "Premier long-métrage de plus de 90 minutes tourné en une seule prise réelle ininterrompue, sans aucun trucage."
+  },
+  {
+    "tmdb_id": 17473,
+    "media_type": "movie",
+    "title": "The Room",
+    "year": 2003,
+    "myth_title": "Le Nanar Célèbre",
+    "myth_description": "Unique film de l'histoire devenu mondialement culte et projeté à guichets fermés spécifiquement pour sa nullité légendaire."
+  },
+  {
+    "tmdb_id": 1726,
+    "media_type": "movie",
+    "title": "Iron Man",
+    "year": 2008,
+    "myth_title": "L'Univers Partagé",
+    "myth_description": "Premier film à introduire une scène post-générique interconnectant plusieurs sagas de super-héros au sein d'un univers unique."
+  },
+  {
+    "tmdb_id": 12162,
+    "media_type": "movie",
+    "title": "Démineurs",
+    "year": 2008,
+    "myth_title": "Première Réalisatrice Sacrée",
+    "myth_description": "Premier film dont la réalisatrice (Kathryn Bigelow) remporte l'Oscar de la Meilleure réalisation."
+  },
+  {
+    "tmdb_id": 19995,
+    "media_type": "movie",
+    "title": "Avatar",
+    "year": 2009,
+    "myth_title": "La Vague de la 3D",
+    "myth_description": "Le film qui a contraint les cinémas du monde entier à équiper massivement leurs salles de projecteurs numériques 3D."
+  },
+  {
+    "tmdb_id": 85350,
+    "media_type": "movie",
+    "title": "Boyhood",
+    "year": 2014,
+    "myth_title": "Tourné sur 12 Ans",
+    "myth_description": "Premier film de fiction tourné sur 12 années consécutives avec les mêmes acteurs qui grandissent et vieillissent réellement à l'écran."
+  },
+  {
+    "tmdb_id": 496243,
+    "media_type": "movie",
+    "title": "Parasite",
+    "year": 2019,
+    "myth_title": "Premier Oscar Non-Anglophone",
+    "myth_description": "Premier film non-anglophone de l'histoire à remporter la statuette suprême du Meilleur Film."
+  },
+  {
+    "tmdb_id": null,
+    "media_type": "tv",
+    "title": "The Queen's Messenger",
+    "year": 1928,
+    "myth_title": "Première Série Télé",
+    "myth_description": "Première fiction dramatique télévisuelle jouée et diffusée en direct de l'histoire."
+  },
+  {
+    "tmdb_id": 2730,
+    "media_type": "tv",
+    "title": "I Love Lucy",
+    "year": 1951,
+    "myth_title": "La Formule Sitcom",
+    "myth_description": "Première comédie tournée avec trois caméras simultanées devant un vrai public, devenue la norme télévisuelle."
+  },
+  {
+    "tmdb_id": 1996,
+    "media_type": "tv",
+    "title": "Les Pierrafeu",
+    "year": 1960,
+    "myth_title": "Le Cartoon du Soir",
+    "myth_description": "Première série animée diffusée en prime time, pionnière du dessin animé familial du soir."
+  },
+  {
+    "tmdb_id": 13555,
+    "media_type": "tv",
+    "title": "Racines",
+    "year": 1977,
+    "myth_title": "Première Mini-Série",
+    "myth_description": "Premier feuilleton compact diffusé sur des soirs consécutifs, créant le concept de mini-série événementielle."
+  },
+  {
+    "tmdb_id": 40,
+    "media_type": "tv",
+    "title": "Dallas",
+    "year": 1978,
+    "myth_title": "L'Invention du Cliffhanger",
+    "myth_description": "Avec l'épisode mondial « Qui a tiré sur J.R. ? », la série fige définitivement la mécanique du suspense d'intersaison."
+  },
+  {
+    "tmdb_id": 456,
+    "media_type": "tv",
+    "title": "Les Simpson",
+    "year": 1989,
+    "myth_title": "L'Animation Adulte",
+    "myth_description": "Première série animée pour adultes en prime time de l'ère moderne, ouvrant la voie à des décennies de satire télévisuelle."
+  },
+  {
+    "tmdb_id": 1920,
+    "media_type": "tv",
+    "title": "Twin Peaks",
+    "year": 1990,
+    "myth_title": "La Série d'Auteur",
+    "myth_description": "Première fois qu'un grand cinéaste (David Lynch) transpose une vision artistique radicale et mystique à la télévision."
+  },
+  {
+    "tmdb_id": 1668,
+    "media_type": "tv",
+    "title": "Friends",
+    "year": 1994,
+    "myth_title": "Le Contrat Solidaire",
+    "myth_description": "Première série dont l'ensemble des acteurs s'est ligué pour négocier un salaire strictement identique, changeant le rapport de force à Hollywood."
+  },
+  {
+    "tmdb_id": 1973,
+    "media_type": "tv",
+    "title": "24 Heures Chrono",
+    "year": 2001,
+    "myth_title": "Le Temps Réel",
+    "myth_description": "Première fiction où chaque saison raconte 24 heures d'action à raison d'une heure de vie par épisode."
+  },
+  {
+    "tmdb_id": 1398,
+    "media_type": "tv",
+    "title": "Les Soprano",
+    "year": 1999,
+    "myth_title": "Le Sacre du Câble",
+    "myth_description": "Première série d'une chaîne câblée payante (HBO) à battre les réseaux hertziens historiques aux Emmy Awards."
+  },
+  {
+    "tmdb_id": 1396,
+    "media_type": "tv",
+    "title": "Breaking Bad",
+    "year": 2008,
+    "myth_title": "L'Effet Streaming",
+    "myth_description": "Première série dont les audiences télévisées ont explosé en direct grâce au rattrapage sur Netflix, prouvant la puissance du streaming."
+  },
+  {
+    "tmdb_id": 1425,
+    "media_type": "tv",
+    "title": "House of Cards",
+    "year": 2013,
+    "myth_title": "Le Binge-Watching",
+    "myth_description": "Première série majeure à mettre en ligne tous ses épisodes d'un coup, brisant le rythme du rendez-vous hebdomadaire."
+  },
+  {
+    "tmdb_id": 1399,
+    "media_type": "tv",
+    "title": "Game of Thrones",
+    "year": 2011,
+    "myth_title": "Diffusion Mondiale Synchro",
+    "myth_description": "Première série diffusée à la même seconde dans plus de 170 pays pour contrer le piratage et créer un direct planétaire."
+  },
+  {
+    "tmdb_id": 569547,
+    "media_type": "movie",
+    "title": "Black Mirror: Bandersnatch",
+    "year": 2018,
+    "myth_title": "L'Épisode Interactif",
+    "myth_description": "Premier épisode télévisuel grand public où les choix du spectateur dictent le scénario avec la télécommande."
+  },
+  {
+    "tmdb_id": 93405,
+    "media_type": "tv",
+    "title": "Squid Game",
+    "year": 2021,
+    "myth_title": "Le Triomphe Non-Anglophone",
+    "myth_description": "Première série non-anglophone de l'histoire récompensée dans les catégories majeures aux Emmy Awards."
+  }
+]

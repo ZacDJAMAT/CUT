@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -285,6 +286,47 @@ private fun CardHeader(
     }
 }
 
+/**
+ * Titre qui réduit sa police jusqu'à tenir en entier dans la zone prévue (≈ 2 lignes à 14 sp),
+ * pour que la taille de la carte ne change pas quel que soit le titre. En dernier recours
+ * (police au plancher, 3 lignes), le texte est tronqué par « … ».
+ */
+@Composable
+private fun AutoSizeTitle(text: String) {
+    var fontSize by remember(text) { mutableStateOf(TITLE_MAX_SP) }
+    var fits by remember(text) { mutableStateOf(false) }
+
+    Text(
+        text = text,
+        color = Color(0xFFF4F2EE),
+        fontSize = fontSize.sp,
+        fontWeight = FontWeight.Bold,
+        fontFamily = FontFamily.Serif, // Équivalent Georgia / Times New Roman
+        textAlign = TextAlign.Center,
+        maxLines = TITLE_MAX_LINES,
+        overflow = TextOverflow.Ellipsis,
+        lineHeight = (fontSize * TITLE_LINE_HEIGHT_RATIO).sp,
+        onTextLayout = { layout ->
+            val tooBig = layout.hasVisualOverflow ||
+                layout.lineCount * fontSize * TITLE_LINE_HEIGHT_RATIO > TITLE_HEIGHT_BUDGET_SP
+            if (tooBig && fontSize > TITLE_MIN_SP) {
+                fontSize = (fontSize - TITLE_STEP_SP).coerceAtLeast(TITLE_MIN_SP)
+            } else {
+                fits = true
+            }
+        },
+        // Masque les passes de mesure intermédiaires pour éviter un clignotement.
+        modifier = Modifier.drawWithContent { if (fits) drawContent() }
+    )
+}
+
+private const val TITLE_MAX_SP = 14f
+private const val TITLE_MIN_SP = 8f
+private const val TITLE_STEP_SP = 0.5f
+private const val TITLE_MAX_LINES = 3
+private const val TITLE_LINE_HEIGHT_RATIO = 1.15f
+private const val TITLE_HEIGHT_BUDGET_SP = 36f
+
 @Composable
 private fun CardTitleBlock(
     card: CutCardModel,
@@ -298,17 +340,7 @@ private fun CardTitleBlock(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            text = card.name,
-            color = Color(0xFFF4F2EE),
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FontFamily.Serif, // Équivalent Georgia / Times New Roman
-            textAlign = TextAlign.Center,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            lineHeight = 16.sp
-        )
+        AutoSizeTitle(text = card.name)
 
         // Badge de record si la carte est un Mythe
         if (!card.mythRecord.isNullOrBlank()) {

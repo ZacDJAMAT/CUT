@@ -1,0 +1,47 @@
+package com.saturne.cut.data.local
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+object MediaTypeCode {
+    const val MOVIE = 0
+    const val TV = 1
+    const val PERSON = 2
+}
+
+@Entity(
+    tableName = "cards",
+    foreignKeys = [
+        ForeignKey(
+            entity = RarityEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["rarity_id"],
+            onUpdate = ForeignKey.NO_ACTION,
+            onDelete = ForeignKey.NO_ACTION,
+        ),
+    ],
+    indices = [
+        Index(value = ["rarity_id"], name = "idx_cards_rarity"),
+        Index(value = ["rarity_id", "media_type"], name = "idx_cards_rarity_media"),
+        Index(value = ["release_year", "rarity_id"], name = "idx_cards_year_rarity"),
+    ],
+)
+data class CardEntity(
+    @PrimaryKey(autoGenerate = true) val id: Int = 0,
+    @ColumnInfo(name = "tmdb_id") val tmdbId: Int,
+    /** Voir [MediaTypeCode]. */
+    @ColumnInfo(name = "media_type") val mediaType: Int,
+    val title: String,
+    @ColumnInfo(name = "release_year") val releaseYear: Int?,
+    /** Chemin TMDB relatif (ex. `/x42.jpg`), à préfixer par l'URL de base + taille d'image. */
+    @ColumnInfo(name = "image_path") val imagePath: String,
+    @ColumnInfo(name = "rarity_id") val rarityId: Int,
+    @ColumnInfo(name = "notoriety_score") val notorietyScore: Double,
+    @ColumnInfo(name = "vote_average") val voteAverage: Double?,
+    @ColumnInfo(name = "vote_count") val voteCount: Int?,
+    @ColumnInfo(name = "mythic_title") val mythicTitle: String?,
+    @ColumnInfo(name = "mythic_description") val mythicDescription: String?,
+)

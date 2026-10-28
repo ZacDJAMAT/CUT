@@ -5,5 +5,5 @@ enum class CardRarity(val label: String) {
     RARE("Rare"),
     EPIC("Épique"),
     LEGENDARY("Légendaire"),
-    MYTHIC("Mythe")
+    MYTHIC("Mythique")
 }

@@ -15,13 +15,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.saturne.cut.data.repository.CardRepository
+import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.model.CutCardModel
 import com.saturne.cut.ui.components.CutCard
 import kotlinx.coroutines.FlowPreview
@@ -36,7 +37,7 @@ sealed interface GalleryUiState {
 
 @OptIn(FlowPreview::class)
 class CardGalleryViewModel(
-    private val repository: CardRepository = CardRepository()
+    private val repository: LocalCardRepository
 ) : ViewModel() {
 
     private val _searchQuery = MutableStateFlow("")
@@ -79,7 +80,7 @@ class CardGalleryViewModel(
             .onSuccess { cards -> _uiState.value = GalleryUiState.Success(cards) }
             .onFailure { error ->
                 _uiState.value = GalleryUiState.Error(
-                    error.localizedMessage ?: "Erreur lors de la connexion à TMDB"
+                    error.localizedMessage ?: "Erreur de lecture de la base locale"
                 )
             }
     }
@@ -87,7 +88,10 @@ class CardGalleryViewModel(
 
 @Composable
 fun CardGalleryScreen(
-    viewModel: CardGalleryViewModel = viewModel()
+    viewModel: CardGalleryViewModel = run {
+        val appContext = LocalContext.current.applicationContext
+        viewModel { CardGalleryViewModel(LocalCardRepository(appContext)) }
+    }
 ) {
     val state by viewModel.uiState.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
@@ -108,7 +112,7 @@ fun CardGalleryScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "CUT · Galerie TMDB",
+                text = "CUT · Galerie locale",
                 color = Color.White,
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold
@@ -187,7 +191,7 @@ fun CardGalleryScreen(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        text = "Erreur API : ${currentState.message}",
+                        text = "Erreur : ${currentState.message}",
                         color = Color(0xFFF0B8B0)
                     )
                     Spacer(modifier = Modifier.height(12.dp))

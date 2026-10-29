@@ -52,4 +52,5 @@ private fun CardEntity.toModel() = CutCardModel(
     imageUrl = TmdbNetworkClient.buildPosterUrl(imagePath),
     subtitle = releaseYear?.toString(),
     mythRecord = mythicTitle,
+    notorietyScore = notorietyScore
 )

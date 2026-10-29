@@ -14,5 +14,6 @@ data class CutCardModel(
     val subtitle: String? = null, // Année de sortie (Film/Série) OU Oeuvres connues (Acteur/Réal)
     val director: String? = null,
     val saga: String? = null,
-    val mythRecord: String? = null // Uniquement pour les cartes Mythe
+    val mythRecord: String? = null, // Uniquement pour les cartes Mythe
+    val notorietyScore: Double? = null
 )

@@ -14,7 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import com.saturne.cut.ui.screens.CardGalleryScreen
+import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.PackOpeningScreen
 import com.saturne.cut.ui.theme.CUTTheme
 

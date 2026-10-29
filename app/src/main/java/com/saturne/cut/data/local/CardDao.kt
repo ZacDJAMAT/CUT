@@ -6,6 +6,21 @@ import androidx.room.SkipQueryVerification
 
 @Dao
 interface CardDao {
+
+    @Query("""
+        SELECT * FROM cards 
+        WHERE (:query IS NULL OR title LIKE '%' || :query || '%') 
+          AND (:mediaType IS NULL OR media_type = :mediaType) 
+          AND (:rarityId IS NULL OR rarity_id = :rarityId)
+        ORDER BY notoriety_score DESC 
+        LIMIT :limit
+    """)
+    suspend fun getFilteredCards(
+        query: String?,
+        mediaType: Int?,
+        rarityId: Int?,
+        limit: Int = 50
+    ): List<CardEntity>
     @Query("SELECT * FROM rarities ORDER BY id")
     suspend fun rarities(): List<RarityEntity>
 
@@ -29,23 +44,49 @@ interface CardDao {
     @Query("SELECT * FROM cards WHERE rarity_id = :rarityId ORDER BY RANDOM() LIMIT 1")
     suspend fun randomOfRarity(rarityId: Int): CardEntity?
 
-    /**
-     * Recherche FTS4 (`cards_fts` n'est pas une entité Room, d'où l'absence de vérification à la compilation).
-     * FTS4 et non FTS5 : le SQLite système d'Android n'embarque pas fts5. Construire [ftsQuery] avec [toFtsPrefixQuery] pour échapper la saisie utilisateur.
-     */
-    @SkipQueryVerification
-    @Query(
-        """SELECT c.* FROM cards c
-           JOIN cards_fts ON cards_fts.rowid = c.id
-           WHERE cards_fts MATCH :ftsQuery
-           LIMIT :limit""",
-    )
-    suspend fun search(ftsQuery: String, limit: Int = 30): List<CardEntity>
-}
+    @Query("SELECT * FROM cards ORDER BY notoriety_score DESC LIMIT :limit")
+    suspend fun getTopCards(limit: Int): List<CardEntity>
 
-/** "amélie pou" → `amélie* pou*` (ET logique, préfixe sur chaque mot) ; null si rien d'exploitable. */
-fun String.toFtsPrefixQuery(): String? =
-    split(Regex("[^\\p{L}\\p{N}]+"))
-        .filter { it.isNotEmpty() }
-        .joinToString(" ") { "$it*" }
-        .ifEmpty { null }
+    /**
+     * Recherche textuelle simple (LIKE)
+     */
+    @Query("SELECT * FROM cards WHERE title LIKE '%' || :query || '%' ORDER BY notoriety_score DESC LIMIT :limit")
+    suspend fun search(query: String, limit: Int = 50): List<CardEntity>
+
+    /**
+     * Filtrage multi-critères combiné par listes (gère parfaitement plusieurs raretés ou types sélectionnés en même temps).
+     */
+    @Query("""
+        SELECT * FROM cards 
+        WHERE (:hasQuery = 0 OR title LIKE '%' || :query || '%')
+          AND (:hasTypes = 0 OR media_type IN (:mediaTypes))
+          AND (:hasRarities = 0 OR rarity_id IN (:rarityIds))
+        ORDER BY notoriety_score DESC 
+        LIMIT :limit
+    """)
+    suspend fun getFilteredCards(
+        query: String,
+        hasQuery: Int,
+        mediaTypes: List<Int>,
+        hasTypes: Int,
+        rarityIds: List<Int>,
+        hasRarities: Int,
+        limit: Int = 50
+    ): List<CardEntity>
+
+    // FILTRAGE MULTI-CRITÈRES PROPRE DANS LE DAO :
+    @Query("SELECT * FROM cards WHERE (:mediaType IS NULL OR media_type = :mediaType) AND (:rarityId IS NULL OR rarity_id = :rarityId) ORDER BY notoriety_score DESC LIMIT :limit")
+    suspend fun filterCards(mediaType: Int?, rarityId: Int?, limit: Int = 50): List<CardEntity>
+
+    @Query("SELECT * FROM cards WHERE title LIKE '%' || :query || '%' AND (:mediaType IS NULL OR media_type = :mediaType) AND (:rarityId IS NULL OR rarity_id = :rarityId) ORDER BY notoriety_score DESC LIMIT :limit")
+    suspend fun searchAndFilterCards(query: String, mediaType: Int?, rarityId: Int?, limit: Int = 50): List<CardEntity>
+
+    /** "amélie pou" → `amélie* pou*` (ET logique, préfixe sur chaque mot) ; null si rien d'exploitable. */
+    fun String.toFtsPrefixQuery(): String? =
+        split(Regex("[^\\p{L}\\p{N}]+"))
+            .filter { it.isNotEmpty() }
+            .joinToString(" ") { "$it*" }
+            .ifEmpty { null }
+
+
+}

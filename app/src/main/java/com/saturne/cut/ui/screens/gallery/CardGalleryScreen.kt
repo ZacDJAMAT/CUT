@@ -1,0 +1,305 @@
+package com.saturne.cut.ui.screens.gallery
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sort
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.data.repository.LocalCardRepository
+import com.saturne.cut.domain.model.CardKind
+import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.ui.components.CutCard
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CardGalleryScreen(
+    viewModel: CardGalleryViewModel = run {
+        val appContext = LocalContext.current.applicationContext
+        viewModel { CardGalleryViewModel(LocalCardRepository(appContext)) }
+    }
+) {
+    val state by viewModel.uiState.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState()
+    val filters by viewModel.filterState.collectAsState()
+
+    var isFullArtMode by remember { mutableStateOf(false) }
+    var activeSheet by remember { mutableStateOf(ActiveBottomSheet.NONE) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0E0C14))
+            .statusBarsPadding()
+    ) {
+        // --- 1. EN-TÊTE ---
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("CUT · Galerie", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Full Art", color = Color.White.copy(0.7f), fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
+                Switch(checked = isFullArtMode, onCheckedChange = { isFullArtMode = it })
+            }
+        }
+
+        // --- 2. BARRE DE RECHERCHE ---
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { viewModel.onSearchQueryChange(it) },
+            placeholder = { Text("Rechercher un film, une série...", color = Color.White.copy(0.5f), fontSize = 14.sp) },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFFBF9A4A)) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
+                        Icon(Icons.Default.Close, contentDescription = null, tint = Color.White.copy(0.7f))
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
+                focusedContainerColor = Color(0xFF1A1724), unfocusedContainerColor = Color(0xFF1A1724),
+                focusedBorderColor = Color(0xFFBF9A4A), unfocusedBorderColor = Color.White.copy(0.15f)
+            ),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
+        // --- 3. BARRE D'ACTIONS (Filtres, Tri, Refresh) ---
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val filterActive = filters.selectedKinds.isNotEmpty() || filters.selectedRarities.isNotEmpty()
+
+            // Bouton Filtres
+            OutlinedButton(
+                onClick = { activeSheet = ActiveBottomSheet.FILTERS },
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (filterActive) Color(0xFFBF9A4A).copy(alpha = 0.2f) else Color.Transparent,
+                    contentColor = if (filterActive) Color(0xFFBF9A4A) else Color.White
+                ),
+                border = ButtonDefaults.outlinedButtonBorder.copy(
+                    brush = androidx.compose.ui.graphics.SolidColor(if (filterActive) Color(0xFFBF9A4A) else Color.White.copy(0.3f))
+                ),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.FilterList, contentDescription = "Filtres", modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Filtres")
+            }
+
+            // Bouton Tri
+            OutlinedButton(
+                onClick = { activeSheet = ActiveBottomSheet.SORT },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(Color.White.copy(0.3f))),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Default.Sort, contentDescription = "Trier", modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Trier")
+            }
+
+            // Bouton Rafraîchir
+            IconButton(
+                onClick = { viewModel.refresh() },
+                modifier = Modifier.background(Color(0xFF1A1724), RoundedCornerShape(12.dp))
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = "Actualiser", tint = Color.White)
+            }
+        }
+
+        // --- 4. RÉSULTATS (20 Max) ---
+        when (val currentState = state) {
+            is GalleryUiState.Loading -> {
+                Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator(color = Color(0xFFBF9A4A)) }
+            }
+            is GalleryUiState.Error -> {
+                Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.Center, Alignment.CenterHorizontally) {
+                    Text("Erreur : ${currentState.message}", color = Color(0xFFF0B8B0))
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = { viewModel.refresh() }) { Text("Réessayer") }
+                }
+            }
+            is GalleryUiState.Success -> {
+                if (currentState.cards.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), Alignment.Center) {
+                        Text("Aucun résultat.", color = Color.White.copy(0.6f))
+                    }
+                } else {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(2),
+                        contentPadding = PaddingValues(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        items(
+                            items = currentState.cards,
+                            key = { it.id },
+                            span = { GridItemSpan(if (isFullArtMode) 2 else 1) }
+                        ) { card ->
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CutCard(card = card, isFullArt = isFullArtMode, modifier = Modifier.fillMaxWidth())
+                                if (filters.showNotorietyScore && card.notorietyScore != null) {
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(
+                                        text = "Score : ${String.format("%.2f", card.notorietyScore)}",
+                                        color = Color.White.copy(alpha = 0.5f),
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // --- 5. BOTTOM SHEETS DYNAMIQUES ---
+    if (activeSheet != ActiveBottomSheet.NONE) {
+        ModalBottomSheet(
+            onDismissRequest = { activeSheet = ActiveBottomSheet.NONE },
+            containerColor = Color(0xFF1A1724)
+        ) {
+            Column(modifier = Modifier.padding(16.dp).fillMaxWidth().padding(bottom = 32.dp)) {
+
+                when (activeSheet) {
+                    ActiveBottomSheet.FILTERS -> {
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                            Text("Filtres", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                            TextButton(onClick = { viewModel.clearFilters() }) {
+                                Text("Réinitialiser", color = Color(0xFFF0B8B0))
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+
+                        // Banderole 1 : Types de médias
+                        Text("Types de cartes", color = Color.White.copy(0.7f), fontSize = 14.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CardKind.entries.forEach { kind ->
+                                FilterChip(
+                                    selected = filters.selectedKinds.contains(kind),
+                                    onClick = { viewModel.toggleKindFilter(kind) },
+                                    label = { Text(kind.name) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Color(0xFFBF9A4A),
+                                        selectedLabelColor = Color.Black,
+                                        labelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+
+                        // Banderole 2 : Raretés
+                        Text("Rareté", color = Color.White.copy(0.7f), fontSize = 14.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            CardRarity.entries.forEach { rarity ->
+                                FilterChip(
+                                    selected = filters.selectedRarities.contains(rarity),
+                                    onClick = { viewModel.toggleRarityFilter(rarity) },
+                                    label = { Text(rarity.name) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = Color.White.copy(0.3f),
+                                        selectedLabelColor = Color.White,
+                                        labelColor = Color.White
+                                    )
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(16.dp))
+                        HorizontalDivider(color = Color.White.copy(0.1f))
+                        Spacer(Modifier.height(16.dp))
+
+                        // Option Score Caché
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Afficher le Notoriety Score", color = Color.White)
+                            Switch(
+                                checked = filters.showNotorietyScore,
+                                onCheckedChange = { viewModel.toggleNotorietyScore() },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFFBF9A4A), checkedTrackColor = Color(0xFFBF9A4A).copy(0.4f))
+                            )
+                        }
+                    }
+
+                    ActiveBottomSheet.SORT -> {
+                        Text("Trier par", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+                        Spacer(Modifier.height(16.dp))
+
+                        SortOption.entries.forEach { option ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth().clickable {
+                                    viewModel.setSortOption(option)
+                                    activeSheet = ActiveBottomSheet.NONE
+                                }.padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = filters.sortOption == option,
+                                    onClick = {
+                                        viewModel.setSortOption(option)
+                                        activeSheet = ActiveBottomSheet.NONE
+                                    },
+                                    colors = RadioButtonDefaults.colors(selectedColor = Color(0xFFBF9A4A), unselectedColor = Color.White.copy(0.5f))
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = when (option) {
+                                        SortOption.ALPHABETICAL -> "Ordre Alphabétique"
+                                        SortOption.RELEASE_YEAR -> "Année de Sortie (Récent en premier)"
+                                        SortOption.NOTORIETY_SCORE_DESC -> "Notoriété (Meilleurs en premier)"
+                                        SortOption.NOTORIETY_SCORE_ASC -> "Notoriété (Moins bons en premier)"
+                                        SortOption.RARITY_DESC -> "Rareté (Mythiques en premier)"
+                                        SortOption.RARITY_ASC -> "Rareté (Communes en premier)"
+                                    },
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                    ActiveBottomSheet.NONE -> {}
+                }
+            }
+        }
+    }
+}

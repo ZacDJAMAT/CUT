@@ -107,6 +107,10 @@ private fun SimulationResultsView(stats: SimulationStats) {
                 StatRow("Cartes Tirées", "${stats.totalCards}")
                 StatRow("God Packs (100% Epic+)", "${stats.godPacks}")
                 HorizontalDivider(color = Color.DarkGray)
+                StatRow("Films", "${stats.moviesCount}")
+                StatRow("Séries", "${stats.seriesCount}")
+                StatRow("Personnes", "${stats.personsCount}")
+                HorizontalDivider(color = Color.DarkGray)
                 StatRow("Cartes Uniques", "${stats.uniqueCards}")
                 StatRow("Doublons", "${stats.totalDuplicates} (${String.format("%.1f", (stats.totalDuplicates.toFloat() / stats.totalCards) * 100)}%)")
             }

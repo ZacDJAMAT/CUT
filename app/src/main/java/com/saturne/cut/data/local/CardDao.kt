@@ -86,6 +86,14 @@ interface CardDao {
         @ColumnInfo(name = "notoriety_score") val notorietyScore: Double?
     )
 
+    data class CardMediaTypeTuple(
+        val id: Int,
+        @ColumnInfo(name = "media_type") val mediaType: Int
+    )
+
     @Query("SELECT id, notoriety_score FROM cards WHERE rarity_id = :rarityId")
     suspend fun getIdAndNotorietyByRarity(rarityId: Int): List<CardNotorietyTuple>
+
+    @Query("SELECT id, media_type FROM cards")
+    suspend fun getAllCardMediaTypes(): List<CardMediaTypeTuple>
 }

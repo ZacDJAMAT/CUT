@@ -56,6 +56,19 @@ class LocalCardRepository(context: Context) {
         }
     }
 
+    suspend fun getCardKinds(): Result<Map<Int, CardKind>> = withContext(Dispatchers.IO) {
+        runCatching {
+            db.cardDao().getAllCardMediaTypes().associate { tuple ->
+                val kind = when (tuple.mediaType) {
+                    MediaTypeCode.MOVIE -> CardKind.MOVIE
+                    MediaTypeCode.TV -> CardKind.SERIES
+                    else -> CardKind.ACTOR
+                }
+                tuple.id to kind
+            }
+        }
+    }
+
     /**
      * Hydrate uniquement les 5 cartes gagnantes d'un booster en préservant l'ordre exact des slots.
      */

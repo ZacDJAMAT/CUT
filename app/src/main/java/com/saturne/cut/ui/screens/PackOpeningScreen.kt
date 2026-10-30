@@ -148,14 +148,17 @@ class PackOpeningViewModel(
                     if (rareCard != null) {
                         val updatedSlots = result.slots.toMutableList()
                         // Remplace de préférence une carte commune
-                        val replaceIndex = updatedSlots.indexOfFirst { it.card.rarity == CardRarity.COMMON }
-                            .takeIf { it != -1 } ?: 0
+                        if (updatedSlots.isNotEmpty() && updatedSlots.all { it.card.rarity == CardRarity.COMMON }) {
+                            val replaceIndex = updatedSlots.indexOfLast { it.card.rarity == CardRarity.COMMON }
 
-                        updatedSlots[replaceIndex] = updatedSlots[replaceIndex].copy(
-                            card = rareCard,
-                            fakeInitialRarity = if (updatedSlots[replaceIndex].hasUpgradeGlitch) CardRarity.COMMON else rareCard.rarity
-                        )
-                        result = result.copy(slots = updatedSlots)
+                            if (replaceIndex != -1) {
+                                updatedSlots[replaceIndex] = updatedSlots[replaceIndex].copy(
+                                    card = rareCard,
+                                    fakeInitialRarity = if (updatedSlots[replaceIndex].hasUpgradeGlitch) CardRarity.COMMON else rareCard.rarity
+                                )
+                                result = result.copy(slots = updatedSlots)
+                            }
+                        }
                     }
                 }
             }
@@ -408,13 +411,6 @@ private fun TopGachaHud(
                 fontWeight = FontWeight.Black,
                 letterSpacing = 1.sp
             )
-            val untilEpic = (7 - playerState.packsSinceLastEpic).coerceAtLeast(1)
-            Text(
-                text = "Packs ouverts : ${playerState.totalPacksOpened}  •  Épique+ garantie dans : $untilEpic",
-                color = Color(0xFFBF9A4A),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold
-            )
         }
 
         if (showSkip) {
@@ -651,12 +647,6 @@ private fun SealedBoosterPackView(
                 }
             }
         }
-
-        Text(
-            text = "Touchez le pack ou glissez sur les pointillés",
-            color = Color.White.copy(alpha = 0.6f),
-            fontSize = 13.sp
-        )
     }
 }
 

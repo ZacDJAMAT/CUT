@@ -45,12 +45,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.ImageLoader
 import coil.request.ImageRequest
 import com.saturne.cut.data.repository.CardRepository
+import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.gacha.BoosterGachaEngine
 import com.saturne.cut.domain.gacha.BoosterPackResult
 import com.saturne.cut.domain.gacha.DrawnCardSlot
@@ -92,14 +92,16 @@ data class PackOpeningUiState(
 )
 
 class PackOpeningViewModel(
-    private val repository: CardRepository = CardRepository(),
-    private val engine: BoosterGachaEngine = BoosterGachaEngine()
-) : ViewModel() {
+    application: android.app.Application
+) : androidx.lifecycle.AndroidViewModel(application) {
+
+    private val localRepository = LocalCardRepository(application)
+    private val engine = BoosterGachaEngine()
 
     private val _uiState = MutableStateFlow(PackOpeningUiState())
     val uiState: StateFlow<PackOpeningUiState> = _uiState.asStateFlow()
 
-    private var poolByRarity: Map<CardRarity, List<CutCardModel>> = emptyMap()
+    private var idPoolByRarity: Map<CardRarity, List<Int>> = emptyMap()
 
     init {
         initializePool()
@@ -108,15 +110,15 @@ class PackOpeningViewModel(
     fun initializePool() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(phase = PackPhase.LOADING_POOL, errorMessage = null)
-            repository.getOrBuildGachaPool()
+            localRepository.getOrLoadRarityIdPool()
                 .onSuccess { pool ->
-                    poolByRarity = pool
+                    idPoolByRarity = pool
                     prepareNextPack()
                 }
                 .onFailure { err ->
                     _uiState.value = _uiState.value.copy(
                         phase = PackPhase.ERROR,
-                        errorMessage = err.localizedMessage ?: "Erreur réseau TMDB"
+                        errorMessage = err.localizedMessage ?: "Erreur base SQLite CUT"
                     )
                 }
         }
@@ -124,34 +126,63 @@ class PackOpeningViewModel(
 
     /**
      * Tire les 5 cartes instantanément en mémoire et prépare le sachet scellé.
+     * Garantit au moins 1 carte bleue (CardRarity.RARE) par pack.
      */
     fun prepareNextPack() {
-        if (poolByRarity.isEmpty()) return
-        val currentState = _uiState.value
-        val result = engine.openBooster(currentState.playerState, poolByRarity)
+        if (idPoolByRarity.isEmpty()) return
+        viewModelScope.launch {
+            val currentState = _uiState.value
+            var result = engine.openBoosterFromSqlPool(
+                state = currentState.playerState,
+                idPoolByRarity = idPoolByRarity,
+                hydrateCards = { ids: List<Int> -> localRepository.getCardsBySqlIds(ids) }
+            )
 
-        // Détecte quelles cartes sont nouvelles vs doublons
-        val updatedCounts = currentState.ownedCounts.toMutableMap()
-        val newlyDiscovered = mutableSetOf<String>()
+            // Garantie : Au moins une carte bleue (CardRarity.RARE) par booster
+            val hasBlueCard = result.slots.any { it.card.rarity == CardRarity.RARE }
+            if (!hasBlueCard) {
+                val rareIds = idPoolByRarity[CardRarity.RARE]
+                if (!rareIds.isNullOrEmpty()) {
+                    val randomRareId = rareIds.random()
+                    val rareCard = localRepository.getCardsBySqlIds(listOf(randomRareId)).firstOrNull()
+                    if (rareCard != null) {
+                        val updatedSlots = result.slots.toMutableList()
+                        // Remplace de préférence une carte commune
+                        val replaceIndex = updatedSlots.indexOfFirst { it.card.rarity == CardRarity.COMMON }
+                            .takeIf { it != -1 } ?: 0
 
-        result.slots.forEach { slot ->
-            val previousCount = updatedCounts[slot.card.id] ?: 0
-            if (previousCount == 0) {
-                newlyDiscovered.add(slot.card.id)
+                        updatedSlots[replaceIndex] = updatedSlots[replaceIndex].copy(
+                            card = rareCard,
+                            fakeInitialRarity = if (updatedSlots[replaceIndex].hasUpgradeGlitch) CardRarity.COMMON else rareCard.rarity
+                        )
+                        result = result.copy(slots = updatedSlots)
+                    }
+                }
             }
-            updatedCounts[slot.card.id] = previousCount + 1
-        }
 
-        _uiState.value = currentState.copy(
-            phase = PackPhase.SEALED_PACK,
-            playerState = result.updatedState,
-            currentPack = result,
-            currentCardIndex = 0,
-            isCurrentCardFaceDown = result.slots.first().startsFaceDown,
-            isGlitchUpgrading = false,
-            ownedCounts = updatedCounts,
-            newCardIdsInCurrentPack = newlyDiscovered
-        )
+            // Détecte quelles cartes sont nouvelles vs doublons
+            val updatedCounts = currentState.ownedCounts.toMutableMap()
+            val newlyDiscovered = mutableSetOf<String>()
+
+            result.slots.forEach { slot ->
+                val previousCount = updatedCounts[slot.card.id] ?: 0
+                if (previousCount == 0) {
+                    newlyDiscovered.add(slot.card.id)
+                }
+                updatedCounts[slot.card.id] = previousCount + 1
+            }
+
+            _uiState.value = currentState.copy(
+                phase = PackPhase.SEALED_PACK,
+                playerState = result.updatedState,
+                currentPack = result,
+                currentCardIndex = 0,
+                isCurrentCardFaceDown = result.slots.first().startsFaceDown,
+                isGlitchUpgrading = false,
+                ownedCounts = updatedCounts,
+                newCardIdsInCurrentPack = newlyDiscovered
+            )
+        }
     }
 
     /**
@@ -236,7 +267,6 @@ fun PackOpeningScreen(
     val haptic = LocalHapticFeedback.current
 
     // Pré-charge les 5 affiches TMDB dans le cache de Coil dès que le sachet apparaît !
-    // Ainsi, quand le joueur déchire le pack, les 5 images s'affichent instantanément sans écran noir.
     LaunchedEffect(state.currentPack) {
         val pack = state.currentPack ?: return@LaunchedEffect
         val imageLoader = ImageLoader(context)
@@ -460,11 +490,9 @@ private fun SealedBoosterPackView(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {
-                    // Permet aussi d'ouvrir d'un simple Tap pour le spam rapide !
                     onTearOpen()
                 }
         ) {
-            // Aura radiale dont la couleur trahit la meilleure carte à l'intérieur (comme FIFA / Genshin)
             Box(
                 modifier = Modifier
                     .size(300.dp)
@@ -481,7 +509,6 @@ private fun SealedBoosterPackView(
                     )
             )
 
-            // Corps principal de la pochette Booster
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -503,7 +530,6 @@ private fun SealedBoosterPackView(
                         shape = RoundedCornerShape(18.dp)
                     )
             ) {
-                // Haut détachable du sachet (se soulève et part sur le côté quand on glisse le doigt)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -537,7 +563,6 @@ private fun SealedBoosterPackView(
                     }
                 }
 
-                // Ligne de découpe lumineuse (la brèche s'illumine de la couleur de la rareté max !)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -552,7 +577,6 @@ private fun SealedBoosterPackView(
                             strokeWidth = 2.dp.toPx(),
                             pathEffect = dash
                         )
-                        // Rayon lumineux qui s'élargit avec le doigt
                         if (tearProgress > 0.02f) {
                             drawLine(
                                 color = palette.accent,
@@ -564,7 +588,6 @@ private fun SealedBoosterPackView(
                     }
                 }
 
-                // Illustration centrale du Booster CUT
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -655,17 +678,14 @@ private fun CardStackRevealView(
     val currentSlot = pack.slots[currentIndex]
     val nextSlot = pack.slots.getOrNull(currentIndex + 1)
 
-    // Décalage horizontal quand on balaye la carte du doigt
     var swipeOffsetX by remember(currentIndex) { mutableFloatStateOf(0f) }
 
-    // Rotation 3D pour retourner une carte Climax (180° = de dos, 0° = de face)
     val flipRotationY by animateFloatAsState(
         targetValue = if (isFaceDown) 180f else 0f,
         animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
         label = "cardFlip3D"
     )
 
-    // Tremblement intense pendant un Fake-Out Glitch
     val infiniteTransition = rememberInfiniteTransition(label = "glitchShake")
     val glitchShakeX by infiniteTransition.animateFloat(
         initialValue = -10f,
@@ -679,7 +699,6 @@ private fun CardStackRevealView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Indicateur de progression (ex: Carte 3 / 5)
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -699,12 +718,10 @@ private fun CardStackRevealView(
             }
         }
 
-        // Zone de la pile de cartes
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier.height(470.dp)
         ) {
-            // 1. La carte SUIVANTE en dessous (dépasse légèrement pour montrer la couleur de la prochaine rareté !)
             if (nextSlot != null) {
                 val nextPreviewRarity = if (nextSlot.startsFaceDown) nextSlot.fakeInitialRarity else nextSlot.card.rarity
                 Box(
@@ -717,10 +734,9 @@ private fun CardStackRevealView(
                 }
             }
 
-            // 2. La carte ACTUELLE au-dessus
             val isNew = newCardIds.contains(currentSlot.card.id)
             val totalOwned = ownedCounts[currentSlot.card.id] ?: 1
-            val unlockedFullArt = totalOwned >= 3 // 3 exemplaires débloquent le mode Full Art !
+            val unlockedFullArt = totalOwned >= 3
 
             Box(
                 modifier = Modifier
@@ -759,14 +775,12 @@ private fun CardStackRevealView(
                     }
             ) {
                 if (flipRotationY > 90f) {
-                    // Dos de la carte (pendant qu'elle est retournée à > 90°)
                     val displayedBackRarity = if (isGlitching) currentSlot.card.rarity else currentSlot.fakeInitialRarity
                     CutCardBack(
                         rarity = displayedBackRarity,
                         isGlitching = isGlitching
                     )
                 } else {
-                    // Face visible de la vraie carte TMDB
                     CutCard(
                         card = currentSlot.card,
                         isFullArt = false
@@ -774,7 +788,6 @@ private fun CardStackRevealView(
                 }
             }
 
-            // Badge NOUVEAU / DOUBLON (uniquement quand la carte est de face)
             if (!isFaceDown) {
                 OwnershipBadge(
                     isNew = isNew,
@@ -787,7 +800,6 @@ private fun CardStackRevealView(
             }
         }
 
-        // Instruction dynamique en bas de la carte
         Text(
             text = when {
                 isGlitching -> "⚡ RUPTURE DE RARETÉ EN COURS... ⚡"
@@ -803,7 +815,7 @@ private fun CardStackRevealView(
 }
 
 // =========================================================================
-// 4. DOS DE CARTE "BOBINE CUT" (POUR LE SUSPENSE DES CARTES ÉPIQUES+)
+// 4. DOS DE CARTE "BOBINE CUT"
 // =========================================================================
 
 @Composable
@@ -915,7 +927,6 @@ private fun PackSummaryView(
     onOpenAnother: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // Permet de basculer les cartes débloquées (x3+) en mode Full Art Paysage !
     var previewFullArt by remember { mutableStateOf(false) }
 
     Column(
@@ -945,7 +956,6 @@ private fun PackSummaryView(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // Grille des 5 cartes tirées
         LazyVerticalGrid(
             columns = GridCells.Fixed(if (previewFullArt) 1 else 2),
             verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -978,7 +988,6 @@ private fun PackSummaryView(
             }
         }
 
-        // Gros bouton d'action rapide sous le pouce pour ouvrir des packs en masse
         Button(
             onClick = onOpenAnother,
             shape = RoundedCornerShape(16.dp),

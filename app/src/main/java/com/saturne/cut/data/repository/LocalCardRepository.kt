@@ -8,9 +8,61 @@ import com.saturne.cut.data.remote.TmdbNetworkClient
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.model.CutCardModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+data class CardWeight(val id: Int, val weight: Double)
 
 class LocalCardRepository(context: Context) {
     private val db by lazy { CutDatabase.create(context) }
+    private var cachedWeightedPool: Map<CardRarity, List<CardWeight>>? = null
+    private var cachedRarityIds: Map<CardRarity, List<Int>>? = null
+
+    suspend fun loadWeightedPool(): Result<Map<CardRarity, List<CardWeight>>> = withContext(Dispatchers.IO) {
+        runCatching {
+            cachedWeightedPool?.let { return@runCatching it }
+
+            val dao = db.cardDao()
+            val pool = CardRarity.entries.associateWith { rarity ->
+                val rarityId = rarity.ordinal + 1
+                val tuples = dao.getIdAndNotorietyByRarity(rarityId)
+
+                tuples.map { (id, notorietyScore) ->
+                    val score = notorietyScore ?: 10.0
+                    val weight = 1.0 / (1.0 + (score / 100.0))
+                    CardWeight(id = id, weight = weight.coerceAtLeast(0.01))
+                }
+            }
+            cachedWeightedPool = pool
+            pool
+        }
+    }
+
+    /**
+     * Charge uniquement l'index des 20 440 IDs groupés par rareté.
+     * Temps d'exécution : < 5 ms grâce à l'index couvrant `idx_cards_rarity`.
+     */
+    suspend fun getOrLoadRarityIdPool(): Result<Map<CardRarity, List<Int>>> = withContext(Dispatchers.IO) {
+        runCatching {
+            cachedRarityIds?.let { return@runCatching it }
+
+            val dao = db.cardDao()
+            val pool = CardRarity.entries.associateWith { rarity ->
+                val rarityId = rarity.ordinal + 1 // 1 = COMMON ... 5 = MYTHIC
+                dao.idsByRarity(rarityId)
+            }
+            cachedRarityIds = pool
+            pool
+        }
+    }
+
+    /**
+     * Hydrate uniquement les 5 cartes gagnantes d'un booster en préservant l'ordre exact des slots.
+     */
+    suspend fun getCardsBySqlIds(ids: List<Int>): List<CutCardModel> = withContext(Dispatchers.IO) {
+        val entitiesById = db.cardDao().byIds(ids).associateBy { it.id }
+        ids.mapNotNull { id -> entitiesById[id]?.toModel() }
+    }
 
     /**
      * Recherche et filtrage unifiés directement dans la base de données SQLite.
@@ -19,10 +71,9 @@ class LocalCardRepository(context: Context) {
     suspend fun getCards(
         query: String = "",
         selectedKinds: Set<CardKind> = emptySet(),
-        selectedRarities: Set<CardRarity> = emptySet()
+        selectedRarities: Set<CardRarity> = emptySet(),
     ): Result<List<CutCardModel>> = runCatching {
 
-        // 1. Conversion des types (CardKind -> MediaTypeCode)
         val mediaTypesList = selectedKinds.map { kind ->
             when (kind) {
                 CardKind.MOVIE -> MediaTypeCode.MOVIE
@@ -31,9 +82,8 @@ class LocalCardRepository(context: Context) {
             }
         }
 
-        // 2. Conversion des raretés (CardRarity -> rarity_id de 1 à 5)
         val rarityIdsList = selectedRarities.map { rarity ->
-            rarity.ordinal + 1 // Common = 1, Rare = 2, Epic = 3, Legendary = 4, Mythic = 5
+            rarity.ordinal + 1
         }
 
         val trimmedQuery = query.trim()
@@ -41,13 +91,12 @@ class LocalCardRepository(context: Context) {
         val hasTypes = if (mediaTypesList.isNotEmpty()) 1 else 0
         val hasRarities = if (rarityIdsList.isNotEmpty()) 1 else 0
 
-        // Appel de la requête SQL sécurisée avec drapeaux
         val entities = db.cardDao().getFilteredCards(
             query = trimmedQuery,
             hasQuery = hasQuery,
-            mediaTypes = if (mediaTypesList.isEmpty()) listOf(-1) else mediaTypesList,
+            mediaTypes = mediaTypesList.ifEmpty { listOf(-1) },
             hasTypes = hasTypes,
-            rarityIds = if (rarityIdsList.isEmpty()) listOf(-1) else rarityIdsList,
+            rarityIds = rarityIdsList.ifEmpty { listOf(-1) },
             hasRarities = hasRarities,
             limit = 50
         )
@@ -56,21 +105,17 @@ class LocalCardRepository(context: Context) {
     }.recoverCatching {
         throw IllegalStateException("Erreur lors de la lecture de la base de données : ${it.localizedMessage}", it)
     }
-
-    private companion object {
-        const val SEARCH_LIMIT = 50
-    }
 }
 
 private fun CardEntity.toModel() = CutCardModel(
-    id = "${mediaType}_$tmdbId",
+    id = id.toString(),
     name = title,
     kind = when (mediaType) {
         MediaTypeCode.MOVIE -> CardKind.MOVIE
         MediaTypeCode.TV -> CardKind.SERIES
         else -> CardKind.ACTOR
     },
-    rarity = CardRarity.entries[rarityId - 1],
+    rarity = CardRarity.entries.getOrElse((rarityId - 1).coerceAtLeast(0)) { CardRarity.COMMON },
     imageUrl = TmdbNetworkClient.buildPosterUrl(imagePath),
     subtitle = releaseYear?.toString(),
     mythRecord = mythicTitle,

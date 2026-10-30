@@ -1,8 +1,8 @@
 package com.saturne.cut.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Query
-import androidx.room.SkipQueryVerification
 
 @Dao
 interface CardDao {
@@ -21,6 +21,7 @@ interface CardDao {
         rarityId: Int?,
         limit: Int = 50
     ): List<CardEntity>
+
     @Query("SELECT * FROM rarities ORDER BY id")
     suspend fun rarities(): List<RarityEntity>
 
@@ -40,7 +41,7 @@ interface CardDao {
     @Query("SELECT * FROM cards WHERE id IN (:ids)")
     suspend fun byIds(ids: List<Int>): List<CardEntity>
 
-    /** Tirage SQL uniforme au sein d'une rareté (~1 ms pour 12 k lignes). Préférer [CardDrawer] pour les packs. */
+    /** Tirage SQL uniforme au sein d'une rareté (~1 ms pour 12 k lignes). */
     @Query("SELECT * FROM cards WHERE rarity_id = :rarityId ORDER BY RANDOM() LIMIT 1")
     suspend fun randomOfRarity(rarityId: Int): CardEntity?
 
@@ -54,7 +55,7 @@ interface CardDao {
     suspend fun search(query: String, limit: Int = 50): List<CardEntity>
 
     /**
-     * Filtrage multi-critères combiné par listes (gère parfaitement plusieurs raretés ou types sélectionnés en même temps).
+     * Filtrage multi-critères combiné par listes.
      */
     @Query("""
         SELECT * FROM cards 
@@ -74,19 +75,17 @@ interface CardDao {
         limit: Int = 50
     ): List<CardEntity>
 
-    // FILTRAGE MULTI-CRITÈRES PROPRE DANS LE DAO :
     @Query("SELECT * FROM cards WHERE (:mediaType IS NULL OR media_type = :mediaType) AND (:rarityId IS NULL OR rarity_id = :rarityId) ORDER BY notoriety_score DESC LIMIT :limit")
     suspend fun filterCards(mediaType: Int?, rarityId: Int?, limit: Int = 50): List<CardEntity>
 
     @Query("SELECT * FROM cards WHERE title LIKE '%' || :query || '%' AND (:mediaType IS NULL OR media_type = :mediaType) AND (:rarityId IS NULL OR rarity_id = :rarityId) ORDER BY notoriety_score DESC LIMIT :limit")
     suspend fun searchAndFilterCards(query: String, mediaType: Int?, rarityId: Int?, limit: Int = 50): List<CardEntity>
 
-    /** "amélie pou" → `amélie* pou*` (ET logique, préfixe sur chaque mot) ; null si rien d'exploitable. */
-    fun String.toFtsPrefixQuery(): String? =
-        split(Regex("[^\\p{L}\\p{N}]+"))
-            .filter { it.isNotEmpty() }
-            .joinToString(" ") { "$it*" }
-            .ifEmpty { null }
+    data class CardNotorietyTuple(
+        val id: Int,
+        @ColumnInfo(name = "notoriety_score") val notorietyScore: Double?
+    )
 
-
+    @Query("SELECT id, notoriety_score FROM cards WHERE rarity_id = :rarityId")
+    suspend fun getIdAndNotorietyByRarity(rarityId: Int): List<CardNotorietyTuple>
 }

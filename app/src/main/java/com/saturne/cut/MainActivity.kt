@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.LocalActivity
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.PackOpeningScreen
+import com.saturne.cut.ui.simulator.GachaSimulatorScreen
 import com.saturne.cut.ui.theme.CUTTheme
 
 class MainActivity : ComponentActivity() {
@@ -24,7 +26,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CUTTheme {
-                var currentTab by remember { mutableIntStateOf(0) }
+                // currentTab : 0 = Gacha, 1 = Galerie, 2 = Simulateur
+                var currentTab by remember { mutableIntStateOf(2) } // <-- Démarre direct sur le simulateur (2)
 
                 Scaffold(
                     bottomBar = {
@@ -44,6 +47,12 @@ class MainActivity : ComponentActivity() {
                                 icon = { Icon(Icons.Default.Search, contentDescription = "Catalogue") },
                                 label = { Text("Catalogue") }
                             )
+                            NavigationBarItem(
+                                selected = currentTab == 2,
+                                onClick = { currentTab = 2 },
+                                icon = { Icon(Icons.Default.Analytics, contentDescription = "Tests") },
+                                label = { Text("Tests DEV") }
+                            )
                         }
                     }
                 ) { innerPadding ->
@@ -52,10 +61,10 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .padding(bottom = innerPadding.calculateBottomPadding())
                     ) {
-                        if (currentTab == 0) {
-                            PackOpeningScreen()
-                        } else {
-                            CardGalleryScreen()
+                        when (currentTab) {
+                            0 -> PackOpeningScreen()
+                            1 -> CardGalleryScreen()
+                            2 -> GachaSimulatorScreen() // <-- Votre nouvel écran de simulation
                         }
                     }
                 }

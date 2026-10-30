@@ -21,7 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.MovieFilter
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -33,7 +32,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,14 +47,14 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.ImageLoader
 import coil.request.ImageRequest
-import com.saturne.cut.data.repository.CardRepository
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.gacha.BoosterGachaEngine
 import com.saturne.cut.domain.gacha.BoosterPackResult
 import com.saturne.cut.domain.gacha.DrawnCardSlot
 import com.saturne.cut.domain.gacha.PlayerGachaState
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.domain.model.CutCardModel
+import com.saturne.cut.ui.components.BoosterPackTemplate
+import com.saturne.cut.ui.components.BoosterStyle
 import com.saturne.cut.ui.components.CutCard
 import com.saturne.cut.ui.theme.toPalette
 import kotlinx.coroutines.delay
@@ -66,6 +64,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 
 // =========================================================================
 // ÉTATS & VIEWMODEL DU GACHA
@@ -187,7 +186,7 @@ class PackOpeningViewModel(
             if (slot.hasUpgradeGlitch && !state.isGlitchUpgrading) {
                 // Phase 1 du Fake-Out : tremblement + explosion de couleur pendant 550ms
                 _uiState.value = state.copy(isGlitchUpgrading = true)
-                delay(550L)
+                delay(550L.milliseconds)
             }
             // Phase 2 : Retournement 3D de la carte
             _uiState.value = _uiState.value.copy(
@@ -429,12 +428,12 @@ private fun SealedBoosterPackView(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(width = 270.dp, height = 420.dp)
+                .size(width = 280.dp, height = 440.dp)
                 .pointerInput(Unit) {
                     detectHorizontalDragGestures(
                         onDragEnd = {
@@ -463,6 +462,7 @@ private fun SealedBoosterPackView(
                     onTearOpen()
                 }
         ) {
+            // Aura lumineuse pulsante derrière le paquet
             Box(
                 modifier = Modifier
                     .size(300.dp)
@@ -479,147 +479,60 @@ private fun SealedBoosterPackView(
                     )
             )
 
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .shadow(24.dp, RoundedCornerShape(18.dp))
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(Color(0xFF1E1B2E), Color(0xFF0F0D18))
-                        )
-                    )
-                    .border(
-                        width = 2.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                palette.accent.copy(alpha = 0.85f),
-                                palette.background.copy(alpha = 0.4f)
-                            )
-                        ),
-                        shape = RoundedCornerShape(18.dp)
-                    )
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(58.dp)
-                        .graphicsLayer {
-                            translationX = tearProgress * 120f
-                            translationY = -tearProgress * 40f
-                            rotationZ = tearProgress * 14f
-                            alpha = 1f - (tearProgress * 0.8f)
-                        }
-                        .background(Color(0xFF27233A)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.ContentCut,
-                            contentDescription = null,
-                            tint = palette.accent,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Text(
-                            text = "GLISSER OU TOUCHER POUR DÉCHIRER",
-                            color = palette.accent,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        )
-                    }
+            // Modèle de Booster Pack dynamique (Image de fond Cinema + Métal)
+            BoosterPackTemplate(
+                style = BoosterStyle.Silver,
+                subtitle = "CINÉ ULTIMATE TEAM",
+                modifier = Modifier.graphicsLayer {
+                    rotationZ = (tearProgress * 3f)
                 }
+            )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                ) {
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val dash = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f)
+            // Ligne de découpe / effraction visuelle lors de la déchirure du haut
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(40.dp)
+                    .align(Alignment.TopCenter)
+                    .graphicsLayer {
+                        translationX = tearProgress * 140f
+                        translationY = -tearProgress * 50f
+                        rotationZ = tearProgress * 18f
+                        alpha = 1f - (tearProgress * 0.9f)
+                    }
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    if (tearProgress > 0.02f) {
                         drawLine(
                             color = palette.accent.copy(alpha = 0.6f),
                             start = Offset(0f, size.height / 2),
-                            end = Offset(size.width, size.height / 2),
-                            strokeWidth = 2.dp.toPx(),
-                            pathEffect = dash
-                        )
-                        if (tearProgress > 0.02f) {
-                            drawLine(
-                                color = palette.accent,
-                                start = Offset(0f, size.height / 2),
-                                end = Offset(size.width * tearProgress, size.height / 2),
-                                strokeWidth = (6.dp.toPx() * (1f + tearProgress))
-                            )
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = if (isGodPack) "★ ÉDITION COLLECTOR ★" else "ÉDITION OFFICIELLE TMDB",
-                        color = palette.accent.copy(alpha = 0.8f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp
-                    )
-
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(92.dp)
-                                .clip(CircleShape)
-                                .background(palette.background.copy(alpha = 0.25f))
-                                .border(2.dp, palette.accent, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.MovieFilter,
-                                contentDescription = null,
-                                tint = palette.accent,
-                                modifier = Modifier.size(48.dp)
-                            )
-                        }
-
-                        Text(
-                            text = "CUT",
-                            color = Color.White,
-                            fontSize = 48.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Serif,
-                            letterSpacing = 4.sp
-                        )
-
-                        Text(
-                            text = "BOOSTER 5 CARTES",
-                            color = Color.White.copy(alpha = 0.7f),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 2.sp
+                            end = Offset(size.width * tearProgress, size.height / 2),
+                            strokeWidth = 4.dp.toPx()
                         )
                     }
-
-                    Text(
-                        text = "FILMS • SÉRIES • ACTEURS • RÉALISATEURS",
-                        color = Color.White.copy(alpha = 0.45f),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center
-                    )
                 }
             }
+        }
+
+        // Indication sous le booster
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.alpha((1f - tearProgress * 1.5f).coerceIn(0f, 1f))
+        ) {
+            Icon(
+                imageVector = Icons.Default.ContentCut,
+                contentDescription = null,
+                tint = palette.accent,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = "GLISSER POUR DÉCHIRER LE PACK",
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.2.sp
+            )
         }
     }
 }

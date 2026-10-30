@@ -94,7 +94,7 @@ class GachaSimulatorViewModel(
 
             val timeMs = measureTimeMillis {
                 for (i in 1..packCount) {
-                    var result = engine.openBoosterFromSqlPool(
+                    val result = engine.openBoosterFromSqlPool(
                         state = currentState,
                         idPoolByRarity = idPoolByRarity,
                         hydrateCards = { ids: List<Int> ->
@@ -110,27 +110,6 @@ class GachaSimulatorViewModel(
                             }
                         }
                     )
-
-                    // Garantie : Au moins une carte bleue (CardRarity.RARE) par booster simulé
-                    if (result.slots.none { it.card.rarity == CardRarity.RARE }) {
-                        val rareIds = idPoolByRarity[CardRarity.RARE]
-                        if (!rareIds.isNullOrEmpty()) {
-                            val rareId = rareIds.random()
-                            val updatedSlots = result.slots.toMutableList()
-                            val replaceIndex = updatedSlots.indexOfFirst { it.card.rarity == CardRarity.COMMON }
-                                .takeIf { it != -1 } ?: 0
-
-                            val realKind = idToKind[rareId] ?: com.saturne.cut.domain.model.CardKind.MOVIE
-                            val rareCard = CutCardModel(
-                                id = rareId.toString(),
-                                name = "Carte #$rareId",
-                                kind = realKind,
-                                rarity = CardRarity.RARE
-                            )
-                            updatedSlots[replaceIndex] = updatedSlots[replaceIndex].copy(card = rareCard)
-                            result = result.copy(slots = updatedSlots)
-                        }
-                    }
 
                     currentState = result.updatedState
 

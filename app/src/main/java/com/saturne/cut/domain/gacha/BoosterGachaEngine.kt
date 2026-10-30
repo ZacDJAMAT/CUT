@@ -42,9 +42,9 @@ class BoosterGachaEngine {
         weightedPoolByRarity: Map<CardRarity, List<CardWeight>>,
         hydrateCards: suspend (List<Int>) -> List<CutCardModel>
     ): BoosterPackResult {
-        val isGodPack = state.totalPacksOpened > 3 && (Random.nextFloat() < GOD_PACK_CHANCE)
+        val triggerGodPack = state.totalPacksOpened > 3 && (Random.nextFloat() < GOD_PACK_CHANCE)
 
-        var drawnRarities = if (isGodPack) {
+        var drawnRarities = if (triggerGodPack) {
             List(CARDS_PER_PACK) { rollGodPackRarity() }
         } else {
             val regularSlots = List(CARDS_PER_PACK - 1) { rollStandardSlotRarity() }
@@ -62,20 +62,27 @@ class BoosterGachaEngine {
             val candidates = (weightedPoolByRarity[rarity] ?: emptyList())
                 .filterNot { cardWeight -> selectedIds.contains(cardWeight.id) }
 
+            // Fallback intelligent : on évite de prendre une Commune si on demande une Épique+
             val pickedId = pickWeightedCardId(candidates, state.ownedCardIds)
-                ?: weightedPoolByRarity.values.flatten().random().id
+                ?: if (rarity >= CardRarity.EPIC) {
+                    weightedPoolByRarity.filterKeys { it >= CardRarity.EPIC }.values.flatten().randomOrNull()?.id
+                        ?: weightedPoolByRarity.values.flatten().random().id
+                } else {
+                    weightedPoolByRarity.values.flatten().random().id
+                }
             selectedIds.add(pickedId)
         }
 
         val selectedCards = hydrateCards(selectedIds)
+        val actualGodPack = selectedCards.all { it.rarity >= CardRarity.EPIC }
 
-        val highestRarity = drawnRarities.last()
-        val triggerPackFakeOut = highestRarity >= CardRarity.EPIC && (Random.nextFloat() < FAKE_OUT_CHANCE)
+        val highestRarity = selectedCards.maxOfOrNull { it.rarity } ?: CardRarity.COMMON
+        val triggerPackFakeOut = !actualGodPack && highestRarity >= CardRarity.EPIC && (Random.nextFloat() < FAKE_OUT_CHANCE)
 
         val slots = selectedCards.mapIndexed { index, card ->
             val isLastCard = index == CARDS_PER_PACK - 1
             val isHighTier = card.rarity >= CardRarity.EPIC
-            val faceDown = (isLastCard && isHighTier) || isGodPack
+            val faceDown = (isLastCard && isHighTier) || actualGodPack
             val hasGlitch = faceDown && triggerPackFakeOut
 
             DrawnCardSlot(
@@ -94,7 +101,7 @@ class BoosterGachaEngine {
         return BoosterPackResult(
             slots = slots,
             packGlowRarity = packGlow,
-            isGodPack = isGodPack,
+            isGodPack = actualGodPack,
             updatedState = newState
         )
     }
@@ -104,9 +111,9 @@ class BoosterGachaEngine {
         idPoolByRarity: Map<CardRarity, List<Int>>,
         hydrateCards: suspend (List<Int>) -> List<CutCardModel>
     ): BoosterPackResult {
-        val isGodPack = state.totalPacksOpened > 3 && (Random.nextFloat() < GOD_PACK_CHANCE)
+        val triggerGodPack = state.totalPacksOpened > 3 && (Random.nextFloat() < GOD_PACK_CHANCE)
 
-        var drawnRarities = if (isGodPack) {
+        var drawnRarities = if (triggerGodPack) {
             List(CARDS_PER_PACK) { rollGodPackRarity() }
         } else {
             val regularSlots = List(CARDS_PER_PACK - 1) { rollStandardSlotRarity() }
@@ -124,20 +131,27 @@ class BoosterGachaEngine {
             val candidates = (idPoolByRarity[rarity] ?: emptyList())
                 .filterNot { id -> selectedIds.contains(id) }
 
+            // Fallback intelligent : on évite de prendre une Commune si on demande une Épique+
             val pickedId = pickCardId(candidates, state.ownedCardIds)
-                ?: idPoolByRarity.values.flatten().random()
+                ?: if (rarity >= CardRarity.EPIC) {
+                    idPoolByRarity.filterKeys { it >= CardRarity.EPIC }.values.flatten().randomOrNull()
+                        ?: idPoolByRarity.values.flatten().random()
+                } else {
+                    idPoolByRarity.values.flatten().random()
+                }
             selectedIds.add(pickedId)
         }
 
         val selectedCards = hydrateCards(selectedIds)
+        val actualGodPack = selectedCards.all { it.rarity >= CardRarity.EPIC }
 
-        val highestRarity = drawnRarities.last()
-        val triggerPackFakeOut = highestRarity >= CardRarity.EPIC && Random.nextFloat() < FAKE_OUT_CHANCE
+        val highestRarity = selectedCards.maxOfOrNull { it.rarity } ?: CardRarity.COMMON
+        val triggerPackFakeOut = !actualGodPack && highestRarity >= CardRarity.EPIC && (Random.nextFloat() < FAKE_OUT_CHANCE)
 
         val slots = selectedCards.mapIndexed { index, card ->
             val isLastCard = index == CARDS_PER_PACK - 1
             val isHighTier = card.rarity >= CardRarity.EPIC
-            val faceDown = (isLastCard && isHighTier) || isGodPack
+            val faceDown = (isLastCard && isHighTier) || actualGodPack
             val hasGlitch = faceDown && triggerPackFakeOut
 
             DrawnCardSlot(
@@ -156,7 +170,7 @@ class BoosterGachaEngine {
         return BoosterPackResult(
             slots = slots,
             packGlowRarity = packGlow,
-            isGodPack = isGodPack,
+            isGodPack = actualGodPack,
             updatedState = newState
         )
     }

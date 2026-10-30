@@ -1,11 +1,9 @@
 package com.saturne.cut.ui.components
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -56,13 +54,6 @@ fun CutCard(
 ) {
     val palette = remember(card.rarity) { card.rarity.toPalette() }
 
-    // États pour l'effet d'inclinaison 3D (Tilt) au toucher
-    var rotX by remember { mutableFloatStateOf(0f) }
-    var rotY by remember { mutableFloatStateOf(0f) }
-
-    val animatedRotX by animateFloatAsState(targetValue = rotX, animationSpec = tween(150), label = "rotX")
-    val animatedRotY by animateFloatAsState(targetValue = rotY, animationSpec = tween(150), label = "rotY")
-
     val cardModifier = if (isFullArt) {
         modifier
             .width(360.dp)
@@ -75,23 +66,6 @@ fun CutCard(
 
     Box(
         modifier = cardModifier
-            .graphicsLayer {
-                rotationX = animatedRotX
-                rotationY = animatedRotY
-                cameraDistance = 14f * density
-            }
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragEnd = { rotX = 0f; rotY = 0f },
-                    onDragCancel = { rotX = 0f; rotY = 0f },
-                    onDrag = { change, _ ->
-                        val x = (change.position.x / size.width).coerceIn(0f, 1f)
-                        val y = (change.position.y / size.height).coerceIn(0f, 1f)
-                        rotX = (0.5f - y) * 16f
-                        rotY = (x - 0.5f) * 16f
-                    }
-                )
-            }
             .shadow(elevation = 12.dp, shape = RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
             .background(palette.background)

@@ -126,42 +126,16 @@ class PackOpeningViewModel(
 
     /**
      * Tire les 5 cartes instantanément en mémoire et prépare le sachet scellé.
-     * Garantit au moins 1 carte bleue (CardRarity.RARE) par pack.
      */
     fun prepareNextPack() {
         if (idPoolByRarity.isEmpty()) return
         viewModelScope.launch {
             val currentState = _uiState.value
-            var result = engine.openBoosterFromSqlPool(
+            val result = engine.openBoosterFromSqlPool(
                 state = currentState.playerState,
                 idPoolByRarity = idPoolByRarity,
                 hydrateCards = { ids: List<Int> -> localRepository.getCardsBySqlIds(ids) }
             )
-
-            // Garantie : Au moins une carte bleue (CardRarity.RARE) par booster
-            val hasBlueCard = result.slots.any { it.card.rarity == CardRarity.RARE }
-            if (!hasBlueCard) {
-                val rareIds = idPoolByRarity[CardRarity.RARE]
-                if (!rareIds.isNullOrEmpty()) {
-                    val randomRareId = rareIds.random()
-                    val rareCard = localRepository.getCardsBySqlIds(listOf(randomRareId)).firstOrNull()
-                    if (rareCard != null) {
-                        val updatedSlots = result.slots.toMutableList()
-                        // Remplace de préférence une carte commune
-                        if (updatedSlots.isNotEmpty() && updatedSlots.all { it.card.rarity == CardRarity.COMMON }) {
-                            val replaceIndex = updatedSlots.indexOfLast { it.card.rarity == CardRarity.COMMON }
-
-                            if (replaceIndex != -1) {
-                                updatedSlots[replaceIndex] = updatedSlots[replaceIndex].copy(
-                                    card = rareCard,
-                                    fakeInitialRarity = if (updatedSlots[replaceIndex].hasUpgradeGlitch) CardRarity.COMMON else rareCard.rarity
-                                )
-                                result = result.copy(slots = updatedSlots)
-                            }
-                        }
-                    }
-                }
-            }
 
             // Détecte quelles cartes sont nouvelles vs doublons
             val updatedCounts = currentState.ownedCounts.toMutableMap()

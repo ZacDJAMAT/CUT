@@ -44,13 +44,18 @@ class BoosterGachaEngine {
     ): BoosterPackResult {
         val isGodPack = state.totalPacksOpened > 3 && (Random.nextFloat() < GOD_PACK_CHANCE)
 
-        val drawnRarities = if (isGodPack) {
+        var drawnRarities = if (isGodPack) {
             List(CARDS_PER_PACK) { rollGodPackRarity() }
         } else {
             val regularSlots = List(CARDS_PER_PACK - 1) { rollStandardSlotRarity() }
             val climaxSlot = rollClimaxSlotRarity(state)
             regularSlots + climaxSlot
         }.sortedBy { it.ordinal }
+
+        // Si le pack ne contient que des communes, on garantit au moins une carte Rare
+        if (drawnRarities.all { it == CardRarity.COMMON }) {
+            drawnRarities = drawnRarities.dropLast(1) + CardRarity.RARE
+        }
 
         val selectedIds = mutableListOf<Int>()
         for (rarity in drawnRarities) {
@@ -101,13 +106,18 @@ class BoosterGachaEngine {
     ): BoosterPackResult {
         val isGodPack = state.totalPacksOpened > 3 && (Random.nextFloat() < GOD_PACK_CHANCE)
 
-        val drawnRarities = if (isGodPack) {
+        var drawnRarities = if (isGodPack) {
             List(CARDS_PER_PACK) { rollGodPackRarity() }
         } else {
             val regularSlots = List(CARDS_PER_PACK - 1) { rollStandardSlotRarity() }
             val climaxSlot = rollClimaxSlotRarity(state)
             regularSlots + climaxSlot
         }.sortedBy { it.ordinal }
+
+        // Si le pack ne contient que des communes, on garantit au moins une carte Rare
+        if (drawnRarities.all { it == CardRarity.COMMON }) {
+            drawnRarities = drawnRarities.dropLast(1) + CardRarity.RARE
+        }
 
         val selectedIds = mutableListOf<Int>()
         for (rarity in drawnRarities) {

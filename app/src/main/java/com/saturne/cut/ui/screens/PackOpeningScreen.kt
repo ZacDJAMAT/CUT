@@ -1,9 +1,7 @@
 package com.saturne.cut.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +30,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -84,8 +83,6 @@ data class PackOpeningUiState(
     val playerState: PlayerGachaState = PlayerGachaState(),
     val currentPack: BoosterPackResult? = null,
     val currentCardIndex: Int = 0,
-    val isCurrentCardFaceDown: Boolean = false,
-    val isGlitchUpgrading: Boolean = false,
     val ownedCounts: Map<String, Int> = emptyMap(), // Compte les doublons pour débloquer le Full Art
     val newCardIdsInCurrentPack: Set<String> = emptySet()
 )
@@ -153,8 +150,6 @@ class PackOpeningViewModel(
                 playerState = result.updatedState,
                 currentPack = result,
                 currentCardIndex = 0,
-                isCurrentCardFaceDown = result.slots.first().startsFaceDown,
-                isGlitchUpgrading = false,
                 ownedCounts = updatedCounts,
                 newCardIdsInCurrentPack = newlyDiscovered
             )
@@ -165,35 +160,11 @@ class PackOpeningViewModel(
      * Appelé quand le joueur a déchiré le booster.
      */
     fun onPackTornOpen() {
-        val pack = _uiState.value.currentPack ?: return
+        if (_uiState.value.currentPack == null) return
         _uiState.value = _uiState.value.copy(
             phase = PackPhase.CARD_REVEAL,
-            currentCardIndex = 0,
-            isCurrentCardFaceDown = pack.slots[0].startsFaceDown,
-            isGlitchUpgrading = false
+            currentCardIndex = 0
         )
-    }
-
-    /**
-     * Retourne une carte face cachée (avec gestion du Fake-Out Glitch si actif).
-     */
-    fun flipCurrentCard() {
-        val state = _uiState.value
-        val slot = state.currentPack?.slots?.getOrNull(state.currentCardIndex) ?: return
-        if (!state.isCurrentCardFaceDown) return
-
-        viewModelScope.launch {
-            if (slot.hasUpgradeGlitch && !state.isGlitchUpgrading) {
-                // Phase 1 du Fake-Out : tremblement + explosion de couleur pendant 550ms
-                _uiState.value = state.copy(isGlitchUpgrading = true)
-                delay(550L.milliseconds)
-            }
-            // Phase 2 : Retournement 3D de la carte
-            _uiState.value = _uiState.value.copy(
-                isCurrentCardFaceDown = false,
-                isGlitchUpgrading = false
-            )
-        }
     }
 
     /**
@@ -203,19 +174,10 @@ class PackOpeningViewModel(
         val state = _uiState.value
         val pack = state.currentPack ?: return
 
-        // Si la carte actuelle est encore de dos, un clic la retourne d'abord !
-        if (state.isCurrentCardFaceDown) {
-            flipCurrentCard()
-            return
-        }
-
         val nextIdx = state.currentCardIndex + 1
         if (nextIdx < pack.slots.size) {
-            val nextSlot = pack.slots[nextIdx]
             _uiState.value = state.copy(
-                currentCardIndex = nextIdx,
-                isCurrentCardFaceDown = nextSlot.startsFaceDown,
-                isGlitchUpgrading = false
+                currentCardIndex = nextIdx
             )
         } else {
             _uiState.value = state.copy(phase = PackPhase.SUMMARY)
@@ -263,19 +225,6 @@ fun PackOpeningScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Compteur de packs & Jauge de Pity en haut
-        TopGachaHud(
-            playerState = state.playerState,
-            showSkip = state.phase == PackPhase.CARD_REVEAL,
-            onSkip = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.skipToSummary()
-            },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-        )
-
         when (state.phase) {
             PackPhase.LOADING_POOL -> {
                 Column(
@@ -329,15 +278,13 @@ fun PackOpeningScreen(
                 CardStackRevealView(
                     pack = pack,
                     currentIndex = state.currentCardIndex,
-                    isFaceDown = state.isCurrentCardFaceDown,
-                    isGlitching = state.isGlitchUpgrading,
                     ownedCounts = state.ownedCounts,
                     newCardIds = state.newCardIdsInCurrentPack,
                     onCardTapOrSwipe = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         viewModel.nextCardOrSummary()
                     },
-                    modifier = Modifier.align(Alignment.Center)
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
@@ -357,6 +304,20 @@ fun PackOpeningScreen(
                 )
             }
         }
+        
+        // HUD (Compteur & Pity) affiché PAR-DESSUS le contenu principal
+        TopGachaHud(
+            playerState = state.playerState,
+            showSkip = state.phase == PackPhase.CARD_REVEAL,
+            onSkip = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                viewModel.skipToSummary()
+            },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+        )
     }
 }
 
@@ -513,27 +474,6 @@ private fun SealedBoosterPackView(
                 }
             }
         }
-
-        // Indication sous le booster
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.alpha((1f - tearProgress * 1.5f).coerceIn(0f, 1f))
-        ) {
-            Icon(
-                imageVector = Icons.Default.ContentCut,
-                contentDescription = null,
-                tint = palette.accent,
-                modifier = Modifier.size(16.dp)
-            )
-            Text(
-                text = "GLISSER POUR DÉCHIRER LE PACK",
-                color = Color.White,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.2.sp
-            )
-        }
     }
 }
 
@@ -545,36 +485,41 @@ private fun SealedBoosterPackView(
 private fun CardStackRevealView(
     pack: BoosterPackResult,
     currentIndex: Int,
-    isFaceDown: Boolean,
-    isGlitching: Boolean,
     ownedCounts: Map<String, Int>,
     newCardIds: Set<String>,
     onCardTapOrSwipe: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val currentSlot = pack.slots[currentIndex]
-    val nextSlot = pack.slots.getOrNull(currentIndex + 1)
-
-    var swipeOffsetX by remember(currentIndex) { mutableFloatStateOf(0f) }
-
-    val flipRotationY by animateFloatAsState(
-        targetValue = if (isFaceDown) 180f else 0f,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
-        label = "cardFlip3D"
-    )
-
-    val infiniteTransition = rememberInfiniteTransition(label = "glitchShake")
-    val glitchShakeX by infiniteTransition.animateFloat(
-        initialValue = -10f,
-        targetValue = 10f,
-        animationSpec = infiniteRepeatable(tween(45, easing = LinearEasing), RepeatMode.Reverse),
-        label = "shake"
-    )
+    val coroutineScope = rememberCoroutineScope()
+    val dragRotationY = remember { Animatable(0f) }
+    // Clé unique pour currentIndex pour réinitialiser le décalage quand on passe à la carte suivante
+    val ejectOffsetX = remember(currentIndex) { Animatable(0f) }
+    val isEjecting = remember(currentIndex) { mutableStateOf(false) }
+    val screenWidth = LocalContext.current.resources.displayMetrics.widthPixels.toFloat()
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                // Éjection permise UNIQUEMENT si le paquet est quasiment de face et non en cours d'éjection
+                if (abs(dragRotationY.value) < 10f && currentIndex < pack.slots.size) {
+                    if (isEjecting.value) return@clickable
+                    isEjecting.value = true
+                    
+                    val isCurrentCardNew = newCardIds.contains(pack.slots[currentIndex].card.id)
+                    val duration = if (isCurrentCardNew) 400 else 100
+                    
+                    coroutineScope.launch {
+                        ejectOffsetX.animateTo(-screenWidth - 100f, tween(duration, easing = FastOutSlowInEasing))
+                        onCardTapOrSwipe()
+                    }
+                }
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterVertically)
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -597,165 +542,108 @@ private fun CardStackRevealView(
 
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.height(470.dp)
-        ) {
-            if (nextSlot != null) {
-                val nextPreviewRarity = if (nextSlot.startsFaceDown) nextSlot.fakeInitialRarity else nextSlot.card.rarity
-                Box(
-                    modifier = Modifier
-                        .scale(0.93f)
-                        .offset(y = 14.dp)
-                        .alpha(0.65f)
-                ) {
-                    CutCardBack(rarity = nextPreviewRarity)
-                }
-            }
-
-            val isNew = newCardIds.contains(currentSlot.card.id)
-            val totalOwned = ownedCounts[currentSlot.card.id] ?: 1
-            val unlockedFullArt = totalOwned >= 3
-
-            Box(
-                modifier = Modifier
-                    .offset {
-                        IntOffset(
-                            x = (swipeOffsetX + if (isGlitching) glitchShakeX else 0f).roundToInt(),
-                            y = 0
-                        )
-                    }
-                    .graphicsLayer {
-                        rotationY = flipRotationY
-                        rotationZ = (swipeOffsetX / 35f).coerceIn(-12f, 12f)
-                        cameraDistance = 16f * density
-                    }
-                    .pointerInput(currentIndex, isFaceDown) {
-                        detectDragGestures(
-                            onDragEnd = {
-                                if (abs(swipeOffsetX) > 110f) {
-                                    swipeOffsetX = 0f
-                                    onCardTapOrSwipe()
-                                } else {
-                                    swipeOffsetX = 0f
-                                }
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                swipeOffsetX += dragAmount.x
+            modifier = Modifier
+                .height(470.dp)
+                .fillMaxWidth()
+                .pointerInput(currentIndex) {
+                    detectDragGestures(
+                        onDragEnd = {
+                            coroutineScope.launch {
+                                dragRotationY.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 300f))
                             }
+                        },
+                        onDragCancel = {
+                            coroutineScope.launch {
+                                dragRotationY.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 300f))
+                            }
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            coroutineScope.launch {
+                                // Contrôle de la rotation avec le swipe horizontal
+                                val newRot = (dragRotationY.value + dragAmount.x * 0.4f).coerceIn(-65f, 65f)
+                                dragRotationY.snapTo(newRot)
+                            }
+                        }
+                    )
+                }
+        ) {
+            // Dessin des cartes : de la plus profonde (lastIndex) à la carte actuelle (currentIndex)
+            for (i in pack.slots.lastIndex downTo currentIndex) {
+                val slot = pack.slots[i]
+                val depth = i - currentIndex
+                val isCurrentPage = (i == currentIndex)
+                
+                val isNew = newCardIds.contains(slot.card.id)
+                val totalOwned = ownedCounts[slot.card.id] ?: 1
+                val unlockedFullArt = totalOwned >= 3
+                val palette = slot.card.rarity.toPalette()
+
+                // Calcul des décalages pour reproduire l'effet d'épaisseur de TCG Pocket
+                val rotationFraction = dragRotationY.value / 65f
+                
+                // Quand rotationY < 0 (swipe vers la gauche, on regarde la tranche droite), 
+                // les cartes à l'arrière doivent se décaler vers la droite (X positif) pour former un éventail.
+                val edgeRevealShiftX = depth * 35f * -rotationFraction
+                val depthScale = 1f - (depth * 0.012f)
+                val currentEjectX = if (isCurrentPage) ejectOffsetX.value else 0f
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = (edgeRevealShiftX + currentEjectX).roundToInt(),
+                                y = 0
+                            )
+                        }
+                        .graphicsLayer {
+                            rotationY = dragRotationY.value
+                            scaleX = depthScale
+                            scaleY = depthScale
+                            cameraDistance = 25f * density
+                        }
+                ) {
+                    // 1. La tranche de la carte (simulée avec une surépaisseur de la couleur d'accent de la rareté)
+                    if (abs(dragRotationY.value) > 2f && !isCurrentPage) {
+                        // On fait déborder le fond coloré du côté où l'on regarde
+                        val edgeProtrusion = if (dragRotationY.value < 0) 5.dp else (-5).dp
+                        Box(
+                            modifier = Modifier
+                                .width(240.dp)
+                                .aspectRatio(240f / 436f)
+                                .offset(x = edgeProtrusion * abs(rotationFraction))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.accent)
                         )
                     }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        onCardTapOrSwipe()
-                    }
-            ) {
-                if (flipRotationY > 90f) {
-                    val displayedBackRarity = if (isGlitching) currentSlot.card.rarity else currentSlot.fakeInitialRarity
-                    CutCardBack(
-                        rarity = displayedBackRarity,
-                        isGlitching = isGlitching
-                    )
-                } else {
+
+                    // 2. La carte au format standard
                     CutCard(
-                        card = currentSlot.card,
+                        card = slot.card,
                         isFullArt = false
                     )
+                    
+                    // 3. Le badge d'obtention
+                    if (isCurrentPage) {
+                        OwnershipBadge(
+                            isNew = isNew,
+                            ownedCount = totalOwned,
+                            unlockedFullArt = unlockedFullArt,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 12.dp, y = (-6).dp)
+                        )
+                    }
                 }
             }
-
-            if (!isFaceDown) {
-                OwnershipBadge(
-                    isNew = isNew,
-                    ownedCount = totalOwned,
-                    unlockedFullArt = unlockedFullArt,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .offset(x = 12.dp, y = (-6).dp)
-                )
-            }
         }
-
-        Text(
-            text = when {
-                isGlitching -> "⚡ RUPTURE DE RARETÉ EN COURS... ⚡"
-                isFaceDown -> "✨ Touchez pour révéler cette carte spéciale ! ✨"
-                currentIndex < pack.slots.lastIndex -> "Touchez ou balayez pour la carte suivante (${currentIndex + 1}/5)"
-                else -> "Touchez pour voir le récapitulatif du pack"
-            },
-            color = if (isFaceDown || isGlitching) Color(0xFFFFF1CF) else Color.White.copy(alpha = 0.65f),
-            fontSize = 13.sp,
-            fontWeight = if (isFaceDown) FontWeight.Bold else FontWeight.Normal
-        )
     }
 }
 
 // =========================================================================
-// 4. DOS DE CARTE "BOBINE CUT"
+// 4. ÉCRAN RÉCAPITULATIF DES 5 CARTES & OUVERTURE EN CHAÎNE
 // =========================================================================
-
-@Composable
-private fun CutCardBack(
-    rarity: CardRarity,
-    isGlitching: Boolean = false
-) {
-    val palette = rarity.toPalette()
-
-    Box(
-        modifier = Modifier
-            .width(240.dp)
-            .aspectRatio(240f / 436f)
-            .shadow(18.dp, RoundedCornerShape(12.dp))
-            .clip(RoundedCornerShape(12.dp))
-            .background(palette.background)
-            .padding(6.dp)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(9.dp))
-                .background(Color(0xFF0C0A12))
-                .border(2.dp, palette.accent.copy(alpha = 0.7f), RoundedCornerShape(9.dp))
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = if (isGlitching) "SURCHARGE !" else "CARTE MYSTÈRE",
-                color = palette.accent,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp
-            )
-
-            Box(
-                modifier = Modifier
-                    .size(96.dp)
-                    .clip(CircleShape)
-                    .background(palette.background.copy(alpha = 0.3f))
-                    .border(2.dp, palette.accent, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "CUT",
-                    color = palette.accent,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Black,
-                    fontFamily = FontFamily.Serif
-                )
-            }
-
-            Text(
-                text = rarity.label.uppercase(),
-                color = palette.accent,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 2.sp
-            )
-        }
-    }
-}
 
 @Composable
 private fun OwnershipBadge(

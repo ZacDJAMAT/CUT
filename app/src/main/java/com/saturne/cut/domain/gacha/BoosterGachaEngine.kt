@@ -3,31 +3,10 @@ package com.saturne.cut.domain.gacha
 import com.saturne.cut.data.repository.CardWeight
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.model.CutCardModel
+import com.saturne.cut.domain.gacha.model.BoosterPackResult
+import com.saturne.cut.domain.gacha.model.DrawnCardSlot
+import com.saturne.cut.domain.gacha.model.PlayerGachaState
 import kotlin.random.Random
-
-/**
- * État persistant du joueur.
- */
-data class PlayerGachaState(
-    val totalPacksOpened: Int = 0,
-    val packsSinceLastRare: Int = 0,
-    val packsSinceLastEpic: Int = 0,
-    val ownedCardIds: Set<Int> = emptySet(),
-)
-
-data class DrawnCardSlot(
-    val card: CutCardModel,
-    val startsFaceDown: Boolean,
-    val hasUpgradeGlitch: Boolean,
-    val fakeInitialRarity: CardRarity
-)
-
-data class BoosterPackResult(
-    val slots: List<DrawnCardSlot>,
-    val packGlowRarity: CardRarity,
-    val isGodPack: Boolean,
-    val updatedState: PlayerGachaState
-)
 
 class BoosterGachaEngine {
 

@@ -5,7 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.gacha.BoosterGachaEngine
-import com.saturne.cut.domain.gacha.PlayerGachaState
+import com.saturne.cut.domain.gacha.model.PlayerGachaState
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.model.CutCardModel
 import kotlinx.coroutines.Dispatchers

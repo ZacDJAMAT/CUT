@@ -1,0 +1,204 @@
+package com.saturne.cut.ui.screens.packopening.components
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.saturne.cut.domain.gacha.model.BoosterPackResult
+import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.ui.components.CutCard
+import com.saturne.cut.ui.theme.toPalette
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+@Composable
+fun CardStackRevealView(
+    pack: BoosterPackResult,
+    currentIndex: Int,
+    ownedCounts: Map<String, Int>,
+    newCardIds: Set<String>,
+    onCardTapOrSwipe: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val coroutineScope = rememberCoroutineScope()
+    val dragRotationY = remember { Animatable(0f) }
+    // Clé unique pour currentIndex pour réinitialiser le décalage quand on passe à la carte suivante
+    val ejectOffsetX = remember(currentIndex) { Animatable(0f) }
+    val isEjecting = remember(currentIndex) { mutableStateOf(false) }
+    val screenWidth = LocalContext.current.resources.displayMetrics.widthPixels.toFloat()
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            pack.slots.forEachIndexed { index, slot ->
+                val dotColor = if (index <= currentIndex) {
+                    slot.card.rarity.toPalette().accent
+                } else {
+                    Color.White.copy(alpha = 0.2f)
+                }
+                Box(
+                    modifier = Modifier
+                        .size(if (index == currentIndex) 10.dp else 7.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+            }
+        }
+
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .height(470.dp)
+                .fillMaxWidth()
+                .pointerInput(currentIndex) {
+                    detectDragGestures(
+                        onDragEnd = {
+                            coroutineScope.launch {
+                                dragRotationY.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 300f))
+                            }
+                        },
+                        onDragCancel = {
+                            coroutineScope.launch {
+                                dragRotationY.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 300f))
+                            }
+                        },
+                        onDrag = { change, dragAmount ->
+                            change.consume()
+                            coroutineScope.launch {
+                                // Contrôle de la rotation avec le swipe horizontal
+                                val newRot = (dragRotationY.value + dragAmount.x * 0.4f).coerceIn(-65f, 65f)
+                                dragRotationY.snapTo(newRot)
+                            }
+                        }
+                    )
+                }
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    // Éjection permise UNIQUEMENT si le paquet est quasiment de face et non en cours d'éjection
+                    if (abs(dragRotationY.value) < 10f && currentIndex < pack.slots.size) {
+                        if (isEjecting.value) return@clickable
+                        isEjecting.value = true
+                        
+                        val isCurrentCardNew = newCardIds.contains(pack.slots[currentIndex].card.id)
+                        val duration = if (isCurrentCardNew) 400 else 100
+                        
+                        coroutineScope.launch {
+                            ejectOffsetX.animateTo(-screenWidth - 100f, tween(duration, easing = FastOutSlowInEasing))
+                            onCardTapOrSwipe()
+                        }
+                    }
+                }
+        ) {
+            // Dessin des cartes : de la plus profonde (lastIndex) à la carte actuelle (currentIndex)
+            for (i in pack.slots.lastIndex downTo currentIndex) {
+                val slot = pack.slots[i]
+                val depth = i - currentIndex
+                val isCurrentPage = (i == currentIndex)
+                
+                val isNew = newCardIds.contains(slot.card.id)
+                val totalOwned = ownedCounts[slot.card.id] ?: 1
+                val unlockedFullArt = totalOwned >= 3
+                val palette = slot.card.rarity.toPalette()
+
+                // Calcul des décalages pour reproduire l'effet d'épaisseur de TCG Pocket
+                val rotationFraction = dragRotationY.value / 65f
+                
+                // Quand rotationY < 0 (swipe vers la gauche, on regarde la tranche droite), 
+                // les cartes à l'arrière doivent se décaler vers la droite (X positif) pour former un éventail.
+                val edgeRevealShiftX = depth * 35f * -rotationFraction
+                val depthScale = 1f - (depth * 0.012f)
+                val currentEjectX = if (isCurrentPage) ejectOffsetX.value else 0f
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = (edgeRevealShiftX + currentEjectX).roundToInt(),
+                                y = 0
+                            )
+                        }
+                        .graphicsLayer {
+                            rotationY = dragRotationY.value
+                            scaleX = depthScale
+                            scaleY = depthScale
+                            cameraDistance = 25f * density
+                        }
+                ) {
+                    // 1. La tranche de la carte (simulée avec une surépaisseur de la couleur d'accent de la rareté)
+                    if (abs(dragRotationY.value) > 2f && !isCurrentPage) {
+                        // On fait déborder le fond coloré du côté où l'on regarde
+                        val edgeProtrusion = if (dragRotationY.value < 0) 5.dp else (-5).dp
+                        Box(
+                            modifier = Modifier
+                                .width(240.dp)
+                                .aspectRatio(240f / 436f)
+                                .offset(x = edgeProtrusion * abs(rotationFraction))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.accent)
+                        )
+                    }
+
+                    // 2. La carte au format standard
+                    CutCard(
+                        card = slot.card,
+                        isFullArt = false
+                    )
+                    
+                    // 3. Le badge d'obtention
+                    if (isCurrentPage) {
+                        OwnershipBadge(
+                            isNew = isNew,
+                            ownedCount = totalOwned,
+                            unlockedFullArt = unlockedFullArt,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 12.dp, y = (-6).dp)
+                        )
+                    }
+                }
+            }
+        }
+
+    }
+}

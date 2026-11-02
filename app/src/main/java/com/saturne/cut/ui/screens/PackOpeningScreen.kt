@@ -17,6 +17,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +74,9 @@ fun PackOpeningScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        // HUD (Compteur & Pity) affiché PAR-DESSUS le contenu principal
+        var isInteracting by remember { mutableStateOf(false) }
+
         when (state.phase) {
             PackPhase.LOADING_POOL -> {
                 Column(
@@ -130,6 +136,9 @@ fun PackOpeningScreen(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         viewModel.nextCardOrSummary()
                     },
+                    onInteractionChange = { interacting ->
+                        isInteracting = interacting
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -151,18 +160,23 @@ fun PackOpeningScreen(
             }
         }
         
-        // HUD (Compteur & Pity) affiché PAR-DESSUS le contenu principal
-        TopGachaHud(
-            playerState = state.playerState,
-            showSkip = state.phase == PackPhase.CARD_REVEAL,
-            onSkip = {
-                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                viewModel.skipToSummary()
-            },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .statusBarsPadding()
-        )
+        androidx.compose.animation.AnimatedVisibility(
+            visible = !isInteracting,
+            enter = androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            TopGachaHud(
+                playerState = state.playerState,
+                showSkip = state.phase == PackPhase.CARD_REVEAL,
+                onSkip = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    viewModel.skipToSummary()
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+            )
+        }
     }
 }

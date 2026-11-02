@@ -107,13 +107,5 @@ fun SealedBoosterPackView(
                 modifier = Modifier
             )
         }
-        
-        Text(
-            text = "TOUCHEZ POUR OUVRIR LE BOOSTER",
-            color = Color.White.copy(alpha = 0.65f),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 1.2.sp
-        )
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +25,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -32,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
@@ -52,6 +56,7 @@ fun CardStackRevealView(
     ownedCounts: Map<String, Int>,
     newCardIds: Set<String>,
     onCardTapOrSwipe: () -> Unit,
+    onInteractionChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -60,10 +65,24 @@ fun CardStackRevealView(
     val ejectOffsetX = remember(currentIndex) { Animatable(0f) }
     val isEjecting = remember(currentIndex) { mutableStateOf(false) }
     val screenWidth = LocalContext.current.resources.displayMetrics.widthPixels.toFloat()
+    var isPointerDown by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val down = event.changes.any { it.pressed }
+                        if (isPointerDown != down) {
+                            isPointerDown = down
+                            onInteractionChange(down)
+                        }
+                    }
+                }
+            }
+            .background(if (isPointerDown) Color(0xFF0A090F).copy(alpha = 0.95f) else Color.Transparent)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
@@ -85,23 +104,27 @@ fun CardStackRevealView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            pack.slots.forEachIndexed { index, slot ->
-                val dotColor = if (index <= currentIndex) {
-                    slot.card.rarity.toPalette().accent
-                } else {
-                    Color.White.copy(alpha = 0.2f)
+        if (!isPointerDown) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                pack.slots.forEachIndexed { index, slot ->
+                    val dotColor = if (index <= currentIndex) {
+                        slot.card.rarity.toPalette().accent
+                    } else {
+                        Color.White.copy(alpha = 0.2f)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(if (index == currentIndex) 10.dp else 7.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                    )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(if (index == currentIndex) 10.dp else 7.dp)
-                        .clip(CircleShape)
-                        .background(dotColor)
-                )
             }
+        } else {
+            Spacer(modifier = Modifier.height(10.dp))
         }
 
         Box(
@@ -114,19 +137,19 @@ fun CardStackRevealView(
                     detectDragGestures(
                         onDragEnd = {
                             coroutineScope.launch {
-                                dragRotationY.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 300f))
+                                dragRotationY.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 150f))
                             }
                         },
                         onDragCancel = {
                             coroutineScope.launch {
-                                dragRotationY.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 300f))
+                                dragRotationY.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 150f))
                             }
                         },
-                        onDrag = { change, dragAmount ->
+        onDrag = { change, dragAmount ->
                             change.consume()
                             coroutineScope.launch {
                                 // Contrôle de la rotation avec le swipe horizontal
-                                val newRot = (dragRotationY.value + dragAmount.x * 0.4f).coerceIn(-65f, 65f)
+                                val newRot = (dragRotationY.value + dragAmount.x * 0.12f).coerceIn(-65f, 65f)
                                 dragRotationY.snapTo(newRot)
                             }
                         }
@@ -149,8 +172,8 @@ fun CardStackRevealView(
                 
                 // Quand rotationY < 0 (swipe vers la gauche, on regarde la tranche droite), 
                 // les cartes à l'arrière doivent se décaler vers la droite (X positif) pour former un éventail.
-                val edgeRevealShiftX = depth * 35f * -rotationFraction
-                val depthScale = 1f - (depth * 0.012f)
+                val edgeRevealShiftX = depth * 12f * -rotationFraction
+                val depthScale = 1f - (depth * 0.005f)
                 val currentEjectX = if (isCurrentPage) ejectOffsetX.value else 0f
 
                 Box(
@@ -172,7 +195,7 @@ fun CardStackRevealView(
                     // 1. La tranche de la carte (simulée avec une surépaisseur de la couleur d'accent de la rareté)
                     if (abs(dragRotationY.value) > 2f) {
                         // On fait déborder le fond coloré du côté où l'on regarde
-                        val edgeProtrusion = if (dragRotationY.value < 0) 5.dp else (-5).dp
+                        val edgeProtrusion = if (dragRotationY.value < 0) 3.dp else (-3).dp
                         Box(
                             modifier = Modifier
                                 .width(240.dp)
@@ -189,8 +212,8 @@ fun CardStackRevealView(
                         isFullArt = false
                     )
                     
-                    // 3. Le badge d'obtention
-                    if (isCurrentPage) {
+                    // 3. Le badge d'obtention (affiché uniquement s'il n'y a pas d'interaction)
+                    if (isCurrentPage && !isPointerDown) {
                         OwnershipBadge(
                             isNew = isNew,
                             ownedCount = totalOwned,
@@ -203,6 +226,5 @@ fun CardStackRevealView(
                 }
             }
         }
-
     }
 }

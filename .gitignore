@@ -13,3 +13,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Documentation privee du jeu CineClap (bible, regles, workflow)
+/CineClap/
+
+# Agents, skills et commandes Claude prives (non partages)
+/.claude/

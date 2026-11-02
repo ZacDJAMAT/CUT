@@ -50,7 +50,7 @@ object TmdbNetworkClient {
     fun buildPosterUrl(path: String?): String? =
         path?.let { "${IMAGE_BASE_URL}w500$it" }
 
-    /** Construit l'URL complète d'un fond Full Art paysage (780px de large) */
+    /** Construit l'URL complète d'un fond paysage (780px de large) */
     fun buildBackdropUrl(path: String?): String? =
         path?.let { "${IMAGE_BASE_URL}w780$it" }
 }

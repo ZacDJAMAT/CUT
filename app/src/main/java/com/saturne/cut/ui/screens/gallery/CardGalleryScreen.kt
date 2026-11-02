@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
@@ -43,7 +42,6 @@ fun CardGalleryScreen(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val filters by viewModel.filterState.collectAsState()
 
-    var isFullArtMode by remember { mutableStateOf(false) }
     var activeSheet by remember { mutableStateOf(ActiveBottomSheet.NONE) }
 
     Column(
@@ -59,10 +57,6 @@ fun CardGalleryScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("CUT · Galerie", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Full Art", color = Color.White.copy(0.7f), fontSize = 12.sp, modifier = Modifier.padding(end = 8.dp))
-                Switch(checked = isFullArtMode, onCheckedChange = { isFullArtMode = it })
-            }
         }
 
         // --- 2. BARRE DE RECHERCHE ---
@@ -161,11 +155,10 @@ fun CardGalleryScreen(
                     ) {
                         items(
                             items = currentState.cards,
-                            key = { it.id },
-                            span = { GridItemSpan(if (isFullArtMode) 2 else 1) }
+                            key = { it.id }
                         ) { card ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CutCard(card = card, isFullArt = isFullArtMode, modifier = Modifier.fillMaxWidth())
+                                CutCard(card = card, modifier = Modifier.fillMaxWidth())
                                 if (filters.showNotorietyScore && card.notorietyScore != null) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(

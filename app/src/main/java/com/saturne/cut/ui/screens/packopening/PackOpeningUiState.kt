@@ -19,6 +19,6 @@ data class PackOpeningUiState(
     val currentCardIndex: Int = 0,
     val isCurrentCardFaceDown: Boolean = false,
     val isGlitchUpgrading: Boolean = false,
-    val ownedCounts: Map<String, Int> = emptyMap(), // Compte les doublons pour débloquer le Full Art
+    val ownedCounts: Map<String, Int> = emptyMap(), // Compte les doublons
     val newCardIdsInCurrentPack: Set<String> = emptySet()
 )

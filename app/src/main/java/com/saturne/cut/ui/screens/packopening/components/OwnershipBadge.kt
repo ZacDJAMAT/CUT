@@ -19,19 +19,10 @@ import androidx.compose.ui.unit.sp
 fun OwnershipBadge(
     isNew: Boolean,
     ownedCount: Int,
-    unlockedFullArt: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = when {
-        unlockedFullArt -> Color(0xFFBF9A4A)
-        isNew -> Color(0xFF2E7D32)
-        else -> Color(0xFF373547)
-    }
-    val text = when {
-        unlockedFullArt -> "★ FULL ART DÉBLOQUÉ (x$ownedCount)"
-        isNew -> "NOUVEAU !"
-        else -> "DOUBLON ($ownedCount/3 Full Art)"
-    }
+    val bgColor = if (isNew) Color(0xFF2E7D32) else Color(0xFF373547)
+    val text = if (isNew) "NOUVEAU !" else "DOUBLON ($ownedCount)"
 
     Box(
         modifier = modifier

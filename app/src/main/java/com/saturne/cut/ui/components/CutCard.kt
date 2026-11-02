@@ -43,26 +43,20 @@ import com.saturne.cut.ui.theme.toPalette
 
 /**
  * Composant principal représentant une carte du jeu CUT.
- * Supporte le mode portrait (Ticket de cinéma) et le mode paysage (Full Art),
+ * Supporte le mode portrait (Ticket de cinéma),
  * ainsi que l'inclinaison 3D interactive au toucher.
  */
 @Composable
 fun CutCard(
     card: CutCardModel,
     modifier: Modifier = Modifier,
-    isFullArt: Boolean = false
 ) {
     val palette = remember(card.rarity) { card.rarity.toPalette() }
 
-    val cardModifier = if (isFullArt) {
-        modifier
-            .width(360.dp)
-            .aspectRatio(436f / 240f)
-    } else {
-        modifier
+    val cardModifier = modifier
             .width(240.dp)
             .aspectRatio(240f / 436f)
-    }
+
 
     Box(
         modifier = cardModifier
@@ -71,11 +65,8 @@ fun CutCard(
             .background(palette.background)
             .padding(4.dp)
     ) {
-        if (isFullArt) {
-            FullArtCardContent(card = card, palette = palette)
-        } else {
-            StandardCardContent(card = card, palette = palette)
-        }
+        StandardCardContent(card = card, palette = palette)
+
     }
 }
 
@@ -95,7 +86,7 @@ private fun StandardCardContent(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         // En-tête (Catégorie + Année + Rareté)
-        CardHeader(card = card, palette = palette, isFullArt = false)
+        CardHeader(card = card, palette = palette)
 
         // Titre & Record Mythique
         CardTitleBlock(card = card, palette = palette)
@@ -120,77 +111,6 @@ private fun StandardCardContent(
 }
 
 // =========================================================================
-// 2. MODE FULL ART : DESIGN PAYSAGE & GLASSMORPHISM
-// =========================================================================
-@Composable
-private fun FullArtCardContent(
-    card: CutCardModel,
-    palette: RarityPalette
-) {
-    val artUrl = card.backdropUrl ?: card.imageUrl
-    val isPosterOnly = card.backdropUrl == null && card.imageUrl != null
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .clip(RoundedCornerShape(9.dp))
-            .background(palette.background)
-    ) {
-        // Arrière-plan flouté si on n'a qu'une affiche portrait
-        if (isPosterOnly && artUrl != null) {
-            AsyncImage(
-                model = artUrl,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .blur(22.dp)
-            )
-        }
-
-        // Image principale plein cadre
-        if (artUrl != null) {
-            AsyncImage(
-                model = artUrl,
-                contentDescription = card.name,
-                contentScale = if (isPosterOnly) ContentScale.Fit else ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            NoImagePlaceholder()
-        }
-
-        // En-tête flottant (Badges effet verre dépoli)
-        CardHeader(
-            card = card,
-            palette = palette,
-            isFullArt = true,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .padding(8.dp)
-        )
-
-        // Talon flottant en bas (Glassmorphism)
-        Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(8.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0x570E0C14))
-                .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
-                .padding(vertical = 8.dp, horizontal = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            CardTitleBlock(card = card, palette = palette, compact = true)
-            MetadataDetails(card = card, accentColor = palette.accent)
-        }
-    }
-}
-
-// =========================================================================
 // SOUS-COMPOSANTS MODULAIRES (BONNES PRATIQUES)
 // =========================================================================
 
@@ -198,19 +118,8 @@ private fun FullArtCardContent(
 private fun CardHeader(
     card: CutCardModel,
     palette: RarityPalette,
-    isFullArt: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val pillModifier = if (isFullArt) {
-        Modifier
-            .clip(RoundedCornerShape(50))
-            .background(Color(0x570E0C14))
-            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
-            .padding(horizontal = 8.dp, vertical = 4.dp)
-    } else {
-        Modifier
-    }
-
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -219,7 +128,7 @@ private fun CardHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Catégorie + Année
-        Row(modifier = pillModifier, verticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = card.kind.label.uppercase(),
                 color = palette.accent,
@@ -239,7 +148,7 @@ private fun CardHeader(
 
         // Losange lumineux + Rareté
         Row(
-            modifier = pillModifier,
+            modifier = Modifier,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -586,21 +495,3 @@ private fun CutCardStandardPreview() {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF121212, widthDp = 420, name = "Carte Full Art (Paysage)")
-@Composable
-private fun CutCardFullArtPreview() {
-    Box(modifier = Modifier.padding(16.dp)) {
-        CutCard(
-            card = CutCardModel(
-                id = "3",
-                name = "Breaking Bad",
-                kind = CardKind.SERIES,
-                rarity = CardRarity.MYTHIC,
-                subtitle = "2008",
-                director = "Vince Gilligan",
-                mythRecord = "Série la mieux notée au Guinness des records"
-            ),
-            isFullArt = true
-        )
-    }
-}

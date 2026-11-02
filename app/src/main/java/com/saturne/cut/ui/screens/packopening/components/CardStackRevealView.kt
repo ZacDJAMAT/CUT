@@ -164,7 +164,6 @@ fun CardStackRevealView(
                 
                 val isNew = newCardIds.contains(slot.card.id)
                 val totalOwned = ownedCounts[slot.card.id] ?: 1
-                val unlockedFullArt = totalOwned >= 3
                 val palette = slot.card.rarity.toPalette()
 
                 // Calcul des décalages pour reproduire l'effet d'épaisseur de TCG Pocket
@@ -208,8 +207,7 @@ fun CardStackRevealView(
 
                     // 2. La carte au format standard
                     CutCard(
-                        card = slot.card,
-                        isFullArt = false
+                        card = slot.card
                     )
                     
                     // 3. Le badge d'obtention (affiché uniquement s'il n'y a pas d'interaction)
@@ -217,7 +215,6 @@ fun CardStackRevealView(
                         OwnershipBadge(
                             isNew = isNew,
                             ownedCount = totalOwned,
-                            unlockedFullArt = unlockedFullArt,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .offset(x = 12.dp, y = (-6).dp)

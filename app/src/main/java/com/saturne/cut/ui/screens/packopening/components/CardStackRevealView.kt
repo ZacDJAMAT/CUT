@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -60,9 +62,28 @@ fun CardStackRevealView(
     val screenWidth = LocalContext.current.resources.displayMetrics.widthPixels.toFloat()
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxSize()
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null
+            ) {
+                // Éjection permise UNIQUEMENT si le paquet est quasiment de face et non en cours d'éjection
+                if (abs(dragRotationY.value) < 10f && currentIndex < pack.slots.size) {
+                    if (isEjecting.value) return@clickable
+                    isEjecting.value = true
+                    
+                    val isCurrentCardNew = newCardIds.contains(pack.slots[currentIndex].card.id)
+                    val duration = if (isCurrentCardNew) 400 else 100
+                    
+                    coroutineScope.launch {
+                        ejectOffsetX.animateTo(-screenWidth - 100f, tween(duration, easing = FastOutSlowInEasing))
+                        onCardTapOrSwipe()
+                    }
+                }
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.Center
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -88,6 +109,7 @@ fun CardStackRevealView(
             modifier = Modifier
                 .height(470.dp)
                 .fillMaxWidth()
+                .padding(vertical = 18.dp)
                 .pointerInput(currentIndex) {
                     detectDragGestures(
                         onDragEnd = {
@@ -109,24 +131,6 @@ fun CardStackRevealView(
                             }
                         }
                     )
-                }
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
-                    // Éjection permise UNIQUEMENT si le paquet est quasiment de face et non en cours d'éjection
-                    if (abs(dragRotationY.value) < 10f && currentIndex < pack.slots.size) {
-                        if (isEjecting.value) return@clickable
-                        isEjecting.value = true
-                        
-                        val isCurrentCardNew = newCardIds.contains(pack.slots[currentIndex].card.id)
-                        val duration = if (isCurrentCardNew) 400 else 100
-                        
-                        coroutineScope.launch {
-                            ejectOffsetX.animateTo(-screenWidth - 100f, tween(duration, easing = FastOutSlowInEasing))
-                            onCardTapOrSwipe()
-                        }
-                    }
                 }
         ) {
             // Dessin des cartes : de la plus profonde (lastIndex) à la carte actuelle (currentIndex)
@@ -166,7 +170,7 @@ fun CardStackRevealView(
                         }
                 ) {
                     // 1. La tranche de la carte (simulée avec une surépaisseur de la couleur d'accent de la rareté)
-                    if (abs(dragRotationY.value) > 2f && !isCurrentPage) {
+                    if (abs(dragRotationY.value) > 2f) {
                         // On fait déborder le fond coloré du côté où l'on regarde
                         val edgeProtrusion = if (dragRotationY.value < 0) 5.dp else (-5).dp
                         Box(

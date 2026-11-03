@@ -74,6 +74,7 @@ class PackOpeningViewModel(
                 currentCardIndex = 0,
                 isCurrentCardFaceDown = false,
                 isGlitchUpgrading = false,
+                isAutoSkipping = false,
                 ownedCounts = updatedCounts,
                 newCardIdsInCurrentPack = newlyDiscovered
             )
@@ -89,7 +90,8 @@ class PackOpeningViewModel(
             phase = PackPhase.CARD_REVEAL,
             currentCardIndex = 0,
             isCurrentCardFaceDown = false,
-            isGlitchUpgrading = false
+            isGlitchUpgrading = false,
+            isAutoSkipping = false
         )
     }
 
@@ -108,14 +110,18 @@ class PackOpeningViewModel(
                 isGlitchUpgrading = false
             )
         } else {
-            _uiState.value = state.copy(phase = PackPhase.SUMMARY)
+            _uiState.value = state.copy(phase = PackPhase.SUMMARY, isAutoSkipping = false)
         }
     }
 
     /**
-     * Bouton Skip Rapide : va directement au récapitulatif des 5 cartes.
+     * Bouton Skip Rapide : va directement au récapitulatif des 5 cartes avec une animation d'éjection.
      */
     fun skipToSummary() {
-        _uiState.value = _uiState.value.copy(phase = PackPhase.SUMMARY)
+        if (_uiState.value.phase == PackPhase.CARD_REVEAL) {
+            _uiState.value = _uiState.value.copy(isAutoSkipping = true)
+        } else {
+            _uiState.value = _uiState.value.copy(phase = PackPhase.SUMMARY)
+        }
     }
 }

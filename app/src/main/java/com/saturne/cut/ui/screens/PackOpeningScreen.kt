@@ -130,6 +130,7 @@ fun PackOpeningScreen(
                 CardStackRevealView(
                     pack = pack,
                     currentIndex = state.currentCardIndex,
+                    isAutoSkipping = state.isAutoSkipping,
                     ownedCounts = state.ownedCounts,
                     newCardIds = state.newCardIdsInCurrentPack,
                     onCardTapOrSwipe = {
@@ -168,7 +169,7 @@ fun PackOpeningScreen(
         ) {
             TopGachaHud(
                 playerState = state.playerState,
-                showSkip = state.phase == PackPhase.CARD_REVEAL,
+                showSkip = state.phase == PackPhase.CARD_REVEAL && !state.isAutoSkipping,
                 onSkip = {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     viewModel.skipToSummary()

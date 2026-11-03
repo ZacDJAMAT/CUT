@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.packopening.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -53,6 +55,7 @@ import kotlin.math.roundToInt
 fun CardStackRevealView(
     pack: BoosterPackResult,
     currentIndex: Int,
+    isAutoSkipping: Boolean,
     ownedCounts: Map<String, Int>,
     newCardIds: Set<String>,
     onCardTapOrSwipe: () -> Unit,
@@ -66,6 +69,17 @@ fun CardStackRevealView(
     val isEjecting = remember(currentIndex) { mutableStateOf(false) }
     val screenWidth = LocalContext.current.resources.displayMetrics.widthPixels.toFloat()
     var isPointerDown by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isAutoSkipping, currentIndex) {
+        if (isAutoSkipping && currentIndex < pack.slots.size) {
+            isEjecting.value = true
+            ejectOffsetX.animateTo(
+                targetValue = -screenWidth - 100f,
+                animationSpec = tween(durationMillis = 200, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+            )
+            onCardTapOrSwipe()
+        }
+    }
 
     Column(
         modifier = modifier
@@ -87,10 +101,16 @@ fun CardStackRevealView(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
+                if (isAutoSkipping) return@clickable
+                
                 // Éjection permise UNIQUEMENT si le paquet est quasiment de face et non en cours d'éjection
                 if (abs(dragRotationY.value) < 10f && currentIndex < pack.slots.size) {
                     if (isEjecting.value) return@clickable
                     isEjecting.value = true
+                    
+                    coroutineScope.launch {
+                        dragRotationY.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 150f))
+                    }
                     
                     val isCurrentCardNew = newCardIds.contains(pack.slots[currentIndex].card.id)
                     val duration = if (isCurrentCardNew) 400 else 100
@@ -134,10 +154,29 @@ fun CardStackRevealView(
                 .fillMaxWidth()
                 .padding(vertical = 18.dp)
                 .pointerInput(currentIndex) {
+                    val velocityTracker = VelocityTracker()
                     detectDragGestures(
+                        onDragStart = { 
+                            velocityTracker.resetTracking() 
+                        },
                         onDragEnd = {
+                            val velocity = velocityTracker.calculateVelocity().x
+                            
+                            // On remet systématiquement le paquet de face dès qu'on relâche
                             coroutineScope.launch {
                                 dragRotationY.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 150f))
+                            }
+
+                            if (abs(velocity) > 800f && currentIndex < pack.slots.size && !isEjecting.value && !isAutoSkipping) {
+                                isEjecting.value = true
+                                val isCurrentCardNew = newCardIds.contains(pack.slots[currentIndex].card.id)
+                                val duration = if (isCurrentCardNew) 400 else 150
+                                val targetX = if (velocity > 0) screenWidth + 100f else -screenWidth - 100f
+                                
+                                coroutineScope.launch {
+                                    ejectOffsetX.animateTo(targetX, tween(duration, easing = FastOutSlowInEasing))
+                                    onCardTapOrSwipe()
+                                }
                             }
                         },
                         onDragCancel = {
@@ -145,8 +184,10 @@ fun CardStackRevealView(
                                 dragRotationY.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 150f))
                             }
                         },
-        onDrag = { change, dragAmount ->
+                        onDrag = { change, dragAmount ->
+                            if (isAutoSkipping) return@detectDragGestures
                             change.consume()
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
                             coroutineScope.launch {
                                 // Contrôle de la rotation avec le swipe horizontal
                                 val newRot = (dragRotationY.value + dragAmount.x * 0.12f).coerceIn(-65f, 65f)

@@ -26,8 +26,13 @@ data class GalleryFilterState(
     val showNotorietyScore: Boolean = false
 )
 
+data class GalleryCard(
+    val card: CutCardModel,
+    val count: Int
+)
+
 sealed interface GalleryUiState {
     data object Loading : GalleryUiState
-    data class Success(val cards: List<CutCardModel>) : GalleryUiState
+    data class Success(val cards: List<GalleryCard>) : GalleryUiState
     data class Error(val message: String) : GalleryUiState
 }

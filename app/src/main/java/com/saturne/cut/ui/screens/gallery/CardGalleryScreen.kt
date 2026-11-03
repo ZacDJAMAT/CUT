@@ -34,8 +34,8 @@ import com.saturne.cut.ui.components.CutCard
 @Composable
 fun CardGalleryScreen(
     viewModel: CardGalleryViewModel = run {
-        val appContext = LocalContext.current.applicationContext
-        viewModel { CardGalleryViewModel(LocalCardRepository(appContext)) }
+        val appContext = LocalContext.current.applicationContext as android.app.Application
+        viewModel { CardGalleryViewModel(appContext) }
     }
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -155,19 +155,27 @@ fun CardGalleryScreen(
                     ) {
                         items(
                             items = currentState.cards,
-                            key = { it.id }
-                        ) { card ->
+                            key = { it.card.id }
+                        ) { galleryCard ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CutCard(card = card, modifier = Modifier.fillMaxWidth())
-                                if (filters.showNotorietyScore && card.notorietyScore != null) {
+                                CutCard(card = galleryCard.card, modifier = Modifier.fillMaxWidth())
+                                if (filters.showNotorietyScore && galleryCard.card.notorietyScore != null) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
-                                        text = "Score : ${String.format("%.2f", card.notorietyScore)}",
+                                        text = "Score : ${String.format("%.2f", galleryCard.card.notorietyScore)}",
                                         color = Color.White.copy(alpha = 0.5f),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Medium
                                     )
                                 }
+                                // Affichage du nombre d'exemplaires possédés
+                                Spacer(modifier = Modifier.height(2.dp))
+                                Text(
+                                    text = "x${galleryCard.count}",
+                                    color = Color.White.copy(alpha = 0.8f),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
                     }

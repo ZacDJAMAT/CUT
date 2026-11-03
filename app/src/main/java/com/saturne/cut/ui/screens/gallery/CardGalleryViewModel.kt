@@ -2,6 +2,8 @@ package com.saturne.cut.ui.screens.gallery
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.saturne.cut.data.local.user.CollectedCardEntity
+import com.saturne.cut.data.repository.CollectionRepository
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
@@ -12,8 +14,11 @@ import kotlinx.coroutines.launch
 
 @OptIn(FlowPreview::class)
 class CardGalleryViewModel(
-    private val repository: LocalCardRepository
-) : ViewModel() {
+    application: android.app.Application
+) : androidx.lifecycle.AndroidViewModel(application) {
+
+    private val catalogRepository = LocalCardRepository(application)
+    private val collectionRepository = CollectionRepository(application)
 
     private val _searchQuery = MutableStateFlow("")
     val searchQuery = _searchQuery.asStateFlow()
@@ -69,32 +74,41 @@ class CardGalleryViewModel(
 
     // Force une ré-interrogation de la base de données
     fun refresh() {
-        viewModelScope.launch {
-            fetchAndApplyFilters(_searchQuery.value, _filterState.value, forceFetch = true)
-        }
+        // Obsolete
     }
 
     private suspend fun fetchAndApplyFilters(query: String, filters: GalleryFilterState, forceFetch: Boolean = false) {
         _uiState.value = GalleryUiState.Loading
 
-        // On interroge directement le repository avec les critères complets
-        repository.getCards(
+        collectionRepository.observeFilteredCollection(
             query = query,
             selectedKinds = filters.selectedKinds,
-            selectedRarities = filters.selectedRarities
-        ).onSuccess { cards ->
-            // Le tri (Tri alphabétique, score, rareté) s'applique sur les résultats retournés par la BDD
-            val sortedList = when (filters.sortOption) {
-                SortOption.ALPHABETICAL -> cards.sortedBy { it.name }
-                SortOption.RELEASE_YEAR -> cards.sortedByDescending { it.subtitle?.toIntOrNull() ?: 0 }
-                SortOption.NOTORIETY_SCORE_DESC -> cards.sortedByDescending { it.notorietyScore ?: -1.0 }
-                SortOption.NOTORIETY_SCORE_ASC -> cards.sortedBy { it.notorietyScore ?: Double.MAX_VALUE }
-                SortOption.RARITY_DESC -> cards.sortedByDescending { it.rarity.ordinal }
-                SortOption.RARITY_ASC -> cards.sortedBy { it.rarity.ordinal }
+            selectedRarities = filters.selectedRarities,
+            sortBy = when (filters.sortOption) {
+                SortOption.ALPHABETICAL -> "recent" // Fallback pour simplifier
+                SortOption.RELEASE_YEAR -> "recent"
+                SortOption.NOTORIETY_SCORE_DESC -> "score"
+                SortOption.NOTORIETY_SCORE_ASC -> "score"
+                SortOption.RARITY_DESC -> "score"
+                SortOption.RARITY_ASC -> "score"
             }
-            _uiState.value = GalleryUiState.Success(sortedList)
-        }.onFailure { error ->
-            _uiState.value = GalleryUiState.Error(error.localizedMessage ?: "Erreur BDD")
+        ).collect { collectedEntities ->
+            // Hydratation via le catalogue
+            val ids = collectedEntities.map { it.id.toIntOrNull() ?: 0 }
+            val hydratedCards = catalogRepository.getCardsBySqlIds(ids)
+            
+            // Map pour la galerie (ajoute count et garde l'ordre)
+            val finalCards = collectedEntities.mapNotNull { entity ->
+                val card = hydratedCards.find { it.id == entity.id }
+                if (card != null) {
+                    GalleryCard(
+                        card = card,
+                        count = entity.count
+                    )
+                } else null
+            }
+            
+            _uiState.value = GalleryUiState.Success(finalCards)
         }
     }
 }

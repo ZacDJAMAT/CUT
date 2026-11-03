@@ -1,0 +1,33 @@
+package com.saturne.cut.data.local.user
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+/**
+ * Représente une carte possédée par l'utilisateur.
+ * Les informations de base sont dupliquées (dénormalisées) ici pour permettre
+ * un filtrage et un tri ultra-rapide sans avoir besoin de faire des JOIN avec
+ * la base de données catalogue (qui se trouve dans un autre fichier .db).
+ */
+@Entity(tableName = "collected_cards")
+data class CollectedCardEntity(
+    @PrimaryKey val id: String, // Correspond au TMDB ID sous forme de string, ou à l'ID interne de CutDatabase
+    
+    val count: Int,
+    
+    @ColumnInfo(name = "acquired_at")
+    val acquiredAt: Long,
+    
+    // Champs dénormalisés pour le tri et le filtrage direct dans UserDatabase
+    @ColumnInfo(name = "media_type")
+    val mediaType: Int, // Correspond à MediaTypeCode (0 = MOVIE, 1 = TV, 2 = PERSON)
+    
+    @ColumnInfo(name = "rarity_id")
+    val rarityId: Int, // Correspond à l'ordinal de CardRarity + 1
+    
+    @ColumnInfo(name = "notoriety_score")
+    val notorietyScore: Double,
+    
+    val title: String // Pour la recherche textuelle
+)

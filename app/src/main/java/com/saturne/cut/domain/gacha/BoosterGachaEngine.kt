@@ -101,9 +101,9 @@ class BoosterGachaEngine {
         val roll = Random.nextFloat() * 100f
         return when {
             roll < 0.01f -> CardRarity.MYTHIC
-            roll < 0.25f -> CardRarity.LEGENDARY
-            roll < 3.00f -> CardRarity.EPIC
-            roll < 10.0f -> CardRarity.RARE
+            roll < 0.75f -> CardRarity.LEGENDARY
+            roll < 8.75f -> CardRarity.EPIC
+            roll < 30.0f -> CardRarity.RARE
             else -> CardRarity.COMMON
         }
     }

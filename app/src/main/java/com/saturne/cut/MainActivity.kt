@@ -10,13 +10,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.LocalActivity
+import androidx.compose.material.icons.filled.SportsKabaddi
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.PackOpeningScreen
+import com.saturne.cut.ui.screens.battle.BattleTestScreen
 import com.saturne.cut.ui.simulator.GachaSimulatorScreen
 import com.saturne.cut.ui.theme.CUTTheme
 
@@ -26,12 +29,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CUTTheme {
-                // currentTab : 0 = Gacha, 1 = Galerie, 2 = Simulateur
+                // currentTab : 0 = Gacha, 1 = Galerie, 2 = Simulateur, 3 = Combat
                 var currentTab by remember { mutableIntStateOf(2) } // <-- Démarre direct sur le simulateur (2)
 
                 Scaffold(
                     bottomBar = {
-                        NavigationBar(
+                        // Pendant l'onglet Combat (3), la barre de navigation est masquée : l'écran de partie
+                        // occupe tout l'écran et a son propre menu « Quitter le mode combat ».
+                        if (currentTab != 3) NavigationBar(
                             containerColor = Color(0xFF14111D),
                             contentColor = Color.White
                         ) {
@@ -53,18 +58,25 @@ class MainActivity : ComponentActivity() {
                                 icon = { Icon(Icons.Default.Analytics, contentDescription = "Tests") },
                                 label = { Text("Tests DEV") }
                             )
+                            NavigationBarItem(
+                                selected = currentTab == 3,
+                                onClick = { currentTab = 3 },
+                                icon = { Icon(Icons.Default.SportsKabaddi, contentDescription = "Combat") },
+                                label = { Text("Combat") }
+                            )
                         }
                     }
                 ) { innerPadding ->
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(bottom = innerPadding.calculateBottomPadding())
+                            .padding(bottom = if (currentTab == 3) 0.dp else innerPadding.calculateBottomPadding())
                     ) {
                         when (currentTab) {
                             0 -> PackOpeningScreen()
                             1 -> CardGalleryScreen()
                             2 -> GachaSimulatorScreen() // <-- Votre nouvel écran de simulation
+                            3 -> BattleTestScreen(onExit = { currentTab = 2 })
                         }
                     }
                 }

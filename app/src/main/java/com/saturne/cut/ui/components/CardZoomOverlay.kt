@@ -28,10 +28,14 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import androidx.compose.foundation.layout.BoxWithConstraints
 import com.saturne.cut.domain.model.CutCardModel
 import kotlinx.coroutines.launch
+
+private val NATIVE_W = 240.dp
+private val NATIVE_H = 436.dp
 
 /** Carte sélectionnée pour l'aperçu en grand, avec sa position d'origine (coordonnées fenêtre). */
 data class ZoomedCard(val card: CutCardModel, val origin: Rect)
@@ -91,16 +95,22 @@ fun CardZoomOverlay(
         contentAlignment = Alignment.Center,
     ) {
         val density = LocalDensity.current
-        val aspect = 240f / 436f
+        val aspect = NATIVE_W.value / NATIVE_H.value
         // La carte occupe au maximum 85 % de la largeur et 85 % de la hauteur disponibles.
         val maxW = maxWidth * 0.85f
         val maxH = maxHeight * 0.85f
         val cardW = minOf(maxW, maxH * aspect)
-        val cardH = cardW / aspect
         val cardWPx = with(density) { cardW.toPx() }
 
+        // La carte est composée exactement à la taille de la carte d'origine (même mise en page,
+        // mêmes retours à la ligne) puis agrandie par une échelle uniforme : c'est la même carte,
+        // en plus grosse.
         val origin = zoomed.origin
-        val startScale = if (origin.width > 0f && cardWPx > 0f) origin.width / cardWPx else 0.5f
+        val layoutWPx = if (origin.width > 0f) origin.width else with(density) { NATIVE_W.toPx() }
+        val layoutW = with(density) { layoutWPx.toDp() }
+        val layoutH = layoutW / aspect
+        val startScale = 1f
+        val endScale = cardWPx / layoutWPx
         val containerCenter = Offset(
             containerOrigin.x + with(density) { maxWidth.toPx() } / 2f,
             containerOrigin.y + with(density) { maxHeight.toPx() } / 2f,
@@ -109,10 +119,10 @@ fun CardZoomOverlay(
 
         Box(
             modifier = Modifier
-                .size(cardW, cardH)
+                .size(layoutW, layoutH)
                 .graphicsLayer {
                     val p = progress.value
-                    val s = lerp(startScale, 1f, p)
+                    val s = lerp(startScale, endScale, p)
                     scaleX = s
                     scaleY = s
                     translationX = lerp(startShift.x, 0f, p)

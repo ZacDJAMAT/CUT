@@ -146,26 +146,30 @@ fun StatBadge(
     val shape = OctagonShape
     val label = (if (kind == StatKind.ATK) "Attaque " else "Points de vie ") + (if (plus) "plus $value" else "$value")
     val text = if (plus) "+$value" else value.toString()
-    Box(
-        modifier = modifier
-            .size(size)
-            .semantics(mergeDescendants = true) { contentDescription = label }
-                ) {
-        BadgeThickness(shape, fill)
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .shadow(elevation = 10.dp, shape = shape, clip = false)
-                .background(badgeFace(fill), shape)
-                .border(1.25.dp, Color.Black.copy(alpha = 0.55f), shape),
-            contentAlignment = Alignment.Center,
-        ) {
-            OutlinedBadgeText(
-                text = text,
-                textColor = Color.White,
-                fontSize = fixedSp(size * (if (text.length > 2) 0.46f else 0.62f)),
-                outlineWidth = size * 0.1f,
-            )
+    EffectBox(
+        size = size,
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = label },
+        // ATK : flamme rouge ; PV : « + » verts flottants
+        flame = if (kind == StatKind.ATK) InfernoFlame else null,
+        sparks = kind == StatKind.PV,
+    ) {
+        Box(modifier = Modifier.size(size)) {
+            BadgeThickness(shape, fill)
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .shadow(elevation = 10.dp, shape = shape, clip = false)
+                    .background(badgeFace(fill), shape)
+                    .border(1.25.dp, Color.Black.copy(alpha = 0.55f), shape),
+                contentAlignment = Alignment.Center,
+            ) {
+                OutlinedBadgeText(
+                    text = text,
+                    textColor = Color.White,
+                    fontSize = fixedSp(size * (if (text.length > 2) 0.46f else 0.62f)),
+                    outlineWidth = size * 0.1f,
+                )
+            }
         }
     }
 }

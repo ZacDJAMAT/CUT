@@ -362,17 +362,23 @@ fun BattleCard(
         // --- COUCHE 2 : Pastilles 3D Pop-out (non rognées, débordant de la carte) ---
         if (!statsOverlay) {
             // Pastille COÛT EN ÉNERGIE (Haut-Gauche), absente sur le plateau (BOARD)
-            if (size != CardSize.BOARD) HexBadge(
-                value = card.cost.toString(),
-                color = BattleColors.Energy,
-                contentDescription = "Coût ${card.cost}",
+            if (size != CardSize.BOARD) EffectBox(
                 size = m.costBadge,
-                shape = CircleShape,
+                flame = ElectricFlame,
+                lightning = true,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .offset(x = -m.popoutOffset, y = -m.popoutOffset * 1.5f)
                     .tiltTowardCenter(dx = -1f, dy = -1f),
-            )
+            ) {
+                HexBadge(
+                    value = card.cost.toString(),
+                    color = BattleColors.Energy,
+                    contentDescription = "Coût ${card.cost}",
+                    size = m.costBadge,
+                    shape = CircleShape,
+                )
+            }
 
             // Pastille HAUT-DROITE :
             // - Réalisateur : bonus PV en vert (DIRECTOR_BONUS)

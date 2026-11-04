@@ -77,6 +77,58 @@ class LocalCardRepository(context: Context) {
         ids.mapNotNull { id -> entitiesById[id]?.toModel() }
     }
 
+    private fun kindsToMediaTypes(kinds: Set<CardKind>): List<Int> = kinds.map { kind ->
+        when (kind) {
+            CardKind.MOVIE -> MediaTypeCode.MOVIE
+            CardKind.SERIES -> MediaTypeCode.TV
+            CardKind.ACTOR, CardKind.DIRECTOR -> MediaTypeCode.PERSON
+        }
+    }
+
+    /** Nombre total de cartes du catalogue correspondant aux filtres. */
+    suspend fun countCatalogCards(
+        query: String,
+        selectedKinds: Set<CardKind>,
+        selectedRarities: Set<CardRarity>
+    ): Int = withContext(Dispatchers.IO) {
+        val mediaTypes = kindsToMediaTypes(selectedKinds)
+        val rarityIds = selectedRarities.map { it.ordinal + 1 }
+        val trimmed = query.trim()
+        db.cardDao().countFilteredCards(
+            query = trimmed,
+            hasQuery = if (trimmed.isNotBlank()) 1 else 0,
+            mediaTypes = mediaTypes.ifEmpty { listOf(-1) },
+            hasTypes = if (mediaTypes.isNotEmpty()) 1 else 0,
+            rarityIds = rarityIds.ifEmpty { listOf(-1) },
+            hasRarities = if (rarityIds.isNotEmpty()) 1 else 0
+        )
+    }
+
+    /** Charge une page du catalogue complet (possédées ou non). */
+    suspend fun getCatalogPage(
+        query: String,
+        selectedKinds: Set<CardKind>,
+        selectedRarities: Set<CardRarity>,
+        sortBy: String,
+        limit: Int,
+        offset: Int
+    ): List<CutCardModel> = withContext(Dispatchers.IO) {
+        val mediaTypes = kindsToMediaTypes(selectedKinds)
+        val rarityIds = selectedRarities.map { it.ordinal + 1 }
+        val trimmed = query.trim()
+        db.cardDao().getFilteredCardsPage(
+            query = trimmed,
+            hasQuery = if (trimmed.isNotBlank()) 1 else 0,
+            mediaTypes = mediaTypes.ifEmpty { listOf(-1) },
+            hasTypes = if (mediaTypes.isNotEmpty()) 1 else 0,
+            rarityIds = rarityIds.ifEmpty { listOf(-1) },
+            hasRarities = if (rarityIds.isNotEmpty()) 1 else 0,
+            sortBy = sortBy,
+            limit = limit,
+            offset = offset
+        ).map { it.toModel() }
+    }
+
     /**
      * Recherche et filtrage unifiés directement dans la base de données SQLite.
      * Si un filtre est vide (null), il est ignoré par la base.

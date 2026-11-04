@@ -67,7 +67,10 @@ class CollectionRepository(context: Context) {
     // =========================================================================
     
     fun observeCollectionCount(): Flow<Int> = userDao.observeUniqueCardCount()
-    
+
+    /** Change à chaque ajout de carte (y compris les doublons) : sert de déclencheur de rafraîchissement. */
+    fun observeTotalCardCount(): Flow<Int?> = userDao.observeTotalCardCount()
+
     fun observeFilteredCollection(
         query: String = "",
         selectedKinds: Set<CardKind> = emptySet(),

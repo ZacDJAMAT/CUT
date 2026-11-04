@@ -36,9 +36,14 @@ class CardGalleryViewModel(
             combine(
                 _searchQuery.debounce(400L).distinctUntilChanged(),
                 _filterState
-            ) { query, filters ->
-                fetchAndApplyFilters(query, filters)
-            }.collect()
+            ) { query, filters -> query to filters }
+                .collectLatest { (query, filters) ->
+                    if (filters.showAllCards) {
+                        loadAllCardsMode(query, filters)
+                    } else {
+                        fetchAndApplyFilters(query, filters)
+                    }
+                }
         }
     }
 
@@ -65,6 +70,10 @@ class CardGalleryViewModel(
         _filterState.value = _filterState.value.copy(showNotorietyScore = !current)
     }
 
+    fun toggleShowAllCards() {
+        _filterState.value = _filterState.value.copy(showAllCards = !_filterState.value.showAllCards)
+    }
+
     fun clearFilters() {
         _filterState.value = _filterState.value.copy(
             selectedKinds = emptySet(),
@@ -76,6 +85,50 @@ class CardGalleryViewModel(
     fun refresh() {
         // Obsolete
     }
+
+    private fun SortOption.toCatalogSort(): String = when (this) {
+        SortOption.ALPHABETICAL -> "alpha"
+        SortOption.RELEASE_YEAR -> "year"
+        SortOption.NOTORIETY_SCORE_DESC -> "score_desc"
+        SortOption.NOTORIETY_SCORE_ASC -> "score_asc"
+        SortOption.RARITY_DESC -> "rarity_desc"
+        SortOption.RARITY_ASC -> "rarity_asc"
+    }
+
+    /** Mode "toutes les cartes" : on ne charge que le total, les pages sont chargées à la demande. */
+    private suspend fun loadAllCardsMode(query: String, filters: GalleryFilterState) {
+        _uiState.value = GalleryUiState.Loading
+        try {
+            val total = catalogRepository.countCatalogCards(query, filters.selectedKinds, filters.selectedRarities)
+            _uiState.value = GalleryUiState.AllCards(
+                criteria = CatalogCriteria(query, filters),
+                totalCount = total
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            _uiState.value = GalleryUiState.Error(e.localizedMessage ?: "Erreur inconnue")
+        }
+    }
+
+    /**
+     * Flux d'une page de 25 cartes du catalogue complet, avec le nombre d'exemplaires possédés
+     * (0 = non possédée). Se met à jour quand la collection change.
+     */
+    fun observeCatalogPage(criteria: CatalogCriteria, page: Int): Flow<List<GalleryCard>> =
+        collectionRepository.observeTotalCardCount().map {
+            val filters = criteria.filters
+            val cards = catalogRepository.getCatalogPage(
+                query = criteria.query,
+                selectedKinds = filters.selectedKinds,
+                selectedRarities = filters.selectedRarities,
+                sortBy = filters.sortOption.toCatalogSort(),
+                limit = ALL_CARDS_PAGE_SIZE,
+                offset = page * ALL_CARDS_PAGE_SIZE
+            )
+            val owned = collectionRepository.getOwnedCountsForIds(cards.map { it.id })
+            cards.map { GalleryCard(card = it, count = owned[it.id] ?: 0) }
+        }
 
     private suspend fun fetchAndApplyFilters(query: String, filters: GalleryFilterState, forceFetch: Boolean = false) {
         _uiState.value = GalleryUiState.Loading

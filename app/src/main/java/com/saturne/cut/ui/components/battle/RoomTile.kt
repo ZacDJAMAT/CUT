@@ -137,20 +137,23 @@ fun RoomTile(
         val colWidth = maxWidth
         val slotW = ((colWidth - 4.dp) / 2f).coerceIn(28.dp, 58.dp)
 
-        // Tapis rouge du camp qui mène la salle, déroulé derrière les cartes de ce camp
-        val carpetMine by animateFloatAsState(
-            if (room.revealed && room.lead == RoomLead.MINE) 1f else 0f,
-            tween(if (motion) 700 else 0, easing = FastOutSlowInEasing),
-            label = "carpetMine",
-        )
-        val carpetTheirs by animateFloatAsState(
-            if (room.revealed && room.lead == RoomLead.THEIRS) 1f else 0f,
-            tween(if (motion) 700 else 0, easing = FastOutSlowInEasing),
-            label = "carpetTheirs",
-        )
+        // Tapis du camp qui mène : le tapis sortant s'enroule d'abord, puis celui du vainqueur se déroule
+        val winner = if (room.revealed) room.lead.takeIf { it != RoomLead.TIED } else null
+        var carpetSide by remember { mutableStateOf<RoomLead?>(null) }
+        val carpet = remember { Animatable(0f) }
+        LaunchedEffect(winner) {
+            if (carpetSide != null) {
+                carpet.animateTo(0f, tween(if (motion) 450 else 0, easing = FastOutSlowInEasing))
+                carpetSide = null
+            }
+            if (winner != null) {
+                carpetSide = winner
+                carpet.animateTo(1f, tween(if (motion) 700 else 0, easing = FastOutSlowInEasing))
+            }
+        }
         RoomCarpet(
-            mineProgress = carpetMine,
-            theirsProgress = carpetTheirs,
+            mineProgress = if (carpetSide == RoomLead.MINE) carpet.value else 0f,
+            theirsProgress = if (carpetSide == RoomLead.THEIRS) carpet.value else 0f,
             modifier = Modifier.matchParentSize(),
         )
 
@@ -447,7 +450,8 @@ private fun StelaScoreBadge(
 @Composable
 private fun RoomCarpet(mineProgress: Float, theirsProgress: Float, modifier: Modifier = Modifier) {
     Canvas(modifier) {
-        val stelaHalf = 42.dp.toPx()
+        // Le tapis rentre de 12 dp sous la stèle : les coins coupés du haut et du bas ne laissent plus de vide
+        val stelaHalf = (42.dp - 12.dp).toPx()
         val carpetW = size.width * 0.9f
         val left = (size.width - carpetW) / 2f
         val centerY = size.height / 2f
@@ -653,6 +657,20 @@ private fun RoomPreview(
     }
     RoomTile(
         room = sampleRoom(myPv = if (mineLeads) 9 else 6),
+        modifier = Modifier.width(150.dp).height(460.dp),
+    )
+}
+
+/** « Nous » mène, puis l'adversaire prend la salle après 1 s : le tapis se rembobine d'un côté et se déroule de l'autre. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : tapis change de camp")
+@Composable private fun RoomTileCarpetSwitchPreview() = BattlePreviewSurface {
+    var theirsLead by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(1000.milliseconds)
+        theirsLead = true
+    }
+    RoomTile(
+        room = if (theirsLead) sampleRoom(myPv = 4, theirPv = 9) else sampleRoom(myPv = 9, theirPv = 6),
         modifier = Modifier.width(150.dp).height(460.dp),
     )
 }

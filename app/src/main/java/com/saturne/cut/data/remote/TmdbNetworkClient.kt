@@ -7,6 +7,9 @@ import okhttp3.OkHttpClient
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
+/** Largeurs d'affiche TMDB : plateau (w185), main (w342), fiche détaillée (w500). */
+enum class TmdbImageSize(val segment: String) { W185("w185"), W342("w342"), W500("w500") }
+
 object TmdbNetworkClient {
 
     private const val BASE_URL = "https://api.themoviedb.org/3/"
@@ -49,6 +52,10 @@ object TmdbNetworkClient {
     /** Construit l'URL complète d'une affiche portrait (500px de large) */
     fun buildPosterUrl(path: String?): String? =
         path?.let { "${IMAGE_BASE_URL}w500$it" }
+
+    /** Affiche à la largeur voulue : évite de décoder du w500 pour une miniature de plateau. */
+    fun buildPosterUrl(path: String?, size: TmdbImageSize): String? =
+        path?.let { "$IMAGE_BASE_URL${size.segment}$it" }
 
     /** Construit l'URL complète d'un fond Full Art paysage (780px de large) */
     fun buildBackdropUrl(path: String?): String? =

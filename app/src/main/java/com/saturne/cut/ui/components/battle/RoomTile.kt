@@ -1,5 +1,8 @@
 package com.saturne.cut.ui.components.battle
 
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -39,14 +42,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -464,7 +472,9 @@ private fun rememberStelaTextFit(
                     maxLines = 3,
                     constraints = Constraints(maxWidth = descriptionWidth, maxHeight = descriptionHeight),
                 )
-                if ((!result.didOverflowWidth && !result.didOverflowHeight) || descriptionSp <= MinStelaSp) break
+                // hasVisualOverflow couvre aussi la troncature par maxLines ("...") que les drapeaux de taille ne signalent pas
+                val fits = !result.didOverflowWidth && !result.didOverflowHeight && !result.hasVisualOverflow
+                if (fits || descriptionSp <= MinStelaSp) break
                 descriptionSp -= 0.5f
             }
             StelaTextFit(titleSp, descriptionSp, descriptionSp * 1.2f)
@@ -618,7 +628,8 @@ private fun SlotGrid(
             Row(horizontalArrangement = Arrangement.spacedBy(SlotGap)) {
                 for (col in 0 until 2) {
                     val card = slots.getOrNull(logicalRow * 2 + col)
-                    Box(Modifier.size(slotW, slotH)) {
+                    // La lueur est dessinée sous la carte, depuis le centre de l'emplacement
+                    Box(Modifier.size(slotW, slotH).then(placementGlowModifier(card?.id))) {
                         if (card != null) {
                             val isPending = card.status == CardStatus.PENDING
                             var dragDistanceY by remember { mutableFloatStateOf(0f) }
@@ -678,6 +689,93 @@ private fun Modifier.slotJitter(cardId: String): Modifier {
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.cardClickable(onClick: () -> Unit, onLong: () -> Unit): Modifier =
     this.combinedClickable(onClick = onClick, onLongClick = onLong, onLongClickLabel = "Voir la carte")
+
+/** Shader AGSL : anneau d'or qui se propage, halo qui s'éteint et rayons tournants. Android 13+ uniquement. */
+private const val PlacementGlowSkSL = """
+uniform float2 size;
+uniform float2 card;
+uniform float progress;
+half4 main(float2 coord) {
+    float2 c = coord - size * 0.5;
+    // Distance signée au bord de la carte (négative dessous, positive au dehors)
+    float2 q = abs(c) - card;
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+    float reach = size.x * 0.5 - card.x;
+    float rays = pow(0.5 + 0.5 * cos(atan(c.y, c.x) * 10.0 + progress * 2.0), 4.0);
+    float ring = exp(-pow((d - progress * reach) / 5.0, 2.0));
+    float halo = exp(-max(d, 0.0) / (reach * 0.45)) * (1.0 - progress);
+    float a = clamp(ring * 0.9 + halo * (0.35 + 0.85 * rays), 0.0, 1.0) * (1.0 - progress * progress);
+    float3 col = mix(float3(1.0, 0.55, 0.15), float3(1.0, 0.92, 0.55), exp(-max(d, 0.0) / (reach * 0.3)));
+    return half4(col * a, a);
+}
+"""
+
+/**
+ * Lueur dorée qui jaillit de l'emplacement quand une carte s'y pose (ajout d'un id entre deux compositions).
+ * Pas de lueur au premier affichage, ni quand une carte est retirée. Repli en dégradé radial sous Android 13.
+ */
+@Composable
+private fun placementGlowModifier(cardId: String?): Modifier {
+    val motion = rememberMotionEnabled()
+    val progress = remember { Animatable(1f) }
+    var firstComposition by remember { mutableStateOf(true) }
+    LaunchedEffect(cardId) {
+        if (firstComposition) {
+            firstComposition = false
+            return@LaunchedEffect
+        }
+        if (cardId != null && motion) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        }
+    }
+    val shader = remember { if (Build.VERSION.SDK_INT >= 33) RuntimeShader(PlacementGlowSkSL) else null }
+    // Dessinée dans l'emplacement lui-même : le centre de la lueur est exactement le centre de la carte
+    return Modifier.drawBehind {
+        val p = progress.value
+        if (p >= 1f) return@drawBehind
+        // Marge de 70 % de la carte de chaque côté pour laisser la lueur déborder
+        val marginX = size.width * 0.7f
+        val marginY = size.height * 0.7f
+        val glowW = size.width + 2 * marginX
+        val glowH = size.height + 2 * marginY
+        translate(left = -marginX, top = -marginY) {
+            if (Build.VERSION.SDK_INT >= 33 && shader != null) {
+                drawGlowShader(shader, p, glowW, glowH, size.width / 2f, size.height / 2f)
+            } else {
+                drawGlowFallback(p, glowW, glowH)
+            }
+        }
+    }
+}
+
+@RequiresApi(33)
+private fun DrawScope.drawGlowShader(
+    shader: RuntimeShader,
+    progress: Float,
+    glowW: Float,
+    glowH: Float,
+    cardHalfW: Float,
+    cardHalfH: Float,
+) {
+    shader.setFloatUniform("size", glowW, glowH)
+    shader.setFloatUniform("card", cardHalfW, cardHalfH)
+    shader.setFloatUniform("progress", progress)
+    drawRect(brush = ShaderBrush(shader), size = Size(glowW, glowH), blendMode = BlendMode.Plus)
+}
+
+private fun DrawScope.drawGlowFallback(progress: Float, glowW: Float, glowH: Float) {
+    val fade = (1f - progress) * (1f - progress)
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFFFFE08A).copy(alpha = 0.7f * fade), Color.Transparent),
+            center = Offset(glowW / 2f, glowH / 2f),
+            radius = minOf(glowW, glowH) / 2f * (0.35f + 0.65f * progress),
+        ),
+        size = Size(glowW, glowH),
+        blendMode = BlendMode.Plus,
+    )
+}
 
 /** Emplacement de carte vide : creux noir discret incrusté dans le tapis, visible seulement pendant un glisser valide. */
 @Composable
@@ -777,6 +875,31 @@ private fun RoomPreview(
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : densité compacte")
 @Composable private fun RoomTileCompactPreview() = RoomPreview(sampleRoom(), density = BattleDensity.COMPACT)
+
+/** Une carte se pose en boucle dans le premier emplacement : la lueur dorée se joue à chaque pose. Interactive mode pour la voir. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : lueur à la pose")
+@Composable private fun RoomTilePlacementGlowPreview() = BattlePreviewSurface {
+    var placed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            placed = false
+            delay(700.milliseconds)
+            placed = true
+            delay(1800.milliseconds)
+        }
+    }
+    RoomTile(
+        room = sampleRoom(
+            mySlots = listOf(
+                if (placed) previewFace(id = "p1", title = "Inception", rarity = CardRarity.RARE) else null,
+                null,
+                null,
+                null,
+            ),
+        ),
+        modifier = Modifier.width(150.dp).height(460.dp),
+    )
+}
 
 /** Égalité au départ, puis « nous » mène après 500 ms : le tapis se déroule. Interactive mode pour le voir. */
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : tapis qui se déroule")

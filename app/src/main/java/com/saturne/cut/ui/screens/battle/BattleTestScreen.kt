@@ -455,7 +455,7 @@ private fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // Bannière joueur (gauche)
-        PlayerBanner(state.playerName, isMine = true, compact = tight)
+        PlayerBanner(state.playerName, isMine = true)
 
         // Centre : Clap de cinéma 3D stylisé ("Clap!")
         ClapBadge(
@@ -465,7 +465,7 @@ private fun TopBar(
 
         // Bannière adversaire (droite) + Menu
         Row(verticalAlignment = Alignment.CenterVertically) {
-            PlayerBanner(state.opponentName, isMine = false, compact = tight)
+            PlayerBanner(state.opponentName, isMine = false)
             Box {
                 IconButton(onClick = { setMenuOpen(true) }, modifier = Modifier.size(38.dp)) {
                     Icon(Icons.Filled.MoreVert, contentDescription = "Menu", tint = BattleColors.OnDarkMuted)

@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -194,9 +193,9 @@ fun PopoutStatBadge(
 }
 /**
  * Carte de combat inspirée de Marvel Snap & adaptée à l'univers cinéma CUT :
- * - Haut-gauche (pop-out 3D) : COÛT en énergie (badge bleu néon).
- * - Haut-droite (pop-out 3D) : ATTAQUE (badge ambre) ou BONUS RÉALISATEUR (badge vert +?).
- * - Bas de la carte (pop-out 3D) : POINTS DE VIE (badge vert biseauté, rouge si dégâts).
+ * - Haut-gauche (pop-out 3D) : COÛT en énergie (badge bleu).
+ * - Haut-centre (pop-out 3D) : POINTS DE VIE (badge vert).
+ * - Haut-droite (pop-out 3D) : ATTAQUE (badge orange) ou BONUS RÉALISATEUR (badge vert +?).
  * - Pied : Titre du film/série en bandeau cinéma 2 lignes adaptatif.
  */
 @Composable
@@ -264,20 +263,6 @@ fun BattleCard(
                     .background(ScrimBrush)
             )
 
-            // Indicateur discret de type de carte (film, acteur, réalisateur)
-            if (size != CardSize.BOARD) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 3.dp)
-                        .size(16.dp)
-                        .background(Color.Black.copy(alpha = 0.55f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(card.kind.icon(), null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(11.dp))
-                }
-            }
-
             // Pied de la carte : Titre cinématographique adaptatif sur 2 lignes
             Column(
                 Modifier
@@ -307,7 +292,7 @@ fun BattleCard(
                                 start = 2.dp,
                                 end = 2.dp,
                                 top = if (size == CardSize.BOARD) 1.dp else 2.dp,
-                                bottom = if (card.showsPv && !flop) (m.popoutOffset + 3.dp) else (if (size == CardSize.BOARD) 1.dp else 2.5.dp),
+                                bottom = if (size == CardSize.BOARD) 1.dp else 2.5.dp,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -376,16 +361,17 @@ fun BattleCard(
 
         // --- COUCHE 2 : Pastilles 3D Pop-out (non rognées, débordant de la carte) ---
         if (!statsOverlay) {
-            // Pastille COÛT EN ÉNERGIE (Haut-Gauche)
-            PopoutStatBadge(
-                value = card.cost,
-                baseValue = card.costBase,
-                type = PopoutBadgeType.COST,
+            // Pastille COÛT EN ÉNERGIE (Haut-Gauche), absente sur le plateau (BOARD)
+            if (size != CardSize.BOARD) HexBadge(
+                value = card.cost.toString(),
+                color = BattleColors.Energy,
+                contentDescription = "Coût ${card.cost}",
                 size = m.costBadge,
-                tooExpensive = tooExpensive,
+                shape = CircleShape,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .offset(x = -m.popoutOffset, y = -m.popoutOffset),
+                    .offset(x = -m.popoutOffset, y = -m.popoutOffset * 1.5f)
+                    .tiltTowardCenter(dx = -1f, dy = -1f),
             )
 
             // Pastille HAUT-DROITE :
@@ -394,42 +380,56 @@ fun BattleCard(
             // - Film / Série : ATK en ambre
             if (card.kind == CardKind.DIRECTOR) {
                 val bonus = card.personBonus?.amount ?: card.atk
-                PopoutStatBadge(
+                StatBadge(
+                    kind = StatKind.PV,
                     value = bonus,
-                    baseValue = bonus,
-                    type = PopoutBadgeType.DIRECTOR_BONUS,
+                    plus = true,
                     size = m.atkBadge,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = m.popoutOffset, y = -m.popoutOffset),
+                        .offset(x = m.popoutOffset, y = -m.popoutOffset * 1.5f)
+                        .tiltTowardCenter(dx = 1f, dy = -1f),
                 )
             } else if (card.showsAtk) {
-                PopoutStatBadge(
+                StatBadge(
+                    kind = StatKind.ATK,
                     value = card.atk,
-                    baseValue = card.atkBase,
-                    type = PopoutBadgeType.ATK,
+                    plus = card.isPerson,
                     size = m.atkBadge,
-                    isPerson = card.isPerson,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = m.popoutOffset, y = -m.popoutOffset),
+                        .offset(x = m.popoutOffset, y = -m.popoutOffset * 1.5f)
+                        .tiltTowardCenter(dx = 1f, dy = -1f),
                 )
             }
 
-            // Pastille POINTS DE VIE (Bas-Centre débordante) pour les Films et Séries
+            // Pastille POINTS DE VIE pour les Films et Séries : Haut-Centre, Haut-Gauche sur le plateau (BOARD)
             if (card.showsPv && !flop) {
-                PopoutStatBadge(
+                StatBadge(
+                    kind = StatKind.PV,
                     value = card.pv,
-                    baseValue = card.pvMax,
-                    type = PopoutBadgeType.PV,
                     size = m.pvBadge,
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .offset(y = m.popoutOffset),
+                        .align(if (size == CardSize.BOARD) Alignment.TopStart else Alignment.TopCenter)
+                        .offset(x = if (size == CardSize.BOARD) -m.popoutOffset else 0.dp, y = -m.popoutOffset * 1.5f)
+                        .tiltTowardCenter(dx = if (size == CardSize.BOARD) -1f else 0f, dy = -1f),
                 )
             }
         }
     }
+}
+
+/** Angle maximal d'inclinaison d'une pastille, atteint dans les coins de la carte. */
+private const val TILT_DEGREES = 16f
+
+/**
+ * Incline une pastille pour qu'elle fasse face au centre de la carte, comme une pièce posée dessus.
+ * [dx] et [dy] valent entre -1 et 1 : position de la pastille par rapport au centre (gauche = -1, haut = -1).
+ */
+private fun Modifier.tiltTowardCenter(dx: Float, dy: Float): Modifier = graphicsLayer {
+    rotationX = dy * TILT_DEGREES
+    rotationY = dx * TILT_DEGREES
+    cameraDistance = 20f * density
 }
 
 private fun Modifier.stampBorder(color: Color): Modifier =
@@ -483,6 +483,10 @@ private fun CardStates(size: CardSize) {
             BattleCard(previewFace(), size, selected = true)
             BattleCard(previewFace(cost = 6, costBase = 4), size, energyAvailable = 2)
             BattleCard(previewFace(kind = CardKind.ACTOR, title = "Marion Cotillard", rarity = CardRarity.EPIC, bonus = PersonBonusUi(3, 2)), size)
+        }
+        Row(horizontalArrangement = g) {
+            BattleCard(previewFace(kind = CardKind.DIRECTOR, title = "Christopher Nolan", rarity = CardRarity.LEGENDARY, bonus = PersonBonusUi(3, 2)), size)
+            BattleCard(previewFace(kind = CardKind.DIRECTOR, title = "Denis Villeneuve", rarity = CardRarity.RARE, pv = 2), size)
         }
     }
 }

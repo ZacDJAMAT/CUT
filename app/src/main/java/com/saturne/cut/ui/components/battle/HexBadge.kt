@@ -4,15 +4,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
@@ -69,6 +73,24 @@ private fun OutlinedBadgeText(
     }
 }
 
+/** Dégradé de la face : reflet clair en haut, ombre en bas, pour un volume plutôt qu'un aplat. */
+private fun badgeFace(color: Color): Brush = Brush.verticalGradient(
+    listOf(lerp(color, Color.White, 0.45f), color, lerp(color, Color.Black, 0.4f)),
+)
+
+/**
+ * Épaisseur du badge : la forme est empilée vers le bas dans une teinte plus sombre que la face,
+ * pour un volume de pièce plutôt qu'un aplat.
+ */
+@Composable
+private fun BoxScope.BadgeThickness(shape: Shape, color: Color, depth: Dp = 1.5.dp) {
+    val side = lerp(color, Color.Black, 0.55f)
+    val step = 0.2.dp
+    repeat((depth / step).toInt()) { i ->
+        Box(Modifier.matchParentSize().offset(y = step * (i + 1)).background(side, shape))
+    }
+}
+
 /** Badge hexagonal (coût, score de salle, avatar). [contentDescription] est lu à la place du texte. */
 @Composable
 fun HexBadge(
@@ -79,29 +101,37 @@ fun HexBadge(
     size: Dp = 28.dp,
     textColor: Color = Color.White,
     borderColor: Color = Color.White.copy(alpha = 0.85f),
+    shape: Shape = OctagonShape,
 ) {
     Box(
         modifier = modifier
             .size(size)
             .semantics(mergeDescendants = true) { this.contentDescription = contentDescription }
-            .background(color, OctagonShape)
-            .border(1.5.dp, borderColor, OctagonShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        OutlinedBadgeText(
-            text = value,
-            textColor = textColor,
-            fontSize = fixedSp(size * 0.58f),
-            outlineWidth = size * 0.07f,
-        )
+                ) {
+        BadgeThickness(shape, color)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .shadow(elevation = 10.dp, shape = shape, clip = false)
+                .background(badgeFace(color), shape)
+                .border(1.5.dp, borderColor, shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            OutlinedBadgeText(
+                text = value,
+                textColor = textColor,
+                fontSize = fixedSp(size * 0.58f),
+                outlineWidth = size * 0.07f,
+            )
+        }
     }
 }
 
 enum class StatKind { ATK, PV }
 
 /**
- * ATK (octogone orange, bas gauche) ou PV (disque vert, bas droite). Forme ET position différentes :
- * la couleur n'est jamais la seule information. Les PV passent ambre puis rouge quand la carte est blessée.
+ * ATK (octogone orange) ou PV (octogone vert). Même forme : le type se lit à la couleur, au libellé
+ * et à la position sur la carte.
  */
 @Composable
 fun StatBadge(
@@ -109,37 +139,34 @@ fun StatBadge(
     value: Int,
     modifier: Modifier = Modifier,
     size: Dp = 22.dp,
-    gauge: HealthGaugeState = HealthGaugeState.FULL,
     /** Vrai pour le bonus d'une personne : « +3 » (c'est un ajout, pas un total). */
     plus: Boolean = false,
 ) {
-    val fill = when (kind) {
-        StatKind.ATK -> BattleColors.Atk
-        StatKind.PV -> when (gauge) {
-            HealthGaugeState.FULL -> BattleColors.Pv
-            HealthGaugeState.HURT -> BattleColors.PvHurt
-            HealthGaugeState.CRITICAL -> BattleColors.PvCritical
-            HealthGaugeState.FLOP -> BattleColors.Flop
-        }
-    }
-    val dark = fill == BattleColors.PvCritical || fill == BattleColors.Flop
-    val shape = if (kind == StatKind.ATK) CutCornerShape(30) else CircleShape
+    val fill = if (kind == StatKind.ATK) BattleColors.Atk else BattleColors.Pv
+    val shape = OctagonShape
     val label = (if (kind == StatKind.ATK) "Attaque " else "Points de vie ") + (if (plus) "plus $value" else "$value")
     val text = if (plus) "+$value" else value.toString()
     Box(
         modifier = modifier
             .size(size)
             .semantics(mergeDescendants = true) { contentDescription = label }
-            .background(fill, shape)
-            .border(1.25.dp, Color.Black.copy(alpha = 0.55f), shape),
-        contentAlignment = Alignment.Center,
-    ) {
-        OutlinedBadgeText(
-            text = text,
-            textColor = if (dark) Color.White else BattleColors.Ink,
-            fontSize = fixedSp(size * (if (text.length > 2) 0.46f else 0.62f)),
-            outlineWidth = size * 0.07f,
-        )
+                ) {
+        BadgeThickness(shape, fill)
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .shadow(elevation = 10.dp, shape = shape, clip = false)
+                .background(badgeFace(fill), shape)
+                .border(1.25.dp, Color.Black.copy(alpha = 0.55f), shape),
+            contentAlignment = Alignment.Center,
+        ) {
+            OutlinedBadgeText(
+                text = text,
+                textColor = Color.White,
+                fontSize = fixedSp(size * (if (text.length > 2) 0.46f else 0.62f)),
+                outlineWidth = size * 0.1f,
+            )
+        }
     }
 }
 
@@ -151,18 +178,5 @@ private fun BadgesPreview() {
         HexBadge("12", BattleColors.Mine, "Score 12", size = 40.dp)
         StatBadge(StatKind.ATK, 4, size = 28.dp)
         StatBadge(StatKind.PV, 5, size = 28.dp)
-        StatBadge(StatKind.PV, 3, size = 28.dp, gauge = HealthGaugeState.HURT)
-        StatBadge(StatKind.PV, 1, size = 28.dp, gauge = HealthGaugeState.CRITICAL)
-        StatBadge(StatKind.PV, 0, size = 28.dp, gauge = HealthGaugeState.FLOP)
-    }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, name = "Test couleur de texte")
-@Composable
-private fun BadgeTextColorPreview() {
-    Row(Modifier.padding(12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
-        HexBadge("3", BattleColors.Energy, "Texte vert", size = 40.dp, textColor = BattleColors.Pv)
-        HexBadge("3", BattleColors.Energy, "Texte rouge", size = 40.dp, textColor = BattleColors.PvCritical)
-        HexBadge("3", BattleColors.Energy, "Texte blanc", size = 40.dp, textColor = Color.White)
     }
 }

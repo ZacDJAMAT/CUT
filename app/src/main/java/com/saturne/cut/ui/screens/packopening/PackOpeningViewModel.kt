@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.packopening
 
 import androidx.lifecycle.viewModelScope
+import com.saturne.cut.data.repository.CollectionRepository
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.gacha.BoosterGachaEngine
 import com.saturne.cut.domain.model.CardRarity
@@ -14,6 +15,7 @@ class PackOpeningViewModel(
 ) : androidx.lifecycle.AndroidViewModel(application) {
 
     private val localRepository = LocalCardRepository(application)
+    private val collectionRepository = CollectionRepository(application)
     private val engine = BoosterGachaEngine()
 
     private val _uiState = MutableStateFlow(PackOpeningUiState())
@@ -55,17 +57,13 @@ class PackOpeningViewModel(
                 hydrateCards = { ids: List<Int> -> localRepository.getCardsBySqlIds(ids) }
             )
 
-            // Détecte quelles cartes sont nouvelles vs doublons
-            val updatedCounts = currentState.ownedCounts.toMutableMap()
-            val newlyDiscovered = mutableSetOf<String>()
-
-            result.slots.forEach { slot ->
-                val previousCount = updatedCounts[slot.card.id] ?: 0
-                if (previousCount == 0) {
-                    newlyDiscovered.add(slot.card.id)
-                }
-                updatedCounts[slot.card.id] = previousCount + 1
-            }
+            // Insertion réelle dans la base de données de collection du joueur
+            val drawnCards = result.slots.map { it.card }
+            val newlyDiscoveredIds = collectionRepository.addCardsToCollection(drawnCards)
+            
+            // Mise à jour du compte (UI) via ce qui a été persisté
+            val cardIdsInPack = drawnCards.map { it.id }
+            val updatedCounts = collectionRepository.getOwnedCountsForIds(cardIdsInPack)
 
             _uiState.value = currentState.copy(
                 phase = PackPhase.SEALED_PACK,
@@ -76,7 +74,7 @@ class PackOpeningViewModel(
                 isGlitchUpgrading = false,
                 isAutoSkipping = false,
                 ownedCounts = updatedCounts,
-                newCardIdsInCurrentPack = newlyDiscovered
+                newCardIdsInCurrentPack = newlyDiscoveredIds
             )
         }
     }

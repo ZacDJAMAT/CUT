@@ -75,6 +75,50 @@ interface CardDao {
         limit: Int = 50
     ): List<CardEntity>
 
+    /** Nombre total de cartes du catalogue correspondant aux filtres (pour la pagination). */
+    @Query("""
+        SELECT COUNT(*) FROM cards 
+        WHERE (:hasQuery = 0 OR title LIKE '%' || :query || '%')
+          AND (:hasTypes = 0 OR media_type IN (:mediaTypes))
+          AND (:hasRarities = 0 OR rarity_id IN (:rarityIds))
+    """)
+    suspend fun countFilteredCards(
+        query: String,
+        hasQuery: Int,
+        mediaTypes: List<Int>,
+        hasTypes: Int,
+        rarityIds: List<Int>,
+        hasRarities: Int
+    ): Int
+
+    /** Une page du catalogue complet. `sortBy` : score_desc, score_asc, rarity_desc, rarity_asc, alpha, year. */
+    @Query("""
+        SELECT * FROM cards 
+        WHERE (:hasQuery = 0 OR title LIKE '%' || :query || '%')
+          AND (:hasTypes = 0 OR media_type IN (:mediaTypes))
+          AND (:hasRarities = 0 OR rarity_id IN (:rarityIds))
+        ORDER BY 
+          CASE WHEN :sortBy = 'score_desc' THEN notoriety_score END DESC,
+          CASE WHEN :sortBy = 'score_asc' THEN notoriety_score END ASC,
+          CASE WHEN :sortBy = 'rarity_desc' THEN rarity_id END DESC,
+          CASE WHEN :sortBy = 'rarity_asc' THEN rarity_id END ASC,
+          CASE WHEN :sortBy = 'alpha' THEN title END COLLATE NOCASE ASC,
+          CASE WHEN :sortBy = 'year' THEN release_year END DESC,
+          notoriety_score DESC, id ASC
+        LIMIT :limit OFFSET :offset
+    """)
+    suspend fun getFilteredCardsPage(
+        query: String,
+        hasQuery: Int,
+        mediaTypes: List<Int>,
+        hasTypes: Int,
+        rarityIds: List<Int>,
+        hasRarities: Int,
+        sortBy: String,
+        limit: Int,
+        offset: Int
+    ): List<CardEntity>
+
     @Query("SELECT * FROM cards WHERE (:mediaType IS NULL OR media_type = :mediaType) AND (:rarityId IS NULL OR rarity_id = :rarityId) ORDER BY notoriety_score DESC LIMIT :limit")
     suspend fun filterCards(mediaType: Int?, rarityId: Int?, limit: Int = 50): List<CardEntity>
 

@@ -1,0 +1,107 @@
+package com.saturne.cut.data.repository
+
+import android.content.Context
+import com.saturne.cut.data.local.MediaTypeCode
+import com.saturne.cut.data.local.user.CollectedCardEntity
+import com.saturne.cut.data.local.user.UserDatabase
+import com.saturne.cut.domain.model.CardKind
+import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.domain.model.CutCardModel
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
+
+class CollectionRepository(context: Context) {
+    private val userDao = UserDatabase.getDatabase(context).collectionDao()
+    
+    /**
+     * Ajoute ou met à jour une liste de cartes obtenues dans un booster.
+     * @return L'ensemble des IDs (tmdbId) des cartes qui étaient NOUVELLES (count = 0 avant ajout).
+     */
+    suspend fun addCardsToCollection(cards: List<CutCardModel>): Set<String> = withContext(Dispatchers.IO) {
+        val newCardIds = mutableSetOf<String>()
+        val currentTime = System.currentTimeMillis()
+        
+        cards.forEach { card ->
+            val existing = userDao.getCollectedCardById(card.id)
+            
+            if (existing == null) {
+                // Première fois qu'on obtient cette carte
+                newCardIds.add(card.id)
+                
+                val mediaType = when (card.kind) {
+                    CardKind.MOVIE -> MediaTypeCode.MOVIE
+                    CardKind.SERIES -> MediaTypeCode.TV
+                    else -> MediaTypeCode.PERSON
+                }
+                
+                val entity = CollectedCardEntity(
+                    id = card.id,
+                    count = 1,
+                    acquiredAt = currentTime,
+                    mediaType = mediaType,
+                    rarityId = card.rarity.ordinal + 1,
+                    notorietyScore = card.notorietyScore ?: 0.0,
+                    title = card.name
+                )
+                userDao.insertOrUpdate(entity)
+            } else {
+                // On l'avait déjà, on incrémente le compte
+                userDao.update(existing.copy(count = existing.count + 1))
+            }
+        }
+        
+        return@withContext newCardIds
+    }
+    
+    /**
+     * Récupère le compte actuel pour un set d'IDs donné (utile pour l'UI du pack opening)
+     */
+    suspend fun getOwnedCountsForIds(cardIds: List<String>): Map<String, Int> = withContext(Dispatchers.IO) {
+        val collected = userDao.getCollectedCardsByIds(cardIds)
+        return@withContext collected.associate { it.id to it.count }
+    }
+    
+    // =========================================================================
+    // REQUÊTES GALERIE (OBSERVABLES VIA FLOW)
+    // =========================================================================
+    
+    fun observeCollectionCount(): Flow<Int> = userDao.observeUniqueCardCount()
+
+    /** Change à chaque ajout de carte (y compris les doublons) : sert de déclencheur de rafraîchissement. */
+    fun observeTotalCardCount(): Flow<Int?> = userDao.observeTotalCardCount()
+
+    fun observeFilteredCollection(
+        query: String = "",
+        selectedKinds: Set<CardKind> = emptySet(),
+        selectedRarities: Set<CardRarity> = emptySet(),
+        sortBy: String = "score" // "score", "recent", "count"
+    ): Flow<List<CollectedCardEntity>> {
+        val mediaTypesList = selectedKinds.map { kind ->
+            when (kind) {
+                CardKind.MOVIE -> MediaTypeCode.MOVIE
+                CardKind.SERIES -> MediaTypeCode.TV
+                CardKind.ACTOR, CardKind.DIRECTOR -> MediaTypeCode.PERSON
+            }
+        }
+
+        val rarityIdsList = selectedRarities.map { rarity ->
+            rarity.ordinal + 1
+        }
+
+        val trimmedQuery = query.trim()
+        val hasQuery = if (trimmedQuery.isNotBlank()) 1 else 0
+        val hasTypes = if (mediaTypesList.isNotEmpty()) 1 else 0
+        val hasRarities = if (rarityIdsList.isNotEmpty()) 1 else 0
+        
+        return userDao.observeFilteredCards(
+            query = trimmedQuery,
+            hasQuery = hasQuery,
+            mediaTypes = mediaTypesList.ifEmpty { listOf(-1) },
+            hasTypes = hasTypes,
+            rarityIds = rarityIdsList.ifEmpty { listOf(-1) },
+            hasRarities = hasRarities,
+            sortBy = sortBy
+        )
+    }
+}

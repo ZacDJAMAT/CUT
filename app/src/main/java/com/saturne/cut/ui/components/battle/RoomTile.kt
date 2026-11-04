@@ -45,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -53,9 +54,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.tooling.preview.Preview
@@ -180,7 +185,7 @@ fun RoomTile(
                 onLongClick = onLongClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(84.dp)
+                    .height(112.dp)
                     .padding(vertical = 4.dp),
             )
 
@@ -231,7 +236,7 @@ internal fun roomThemeGradient(art: RoomArt): Brush = when (art) {
 /**
  * Grande Stèle 3D de la Salle :
  * - Arche de cinéma biseautée avec encadrement métal & couleur studio épurée.
- * - Plaque titre 3D en métal et description claire.
+ * - Titre blanc contouré de noir (sans cadre) et description claire.
  * - Badges de score (PV + ATK) incrustés au bord haut (Adversaire) et bas (Joueur), rayonnant d'or en cas de domination.
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -282,75 +287,52 @@ private fun CentralRoomStela(
                     ),
             )
 
-            // Informations de la salle au centre
-            Column(
+            // Informations de la salle au centre, tailles calculées pour tout afficher sans débordement
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 6.dp, vertical = 14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                contentAlignment = Alignment.Center,
             ) {
-                // Plaque Titre 3D biseautée
-                Box(
-                    modifier = Modifier
-                        .clip(CutCornerShape(4.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                listOf(
-                                    Color(0xFF283244),
-                                    Color(0xFF131822),
-                                ),
-                            ),
-                        )
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    BattleColors.CinemaChrome,
-                                    BattleColors.CinemaSilverDark,
-                                ),
-                            ),
-                            shape = CutCornerShape(4.dp),
-                        )
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                    contentAlignment = Alignment.Center,
+                val title = if (room.revealed) room.name.uppercase() else "SALLE ?"
+                val description = if (room.revealed) room.shortEffect.ifEmpty { room.effectText } else "Révélée tour ${room.revealTurn}"
+                val lockReserve = if (room.revealed && room.isMyZoneFull) 16.dp else 0.dp
+                val fit = rememberStelaTextFit(
+                    title = title,
+                    description = description,
+                    maxWidth = maxWidth,
+                    maxHeight = maxHeight,
+                    titleReserve = lockReserve,
+                    maxTitleSp = if (compact) 14f else 18f,
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
                 ) {
+                    // Titre blanc à contour noir, sans cadre, toujours sur une ligne
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
-                        if (room.revealed && room.isMyZoneFull) {
-                            Icon(Icons.Filled.Lock, null, tint = BattleColors.Gold, modifier = Modifier.size(11.dp))
-                            Box(Modifier.width(2.dp))
+                        if (lockReserve > 0.dp) {
+                            Icon(Icons.Filled.Lock, null, tint = BattleColors.Gold, modifier = Modifier.size(13.dp))
+                            Box(Modifier.width(3.dp))
                         }
-                        Text(
-                            text = if (room.revealed) room.name.uppercase() else "SALLE ?",
-                            color = if (room.revealed) BattleColors.Gold else Color.White.copy(alpha = 0.85f),
-                            fontSize = if (compact) 9.5.sp else 11.5.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 0.8.sp,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        OutlinedStelaTitle(text = title, sizeSp = fit.titleSp)
                     }
-                }
 
-                Text(
-                    text = if (room.revealed) {
-                        room.shortEffect.ifEmpty { room.effectText }
-                    } else {
-                        "Révélée tour ${room.revealTurn}"
-                    },
-                    color = BattleColors.CinemaAmberGlow,
-                    fontSize = if (compact) 9.sp else 10.5.sp,
-                    lineHeight = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp),
-                )
+                    Text(
+                        text = description,
+                        color = BattleColors.CinemaAmberGlow,
+                        fontSize = fit.descriptionSp.sp,
+                        lineHeight = fit.descriptionLineHeightSp.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp),
+                    )
+                }
             }
 
             // Encadrement métallique de la stèle
@@ -393,6 +375,97 @@ private fun CentralRoomStela(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .offset(y = 11.dp),
+        )
+    }
+}
+
+/** Tailles (en sp) retenues pour le titre et la description de la stèle. */
+private class StelaTextFit(val titleSp: Float, val descriptionSp: Float, val descriptionLineHeightSp: Float)
+
+private const val MinStelaSp = 7f
+private val StelaOutlineWidth = 3.dp
+
+private fun stelaTitleStyle(sizeSp: Float) = TextStyle(
+    fontSize = sizeSp.sp,
+    fontWeight = FontWeight.Black,
+    letterSpacing = 0.8.sp,
+    textAlign = TextAlign.Center,
+)
+
+/**
+ * Diminue le titre (une seule ligne) puis la description (3 lignes max) jusqu'à ce que tout tienne
+ * dans la place disponible de la stèle, sans jamais tronquer le texte avant [MinStelaSp].
+ */
+@Composable
+private fun rememberStelaTextFit(
+    title: String,
+    description: String,
+    maxWidth: Dp,
+    maxHeight: Dp,
+    titleReserve: Dp,
+    maxTitleSp: Float,
+): StelaTextFit {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(measurer, density, title, description, maxWidth, maxHeight, titleReserve, maxTitleSp) {
+        with(density) {
+            var titleSp = maxTitleSp
+            var titleHeightPx = 0
+            while (true) {
+                val result = measurer.measure(
+                    text = title,
+                    style = stelaTitleStyle(titleSp),
+                    softWrap = false,
+                    maxLines = 1,
+                    constraints = Constraints(maxWidth = (maxWidth - titleReserve - StelaOutlineWidth).roundToPx()),
+                )
+                titleHeightPx = result.size.height
+                if (!result.didOverflowWidth || titleSp <= MinStelaSp) break
+                titleSp -= 0.5f
+            }
+
+            val descriptionWidth = (maxWidth - 4.dp).roundToPx()
+            val descriptionHeight = (maxHeight - titleHeightPx.toDp() - 4.dp).roundToPx()
+            var descriptionSp = 14f
+            while (true) {
+                val result = measurer.measure(
+                    text = description,
+                    style = TextStyle(
+                        fontSize = descriptionSp.sp,
+                        lineHeight = (descriptionSp * 1.2f).sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    ),
+                    maxLines = 3,
+                    constraints = Constraints(maxWidth = descriptionWidth, maxHeight = descriptionHeight),
+                )
+                if ((!result.didOverflowWidth && !result.didOverflowHeight) || descriptionSp <= MinStelaSp) break
+                descriptionSp -= 0.5f
+            }
+            StelaTextFit(titleSp, descriptionSp, descriptionSp * 1.2f)
+        }
+    }
+}
+
+/** Titre blanc à contour noir, sur une seule ligne, lisible sur toutes les couleurs de salle. */
+@Composable
+private fun OutlinedStelaTitle(text: String, sizeSp: Float, modifier: Modifier = Modifier) {
+    val style = stelaTitleStyle(sizeSp)
+    val outlineWidth = with(LocalDensity.current) { StelaOutlineWidth.toPx() }
+    Box(modifier) {
+        Text(
+            text = text,
+            style = style.copy(drawStyle = Stroke(width = outlineWidth, join = StrokeJoin.Round)),
+            color = Color.Black,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Text(
+            text = text,
+            style = style,
+            color = Color.White,
+            maxLines = 1,
+            softWrap = false,
         )
     }
 }
@@ -632,6 +705,15 @@ private fun RoomPreview(
         mySlots = List(4) { previewFace(id = "f$it", title = "Film $it") },
         myPv = 4,
         theirPv = 9,
+    ),
+)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : titre et description longs")
+@Composable private fun RoomTileLongTextPreview() = RoomPreview(
+    sampleRoom().copy(
+        name = "Rétrospective Nouvelle Vague",
+        shortEffect = "Les films gagnent +1 PV et les séries +1 ATK à chaque tour, les cartes posées ici ne peuvent plus être retirées.",
+        effectText = "Les films gagnent +1 PV et les séries +1 ATK à chaque tour, les cartes posées ici ne peuvent plus être retirées.",
     ),
 )
 

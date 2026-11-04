@@ -28,7 +28,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.ui.components.CardZoomOverlay
 import com.saturne.cut.ui.components.CutCard
+import com.saturne.cut.ui.components.ZoomedCard
+import com.saturne.cut.ui.components.clickableWithBounds
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,7 +46,9 @@ fun CardGalleryScreen(
     val filters by viewModel.filterState.collectAsState()
 
     var activeSheet by remember { mutableStateOf(ActiveBottomSheet.NONE) }
+    var zoomedCard by remember { mutableStateOf<ZoomedCard?>(null) }
 
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -158,7 +163,12 @@ fun CardGalleryScreen(
                             key = { it.id }
                         ) { card ->
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                CutCard(card = card, modifier = Modifier.fillMaxWidth())
+                                CutCard(
+                                    card = card,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickableWithBounds { zoomedCard = ZoomedCard(card, it) }
+                                )
                                 if (filters.showNotorietyScore && card.notorietyScore != null) {
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
@@ -173,6 +183,12 @@ fun CardGalleryScreen(
                     }
                 }
             }
+        }
+    }
+
+        // --- APERÇU EN GRAND D'UNE CARTE ---
+        zoomedCard?.let { zoomed ->
+            CardZoomOverlay(zoomed = zoomed, onDismiss = { zoomedCard = null })
         }
     }
 

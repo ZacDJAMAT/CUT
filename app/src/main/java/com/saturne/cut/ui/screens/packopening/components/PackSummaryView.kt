@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,7 +32,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
+import com.saturne.cut.ui.components.CardZoomOverlay
 import com.saturne.cut.ui.components.CutCard
+import com.saturne.cut.ui.components.ZoomedCard
+import com.saturne.cut.ui.components.clickableWithBounds
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 
 @Composable
 fun PackSummaryView(
@@ -41,8 +49,11 @@ fun PackSummaryView(
     onOpenAnother: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var zoomedCard by remember { mutableStateOf<ZoomedCard?>(null) }
+
+    Box(modifier = modifier) {
     Column(
-        modifier = modifier.padding(horizontal = 16.dp),
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -78,7 +89,9 @@ fun PackSummaryView(
                     Box(contentAlignment = Alignment.TopCenter) {
                         CutCard(
                             card = slot.card,
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickableWithBounds { zoomedCard = ZoomedCard(slot.card, it) }
                         )
                         OwnershipBadge(
                             isNew = isNew,
@@ -110,6 +123,11 @@ fun PackSummaryView(
                 fontWeight = FontWeight.Black,
                 letterSpacing = 1.sp
             )
+        }
+    }
+
+        zoomedCard?.let { zoomed ->
+            CardZoomOverlay(zoomed = zoomed, onDismiss = { zoomedCard = null })
         }
     }
 }

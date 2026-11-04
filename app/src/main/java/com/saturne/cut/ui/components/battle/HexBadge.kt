@@ -13,10 +13,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -27,6 +30,44 @@ import androidx.compose.ui.unit.dp
 /** Taille de texte indexée sur un contenant de taille fixe (badge) : ne déborde pas avec la police agrandie. */
 @Composable
 internal fun fixedSp(size: Dp): TextUnit = with(LocalDensity.current) { size.toSp() }
+
+/**
+ * Texte de badge avec contour : un premier texte dessiné en trait ([outlineColor]) sous le texte plein,
+ * pour rester lisible quelle que soit la couleur de fond.
+ */
+@Composable
+private fun OutlinedBadgeText(
+    text: String,
+    textColor: Color,
+    fontSize: TextUnit,
+    outlineWidth: Dp,
+    modifier: Modifier = Modifier,
+    outlineColor: Color = Color.Black,
+) {
+    val outlinePx = with(LocalDensity.current) { outlineWidth.toPx() }
+    val style = TextStyle(
+        fontSize = fontSize,
+        fontWeight = FontWeight.Black,
+        textAlign = TextAlign.Center,
+    )
+    Box(
+        modifier = modifier.clearAndSetSemantics { },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            color = outlineColor,
+            maxLines = 1,
+            style = style.copy(drawStyle = Stroke(width = outlinePx, join = StrokeJoin.Round)),
+        )
+        Text(
+            text = text,
+            color = textColor,
+            maxLines = 1,
+            style = style,
+        )
+    }
+}
 
 /** Badge hexagonal (coût, score de salle, avatar). [contentDescription] est lu à la place du texte. */
 @Composable
@@ -43,18 +84,15 @@ fun HexBadge(
         modifier = modifier
             .size(size)
             .semantics(mergeDescendants = true) { this.contentDescription = contentDescription }
-            .background(color, HexagonShape)
-            .border(1.5.dp, borderColor, HexagonShape),
+            .background(color, OctagonShape)
+            .border(1.5.dp, borderColor, OctagonShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        OutlinedBadgeText(
             text = value,
-            color = textColor,
-            fontSize = fixedSp(size * 0.46f),
-            fontWeight = FontWeight.Black,
-            maxLines = 1,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.clearAndSetSemantics { },
+            textColor = textColor,
+            fontSize = fixedSp(size * 0.58f),
+            outlineWidth = size * 0.07f,
         )
     }
 }
@@ -96,13 +134,11 @@ fun StatBadge(
             .border(1.25.dp, Color.Black.copy(alpha = 0.55f), shape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
+        OutlinedBadgeText(
             text = text,
-            color = if (dark) Color.White else BattleColors.Ink,
-            fontSize = fixedSp(size * (if (text.length > 2) 0.42f else 0.55f)),
-            fontWeight = FontWeight.Black,
-            maxLines = 1,
-            modifier = Modifier.clearAndSetSemantics { },
+            textColor = if (dark) Color.White else BattleColors.Ink,
+            fontSize = fixedSp(size * (if (text.length > 2) 0.46f else 0.62f)),
+            outlineWidth = size * 0.07f,
         )
     }
 }
@@ -118,5 +154,15 @@ private fun BadgesPreview() {
         StatBadge(StatKind.PV, 3, size = 28.dp, gauge = HealthGaugeState.HURT)
         StatBadge(StatKind.PV, 1, size = 28.dp, gauge = HealthGaugeState.CRITICAL)
         StatBadge(StatKind.PV, 0, size = 28.dp, gauge = HealthGaugeState.FLOP)
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, name = "Test couleur de texte")
+@Composable
+private fun BadgeTextColorPreview() {
+    Row(Modifier.padding(12.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+        HexBadge("3", BattleColors.Energy, "Texte vert", size = 40.dp, textColor = BattleColors.Pv)
+        HexBadge("3", BattleColors.Energy, "Texte rouge", size = 40.dp, textColor = BattleColors.PvCritical)
+        HexBadge("3", BattleColors.Energy, "Texte blanc", size = 40.dp, textColor = Color.White)
     }
 }

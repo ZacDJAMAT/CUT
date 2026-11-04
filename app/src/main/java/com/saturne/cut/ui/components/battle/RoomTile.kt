@@ -44,7 +44,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -68,6 +67,7 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import kotlinx.coroutines.delay
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Visuel de salle choisi par le mapper (découplé de l'énumération du moteur). */
@@ -120,15 +120,10 @@ fun RoomTile(
 ) {
     val motion = rememberMotionEnabled()
     val frame by animateFloatAsState(
-        if (hover != DragHover.NONE) 1f else if (targetable) 0.8f else 0f,
+        if (hover == DragHover.VALID) 1f else 0f,
         tween(if (motion) 120 else 0),
         label = "frame",
     )
-    val frameColor = when (hover) {
-        DragHover.VALID -> BattleColors.ValidDrop
-        DragHover.INVALID -> BattleColors.InvalidDrop
-        DragHover.NONE -> BattleColors.Gold
-    }
     val status = roomStatusText(room.revealed, room.revealTurn, room.mySlots.count { it != null })
     val compact = density != BattleDensity.COMFORTABLE
     val description = "${if (room.revealed) room.name else "Salle non révélée"}. ${if (room.revealed) room.effectText else ""} $status. " +
@@ -140,7 +135,7 @@ fun RoomTile(
             .padding(horizontal = 2.dp),
     ) {
         val colWidth = maxWidth
-        val slotW = ((colWidth - 4.dp) / 2f).coerceIn(28.dp, 58.dp)
+        val slotW = ((colWidth - SlotGap) / 2f).coerceIn(28.dp, 58.dp)
 
         // Tapis du camp qui mène : le tapis sortant s'enroule d'abord, puis celui du vainqueur se déroule
         val winner = if (room.revealed) room.lead.takeIf { it != RoomLead.TIED } else null
@@ -156,6 +151,55 @@ fun RoomTile(
                 carpet.animateTo(1f, tween(if (motion) 700 else 0, easing = FastOutSlowInEasing))
             }
         }
+        // Dorure gravée autour de la salle, posée sous le tapis : visible sur les bords seulement, et uniquement quand la pose est possible
+        if (frame > 0f) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawWithCache {
+                        val inset = 2.dp.toPx()
+                        val band = 4.dp.toPx()
+                        val r = CornerRadius(12.dp.toPx())
+                        val gilt = Brush.verticalGradient(
+                            listOf(GildLight, BattleColors.Gold, GildDark, BattleColors.Gold, GildLight),
+                            startY = 0f,
+                            endY = size.height,
+                        )
+                        val rivetStep = 9.dp.toPx()
+                        val rivetRadius = 0.9.dp.toPx()
+                        val rivetInset = inset + band / 2f
+                        onDrawBehind {
+                            // Bande d'or en dégradé mat
+                            drawRoundRect(
+                                brush = gilt,
+                                topLeft = Offset(inset, inset),
+                                size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
+                                cornerRadius = r,
+                                style = Stroke(band),
+                                alpha = 0.7f * frame,
+                            )
+                            // Filet sombre intérieur : le métal s'enfonce dans la table
+                            val inner = inset + band
+                            drawRoundRect(
+                                color = Color.Black,
+                                topLeft = Offset(inner, inner),
+                                size = androidx.compose.ui.geometry.Size(size.width - 2 * inner, size.height - 2 * inner),
+                                cornerRadius = r,
+                                style = Stroke(0.6.dp.toPx()),
+                                alpha = 0.5f * frame,
+                            )
+                            // Rivets le long des bords gauche et droit
+                            var y = 14.dp.toPx()
+                            while (y < size.height - 14.dp.toPx()) {
+                                for (x in listOf(rivetInset, size.width - rivetInset)) {
+                                    drawCircle(GildLight, rivetRadius, Offset(x, y), alpha = 0.8f * frame)
+                                }
+                                y += rivetStep
+                            }
+                        }
+                    },
+            )
+        }
         RoomCarpet(
             mineProgress = if (carpetSide == RoomLead.MINE) carpet.value else 0f,
             theirsProgress = if (carpetSide == RoomLead.THEIRS) carpet.value else 0f,
@@ -167,11 +211,12 @@ fun RoomTile(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            // 1. Grille 2×2 des cartes adverses (Haut)
+            // 1. Grille 2×2 des cartes adverses (Haut, miroir de la nôtre : la rangée près de la stèle se remplit en premier)
             SlotGrid(
                 slots = room.theirSlots,
                 slotW = slotW,
-                showHint = false,
+                showSlots = false,
+                mirrored = true,
                 onCardClick = onClick,
                 onCardLongClick = onCardLongClick,
             )
@@ -193,30 +238,10 @@ fun RoomTile(
             SlotGrid(
                 slots = room.mySlots,
                 slotW = slotW,
-                showHint = targetable || hover == DragHover.VALID,
+                showSlots = hover == DragHover.VALID,
                 onCardClick = onClick,
                 onCardLongClick = onCardLongClick,
                 onCardUndo = onCardUndo,
-            )
-        }
-
-        // Cadre de survol / de cible pour le drag & drop
-        if (frame > 0f) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .drawWithCache {
-                        val sw = 2.5.dp.toPx()
-                        val dashed = Stroke(sw, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)))
-                        val solid = Stroke(sw * 1.3f)
-                        val r = CornerRadius(12.dp.toPx())
-                        val off = Offset(sw / 2, sw / 2)
-                        val sz = androidx.compose.ui.geometry.Size(this.size.width - sw, this.size.height - sw)
-                        onDrawBehind {
-                            drawRoundRect(frameColor.copy(alpha = frame), off, sz, r, style = if (hover == DragHover.NONE) dashed else solid)
-                            if (hover != DragHover.NONE) drawRoundRect(frameColor.copy(alpha = 0.14f * frame), off, sz, r)
-                        }
-                    },
             )
         }
     }
@@ -563,22 +588,36 @@ private fun DrawScope.drawCarpetHalf(left: Float, width: Float, anchorY: Float, 
     )
 }
 
-/** 2×2 sièges de cartes avec emplacements biseautés façon tapis de jeu. */
+/** Tons de la dorure : reflet clair et creux sombre, déclinés de l'or de la salle. */
+private val GildLight = Color(0xFFF3DB94)
+private val GildDark = Color(0xFF5E4214)
+
+/** Espace entre les cartes d'une grille 2×2. */
+private val SlotGap = 6.dp
+
+/**
+ * 2×2 sièges de cartes avec emplacements biseautés façon tapis de jeu.
+ * Ordre de remplissage : HAUT/GAUCHE, HAUT/DROITE, BAS/GAUCHE, BAS/DROITE, où HAUT est la rangée près de la stèle.
+ * [mirrored] : la grille adverse, retournée pour que sa rangée près de la stèle soit aussi remplie en premier.
+ */
 @Composable
 private fun SlotGrid(
     slots: List<CardFaceUi?>,
     slotW: Dp,
-    showHint: Boolean,
+    showSlots: Boolean,
     onCardClick: () -> Unit,
     onCardLongClick: (CardFaceUi) -> Unit,
     onCardUndo: ((String) -> Unit)? = null,
+    mirrored: Boolean = false,
 ) {
     val slotH = slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp)
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(SlotGap)) {
         for (row in 0 until 2) {
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+            // Rangée des sièges affichée à cette position : inversée pour la grille adverse
+            val logicalRow = if (mirrored) 1 - row else row
+            Row(horizontalArrangement = Arrangement.spacedBy(SlotGap)) {
                 for (col in 0 until 2) {
-                    val card = slots.getOrNull(row * 2 + col)
+                    val card = slots.getOrNull(logicalRow * 2 + col)
                     Box(Modifier.size(slotW, slotH)) {
                         if (card != null) {
                             val isPending = card.status == CardStatus.PENDING
@@ -610,10 +649,10 @@ private fun SlotGrid(
                                 card = card,
                                 size = CardSize.BOARD,
                                 width = slotW,
-                                modifier = cardModifier,
+                                modifier = cardModifier.slotJitter(card.id),
                             )
-                        } else {
-                            EmptySlot(slotW, slotH, showHint)
+                        } else if (showSlots) {
+                            EmptySlot(slotW, slotH)
                         }
                     }
                 }
@@ -622,25 +661,35 @@ private fun SlotGrid(
     }
 }
 
+/**
+ * Léger désordre figé par carte : rotation de ±2° et décalage vertical de ±1,5 dp, tirés de l'id de la carte
+ * pour qu'il reste stable d'une recomposition à l'autre.
+ */
+private fun Modifier.slotJitter(cardId: String): Modifier {
+    val random = Random(cardId.hashCode())
+    val rotation = random.nextFloat() * 4f - 2f
+    val offsetY = random.nextFloat() * 3f - 1.5f
+    return graphicsLayer {
+        rotationZ = rotation
+        translationY = offsetY.dp.toPx()
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 private fun Modifier.cardClickable(onClick: () -> Unit, onLong: () -> Unit): Modifier =
     this.combinedClickable(onClick = onClick, onLongClick = onLong, onLongClickLabel = "Voir la carte")
 
-/** Emplacement de carte vide : plaque de métal biseautée gravée sur la table de jeu. */
+/** Emplacement de carte vide : creux noir discret incrusté dans le tapis, visible seulement pendant un glisser valide. */
 @Composable
-private fun EmptySlot(w: Dp, h: Dp, highlight: Boolean) {
+private fun EmptySlot(w: Dp, h: Dp) {
     val shape = remember { RoundedCornerShape(6.dp) }
     Box(
         modifier = Modifier
             .size(w, h)
             .clearAndSetSemantics { contentDescription = "Emplacement libre" }
             .clip(shape)
-            .background(Color.Black.copy(alpha = 0.28f))
-            .border(
-                width = 1.dp,
-                color = if (highlight) BattleColors.ValidDrop.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.16f),
-                shape = shape,
-            ),
+            .background(Color.Black.copy(alpha = 0.4f))
+            .border(width = 1.dp, color = Color.Black.copy(alpha = 0.6f), shape = shape),
     )
 }
 

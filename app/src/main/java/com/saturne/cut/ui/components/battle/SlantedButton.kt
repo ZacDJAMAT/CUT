@@ -1,0 +1,166 @@
+package com.saturne.cut.ui.components.battle
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+enum class SlantedVariant { DANGER, ACTION }
+
+/** Bouton oblique, cible tactile >= 48 dp, retour « pressé » immédiat (échelle). */
+@Composable
+fun SlantedButton(
+    text: String,
+    onClick: () -> Unit,
+    variant: SlantedVariant,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    enabled: Boolean = true,
+    leaning: Boolean = true,
+) {
+    val motion = rememberMotionEnabled()
+    val slantPx = with(LocalDensity.current) { 20.dp.toPx() }
+    val shape = remember(slantPx, leaning) { SlantedShape(slantPx, leaning) }
+    val brush = remember(variant) {
+        when (variant) {
+            SlantedVariant.DANGER -> Brush.verticalGradient(
+                listOf(
+                    Color(0xFFFF5245),
+                    Color(0xFFE5392B),
+                    BattleColors.Danger,
+                    Color(0xFF5A140F),
+                )
+            )
+            SlantedVariant.ACTION -> Brush.verticalGradient(
+                listOf(
+                    Color(0xFF268ABF),
+                    Color(0xFF134E70),
+                    BattleColors.CinemaPetrolLight,
+                    BattleColors.CinemaPetrol,
+                )
+            )
+        }
+    }
+    val borderColor = remember(variant) {
+        if (variant == SlantedVariant.DANGER) Color(0xFFFF9E94)
+        else BattleColors.CinemaAmberGlow
+    }
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val scale by animateFloatAsState(if (pressed) 0.94f else 1f, tween(if (motion) 80 else 0), label = "press")
+    Box(
+        modifier = modifier
+            .defaultMinSize(minHeight = 52.dp, minWidth = 52.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+                rotationY = if (leaning) 8f else -8f // Effet 3D isométrique orienté vers l'écran
+                cameraDistance = 16f * density
+            }
+            .alpha(if (enabled) 1f else 0.45f)
+            .clip(shape)
+            .background(brush)
+            .border(1.5.dp, borderColor.copy(alpha = 0.85f), shape)
+            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val titleSize = if (variant == SlantedVariant.ACTION) 18.sp else 16.sp
+            OutlinedLabel(text, titleSize, Color.White)
+            if (subtitle != null) {
+                // Sous-titre doré, comme les descriptions des salles
+                OutlinedLabel(subtitle, 12.sp, BattleColors.CinemaAmberGlow)
+            }
+        }
+    }
+}
+
+/** Texte blanc (ou doré) avec contour noir net, sans ombre. */
+@Composable
+private fun OutlinedLabel(
+    text: String,
+    fontSize: TextUnit,
+    fill: Color,
+) {
+    Box(contentAlignment = Alignment.Center) {
+        // Contour noir
+        Text(
+            text, color = Color.Black, fontSize = fontSize, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+            style = TextStyle(drawStyle = Stroke(width = 4f, join = StrokeJoin.Round)),
+        )
+        // Texte rempli
+        Text(
+            text, color = fill, fontSize = fontSize, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+            maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+        )
+    }
+}
+
+/** Bouton rouge « ABANDON » (à relier à une confirmation côté écran). */
+@Composable
+fun AbandonButton(onClick: () -> Unit, modifier: Modifier = Modifier) =
+    SlantedButton("ABANDON", onClick, SlantedVariant.DANGER, modifier, leaning = true)
+
+/** Bouton « ACTION ! » avec numéro de tour en sous-titre (style Marvel Snap). */
+@Composable
+fun EndTurnButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    turn: Int = 1,
+    maxTurns: Int = 6,
+) {
+    val isLast = turn >= maxTurns
+    SlantedButton(
+        text = if (isLast) "DERNIER JOUR" else "ACTION !",
+        onClick = onClick,
+        variant = SlantedVariant.ACTION,
+        modifier = modifier,
+        subtitle = "TOUR $turn/$maxTurns",
+        enabled = enabled,
+        leaning = false,
+    )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, name = "SlantedButton")
+@Composable
+private fun SlantedButtonPreview() {
+    Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        AbandonButton({})
+        EndTurnButton({})
+    }
+}

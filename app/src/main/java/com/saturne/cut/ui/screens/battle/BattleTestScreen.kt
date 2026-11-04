@@ -58,6 +58,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +71,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.sin
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.material.icons.filled.CheckCircle
@@ -102,6 +112,7 @@ import com.saturne.cut.ui.components.battle.BattleDropState
 import com.saturne.cut.ui.components.battle.CardDetailSheet
 import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.ClapBadge
+import com.saturne.cut.ui.components.battle.ClapBurstOverlay
 import com.saturne.cut.ui.components.battle.EndTurnButton
 import com.saturne.cut.ui.components.battle.EnergyOrb
 import com.saturne.cut.ui.components.battle.HandFan
@@ -222,6 +233,18 @@ fun BattleTestContent(
     var seedOpen by rememberSaveable { mutableStateOf(false) }
     var roomInfo by rememberSaveable { mutableIntStateOf(-1) }
     val motion = rememberMotionEnabled()
+    // Explosion d'étoiles au clic sur le clap : le compteur la relance, le centre du clap est son point de départ
+    var clapBurst by remember { mutableIntStateOf(0) }
+    var clapCenter by remember { mutableStateOf(Offset.Unspecified) }
+    val haptic = LocalHapticFeedback.current
+    // Secousse brève et amortie de l'écran au claquement : avance de 0 à 1 sur toute sa durée
+    val shake = remember { Animatable(1f) }
+    LaunchedEffect(clapBurst) {
+        if (clapBurst > 0 && motion) {
+            shake.snapTo(0f)
+            shake.animateTo(1f, tween(CLAP_SHAKE_MS, easing = LinearEasing))
+        }
+    }
 
     // Le geste retour ferme d'abord ce qui est ouvert, puis demande confirmation avant d'abandonner une partie entamée.
     BackHandler(enabled = true) {
@@ -292,7 +315,22 @@ fun BattleTestContent(
     }
 
     Box(modifier.fillMaxSize().background(BattleColors.Ink)) {
-        BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // Lu en phase de rendu seulement : la secousse ne recompose rien
+                    val progress = shake.value
+                    if (progress < 1f) {
+                        val seconds = progress * CLAP_SHAKE_MS / 1000f
+                        val decay = exp(-7f * seconds)
+                        val amplitude = CLAP_SHAKE_DP * this.density * decay
+                        translationX = sin(seconds * 2f * PI.toFloat() * 22f) * amplitude
+                        translationY = sin(seconds * 2f * PI.toFloat() * 27f + 1f) * amplitude * 0.6f
+                    }
+                }
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+        ) {
             val density = battleDensity(maxHeight.value, LocalDensity.current.fontScale)
             val compact = density != BattleDensity.COMFORTABLE
             val tight = density == BattleDensity.TIGHT
@@ -303,6 +341,12 @@ fun BattleTestContent(
                     onDecks = { menuOpen = false; decksOpen = true },
                     onLog = { menuOpen = false; logOpen = true },
                     onSeed = { menuOpen = false; seedOpen = true },
+                    onClapPositioned = { clapCenter = it },
+                    onClapClick = {
+                        // Le choc du clapet : vibration du téléphone, secousse de l'écran et explosion partent ensemble
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        clapBurst++
+                    },
                 )
                 AnimatedVisibility(
                     visible = state.lastDay && !state.isFinished && !compact,
@@ -353,6 +397,8 @@ fun BattleTestContent(
         if (tutorial != TutorialMode.NONE) TutorialPage(onClose = onTutorialClose, full = tutorial == TutorialMode.HELP, text = tutorialText)
         if (actBannerVisible) CinemaActSpotlight(currentActTitle, currentActSubtitle)
         if (bannerVisible) LastDayBanner(state.maxTurns)
+        // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers
+        ClapBurstOverlay(trigger = clapBurst, origin = clapCenter)
     }
 
     CardDetailSheet(state.detail, onDismiss = actions.onDismissDetail)
@@ -394,6 +440,10 @@ fun BattleTestContent(
 }
 
 private const val ERROR_VISIBLE_MILLIS = 4000L
+
+/** Secousse de l'écran au claquement du clap : courte, amortie, de faible amplitude. */
+private const val CLAP_SHAKE_MS = 350
+private const val CLAP_SHAKE_DP = 3.5f
 private const val LAST_DAY_BANNER_MILLIS = 700L
 
 // --- Salles --------------------------------------------------------------------------------------
@@ -445,6 +495,8 @@ private fun TopBar(
     onDecks: () -> Unit,
     onLog: () -> Unit,
     onSeed: () -> Unit,
+    onClapPositioned: (Offset) -> Unit,
+    onClapClick: () -> Unit,
 ) {
     Row(
         Modifier
@@ -460,7 +512,10 @@ private fun TopBar(
         // Centre : Clap de cinéma 3D stylisé ("Clap!")
         ClapBadge(
             size = if (tight) 46.dp else 52.dp,
-            modifier = Modifier.padding(horizontal = 2.dp),
+            modifier = Modifier
+                .padding(horizontal = 2.dp)
+                .onGloballyPositioned { onClapPositioned(it.boundsInRoot().center) },
+            onClick = onClapClick,
         )
 
         // Bannière adversaire (droite) + Menu

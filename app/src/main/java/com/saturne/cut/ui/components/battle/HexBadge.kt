@@ -141,6 +141,8 @@ fun StatBadge(
     size: Dp = 22.dp,
     /** Vrai pour le bonus d'une personne : « +3 » (c'est un ajout, pas un total). */
     plus: Boolean = false,
+    /** Couleur du chiffre : vert si bonus, rouge si malus, blanc sinon. */
+    textColor: Color = Color.White,
 ) {
     val fill = if (kind == StatKind.ATK) BattleColors.Atk else BattleColors.Pv
     val shape = OctagonShape
@@ -165,7 +167,7 @@ fun StatBadge(
             ) {
                 OutlinedBadgeText(
                     text = text,
-                    textColor = Color.White,
+                    textColor = textColor,
                     fontSize = fixedSp(size * (if (text.length > 2) 0.46f else 0.62f)),
                     outlineWidth = size * 0.1f,
                 )

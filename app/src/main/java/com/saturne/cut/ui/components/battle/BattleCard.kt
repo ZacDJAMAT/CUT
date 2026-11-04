@@ -401,6 +401,7 @@ fun BattleCard(
                     kind = StatKind.ATK,
                     value = card.atk,
                     plus = card.isPerson,
+                    textColor = statTextColor(card.atk, card.atkBase),
                     size = m.atkBadge,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -415,6 +416,7 @@ fun BattleCard(
                     kind = StatKind.PV,
                     value = card.pv,
                     size = m.pvBadge,
+                    textColor = statTextColor(card.pv, card.pvMax),
                     modifier = Modifier
                         .align(if (size == CardSize.BOARD) Alignment.TopStart else Alignment.TopCenter)
                         .offset(x = if (size == CardSize.BOARD) -m.popoutOffset else 0.dp, y = -m.popoutOffset * 1.5f)
@@ -436,6 +438,13 @@ private fun Modifier.tiltTowardCenter(dx: Float, dy: Float): Modifier = graphics
     rotationX = dy * TILT_DEGREES
     rotationY = dx * TILT_DEGREES
     cameraDistance = 20f * density
+}
+
+/** Chiffre vert si la stat dépasse sa référence (bonus), rouge si elle est en dessous (dégâts ou malus), blanc sinon. */
+private fun statTextColor(value: Int, reference: Int): Color = when {
+    value > reference -> BattleColors.StatBonus
+    value < reference -> BattleColors.StatMalus
+    else -> Color.White
 }
 
 private fun Modifier.stampBorder(color: Color): Modifier =
@@ -478,6 +487,12 @@ internal fun BattlePreviewSurface(content: @Composable () -> Unit) {
 private fun CardStates(size: CardSize) {
     val g = Arrangement.spacedBy(10.dp)
     Column(verticalArrangement = g) {
+        Row(horizontalArrangement = g) {
+            BattleCard(previewFace(atk = 7, atkBase = 4), size)
+            BattleCard(previewFace(atk = 2, atkBase = 4, title = "Le Parrain"), size)
+            BattleCard(previewFace(pv = 8, pvMax = 5, title = "Dune"), size)
+            BattleCard(previewFace(pv = 2, pvMax = 5, title = "Dune"), size)
+        }
         Row(horizontalArrangement = g) {
             BattleCard(previewFace(), size)
             BattleCard(previewFace(pv = 3, atk = 6, atkBase = 4, rarity = CardRarity.EPIC), size)

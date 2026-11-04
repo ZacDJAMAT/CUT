@@ -289,10 +289,10 @@ fun BattleCard(
                                 )
                             )
                             .padding(
-                                start = 2.dp,
-                                end = 2.dp,
-                                top = if (size == CardSize.BOARD) 1.dp else 2.dp,
-                                bottom = if (size == CardSize.BOARD) 1.dp else 2.5.dp,
+                                start = m.inset,
+                                end = m.inset,
+                                top = if (size == CardSize.BOARD) 2.dp else 3.dp,
+                                bottom = if (size == CardSize.BOARD) 2.dp else 3.5.dp,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {

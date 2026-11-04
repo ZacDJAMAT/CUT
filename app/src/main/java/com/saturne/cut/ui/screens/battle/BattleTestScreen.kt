@@ -111,7 +111,6 @@ import com.saturne.cut.ui.components.battle.RoomUi
 import com.saturne.cut.ui.components.battle.SlantedButton
 import com.saturne.cut.ui.components.battle.SlantedVariant
 import com.saturne.cut.ui.components.battle.TurnAct
-import com.saturne.cut.ui.components.battle.TurnBadge
 import com.saturne.cut.ui.components.battle.fixedSp
 import com.saturne.cut.ui.components.battle.hexagonPath
 import com.saturne.cut.ui.components.battle.rememberMotionEnabled

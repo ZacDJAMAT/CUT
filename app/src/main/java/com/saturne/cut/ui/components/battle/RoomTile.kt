@@ -54,6 +54,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+/** Visuel de salle choisi par le mapper (découplé de l'énumération du moteur). */
+enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM, HIDDEN }
+
 /** Modèle d'affichage d'une salle. Les 4 sièges de chaque camp sont `null` si vides. */
 @Immutable
 data class RoomUi(
@@ -183,7 +186,7 @@ fun RoomTile(
     }
 }
 
-private fun roomThemeGradient(art: RoomArt): Brush = when (art) {
+internal fun roomThemeGradient(art: RoomArt): Brush = when (art) {
     RoomArt.NEUTRAL -> Brush.verticalGradient(listOf(Color(0xFF242C3D), Color(0xFF131722), Color(0xFF0A0D14)))
     RoomArt.IMAX -> Brush.verticalGradient(listOf(Color(0xFF13365E), Color(0xFF0C1B33), Color(0xFF070F1E)))
     RoomArt.ART_HOUSE -> Brush.verticalGradient(listOf(Color(0xFF481B30), Color(0xFF240E1B), Color(0xFF12070D)))

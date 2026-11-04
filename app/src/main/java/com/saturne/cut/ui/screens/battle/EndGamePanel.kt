@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.RoomArt
-import com.saturne.cut.ui.components.battle.RoomIllustration
+import com.saturne.cut.ui.components.battle.roomThemeGradient
 
 /** Fin de partie : résultat en grand, une carte par salle, totaux de PV, départage éventuel. « Nouvelle partie » est l'action principale. */
 @Composable
@@ -125,7 +125,7 @@ private fun RoomResultCard(room: EndRoomUi) {
             .semantics(mergeDescendants = true) { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoomIllustration(room.art, Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)))
+        Box(Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(roomThemeGradient(room.art)))
         Column(Modifier.weight(1f)) {
             Text("Salle ${room.index + 1} · ${room.name}", color = BattleColors.OnDark, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1)
             Text("Vous ${room.myPv} PV · adversaire ${room.theirPv} PV", color = BattleColors.OnDark, fontSize = 13.sp)

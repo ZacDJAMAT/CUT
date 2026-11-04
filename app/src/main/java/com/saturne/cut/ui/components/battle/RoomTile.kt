@@ -1,7 +1,10 @@
 package com.saturne.cut.ui.components.battle
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -28,7 +31,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -40,6 +45,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -52,7 +58,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.domain.model.CardKind
+import com.saturne.cut.domain.model.CardRarity
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Visuel de salle choisi par le mapper (découplé de l'énumération du moteur). */
 enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM, HIDDEN }
@@ -125,6 +136,23 @@ fun RoomTile(
     ) {
         val colWidth = maxWidth
         val slotW = ((colWidth - 4.dp) / 2f).coerceIn(28.dp, 58.dp)
+
+        // Tapis rouge du camp qui mène la salle, déroulé derrière les cartes de ce camp
+        val carpetMine by animateFloatAsState(
+            if (room.revealed && room.lead == RoomLead.MINE) 1f else 0f,
+            tween(if (motion) 700 else 0, easing = FastOutSlowInEasing),
+            label = "carpetMine",
+        )
+        val carpetTheirs by animateFloatAsState(
+            if (room.revealed && room.lead == RoomLead.THEIRS) 1f else 0f,
+            tween(if (motion) 700 else 0, easing = FastOutSlowInEasing),
+            label = "carpetTheirs",
+        )
+        RoomCarpet(
+            mineProgress = carpetMine,
+            theirsProgress = carpetTheirs,
+            modifier = Modifier.matchParentSize(),
+        )
 
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -344,10 +372,11 @@ private fun CentralRoomStela(
         StelaScoreBadge(
             pv = room.theirPv,
             atk = room.theirAtk,
-            isLeading = room.lead == RoomLead.THEIRS,
             isMine = false,
+            isWinner = room.revealed && room.lead == RoomLead.THEIRS,
             modifier = Modifier
                 .align(Alignment.TopCenter)
+                .fillMaxWidth()
                 .offset(y = (-11).dp),
         )
 
@@ -355,10 +384,11 @@ private fun CentralRoomStela(
         StelaScoreBadge(
             pv = room.myPv,
             atk = room.myAtk,
-            isLeading = room.lead == RoomLead.MINE,
             isMine = true,
+            isWinner = room.revealed && room.lead == RoomLead.MINE,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .offset(y = 11.dp),
         )
     }
@@ -367,45 +397,93 @@ private fun CentralRoomStela(
 /**
  * Médaillon 3D incrusté au bord de la stèle :
  * Affiche la vie (grand chiffre central) et l'attaque dans un écusson métallique biseauté.
- * Rayonne d'un halo doré étincelant lorsque le camp mène la salle.
  */
 @Composable
 private fun StelaScoreBadge(
     pv: Int,
     atk: Int,
-    isLeading: Boolean,
     isMine: Boolean,
+    isWinner: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    // Le chiffre PV du camp qui mène grossit puis revient à sa taille normale
     val motion = rememberMotionEnabled()
-    val halo by animateFloatAsState(if (isLeading) 1f else 0f, tween(if (motion) 250 else 0), label = "halo")
+    val pulse = remember { Animatable(1f) }
+    LaunchedEffect(isWinner) {
+        if (isWinner && motion) {
+            pulse.animateTo(1.3f, tween(180))
+            pulse.animateTo(1f, tween(260))
+        }
+    }
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
     ) {
-        // Halo doré rayonnant quand le camp est vainqueur
-        if (halo > 0f) {
-            Box(
-                Modifier
-                    .size(width = 68.dp, height = 28.dp)
-                    .drawWithCache {
-                        val brush = Brush.radialGradient(
-                            listOf(BattleColors.Gold.copy(alpha = 0.75f * halo), Color.Transparent),
-                        )
-                        onDrawBehind { drawCircle(brush) }
-                    },
-            )
-        }
-
-        // Pastilles façon cartes : même rendu que les pop-out ATK et PV du plateau
+        // Mêmes HexBadge ATK et PV que sur les cartes, en plus grand : PV aux bords gauche, ATK au bord droit
         Row(
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            PopoutStatBadge(value = pv, baseValue = pv, type = PopoutBadgeType.PV, size = 20.dp)
-            PopoutStatBadge(value = atk, baseValue = atk, type = PopoutBadgeType.ATK, size = 20.dp)
+            StatBadge(
+                kind = StatKind.PV,
+                value = pv,
+                size = 30.dp,
+                textColor = if (isWinner) BattleColors.Gold else Color.White,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = pulse.value
+                    scaleY = pulse.value
+                },
+            )
+            StatBadge(kind = StatKind.ATK, value = atk, size = 30.dp)
         }
     }
+}
+
+/**
+ * Tapis rouge de chaque moitié de salle : il part de la stèle et se déroule vers le bord de son camp,
+ * le rouleau en tête d'avance. [mineProgress] et [theirsProgress] vont de 0 (roulé) à 1 (déroulé).
+ */
+@Composable
+private fun RoomCarpet(mineProgress: Float, theirsProgress: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val stelaHalf = 42.dp.toPx()
+        val carpetW = size.width * 0.9f
+        val left = (size.width - carpetW) / 2f
+        val centerY = size.height / 2f
+        drawCarpetHalf(left, carpetW, centerY + stelaHalf, towardBottom = true, progress = mineProgress)
+        drawCarpetHalf(left, carpetW, centerY - stelaHalf, towardBottom = false, progress = theirsProgress)
+    }
+}
+
+private fun DrawScope.drawCarpetHalf(left: Float, width: Float, anchorY: Float, towardBottom: Boolean, progress: Float) {
+    if (progress <= 0f) return
+    val reach = if (towardBottom) size.height - anchorY else anchorY
+    val length = reach * progress
+    val leadY = if (towardBottom) anchorY + length else anchorY - length
+    val rollH = 10.dp.toPx()
+    drawRect(
+        brush = Brush.verticalGradient(listOf(Color(0xFFA11C2C), Color(0xFF6E0F1A))),
+        topLeft = Offset(left, minOf(anchorY, leadY)),
+        size = androidx.compose.ui.geometry.Size(width, length),
+    )
+    // Ornementure dorée : filets sur les bords gauche et droit uniquement (pas de bord contre la stèle)
+    val gold = BattleColors.Gold
+    val top = minOf(anchorY, leadY)
+    val inset = 3.dp.toPx()
+    for (x in listOf(left, left + width)) {
+        drawLine(gold, Offset(x, top), Offset(x, top + length), strokeWidth = 1.5.dp.toPx())
+    }
+    for (x in listOf(left + inset, left + width - inset)) {
+        drawLine(gold.copy(alpha = 0.6f), Offset(x, top), Offset(x, top + length), strokeWidth = 0.6.dp.toPx())
+    }
+    // Rouleau au bout qui avance
+    drawRoundRect(
+        brush = Brush.horizontalGradient(listOf(Color(0xFF4A0810), Color(0xFFE0394A), Color(0xFF4A0810))),
+        topLeft = Offset(left - 3.dp.toPx(), leadY - rollH / 2f),
+        size = androidx.compose.ui.geometry.Size(width + 6.dp.toPx(), rollH),
+        cornerRadius = CornerRadius(rollH / 2f),
+    )
 }
 
 /** 2×2 sièges de cartes avec emplacements biseautés façon tapis de jeu. */
@@ -486,5 +564,95 @@ private fun EmptySlot(w: Dp, h: Dp, highlight: Boolean) {
                 color = if (highlight) BattleColors.ValidDrop.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.16f),
                 shape = shape,
             ),
+    )
+}
+
+// --- Aperçus ------------------------------------------------------------------------------------
+
+private fun sampleRoom(
+    revealed: Boolean = true,
+    mySlots: List<CardFaceUi?> = listOf(
+        previewFace(id = "m1", title = "Inception", rarity = CardRarity.RARE),
+        previewFace(id = "m2", title = "Dune", kind = CardKind.SERIES, rarity = CardRarity.EPIC),
+        null,
+        null,
+    ),
+    theirSlots: List<CardFaceUi?> = listOf(
+        previewFace(id = "t1", title = "Hulk", atk = 2, pv = 3),
+        null,
+        null,
+        null,
+    ),
+    myPv: Int = 9,
+    myAtk: Int = 5,
+    theirPv: Int = 6,
+    theirAtk: Int = 4,
+) = RoomUi(
+    index = 0,
+    art = RoomArt.IMAX,
+    name = "IMAX",
+    effectText = "Les films gagnent +1 PV.",
+    revealTurn = 2,
+    revealed = revealed,
+    theirSlots = theirSlots,
+    mySlots = mySlots,
+    theirPv = theirPv,
+    theirAtk = theirAtk,
+    myPv = myPv,
+    myAtk = myAtk,
+    shortEffect = "+1 PV aux films",
+)
+
+@Composable
+private fun RoomPreview(
+    room: RoomUi,
+    hover: DragHover = DragHover.NONE,
+    targetable: Boolean = false,
+    density: BattleDensity = BattleDensity.COMFORTABLE,
+) = BattlePreviewSurface {
+    RoomTile(
+        room = room,
+        modifier = Modifier.width(150.dp).height(460.dp),
+        hover = hover,
+        targetable = targetable,
+        density = density,
+    )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : révélée, à nous")
+@Composable private fun RoomTileRevealedPreview() = RoomPreview(sampleRoom())
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : pleine, adversaire mène")
+@Composable private fun RoomTileFullPreview() = RoomPreview(
+    sampleRoom(
+        mySlots = List(4) { previewFace(id = "f$it", title = "Film $it") },
+        myPv = 4,
+        theirPv = 9,
+    ),
+)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : non révélée")
+@Composable private fun RoomTileHiddenPreview() = RoomPreview(sampleRoom(revealed = false))
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : glisser valide")
+@Composable private fun RoomTileValidDropPreview() = RoomPreview(sampleRoom(), hover = DragHover.VALID, targetable = true)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : glisser invalide")
+@Composable private fun RoomTileInvalidDropPreview() = RoomPreview(sampleRoom(), hover = DragHover.INVALID)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : densité compacte")
+@Composable private fun RoomTileCompactPreview() = RoomPreview(sampleRoom(), density = BattleDensity.COMPACT)
+
+/** Égalité au départ, puis « nous » mène après 500 ms : le tapis se déroule. Interactive mode pour le voir. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : tapis qui se déroule")
+@Composable private fun RoomTileCarpetPreview() = BattlePreviewSurface {
+    var mineLeads by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(500.milliseconds)
+        mineLeads = true
+    }
+    RoomTile(
+        room = sampleRoom(myPv = if (mineLeads) 9 else 6),
+        modifier = Modifier.width(150.dp).height(460.dp),
     )
 }

@@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -177,6 +178,8 @@ fun RoomTile(
                         val rivetRadius = 0.9.dp.toPx()
                         val rivetInset = inset + band / 2f
                         onDrawBehind {
+                            // Côté joueur seulement : la dorure part du niveau de la stèle vers le bas
+                            clipRect(top = size.height / 2f) {
                             // Bande d'or en dégradé mat
                             drawRoundRect(
                                 brush = gilt,
@@ -203,6 +206,7 @@ fun RoomTile(
                                     drawCircle(GildLight, rivetRadius, Offset(x, y), alpha = 0.8f * frame)
                                 }
                                 y += rivetStep
+                            }
                             }
                         }
                     },

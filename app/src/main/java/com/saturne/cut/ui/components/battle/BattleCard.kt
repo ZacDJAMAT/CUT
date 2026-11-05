@@ -30,14 +30,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -101,7 +107,6 @@ fun PopoutStatBadge(
     size: Dp,
     modifier: Modifier = Modifier,
     isPerson: Boolean = false,
-    tooExpensive: Boolean = false,
 ) {
     val isBonus = value > baseValue
     val isMalus = value < baseValue
@@ -152,7 +157,6 @@ fun PopoutStatBadge(
 
     val shape = if (type == PopoutBadgeType.COST) HexagonShape else CutCornerShape(26)
     val borderColor = when {
-        tooExpensive -> BattleColors.InvalidDrop
         type == PopoutBadgeType.PV && isMalus -> BattleColors.StatMalus
         type == PopoutBadgeType.PV && isBonus -> BattleColors.StatBonus
         type != PopoutBadgeType.DIRECTOR_BONUS && isBonus -> BattleColors.StatBonus
@@ -205,7 +209,6 @@ fun BattleCard(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     dragging: Boolean = false,
-    rejected: Boolean = false,
     energyAvailable: Int? = null,
     width: Dp = size.widthDp.dp,
     /** Vrai : l'appelant dessine les pastilles lui-même ; la carte n'affiche que le corps. */
@@ -218,21 +221,21 @@ fun BattleCard(
     val palette = remember(card.rarity) { card.rarity.toPalette() }
     val flop = card.status == CardStatus.FLOP
     val pending = card.status == CardStatus.PENDING
-    val tooExpensive = energyAvailable != null && card.status == CardStatus.ALIVE && card.cost > energyAvailable && size != CardSize.BOARD
+    val tooExpensive = energyAvailable != null && size != CardSize.BOARD && card.costsMoreThan(energyAvailable)
     val description = remember(card, tooExpensive) {
         cardDescription(card) + if (tooExpensive) ", coût supérieur à l'énergie disponible" else ""
     }
     val borderColor = when {
-        rejected -> BattleColors.InvalidDrop
         selected || dragging -> Color.White
         else -> palette.background
     }
-    val borderWidth = if (selected || dragging || rejected) m.border * 1.8f else m.border
+    val borderWidth = if (selected || dragging) m.border * 1.8f else m.border
 
     // Conteneur racine sans clip pour permettre l'effet Pop-out 3D des badges
     Box(
         modifier = modifier
             .size(width, height)
+            .then(if (tooExpensive) Modifier.greyscale() else Modifier)
             .clearAndSetSemantics { contentDescription = description },
     ) {
         // --- COUCHE 1 : Corps de la carte (découpé avec coins arrondis) ---
@@ -438,6 +441,22 @@ private fun Modifier.tiltTowardCenter(dx: Float, dy: Float): Modifier = graphics
     rotationX = dy * TILT_DEGREES
     rotationY = dx * TILT_DEGREES
     cameraDistance = 20f * density
+}
+
+/**
+ * Vrai si la carte coûte plus d'énergie que la réserve (carte vivante seulement).
+ * Source unique : le grisage de la carte et le blocage du glisser-déposer en dépendent.
+ */
+internal fun CardFaceUi.costsMoreThan(energy: Int): Boolean = status == CardStatus.ALIVE && cost > energy
+
+/** Grise tout le contenu, corps et pastilles de stats compris, en passant par une couche hors écran (les pastilles débordent de la carte, d'où la marge). */
+private fun Modifier.greyscale(): Modifier = this.drawWithContent {
+    val grey = Paint().apply { colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(Rect(-size.width * 0.2f, -size.height * 0.2f, size.width * 1.2f, size.height * 1.2f), grey)
+        drawContent()
+        canvas.restore()
+    }
 }
 
 /** Chiffre vert si la stat dépasse sa référence (bonus), rouge si elle est en dessous (dégâts ou malus), blanc sinon. */

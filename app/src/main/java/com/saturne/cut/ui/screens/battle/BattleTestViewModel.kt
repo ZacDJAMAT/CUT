@@ -96,35 +96,26 @@ class BattleTestViewModel(
         publish()
     }
 
-    /** Alternative au glisser : toucher une salle pose la carte sélectionnée. */
+    /** Alternative au glisser : toucher une salle pose la carte sélectionnée. Sans sélection, ou si la pose est refusée, rien ne se passe. */
     fun onPlaceInRoom(roomIndex: Int) {
         if (!canAct) return
-        val id = selectedId
-        if (id == null) {
-            errorText = "Choisissez une carte"
-            publish()
-            return
-        }
+        val id = selectedId ?: return
         place(id, roomIndex)
     }
 
-    /** Glisser-déposer : pose directement la carte glissée. */
+    /** Glisser-déposer : pose la carte si elle est légale. Un dépôt refusé ne change rien. */
     fun onDropCard(cardId: String, roomIndex: Int) {
         val id = cardId.toIntOrNull() ?: return
         if (!canAct) return
         place(id, roomIndex)
     }
 
+    /** Pose la carte si le moteur l'accepte ; un refus ne change rien (ni pose, ni message). */
     private fun place(id: Int, roomIndex: Int) {
         val candidate = pending + PlaceCard(id, roomIndex)
-        val error = MoveValidator.validate(engineState, Side.A, TurnPlan(candidate), config)
-        if (error == null) {
-            pending = candidate
-            selectedId = null
-            errorText = null
-        } else {
-            errorText = BattleTurnRunner.describe(error)
-        }
+        if (MoveValidator.validate(engineState, Side.A, TurnPlan(candidate), config) != null) return
+        pending = candidate
+        selectedId = null
         publish()
     }
 
@@ -144,26 +135,8 @@ class BattleTestViewModel(
         return ok
     }
 
-    /** Pourquoi la pose est refusée (texte du moteur), ou null si elle est possible. Appelé quand la salle survolée change. */
-    fun placementProblem(cardId: String, roomIndex: Int): String? {
-        val id = cardId.toIntOrNull() ?: return null
-        if (!canAct) return null
-        return MoveValidator.validate(engineState, Side.A, TurnPlan(pending + PlaceCard(id, roomIndex)), config)?.let(BattleTurnRunner::describe)
-    }
-
     /** L'erreur affichée disparaît seule (l'écran appelle ceci après quelques secondes). */
     fun onClearError() { if (errorText != null) { errorText = null; publish() } }
-
-    /** Vrai si le refus de cette pose mérite un retour (un message existe) : un manque d'énergie n'en a aucun. */
-    fun refusalShowsFeedback(cardId: String, roomIndex: Int): Boolean = placementProblem(cardId, roomIndex) != null
-
-    /** Dépôt refusé : explique pourquoi (salle pleine, etc.). Pas de message pour un manque d'énergie. */
-    fun onInvalidPlacement(cardId: String, roomIndex: Int) {
-        val id = cardId.toIntOrNull() ?: return
-        val error = MoveValidator.validate(engineState, Side.A, TurnPlan(pending + PlaceCard(id, roomIndex)), config) ?: return
-        errorText = BattleTurnRunner.describe(error)
-        publish()
-    }
 
     fun onUndo() {
         if (!canAct || pending.isEmpty()) return

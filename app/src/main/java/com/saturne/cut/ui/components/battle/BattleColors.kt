@@ -26,7 +26,6 @@ object BattleColors {
     val Theirs = Color(0xFFE0604D)
     val Gold = Color(0xFFFFD25A)
     val ValidDrop = Color(0xFF58D68D)
-    val InvalidDrop = Color(0xFFFF5A4D)
 
     // --- Palette Booster CUT (Cinéma & Métal) ---
     val CinemaPetrol = Color(0xFF09141B)

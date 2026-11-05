@@ -45,7 +45,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -109,7 +108,6 @@ fun Modifier.roomDropTarget(state: BattleDropState, roomIndex: Int): Modifier =
 private class FanCardState {
     var drag by mutableStateOf(Offset.Zero)
     var dragging by mutableStateOf(false)
-    var rejected by mutableStateOf(false)
     val lift = Animatable(0f)
     val straighten = Animatable(0f)
     var coords: LayoutCoordinates? = null
@@ -145,10 +143,7 @@ fun HandFan(
     onDrop: (card: CardFaceUi, roomIndex: Int) -> Unit,
     modifier: Modifier = Modifier,
     density: BattleDensity = BattleDensity.COMFORTABLE,
-    onInvalidDrop: (card: CardFaceUi, roomIndex: Int) -> Unit = { _, _ -> },
     onLongPress: (CardFaceUi) -> Unit = {},
-    /** Faux : le refus ne produit aucun retour (ni secousse, ni bord rouge, ni [onInvalidDrop]). */
-    refusalShowsFeedback: (card: CardFaceUi, roomIndex: Int) -> Boolean = { _, _ -> true },
 ) {
     val motion = rememberMotionEnabled()
     val scope = rememberCoroutineScope()
@@ -159,10 +154,8 @@ fun HandFan(
     val onTapS by rememberUpdatedState(onTap)
     val onDragStartS by rememberUpdatedState(onDragStart)
     val onDropS by rememberUpdatedState(onDrop)
-    val onInvalidS by rememberUpdatedState(onInvalidDrop)
     val onLongS by rememberUpdatedState(onLongPress)
     val canDropS by rememberUpdatedState(canDropOn)
-    val feedbackS by rememberUpdatedState(refusalShowsFeedback)
 
     BoxWithConstraints(modifier.fillMaxWidth().height(handAreaHeight(density))) {
         val fan = remember(cards.size, maxWidth, density) {
@@ -177,6 +170,8 @@ fun HandFan(
                 val st = remember { FanCardState() }
                 val slot = fan.slots[i]
                 val selected = card.id == selectedCardId
+                // Coût supérieur à l'énergie : carte grisée et non glissable (le toucher reste possible)
+                val tooExpensive = card.costsMoreThan(energyAvailable)
                 LaunchedEffect(selected) {
                     val target = if (selected) -LIFT_DP else 0f
                     if (motion) st.lift.animateTo(target, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) else st.lift.snapTo(target)
@@ -189,8 +184,8 @@ fun HandFan(
                         .pointerInput(card.id) {
                             detectTapGestures(onTap = { onTapS(card) }, onLongPress = { onLongS(card) })
                         }
-                        .pointerInput(card.id) {
-                            detectDragGestures(
+                        .pointerInput(card.id, tooExpensive) {
+                            if (!tooExpensive) detectDragGestures(
                                 onDragStart = {
                                     st.dragging = true
                                     dropState.begin(card.id, slopPx) { room -> canDropS(card, room) }
@@ -205,12 +200,11 @@ fun HandFan(
                                 onDragEnd = {
                                     val room = dropState.end()
                                     val valid = room != null && canDropS(card, room)
-                                    val feedback = room != null && !valid && feedbackS(card, room)
-                                    scope.launch { finishDrag(st, card, room, valid, feedback, motion, onDropS, onInvalidS) }
+                                    scope.launch { finishDrag(st, card, room, valid, motion, onDropS) }
                                 },
                                 onDragCancel = {
                                     dropState.end()
-                                    scope.launch { finishDrag(st, card, null, false, false, motion, onDropS, onInvalidS) }
+                                    scope.launch { finishDrag(st, card, null, false, motion, onDropS) }
                                 },
                             )
                         }
@@ -223,7 +217,7 @@ fun HandFan(
                         .fanLayer(slot, st),
                 ) {
                     BattleCard(
-                        card, CardSize.HAND, selected = selected, dragging = st.dragging, rejected = st.rejected,
+                        card, CardSize.HAND, selected = selected, dragging = st.dragging,
                         energyAvailable = energyAvailable, width = cardW.dp, statsOverlay = false,
                     )
                 }
@@ -246,27 +240,16 @@ private fun Modifier.fanLayer(slot: FanSlot, st: FanCardState): Modifier = this
         scaleX = s; scaleY = s
     }
 
-/** Fin du glisser : dépôt valide, refus visible (secousse + bord rouge), ou simple retour. [feedback] faux = refus silencieux. */
+/** Fin du glisser : dépôt valide → la carte est posée ; sinon elle revient dans la main, sans aucun retour (ni secousse, ni bord rouge). */
 private suspend fun finishDrag(
     st: FanCardState,
     card: CardFaceUi,
     room: Int?,
     valid: Boolean,
-    feedback: Boolean,
     motion: Boolean,
     onDrop: (CardFaceUi, Int) -> Unit,
-    onInvalid: (CardFaceUi, Int) -> Unit,
 ) {
-    if (room != null && valid) {
-        onDrop(card, room)
-    } else if (room != null && feedback) {
-        onInvalid(card, room)
-        st.rejected = true
-        if (motion) {
-            val base = st.drag
-            for (dx in floatArrayOf(14f, -14f, 9f, -9f, 0f)) { st.drag = base + Offset(dx, 0f); delay(45) }
-        }
-    }
+    if (room != null && valid) onDrop(card, room)
     if (motion) {
         animate(Offset.VectorConverter, st.drag, Offset.Zero, animationSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)) { v, _ -> st.drag = v }
         st.straighten.animateTo(0f, tween(120))
@@ -275,7 +258,6 @@ private suspend fun finishDrag(
         st.straighten.snapTo(0f)
     }
     st.dragging = false
-    if (st.rejected) { delay(250); st.rejected = false }
 }
 
 // --- Aperçus -----------------------------------------------------------------------------------

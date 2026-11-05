@@ -40,10 +40,10 @@ class BattleTestViewModelTest {
     }
 
     @Test
-    fun poseSansSelection_donneLeMessageDeConsigne() {
+    fun poseSansSelection_neFaitRienEtNAfficheAucunMessage() {
         val vm = BattleTestViewModel()
         vm.onPlaceInRoom(0)
-        assertNotNull(vm.uiState.value.errorText)
+        assertNull(vm.uiState.value.errorText)
         assertEquals(0, vm.uiState.value.pendingCount)
     }
 
@@ -73,10 +73,11 @@ class BattleTestViewModelTest {
         assertTrue(vm.canPlace(cheap.id, 0))
         vm.onDropCard(cheap.id, 0)
         assertEquals(1, vm.uiState.value.pendingCount)
-        // L'énergie du tour 1 (1) est épuisée : toute autre carte est refusée, sans aucun message
+        // L'énergie du tour 1 (1) est épuisée : toute autre carte est refusée, et le dépôt refusé ne change rien (ni pose, ni message)
         val other = vm.uiState.value.hand.first()
         assertFalse(vm.canPlace(other.id, 2))
-        vm.onInvalidPlacement(other.id, 2)
+        vm.onDropCard(other.id, 2)
+        assertEquals(1, vm.uiState.value.pendingCount)
         assertNull(vm.uiState.value.errorText)
         assertEquals(ui.energyTotal - cheap.cost, vm.uiState.value.energyLeft)
     }
@@ -227,28 +228,6 @@ class BattleTestViewModelTest {
         assertFalse(vm.canPlace(other.id, 1))
         vm.onUndo()
         assertTrue(vm.canPlace(cheap.id, 0))
-    }
-
-    @Test
-    fun placementProblem_pasDeMessagePourUnManqueDEnergie() {
-        val vm = BattleTestViewModel()
-        vm.onNewGame(7)
-        val cheap = vm.affordable()
-        assertNull(vm.placementProblem(cheap.id, 0))
-        vm.onDropCard(cheap.id, 0)
-        val other = vm.uiState.value.hand.first()
-        assertNull(vm.placementProblem(other.id, 1))
-        assertFalse(vm.refusalShowsFeedback(other.id, 1))
-    }
-
-    // I3 : l'erreur s'efface quand l'écran le demande
-    @Test
-    fun erreur_disparaitSurDemande() {
-        val vm = BattleTestViewModel()
-        vm.onPlaceInRoom(0)
-        assertNotNull(vm.uiState.value.errorText)
-        vm.onClearError()
-        assertNull(vm.uiState.value.errorText)
     }
 
     @Test

@@ -58,9 +58,7 @@ internal fun HandArea(state: BattleTestUiState, replay: ReplayUi?, dropState: Ba
             onTap = { actions.onSelectCard(it.id) },
             onDragStart = {},
             onDrop = { card, room -> actions.onDropCard(card.id, room) },
-            onInvalidDrop = { card, room -> actions.onInvalidPlacement(card.id, room) },
             onLongPress = { actions.onShowDetail(it.id) },
-            refusalShowsFeedback = { card, room -> actions.refusalShowsFeedback(card.id, room) },
         )
     }
 }

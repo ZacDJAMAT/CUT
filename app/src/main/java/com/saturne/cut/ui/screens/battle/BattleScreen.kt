@@ -265,7 +265,13 @@ fun BattleContent(
 
         val end = state.endGame
         if (end != null && state.endGameVisible) {
-            EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onReplay = actions.onReplaySameSeed, onNewGame = actions.onNewGame, onMenu = actions.onExit)
+            // Annonce de fin (2 s, passable d'un toucher) puis panneau ; une nouvelle fin rejoue l'annonce
+            var introDone by remember(end) { mutableStateOf(false) }
+            if (introDone) {
+                EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onNewGame = actions.onNewGame, onMenu = actions.onExit)
+            } else {
+                EndGameAnnouncement(end, motion, onDone = { introDone = true })
+            }
         }
         // Pendant une annonce ou un déroulé de combat, aucun toucher n'atteint le plateau, la main ni la barre du bas
         if (announcement != null || state.isResolving) {

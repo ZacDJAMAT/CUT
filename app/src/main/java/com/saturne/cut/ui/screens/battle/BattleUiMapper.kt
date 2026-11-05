@@ -88,16 +88,25 @@ fun buildEndGame(outcome: GameOutcome, rooms: List<RoomUi>): EndGameUi {
         roomsMine = mine,
         roomsTheirs = theirs,
         rooms = rooms.mapIndexed { i, r ->
+            val star = starOf(r)
             EndRoomUi(
                 i, r.name, r.art,
                 when (c.byRoom.getOrNull(i)) { Side.A -> RoomResult.MINE; Side.B -> RoomResult.THEIRS; null -> RoomResult.TIED },
                 r.myPv, r.theirPv, r.myAtk, r.theirAtk,
+                star = star?.first, starIsMine = star?.second ?: true,
             )
         },
         totalPvMine = c.totalPvA,
         totalPvTheirs = c.totalPvB,
         decidedByPv = outcome is GameOutcome.Win && mine == theirs,
     )
+}
+
+/** Affiche vedette d'une salle : le film ou la série qui a le plus de PV restants, tous camps confondus (égalité : le vôtre). Vrai = c'est le vôtre. */
+private fun starOf(room: RoomUi): Pair<CardFaceUi, Boolean>? {
+    val mine = room.mySlots.filterNotNull().filter { it.showsPv && it.pv > 0 }.map { it to true }
+    val theirs = room.theirSlots.filterNotNull().filter { it.showsPv && it.pv > 0 }.map { it to false }
+    return (mine + theirs).maxByOrNull { it.first.pv }
 }
 
 // --- Salles et cartes ------------------------------------------------------------------------

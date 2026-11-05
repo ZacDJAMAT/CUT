@@ -51,6 +51,10 @@ data class EndRoomUi(
     val theirPv: Int,
     val myAtk: Int,
     val theirAtk: Int,
+    /** Affiche vedette : le film ou la série qui a le plus de PV dans la salle (les deux camps confondus). Null si aucun n'a survécu. */
+    val star: CardFaceUi? = null,
+    /** Camp de [star] : vrai si c'est un de vos films. */
+    val starIsMine: Boolean = true,
 )
 
 /** Écran de fin de partie. Tout est calculé par le moteur (captures et victoire) ; ici on ne fait que présenter. */
@@ -75,7 +79,6 @@ data class EndGameUi(
     val tiebreakText: String?
         get() = when {
             decidedByPv -> "Autant de salles de chaque côté : le total des PV départage ($totalPvMine contre $totalPvTheirs)."
-            result == GameResult.DRAW -> "Même nombre de salles et mêmes PV totaux ($totalPvMine) : égalité parfaite."
             else -> null
         }
 }

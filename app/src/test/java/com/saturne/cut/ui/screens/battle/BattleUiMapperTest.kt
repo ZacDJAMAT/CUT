@@ -271,7 +271,7 @@ class BattleUiMapperTest {
         val tie = RoomCaptures(listOf(Side.A, Side.B, null), 10, 10)
         val draw = ui(state(outcome = GameOutcome.Draw(tie))).endGame!!
         assertEquals("ÉGALITÉ 1–1", draw.title)
-        assertTrue(draw.tiebreakText.orEmpty().contains("égalité parfaite"))
+        assertNull(draw.tiebreakText)
         assertNull(ui(state()).endGame)
     }
 

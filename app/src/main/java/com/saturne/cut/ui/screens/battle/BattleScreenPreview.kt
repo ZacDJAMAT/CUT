@@ -88,7 +88,7 @@ internal fun previewEnd(): BattleTestUiState {
 
 @Composable
 private fun Screen(ui: BattleTestUiState, tutorial: TutorialMode = TutorialMode.NONE, debugTools: Boolean = false) =
-    BattleTestContent(ui, BattleActions(), tutorial = tutorial, onTutorialOpen = {}, onTutorialClose = {}, debugTools = debugTools)
+    BattleContent(ui, BattleActions(), tutorial = tutorial, onTutorialOpen = {}, onTutorialClose = {}, debugTools = debugTools)
 
 private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 

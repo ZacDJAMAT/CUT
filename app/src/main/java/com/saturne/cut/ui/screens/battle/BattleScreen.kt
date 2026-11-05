@@ -162,7 +162,7 @@ class BattleActions(
 enum class TutorialMode { NONE, INTRO, HELP }
 
 @Composable
-fun BattleTestScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewModel()) {
+fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
     // UN seul observateur du réglage « réduire les animations » pour tout l'écran
     val motion = rememberSystemMotionEnabled()
@@ -186,7 +186,7 @@ fun BattleTestScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = v
     }
     PreloadPosters(state.posterPaths)
     ProvideMotionEnabled(motion) {
-        BattleTestContent(
+        BattleContent(
             state = state, actions = actions, tutorial = tutorial, tutorialText = viewModel.tutorialText, debugTools = debugTools,
             onTutorialOpen = { tutorial = TutorialMode.HELP },
             onTutorialClose = { tutorial = TutorialMode.NONE; TutorialPrefs.markSeen(context) },
@@ -214,7 +214,7 @@ private fun PreloadPosters(paths: List<String>) {
 }
 
 @Composable
-fun BattleTestContent(
+fun BattleContent(
     state: BattleTestUiState,
     actions: BattleActions,
     tutorial: TutorialMode,
@@ -665,18 +665,18 @@ private fun CinemaActSpotlight(title: String, subtitle: String) {
             .drawWithCache {
                 val w = size.width
                 val h = size.height
-                
+
                 // Flicker effect au démarrage, se stabilise ensuite
                 val flicker = if (progress.value < 0.2f) {
                     kotlin.math.sin(progress.value * 50f) * 0.5f + 0.5f
                 } else 1f
-                
+
                 val intensity = if (progress.value > 0.8f) (1f - progress.value) * 5f else 1f
                 val activeAlpha = (flicker * intensity).coerceIn(0f, 1f)
-                
+
                 // Le halo s'agrandit
                 val spotRadius = (w * 0.7f) * (0.8f + 0.2f * progress.value)
-                
+
                 val spotBrush = Brush.radialGradient(
                     colors = listOf(
                         Color(0xFFFFF6D6).copy(alpha = 0.95f * activeAlpha),
@@ -686,7 +686,7 @@ private fun CinemaActSpotlight(title: String, subtitle: String) {
                     center = androidx.compose.ui.geometry.Offset(w / 2f, h / 2f),
                     radius = spotRadius
                 )
-                
+
                 onDrawBehind {
                     drawRect(spotBrush)
                 }

@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.PackOpeningScreen
-import com.saturne.cut.ui.screens.battle.BattleTestScreen
+import com.saturne.cut.ui.screens.battle.BattleScreen
 import com.saturne.cut.ui.simulator.GachaSimulatorScreen
 import com.saturne.cut.ui.theme.CUTTheme
 
@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
                             0 -> PackOpeningScreen()
                             1 -> CardGalleryScreen()
                             2 -> GachaSimulatorScreen() // <-- Votre nouvel écran de simulation
-                            3 -> BattleTestScreen(onExit = { currentTab = 2 })
+                            3 -> BattleScreen(onExit = { currentTab = 2 })
                         }
                     }
                 }

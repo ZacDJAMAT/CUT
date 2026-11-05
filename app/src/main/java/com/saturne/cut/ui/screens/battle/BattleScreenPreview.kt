@@ -131,6 +131,22 @@ private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 900, uiMode = NIGHT, name = "Écran : combat COMFORTABLE 360×900")
 @Composable private fun ComfortablePreview() = Screen(previewLastDay())
 
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Annonce : ticket de tour 4/6")
+@Composable private fun TurnTicketPreview() = BattleAnnouncementOverlay(BattleAnnouncement.Turn(4, 6))
+
+/** Instants figés du ticket : tenue au centre avec le reflet (0,50), puis déchiré et en chute (0,85). */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Annonce : ticket en descente")
+@Composable private fun TurnTicketEnterPreview() = CinemaTicketTurn(4, 6, 3000, initialProgress = 0.12f)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 400, uiMode = NIGHT, name = "Annonce : ticket posé, reflet")
+@Composable private fun TurnTicketHoldPreview() = CinemaTicketTurn(4, 6, 3000, initialProgress = 0.50f)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 400, uiMode = NIGHT, name = "Annonce : ticket déchiré, en chute")
+@Composable private fun TurnTicketTearPreview() = CinemaTicketTurn(4, 6, 3000, initialProgress = 0.85f)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Annonce : bobine acte II")
+@Composable private fun ActReelPreview() = BattleAnnouncementOverlay(BattleAnnouncement.Act("ACTE II", "COMBAT"))
+
 /** Fiche détaillée d'une carte posée, dernier jour : ATK = base + bonus, multiplicateur détaillé. */
 @Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : fiche détail")
 @Composable

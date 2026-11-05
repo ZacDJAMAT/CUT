@@ -68,6 +68,8 @@ data class BattleTestUiState(
     val turn: Int = 0,
     val maxTurns: Int = 6,
     val act: TurnAct = TurnAct.PREPARATION,
+    /** Premier tour d'un acte : annonce en bobine qui brûle, sinon ticket de tour. */
+    val actStart: Boolean = false,
     /** Dernier jour : les bonus des personnes sont renforcés (annonce à l'écran). */
     val lastDay: Boolean = false,
     val energyLeft: Int = 0,

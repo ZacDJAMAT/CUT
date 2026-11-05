@@ -151,8 +151,7 @@ fun BattleContent(
     var clapCenter by remember { mutableStateOf(Offset.Unspecified) }
     val haptic = LocalHapticFeedback.current
     val shake = rememberClapShake(clapBurst, motion)
-    val lastDayBanner = rememberLastDayBannerVisible(state, motion)
-    val actBanner = rememberActBanner(state, motion)
+    val turnOverlay = rememberTurnOverlay(state, motion)
 
     // Le geste retour ferme d'abord ce qui est ouvert, puis demande confirmation avant d'abandonner une partie entamée.
     BackHandler {
@@ -272,8 +271,8 @@ fun BattleContent(
             EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onReplay = actions.onReplaySameSeed, onNewGame = actions.onNewGame)
         }
         if (tutorial != TutorialMode.NONE) TutorialPage(onClose = onTutorialClose, full = tutorial == TutorialMode.HELP, text = tutorialText)
-        actBanner?.let { CinemaActSpotlight(it.title, it.subtitle) }
-        if (lastDayBanner) LastDayBanner()
+        turnOverlay.announcement?.let { BattleAnnouncementOverlay(it) }
+        if (turnOverlay.lastDay) LastDayBanner()
         // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers
         ClapBurstOverlay(trigger = clapBurst, origin = clapCenter)
     }

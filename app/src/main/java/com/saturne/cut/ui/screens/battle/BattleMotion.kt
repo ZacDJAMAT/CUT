@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import com.saturne.cut.ui.components.battle.TurnAct
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -23,10 +24,26 @@ import kotlinx.coroutines.delay
 private const val CLAP_SHAKE_MS = 350
 private const val CLAP_SHAKE_DP = 3.5f
 private const val LAST_DAY_BANNER_MILLIS = 700L
-private const val ACT_BANNER_MILLIS = 1800L
+/** Bobine d'acte : allumage, brûlure, titre. */
+private const val ACT_REEL_MILLIS = 1100
+/** Ticket de tour : descente, arrêt au centre le temps de lire, déchirure, chute en flottant. */
+private const val TURN_TICKET_MILLIS = 3000
 
-/** Un acte annoncé en plein écran : titre doré et sous-titre. */
-internal data class ActBanner(val title: String, val subtitle: String)
+/** Annonce plein écran au changement de tour : bobine qui brûle pour un acte, ticket sinon. */
+internal sealed interface BattleAnnouncement {
+    val durationMillis: Int
+
+    data class Act(val numeral: String, val subtitle: String) : BattleAnnouncement {
+        override val durationMillis = ACT_REEL_MILLIS
+    }
+
+    data class Turn(val turn: Int, val maxTurns: Int) : BattleAnnouncement {
+        override val durationMillis = TURN_TICKET_MILLIS
+    }
+}
+
+/** Ce qui s'affiche par-dessus l'écran au changement de tour : l'annonce, puis le dernier jour s'il y a lieu. */
+internal data class TurnOverlay(val announcement: BattleAnnouncement? = null, val lastDay: Boolean = false)
 
 /** Secousse de l'écran : lue en phase de rendu seulement, elle ne recompose rien. */
 internal fun Modifier.clapShake(shake: Animatable<Float, AnimationVector1D>): Modifier = graphicsLayer {
@@ -53,43 +70,36 @@ internal fun rememberClapShake(clapBurst: Int, motion: Boolean): Animatable<Floa
     return shake
 }
 
-/** Vrai pendant l'annonce plein écran du dernier jour, une seule fois par tour (ignorée si animations réduites). */
+/**
+ * Annonce du changement de tour, une fois par tour : un acte joue la bobine, les autres tours le ticket.
+ * Au dernier jour, le bandeau « dernier jour » prend le relais après l'annonce. Rien en mode animations réduites.
+ */
 @Composable
-internal fun rememberLastDayBannerVisible(state: BattleTestUiState, motion: Boolean): Boolean {
-    var bannerTurn by rememberSaveable { mutableIntStateOf(-1) }
-    var visible by remember { mutableStateOf(false) }
+internal fun rememberTurnOverlay(state: BattleTestUiState, motion: Boolean): TurnOverlay {
+    var announcedTurn by rememberSaveable { mutableIntStateOf(-1) }
+    var overlay by remember { mutableStateOf(TurnOverlay()) }
     LaunchedEffect(state.turn, state.lastDay, state.replay == null, state.isFinished) {
-        if (state.lastDay && state.replay == null && !state.isFinished && bannerTurn != state.turn && motion) {
-            bannerTurn = state.turn
-            try { visible = true; delay(LAST_DAY_BANNER_MILLIS) } finally { visible = false }
+        if (state.replay == null && !state.isFinished && state.turn >= 1 && announcedTurn != state.turn && motion) {
+            announcedTurn = state.turn
+            try {
+                val announcement = if (state.actStart) actAnnouncement(state.act) else BattleAnnouncement.Turn(state.turn, state.maxTurns)
+                overlay = TurnOverlay(announcement = announcement)
+                delay(announcement.durationMillis.toLong())
+                if (state.lastDay) {
+                    overlay = TurnOverlay(lastDay = true)
+                    delay(LAST_DAY_BANNER_MILLIS)
+                }
+            } finally {
+                overlay = TurnOverlay()
+            }
         }
     }
-    return visible
+    return overlay
 }
 
-/** Annonce d'acte au début des Tours 1, 3 et 6, une fois par tour : null quand rien ne s'affiche. */
-@Composable
-internal fun rememberActBanner(state: BattleTestUiState, motion: Boolean): ActBanner? {
-    var bannerTurn by rememberSaveable { mutableIntStateOf(-1) }
-    var banner by remember { mutableStateOf<ActBanner?>(null) }
-    LaunchedEffect(state.turn, state.replay == null, state.isFinished) {
-        if (state.replay == null && !state.isFinished && bannerTurn != state.turn && motion) {
-            val (title, subtitle) = when (state.turn) {
-                1 -> "ACTE I" to "PRÉPARATION"
-                3 -> "ACTE II" to "COMBAT"
-                6 -> "ACTE III" to "LE CLIMAX"
-                else -> null to null
-            }
-            if (title != null && subtitle != null) {
-                bannerTurn = state.turn
-                try {
-                    banner = ActBanner(title, subtitle)
-                    delay(ACT_BANNER_MILLIS)
-                } finally {
-                    banner = null
-                }
-            }
-        }
-    }
-    return banner
+/** Titres de la bobine pour chaque acte. */
+private fun actAnnouncement(act: TurnAct): BattleAnnouncement.Act = when (act) {
+    TurnAct.PREPARATION -> BattleAnnouncement.Act("ACTE I", "PRÉPARATION")
+    TurnAct.COMBAT -> BattleAnnouncement.Act("ACTE II", "COMBAT")
+    TurnAct.LAST_DAY -> BattleAnnouncement.Act("ACTE III", "LE CLIMAX")
 }

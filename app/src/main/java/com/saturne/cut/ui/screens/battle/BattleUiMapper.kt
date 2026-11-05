@@ -32,6 +32,10 @@ fun actOf(turn: Int, config: BattleConfig): TurnAct = when {
     else -> TurnAct.COMBAT
 }
 
+/** Premier tour d'un acte : le tour 1 ouvre l'acte I, puis chaque changement d'acte. */
+fun startsAct(turn: Int, config: BattleConfig): Boolean =
+    turn == 1 || (turn > 1 && actOf(turn - 1, config) != actOf(turn, config))
+
 fun toUiState(
     state: BattleState,
     pendingPlan: TurnPlan,
@@ -54,6 +58,7 @@ fun toUiState(
         turn = state.turn,
         maxTurns = config.turns,
         act = actOf(state.turn, config),
+        actStart = startsAct(state.turn, config),
         lastDay = config.isLastTurn(state.turn),
         energyLeft = energyLeft,
         energyTotal = me.energy,

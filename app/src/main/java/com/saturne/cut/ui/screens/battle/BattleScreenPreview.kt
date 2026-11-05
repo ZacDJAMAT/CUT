@@ -124,6 +124,13 @@ private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 640, uiMode = NIGHT, name = "Écran : combat TIGHT 360×640")
 @Composable private fun TightPreview() = Screen(previewCombat())
 
+/** Hauteur utile minimale prise en charge (360×640 moins les barres système) : tout doit tenir, avec le bandeau d'erreur. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 568, uiMode = NIGHT, name = "Écran : TIGHT hauteur minimale 568 dp, erreur")
+@Composable private fun TightMinPreview() = Screen(previewCombat().copy(errorText = "Énergie : 3 demandée, 1 dispo"))
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 900, uiMode = NIGHT, name = "Écran : combat COMFORTABLE 360×900")
+@Composable private fun ComfortablePreview() = Screen(previewLastDay())
+
 /** Fiche détaillée d'une carte posée, dernier jour : ATK = base + bonus, multiplicateur détaillé. */
 @Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : fiche détail")
 @Composable

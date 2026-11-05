@@ -132,7 +132,8 @@ class BattleUiLogicTest {
 
     @Test fun density_compact_on_small_height_or_big_font() {
         assertEquals(BattleDensity.TIGHT, battleDensity(560f, 1f))
-        assertEquals(BattleDensity.TIGHT, battleDensity(730f, 1f))
+        assertEquals(BattleDensity.TIGHT, battleDensity(700f, 1f))
+        assertEquals(BattleDensity.TIGHT, battleDensity(750f, 1f))
         assertEquals(BattleDensity.COMPACT, battleDensity(800f, 1f))
         assertEquals(BattleDensity.COMPACT, battleDensity(900f, 1.3f))
         assertEquals(BattleDensity.COMFORTABLE, battleDensity(900f, 1f))

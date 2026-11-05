@@ -1,9 +1,11 @@
 package com.saturne.cut.ui.screens.battle
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -14,9 +16,18 @@ import com.saturne.cut.ui.components.battle.BattleDensity
 import com.saturne.cut.ui.components.battle.BattleDropState
 import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.RoomTile
+import com.saturne.cut.ui.components.battle.roomColumnWidthDp
+import com.saturne.cut.ui.components.battle.roomContentHeightDp
 import com.saturne.cut.ui.components.battle.roomDropTarget
+import com.saturne.cut.ui.components.battle.roomFit
+import com.saturne.cut.ui.components.battle.roomStelaGapDp
+import com.saturne.cut.ui.components.battle.roomsVerticalMarginDp
 
-/** Les trois salles. Lit l'état de survol ici (et pas dans l'écran entier) : un survol ne recompose que cette rangée. */
+/**
+ * Les trois salles. Lit l'état de survol ici (et pas dans l'écran entier) : un survol ne recompose que cette rangée.
+ * Les salles gardent leur hauteur naturelle (cartes compactes autour de la stèle) : elles ne s'étirent pas pour remplir la zone.
+ * Elles se placent en haut, sous une petite marge ; la place en trop reste libre entre le plateau et la main.
+ */
 @Composable
 internal fun RoomsRow(
     state: BattleTestUiState,
@@ -29,31 +40,40 @@ internal fun RoomsRow(
     onCardUndo: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier
-            .graphicsLayer {
-                // Effet 3D isométrique
-                rotationX = 16f
-                cameraDistance = 14f * this.density
-                translationY = -15f * this.density
-            }
-            .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        state.rooms.forEach { room ->
-            key(room.index) {
-                RoomTile(
-                    room,
-                    Modifier.weight(1f).fillMaxHeight().roomDropTarget(dropState, room.index),
-                    hover = dropState.hoverFor(room.index),
-                    targetable = interactive && state.selectedCardId != null,
-                    density = density,
-                    onClick = { onRoomClick(room.index) },
-                    onLongClick = { onRoomLongClick(room.index) },
-                    onCardLongClick = onCardLongClick,
-                    onCardUndo = onCardUndo,
-                )
+    BoxWithConstraints(modifier) {
+        // Marge haute et basse toujours présentes : les cartes ne touchent ni la barre du haut ni la main
+        val margin = roomsVerticalMarginDp(density)
+        val zoneTile = maxHeight.value - 2f * margin
+        // Hauteur naturelle des salles, réduite seulement si la zone manque de place (voir roomFit)
+        val fit = roomFit(zoneTile, roomColumnWidthDp(maxWidth.value, state.rooms.size), roomStelaGapDp(density))
+        val tileHeight = minOf(zoneTile, roomContentHeightDp(fit))
+        Row(
+            Modifier
+                .graphicsLayer {
+                    // Effet 3D isométrique
+                    rotationX = 16f
+                    cameraDistance = 14f * this.density
+                    translationY = -15f * this.density
+                }
+                .fillMaxWidth()
+                .height((tileHeight + 2f * margin).dp)
+                .padding(horizontal = 6.dp, vertical = margin.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            state.rooms.forEach { room ->
+                key(room.index) {
+                    RoomTile(
+                        room,
+                        Modifier.weight(1f).fillMaxHeight().roomDropTarget(dropState, room.index),
+                        hover = dropState.hoverFor(room.index),
+                        targetable = interactive && state.selectedCardId != null,
+                        density = density,
+                        onClick = { onRoomClick(room.index) },
+                        onLongClick = { onRoomLongClick(room.index) },
+                        onCardLongClick = onCardLongClick,
+                        onCardUndo = onCardUndo,
+                    )
+                }
             }
         }
     }

@@ -117,15 +117,13 @@ private class FanCardState {
 
 private const val LIFT_DP = 18f
 private const val FAN_SIDE_MARGIN_DP = 12f
-private const val CARD_BASE_HEIGHT_DP = 126f
 
-/** Hauteur réservée à la main : constante pour une densité donnée, la zone ne bouge pas quand la main change. */
-fun handAreaHeight(density: BattleDensity) = when (density) {
-    // TopPad + Hauteur carte + BottomPad
-    BattleDensity.COMFORTABLE -> (8f + CARD_BASE_HEIGHT_DP + 6f).dp
-    BattleDensity.COMPACT -> (6f + CARD_BASE_HEIGHT_DP + 4f).dp
-    BattleDensity.TIGHT -> (10f + CARD_BASE_HEIGHT_DP * density.handScale() + 4f).dp
-}
+/**
+ * Hauteur réservée à la main : constante pour une densité donnée, la zone ne bouge pas quand la main change.
+ * Elle contient l'éventail au repos en entier (chute de l'arc et inclinaison comprises, voir [handAreaHeightDp]) : seule la carte
+ * soulevée ou glissée sort de la zone, volontairement.
+ */
+fun handAreaHeight(density: BattleDensity) = handAreaHeightDp(density).dp
 
 /**
  * Main en éventail. Deux façons de jouer, toujours accessibles :
@@ -154,7 +152,7 @@ fun HandFan(
     val scope = rememberCoroutineScope()
     val compact = density != BattleDensity.COMFORTABLE
     val scale = density.handScale()
-    val topPad = when (density) { BattleDensity.COMFORTABLE -> 8f; BattleDensity.COMPACT -> 6f; BattleDensity.TIGHT -> 10f }
+    val topPad = handTopPadDp(density)
     val slopPx = with(LocalDensity.current) { 24.dp.toPx() }
     val onTapS by rememberUpdatedState(onTap)
     val onDragStartS by rememberUpdatedState(onDragStart)

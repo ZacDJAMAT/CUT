@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -144,7 +145,9 @@ fun RoomTile(
             .padding(horizontal = 2.dp),
     ) {
         val colWidth = maxWidth
-        val slotW = ((colWidth - SlotGap) / 2f).coerceIn(28.dp, 58.dp)
+        // La salle s'adapte à sa hauteur (stèle puis sièges rétrécissent) : son contenu ne déborde jamais sur la main
+        val fit = roomFit(maxHeight.value, colWidth.value, roomStelaGapDp(density))
+        val slotW = fit.slotWidthDp.dp
 
         // Tapis du camp qui mène : le tapis sortant s'enroule d'abord, puis celui du vainqueur se déroule
         val winner = if (room.revealed) room.lead.takeIf { it != RoomLead.TIED } else null
@@ -241,8 +244,12 @@ fun RoomTile(
                 onClick = onClick,
                 onLongClick = onLongClick,
                 modifier = Modifier
+                    // La stèle et ses médaillons de score passent toujours au-dessus des cartes posées
+                    .zIndex(1f)
+                    // Marge entre la stèle et les cartes : elles respirent, les médaillons ne les touchent pas
+                    .padding(vertical = fit.stelaGapDp.dp)
                     .fillMaxWidth()
-                    .height(112.dp)
+                    .height(fit.stelaHeightDp.dp)
                     .padding(vertical = 4.dp),
             )
 
@@ -607,7 +614,7 @@ private val GildLight = Color(0xFFF3DB94)
 private val GildDark = Color(0xFF5E4214)
 
 /** Espace entre les cartes d'une grille 2×2. */
-private val SlotGap = 6.dp
+private val SlotGap = ROOM_SLOT_GAP_DP.dp
 
 /**
  * 2×2 sièges de cartes avec emplacements biseautés façon tapis de jeu.

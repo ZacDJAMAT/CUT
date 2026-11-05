@@ -56,9 +56,9 @@ class BattleUiLogicTest {
     // --- Libellés ----------------------------------------------------------------------------
 
     @Test fun act_labels() {
-        assertEquals("Acte I", actLabel(TurnAct.PREPARATION))
-        assertEquals("Acte II", actLabel(TurnAct.COMBAT))
-        assertEquals("Dernier jour", actLabel(TurnAct.LAST_DAY))
+        assertEquals("Acte I : Préparation", actLabel(TurnAct.PREPARATION))
+        assertEquals("Acte II : Les combats", actLabel(TurnAct.COMBAT))
+        assertEquals("Acte III : Bonus doublés", actLabel(TurnAct.LAST_DAY))
     }
 
 

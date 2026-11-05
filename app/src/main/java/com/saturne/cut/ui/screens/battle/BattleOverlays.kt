@@ -1,9 +1,10 @@
 package com.saturne.cut.ui.screens.battle
 
+import android.graphics.RuntimeShader
+import android.os.Build
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -36,8 +37,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -55,7 +56,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
@@ -182,7 +182,7 @@ internal fun CinemaTicketTurn(turn: Int, maxTurns: Int, durationMillis: Int, ini
                             drawPath(path, paper)
                             clipPath(path) {
                                 drawRect(TicketGold.copy(alpha = 0.7f), Offset(inset, inset), Size(size.width - 2f * inset, size.height - 2f * inset), style = border)
-                                val sweep = smoothstep(TICKET_GLOSS_START, TICKET_GLOSS_END, progress.value)
+                                val sweep = smootherstep(TICKET_GLOSS_START, TICKET_GLOSS_END, progress.value)
                                 withTransform({ translate(left = -bandW + sweep * (size.width + bandW)) }) {
                                     drawRect(gloss, size = Size(bandW, size.height))
                                 }
@@ -268,96 +268,189 @@ private fun stubTicketPath(w: Float, h: Float, corner: Float, notch: Float): Pat
     close()
 }
 
-/** Bobine d'acte : le cadre de pellicule projeté prend feu depuis le centre, puis le titre apparaît sur l'écran noir. */
+private val ReelGold = Brush.verticalGradient(listOf(Color(0xFFFFF1B8), BattleColors.Gold, Color(0xFFB5902F)))
+private val ReelFlash = Color(0xFFFFF3D6)
+
+/**
+ * Annonce d'acte façon projection : un cadre de pellicule éclairé par le projecteur brûle depuis un point, finit en éclat de
+ * surexposition, puis le titre de l'acte et la règle qu'il apporte se révèlent entre deux bandes de cinémascope.
+ * Un seul [Animatable], lu en phase de rendu seulement : aucune recomposition pendant l'animation.
+ */
 @Composable
-internal fun FilmReelAct(numeral: String, subtitle: String, durationMillis: Int) {
-    val progress = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { progress.animateTo(1f, tween(durationMillis, easing = LinearEasing)) }
-    val blobs = remember { burnBlobs() }
+internal fun FilmReelAct(numeral: String, title: String, tagline: String, durationMillis: Int, initialProgress: Float = 0f) {
+    val progress = remember { Animatable(initialProgress) }
+    LaunchedEffect(Unit) { progress.animateTo(1f, tween((durationMillis * (1f - initialProgress)).toInt(), easing = LinearEasing)) }
+    val barPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.toPx() } * REEL_BAR_HEIGHT
 
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.85f))
+            .graphicsLayer { alpha = 1f - smootherstep(REEL_EXIT_START, 1f, progress.value) }
             .semantics(mergeDescendants = true) {
-                contentDescription = "$numeral, $subtitle"
+                contentDescription = "$numeral, $title. $tagline"
                 liveRegion = LiveRegionMode.Polite
             },
         contentAlignment = Alignment.Center,
     ) {
-        // Couche hors écran : le trou de brûlure y découpe la pellicule jusqu'au noir de la salle
         Box(
             Modifier
-                .fillMaxWidth(0.8f)
-                .aspectRatio(1.5f)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .drawBehind { drawFilmBurn(progress.value, blobs) },
+                .fillMaxSize()
+                .graphicsLayer { alpha = smootherstep(0f, REEL_FRAME_IN_END, progress.value) }
+                .background(Color.Black.copy(alpha = 0.9f))
         )
-        Column(
-            Modifier.graphicsLayer {
-                val p = progress.value
-                val reveal = smoothstep(REEL_TITLE_IN_START, REEL_TITLE_IN_END, p)
-                alpha = reveal * (1f - smoothstep(0.9f, 1f, p))
-                scaleX = 0.92f + 0.08f * reveal
-                scaleY = 0.92f + 0.08f * reveal
-            },
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            OutlinedCinemaText(numeral, BattleColors.Gold, fontSize = 42.sp, letterSpacing = 6.sp)
-            Box(
-                Modifier
-                    .width(220.dp)
-                    .height(2.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                Color.Transparent,
-                                BattleColors.CinemaChrome,
-                                BattleColors.Gold,
-                                BattleColors.CinemaChrome,
-                                Color.Transparent,
-                            )
-                        )
-                    )
-            )
-            OutlinedCinemaText(subtitle, Color.White, fontSize = 22.sp, letterSpacing = 8.sp)
-        }
+        ReelFrame(progress, durationMillis)
+        CinemaBar(progress, barPx, top = true, Modifier.align(Alignment.TopCenter))
+        CinemaBar(progress, barPx, top = false, Modifier.align(Alignment.BottomCenter))
+        ReelTitle(progress, numeral, title, tagline)
+        // Éclat de surexposition quand la pellicule finit de brûler : l'image blanchit, puis le titre apparaît sur le noir
+        Box(
+            Modifier.fillMaxSize().drawBehind {
+                val flash = bell((progress.value - REEL_FLASH_START) / (REEL_FLASH_END - REEL_FLASH_START)) * 0.9f
+                if (flash > 0f) drawRect(ReelFlash, alpha = flash)
+            }
+        )
     }
 }
 
-/** Titre façon cinéma : contour noir épais et remplissage coloré. */
+/** Cadre de pellicule qui brûle : shader léger sur Android 13+, version Canvas dès qu'il n'est pas disponible. */
 @Composable
-private fun OutlinedCinemaText(text: String, color: Color, fontSize: TextUnit, letterSpacing: TextUnit) {
-    Box(contentAlignment = Alignment.Center) {
+private fun ReelFrame(progress: Animatable<Float, AnimationVector1D>, durationMillis: Int) {
+    val frame = Modifier
+        .fillMaxWidth(0.84f)
+        .aspectRatio(REEL_FRAME_RATIO)
+        .graphicsLayer {
+            val p = progress.value
+            val enter = smootherstep(0f, REEL_FRAME_IN_END, p)
+            alpha = enter
+            val scale = 1.06f - 0.06f * enter
+            scaleX = scale
+            scaleY = scale
+            // Le film vacille très légèrement dans le couloir du projecteur
+            translationX = sin(p * 400f) * 0.5f * density
+        }
+
+    if (Build.VERSION.SDK_INT >= 33) {
+        val shader = remember { RuntimeShader(FILM_BURN_AGSL) }
+        val brush = remember { ShaderBrush(shader) }
+        Box(
+            frame.drawWithCache {
+                onDrawBehind {
+                    val p = progress.value
+                    shader.setFloatUniform("size", size.width, size.height)
+                    shader.setFloatUniform("burn", smootherstep(REEL_BURN_START, REEL_BURN_END, p))
+                    shader.setFloatUniform("time", p * durationMillis / 1000f)
+                    drawRect(brush)
+                }
+            }
+        )
+    } else {
+        val blobs = remember { burnBlobs() }
+        Box(
+            frame
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawBehind {
+                    val p = progress.value
+                    drawFilmBurn(p, smootherstep(REEL_BURN_START, REEL_BURN_END, p), blobs)
+                }
+        )
+    }
+}
+
+/** Bande de cinémascope : glisse depuis le bord de l'écran, avec un filet doré sur son côté intérieur. */
+@Composable
+private fun CinemaBar(progress: Animatable<Float, AnimationVector1D>, barPx: Float, top: Boolean, modifier: Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth()
+            .fillMaxHeight(REEL_BAR_HEIGHT)
+            .graphicsLayer {
+                translationY = (1f - smootherstep(0f, REEL_FRAME_IN_END, progress.value)) * barPx * if (top) -1f else 1f
+            }
+            .background(Color.Black)
+            .drawBehind {
+                val hairline = 1.5.dp.toPx()
+                drawRect(
+                    Brush.horizontalGradient(listOf(Color.Transparent, BattleColors.Gold.copy(alpha = 0.7f), Color.Transparent)),
+                    topLeft = Offset(0f, if (top) size.height - hairline else 0f),
+                    size = Size(size.width, hairline),
+                )
+            },
+    )
+}
+
+/** Titre de l'acte : numéro, nom, filet doré qui s'étire depuis le centre, puis la règle. Révélation échelonnée. */
+@Composable
+private fun ReelTitle(progress: Animatable<Float, AnimationVector1D>, numeral: String, title: String, tagline: String) {
+    Column(
+        Modifier.padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Text(
-            text = text,
-            color = Color.Black,
-            fontSize = fontSize,
-            fontWeight = FontWeight.Black,
-            letterSpacing = letterSpacing,
-            textAlign = TextAlign.Center,
-            style = TextStyle(drawStyle = Stroke(width = 8f, join = StrokeJoin.Round)),
+            numeral,
+            modifier = Modifier.reveal(progress, REEL_NUMERAL_IN_START, REEL_NUMERAL_IN_END),
+            color = BattleColors.CinemaChrome,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 10.sp,
+            softWrap = false,
         )
         Text(
-            text = text,
-            color = color,
-            fontSize = fontSize,
+            title,
+            modifier = Modifier.reveal(progress, REEL_TITLE_IN_START, REEL_TITLE_IN_END, scaleFrom = 1.12f),
+            fontSize = 34.sp,
             fontWeight = FontWeight.Black,
-            letterSpacing = letterSpacing,
+            letterSpacing = 3.sp,
+            textAlign = TextAlign.Center,
+            softWrap = false,
+            style = TextStyle(brush = ReelGold, shadow = Shadow(Color.Black.copy(alpha = 0.7f), Offset(0f, 6f), 14f)),
+        )
+        Box(
+            Modifier
+                .width(200.dp)
+                .height(2.dp)
+                .graphicsLayer { scaleX = smootherstep(REEL_RULE_IN_START, REEL_RULE_IN_END, progress.value) }
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color.Transparent, BattleColors.CinemaChrome, BattleColors.Gold, BattleColors.CinemaChrome, Color.Transparent)
+                    )
+                )
+        )
+        Text(
+            tagline,
+            modifier = Modifier.reveal(progress, REEL_TAGLINE_IN_START, REEL_TAGLINE_IN_END),
+            color = BattleColors.OnDark,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 1.sp,
             textAlign = TextAlign.Center,
         )
     }
+}
+
+/** Apparition en fondu avec une légère remontée (et un léger zoom si [scaleFrom] > 1), lue en phase de rendu. */
+private fun Modifier.reveal(
+    progress: Animatable<Float, AnimationVector1D>,
+    from: Float,
+    to: Float,
+    scaleFrom: Float = 1f,
+): Modifier = graphicsLayer {
+    val e = smootherstep(from, to, progress.value)
+    alpha = e
+    translationY = (1f - e) * 14f * density
+    val scale = scaleFrom + (1f - scaleFrom) * e
+    scaleX = scale
+    scaleY = scale
 }
 
 /** Dessine la pellicule et sa brûlure. Lu en phase de rendu seulement : aucune recomposition pendant l'animation. */
-private fun DrawScope.drawFilmBurn(p: Float, blobs: List<BurnBlob>) {
+private fun DrawScope.drawFilmBurn(p: Float, burn: Float, blobs: List<BurnBlob>) {
     val center = Offset(size.width / 2f, size.height / 2f)
     val reach = hypot(size.width / 2f, size.height / 2f)
 
     // Pellicule éclairée par le projecteur, avec un éclat blanc à l'allumage
     drawRect(Brush.radialGradient(listOf(Color(0xFFFFFBEF), Color(0xFFE9C47E)), center, reach))
-    drawRect(Color.White, alpha = (1f - p / REEL_BURN_START).coerceIn(0f, 1f) * 0.8f)
+    drawRect(Color.White, alpha = (1f - p / REEL_FRAME_IN_END).coerceIn(0f, 1f) * 0.8f)
 
     // Perforations de la pellicule, découpées dans les bandes haute et basse
     val holeW = size.width / 22f
@@ -368,7 +461,6 @@ private fun DrawScope.drawFilmBurn(p: Float, blobs: List<BurnBlob>) {
         drawRoundRect(Color.Black, Offset(x, size.height * 0.84f), Size(holeW, holeH), CornerRadius(holeW * 0.3f), blendMode = BlendMode.Clear)
     }
 
-    val burn = smoothstep(REEL_BURN_START, REEL_BURN_END, p)
     if (burn <= 0f) return
     val radius = burn * reach * 1.2f
     val flicker = 0.85f + 0.15f * sin(p * 60f)
@@ -426,15 +518,114 @@ private const val TICKET_TEAR_END = 0.72f
 private const val TICKET_FALL_START = 0.70f
 private const val TICKET_SCRIM_OUT_START = 0.80f
 
-private const val REEL_BURN_START = 0.12f
-private const val REEL_BURN_END = 0.62f
-private const val REEL_TITLE_IN_START = 0.6f
-private const val REEL_TITLE_IN_END = 0.78f
+/** Phases de la bobine, en fraction de sa durée : cadre, brûlure, éclat, révélation du titre, sortie. */
+private const val REEL_FRAME_RATIO = 1.6f
+private const val REEL_BAR_HEIGHT = 0.1f
+// Sur 4,5 s : brûlure finie à 1,5 s, titre et règle entièrement visibles à 2 s, puis tenue jusqu'à la sortie
+private const val REEL_FRAME_IN_END = 0.0933f
+private const val REEL_BURN_START = 0.0933f
+private const val REEL_BURN_END = 0.3333f
+private const val REEL_FLASH_START = 0.2800f
+private const val REEL_FLASH_END = 0.3889f
+private const val REEL_NUMERAL_IN_START = 0.3422f
+private const val REEL_NUMERAL_IN_END = 0.3889f
+private const val REEL_TITLE_IN_START = 0.3656f
+private const val REEL_TITLE_IN_END = 0.4122f
+private const val REEL_RULE_IN_START = 0.3889f
+private const val REEL_RULE_IN_END = 0.4356f
+private const val REEL_TAGLINE_IN_START = 0.4044f
+private const val REEL_TAGLINE_IN_END = 0.4444f
+private const val REEL_EXIT_START = 0.92f
 
-private fun smoothstep(from: Float, to: Float, x: Float): Float {
-    val t = ((x - from) / (to - from)).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
+/**
+ * Pellicule projetée qui brûle (Android 13+). Une image chaude avec grain, rayures et perforations ; le front de brûlure part d'un
+ * point et avance de façon irrégulière (bruit fractal) : pellicule qui roussit, noircit, puis liséré incandescent blanc → orange → rouge
+ * avant le trou, avec quelques braises. Sortie prémultipliée : le trou est transparent et laisse voir le noir de la salle.
+ */
+private const val FILM_BURN_AGSL = """
+uniform float2 size;
+uniform float burn;
+uniform float time;
+
+float hash(float2 p) {
+    return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453);
 }
+
+float noise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    float2 u = f * f * (3.0 - 2.0 * f);
+    return mix(
+        mix(hash(i), hash(i + float2(1.0, 0.0)), u.x),
+        mix(hash(i + float2(0.0, 1.0)), hash(i + float2(1.0, 1.0)), u.x),
+        u.y
+    );
+}
+
+float fbm(float2 p) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 4; i++) {
+        v += a * noise(p);
+        p = p * 2.03 + 7.1;
+        a *= 0.5;
+    }
+    return v;
+}
+
+half4 main(float2 fragCoord) {
+    float aspect = size.x / size.y;
+    float2 uv = fragCoord / size;
+    float2 q = float2(uv.x * aspect, uv.y);
+    float2 c = uv - 0.5;
+
+    // Image projetée : lumière chaude, plus claire au centre
+    float vignette = clamp(1.0 - 1.3 * dot(c, c), 0.0, 1.0);
+    float3 film = mix(float3(0.78, 0.58, 0.32), float3(1.0, 0.96, 0.85), vignette);
+
+    // Grain, et rayures verticales qui changent à chaque image
+    float tick = floor(time * 24.0);
+    film += (hash(fragCoord + tick * 17.0) - 0.5) * 0.10;
+    float scratch = step(0.993, hash(float2(floor(uv.x * 140.0), floor(time * 12.0))));
+    film -= scratch * 0.22;
+
+    // Bandes de perforation en haut et en bas : fond sombre, trous traversés par la lumière
+    float edge = min(uv.y, 1.0 - uv.y);
+    float band = 1.0 - smoothstep(0.13, 0.15, edge);
+    float cell = fract(uv.x * 10.0);
+    float hole = smoothstep(0.25, 0.28, cell) * (1.0 - smoothstep(0.72, 0.75, cell))
+               * smoothstep(0.03, 0.04, edge) * (1.0 - smoothstep(0.09, 0.10, edge));
+    film = mix(film, mix(float3(0.09, 0.065, 0.05), float3(1.0, 0.93, 0.78), hole), band);
+
+    // Front de brûlure : part d'un point, avance de façon irrégulière. Avant le départ, décalé pour ne rien roussir.
+    float2 origin = float2(0.30 * aspect, 0.66);
+    float front = length(q - origin) * 0.62 + (fbm(q * 3.2 + 3.0) - 0.5) * 0.40 + 0.20;
+    float e = burn * 1.4 - front - (1.0 - smoothstep(0.0, 0.1, burn)) * 0.3;
+
+    float scorch = smoothstep(-0.16, 0.0, e);
+    float charred = smoothstep(-0.03, 0.03, e);
+    float heat = smoothstep(0.02, 0.06, e) * (1.0 - smoothstep(0.07, 0.12, e));
+    float gone = smoothstep(0.075, 0.125, e);
+
+    float flicker = 0.8 + 0.2 * noise(q * 18.0 + time * 9.0);
+    float3 fire = mix(float3(0.85, 0.20, 0.05), float3(1.0, 0.62, 0.15), smoothstep(0.02, 0.07, e));
+    fire = mix(fire, float3(1.0, 0.96, 0.75), smoothstep(0.06, 0.11, e));
+
+    float3 col = film;
+    col = mix(col, col * float3(0.55, 0.32, 0.12), scorch * 0.9);
+    col = mix(col, float3(0.07, 0.04, 0.02), charred);
+    col = mix(col, fire * (1.0 + 0.4 * flicker), heat);
+
+    // Braises qui s'échappent du trou
+    float ember = step(0.99, hash(floor(q * 80.0) + floor(time * 14.0)))
+                * smoothstep(0.10, 0.20, e) * (1.0 - smoothstep(0.35, 0.50, e));
+    col = mix(col, float3(1.0, 0.7, 0.25), ember * gone);
+
+    float alpha = max(1.0 - gone, ember * 0.9);
+    col = clamp(col, 0.0, 1.0);
+    return half4(half3(col * alpha), half(alpha));
+}
+"""
 
 private fun easeOutCubic(t: Float): Float = 1f - (1f - t) * (1f - t) * (1f - t)
 
@@ -458,27 +649,7 @@ private fun sinEaseIn(t: Float): Float = 1f - cos(PI.toFloat() * 0.5f * t.coerce
 @Composable
 internal fun BattleAnnouncementOverlay(announcement: BattleAnnouncement) {
     when (announcement) {
-        is BattleAnnouncement.Act -> FilmReelAct(announcement.numeral, announcement.subtitle, announcement.durationMillis)
+        is BattleAnnouncement.Act -> FilmReelAct(announcement.numeral, announcement.title, announcement.tagline, announcement.durationMillis)
         is BattleAnnouncement.Turn -> CinemaTicketTurn(announcement.turn, announcement.maxTurns, announcement.durationMillis)
-    }
-}
-
-/** Annonce du dernier jour : plein écran, ~700 ms, sans bloquer le jeu (ignorée si animations réduites). */
-@Composable
-internal fun LastDayBanner() {
-    val p = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { p.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) }
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).graphicsLayer { alpha = (p.value * 2f).coerceIn(0f, 1f) },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            Modifier.graphicsLayer { scaleX = 0.7f + 0.3f * p.value; scaleY = 0.7f + 0.3f * p.value }.padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text("DERNIER JOUR", color = BattleColors.Gold, fontSize = 36.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, softWrap = false)
-            Text("Bonus des personnes renforcés", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        }
     }
 }

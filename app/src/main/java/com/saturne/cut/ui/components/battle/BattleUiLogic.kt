@@ -58,11 +58,16 @@ fun roomStatusText(revealed: Boolean, revealTurn: Int, filledMine: Int): String 
 
 enum class TurnAct { PREPARATION, COMBAT, LAST_DAY }
 
-fun actLabel(act: TurnAct): String = when (act) {
-    TurnAct.PREPARATION -> "Acte I"
-    TurnAct.COMBAT -> "Acte II"
-    TurnAct.LAST_DAY -> "Dernier jour"
+/** Un acte : numéro et titre de la bobine d'annonce, phrase qui dit ce qui change, et libellé affiché au-dessus du clap. */
+data class ActTitle(val numeral: String, val title: String, val tagline: String, val label: String)
+
+fun actTitle(act: TurnAct): ActTitle = when (act) {
+    TurnAct.PREPARATION -> ActTitle("ACTE I", "PRÉPARATION", "Pas de combat : posez vos cartes", "Acte I : Préparation")
+    TurnAct.COMBAT -> ActTitle("ACTE II", "LES COMBATS", "Les salles s'affrontent chaque tour", "Acte II : Les combats")
+    TurnAct.LAST_DAY -> ActTitle("ACTE III", "BONUS DOUBLÉS", "Ce tour, les bonus des personnes sont doublés", "Acte III : Bonus doublés")
 }
+
+fun actLabel(act: TurnAct): String = actTitle(act).label
 
 fun personBonusText(bonus: PersonBonusUi, onBoard: Boolean): String {
     val stat = if (bonus.stat == StatKind.ATK) "ATK" else "PV"

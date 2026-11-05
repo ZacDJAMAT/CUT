@@ -11,8 +11,8 @@ import androidx.compose.ui.unit.dp
  */
 object BattleLayout {
     /** Barre du haut : bannière du joueur, clap, bannière adverse. */
-    val topBarHeight: Dp = 60.dp
-    val topBarTightHeight: Dp = 48.dp
+    val topBarHeight: Dp = 72.dp
+    val topBarTightHeight: Dp = 56.dp
 
     /** Barre du bas : abandon, orbe d'énergie, fin de tour. */
     val bottomBarHeight: Dp = 80.dp
@@ -20,11 +20,11 @@ object BattleLayout {
     val bottomBarTightHeight: Dp = 60.dp
 
     /** Réserve sous la barre du haut pour les bandeaux (48 dp, 32 dp en TIGHT) : un bandeau ne recouvre jamais les salles. */
-    val bannerReserveHeight: Dp = 48.dp
-    val bannerTightReserveHeight: Dp = 32.dp
+    val bannerReserveHeight: Dp = 36.dp
+    val bannerTightReserveHeight: Dp = 24.dp
 
-    /** Hauteur maximale d'un bandeau : erreur ou « Dernier jour ». */
-    val bannerHeight: Dp = 40.dp
+    /** Hauteur maximale d'un bandeau : le message d'erreur. */
+    val bannerHeight: Dp = 36.dp
 
     /** Largeur minimale d'un siège de carte de salle aux seuils COMPACT et COMFORTABLE (au-delà, les cartes sont pleines). */
     const val SLOT_MIN_DP = 48f

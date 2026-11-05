@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import com.saturne.cut.ui.components.battle.TurnAct
+import com.saturne.cut.ui.components.battle.actTitle
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -23,9 +24,8 @@ import kotlinx.coroutines.delay
 /** Secousse de l'écran au claquement du clap : courte, amortie, de faible amplitude. */
 private const val CLAP_SHAKE_MS = 350
 private const val CLAP_SHAKE_DP = 3.5f
-private const val LAST_DAY_BANNER_MILLIS = 700L
-/** Bobine d'acte : allumage, brûlure, titre. */
-private const val ACT_REEL_MILLIS = 1100
+/** Bobine d'acte : projection, brûlure, éclat, titre et règle de l'acte lisibles avant la sortie. */
+private const val ACT_REEL_MILLIS = 4500
 /** Ticket de tour : descente, arrêt au centre le temps de lire, déchirure, chute en flottant. */
 private const val TURN_TICKET_MILLIS = 3000
 
@@ -33,7 +33,8 @@ private const val TURN_TICKET_MILLIS = 3000
 internal sealed interface BattleAnnouncement {
     val durationMillis: Int
 
-    data class Act(val numeral: String, val subtitle: String) : BattleAnnouncement {
+    /** [title] nomme l'acte, [tagline] dit en une phrase ce qui change dans le jeu. */
+    data class Act(val numeral: String, val title: String, val tagline: String) : BattleAnnouncement {
         override val durationMillis = ACT_REEL_MILLIS
     }
 
@@ -41,9 +42,6 @@ internal sealed interface BattleAnnouncement {
         override val durationMillis = TURN_TICKET_MILLIS
     }
 }
-
-/** Ce qui s'affiche par-dessus l'écran au changement de tour : l'annonce, puis le dernier jour s'il y a lieu. */
-internal data class TurnOverlay(val announcement: BattleAnnouncement? = null, val lastDay: Boolean = false)
 
 /** Secousse de l'écran : lue en phase de rendu seulement, elle ne recompose rien. */
 internal fun Modifier.clapShake(shake: Animatable<Float, AnimationVector1D>): Modifier = graphicsLayer {
@@ -71,39 +69,34 @@ internal fun rememberClapShake(clapBurst: Int, motion: Boolean): Animatable<Floa
 }
 
 /**
- * Annonce du changement de tour, une fois par tour : un acte joue la bobine, les autres tours le ticket.
- * Au dernier jour, le bandeau « dernier jour » prend le relais après l'annonce. Rien en mode animations réduites.
+ * Annonce du changement de tour, une fois par tour : l'acte d'abord s'il ouvre (bobine), puis toujours le ticket du tour.
+ * Rien en mode animations réduites.
  */
 @Composable
-internal fun rememberTurnOverlay(state: BattleTestUiState, motion: Boolean): TurnOverlay {
+internal fun rememberTurnAnnouncement(state: BattleTestUiState, motion: Boolean): BattleAnnouncement? {
     var announcedTurn by rememberSaveable { mutableIntStateOf(-1) }
-    var overlay by remember { mutableStateOf(TurnOverlay()) }
-    LaunchedEffect(state.turn, state.lastDay, state.replay == null, state.isFinished) {
+    var announcement by remember { mutableStateOf<BattleAnnouncement?>(null) }
+    LaunchedEffect(state.turn, state.replay == null, state.isFinished) {
         if (state.replay == null && !state.isFinished && state.turn >= 1 && announcedTurn != state.turn && motion) {
             announcedTurn = state.turn
             try {
                 // Une seule coroutine : chaque annonce attend la fin de la précédente, jamais deux en même temps
-                for (announcement in turnAnnouncements(state.actStart, state.act, state.turn, state.maxTurns)) {
-                    overlay = TurnOverlay(announcement = announcement)
-                    delay(announcement.durationMillis.toLong())
-                }
-                if (state.lastDay) {
-                    overlay = TurnOverlay(lastDay = true)
-                    delay(LAST_DAY_BANNER_MILLIS)
+                for (next in turnAnnouncements(state.actStart, state.act, state.turn, state.maxTurns)) {
+                    announcement = next
+                    delay(next.durationMillis.toLong())
                 }
             } finally {
-                overlay = TurnOverlay()
+                announcement = null
             }
         }
     }
-    return overlay
+    return announcement
 }
 
-/** Titres de la bobine pour chaque acte. */
-private fun actAnnouncement(act: TurnAct): BattleAnnouncement.Act = when (act) {
-    TurnAct.PREPARATION -> BattleAnnouncement.Act("ACTE I", "PRÉPARATION")
-    TurnAct.COMBAT -> BattleAnnouncement.Act("ACTE II", "COMBAT")
-    TurnAct.LAST_DAY -> BattleAnnouncement.Act("ACTE III", "LE CLIMAX")
+/** Bobine d'un acte, titre et phrase issus de [actTitle] (partagés avec le libellé au-dessus du clap). */
+private fun actAnnouncement(act: TurnAct): BattleAnnouncement.Act {
+    val title = actTitle(act)
+    return BattleAnnouncement.Act(title.numeral, title.title, title.tagline)
 }
 
 /** Annonces d'un changement de tour, dans l'ordre : l'acte d'abord s'il ouvre, puis toujours le ticket du tour. */

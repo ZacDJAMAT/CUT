@@ -144,9 +144,8 @@ fun EndTurnButton(
     turn: Int = 1,
     maxTurns: Int = 6,
 ) {
-    val isLast = turn >= maxTurns
     SlantedButton(
-        text = if (isLast) "DERNIER JOUR" else "ACTION !",
+        text = "ACTION !",
         onClick = onClick,
         variant = SlantedVariant.ACTION,
         modifier = modifier,

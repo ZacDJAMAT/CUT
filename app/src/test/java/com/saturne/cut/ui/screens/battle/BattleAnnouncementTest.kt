@@ -3,6 +3,7 @@ package com.saturne.cut.ui.screens.battle
 import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.ui.components.battle.TurnAct
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Quels tours ouvrent un acte (bobine qui brûle) et quels tours ne sont qu'un ticket. */
@@ -23,10 +24,10 @@ class BattleAnnouncementTest {
 
     @Test
     fun actStartShowsActThenTicketInOrder() {
-        assertEquals(
-            listOf(BattleAnnouncement.Act("ACTE II", "COMBAT"), BattleAnnouncement.Turn(3, 6)),
-            turnAnnouncements(actStart = true, act = TurnAct.COMBAT, turn = 3, maxTurns = 6),
-        )
+        val announcements = turnAnnouncements(actStart = true, act = TurnAct.COMBAT, turn = 3, maxTurns = 6)
+        assertEquals(2, announcements.size)
+        assertEquals("ACTE II", (announcements[0] as BattleAnnouncement.Act).numeral)
+        assertEquals(BattleAnnouncement.Turn(3, 6), announcements[1])
     }
 
     @Test
@@ -35,6 +36,16 @@ class BattleAnnouncementTest {
             listOf(BattleAnnouncement.Turn(4, 6)),
             turnAnnouncements(actStart = false, act = TurnAct.COMBAT, turn = 4, maxTurns = 6),
         )
+    }
+
+    @Test
+    fun everyActNamesItselfAndSaysWhatChanges() {
+        for (act in TurnAct.entries) {
+            val announcement = turnAnnouncements(actStart = true, act = act, turn = 1, maxTurns = 6)[0] as BattleAnnouncement.Act
+            assertTrue("$act : numéro vide", announcement.numeral.isNotBlank())
+            assertTrue("$act : titre vide", announcement.title.isNotBlank())
+            assertTrue("$act : règle vide", announcement.tagline.isNotBlank())
+        }
     }
 
     @Test

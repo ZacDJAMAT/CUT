@@ -2,6 +2,7 @@ package com.saturne.cut.ui.screens.battle
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -23,13 +24,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattleLayout
 import com.saturne.cut.ui.components.battle.ClapBadge
 import com.saturne.cut.ui.components.battle.PlayerBanner
+import com.saturne.cut.ui.components.battle.actLabel
 
 /** Barre du haut : bannière du joueur, clap au centre, bannière adverse et menu. */
 @Composable
@@ -57,14 +62,27 @@ internal fun BattleTopBar(
     ) {
         PlayerBanner(state.playerName, isMine = true)
 
-        // Centre : Clap de cinéma 3D stylisé ("Clap!")
-        ClapBadge(
-            size = if (tight) 46.dp else 52.dp,
-            modifier = Modifier
-                .padding(horizontal = 2.dp)
-                .onGloballyPositioned { onClapPositioned(it.boundsInRoot().center) },
-            onClick = onClapClick,
-        )
+        // Centre : libellé de l'acte au-dessus du clap, pour toujours savoir où l'on en est
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                actLabel(state.act),
+                color = Color.White,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.5.sp,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(bottom = 2.dp),
+            )
+            // Centre : Clap de cinéma 3D stylisé ("Clap!")
+            ClapBadge(
+                size = if (tight) 40.dp else 46.dp,
+                modifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .onGloballyPositioned { onClapPositioned(it.boundsInRoot().center) },
+                onClick = onClapClick,
+            )
+        }
 
         // Bannière adversaire (droite) + Menu
         Row(verticalAlignment = Alignment.CenterVertically) {

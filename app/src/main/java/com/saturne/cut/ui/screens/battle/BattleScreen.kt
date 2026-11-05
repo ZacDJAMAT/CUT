@@ -151,7 +151,7 @@ fun BattleContent(
     var clapCenter by remember { mutableStateOf(Offset.Unspecified) }
     val haptic = LocalHapticFeedback.current
     val shake = rememberClapShake(clapBurst, motion)
-    val turnOverlay = rememberTurnOverlay(state, motion)
+    val announcement = rememberTurnAnnouncement(state, motion)
 
     // Le geste retour ferme d'abord ce qui est ouvert, puis demande confirmation avant d'abandonner une partie entamée.
     BackHandler {
@@ -235,13 +235,12 @@ fun BattleContent(
                         clapBurst++
                     },
                 )
-                val showLastDay = state.lastDay && !state.isFinished && !compact
                 // Zone de bandeaux : sa place est réservée en permanence, un bandeau ne recouvre jamais les salles
                 Box(
                     Modifier.fillMaxWidth().height(if (tight) BattleLayout.bannerTightReserveHeight else BattleLayout.bannerReserveHeight),
                     contentAlignment = Alignment.Center,
                 ) {
-                    StatusBanners(state, showLastDay)
+                    StatusBanners(state)
                 }
 
                 val interactive = !state.isResolving && !state.isFinished
@@ -271,8 +270,7 @@ fun BattleContent(
             EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onReplay = actions.onReplaySameSeed, onNewGame = actions.onNewGame)
         }
         if (tutorial != TutorialMode.NONE) TutorialPage(onClose = onTutorialClose, full = tutorial == TutorialMode.HELP, text = tutorialText)
-        turnOverlay.announcement?.let { BattleAnnouncementOverlay(it) }
-        if (turnOverlay.lastDay) LastDayBanner()
+        announcement?.let { BattleAnnouncementOverlay(it) }
         // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers
         ClapBurstOverlay(trigger = clapBurst, origin = clapCenter)
     }
@@ -286,11 +284,11 @@ fun BattleContent(
     state.rooms.getOrNull(roomInfo)?.let { room -> RoomInfoDialog(room, onClose = { roomInfo = -1 }) }
 }
 
-/** Une seule ligne à la fois dans la zone des bandeaux : l'erreur passe avant le « Dernier jour ». */
+/** Zone des bandeaux : seul le message d'erreur y apparaît, il disparaît seul. */
 @Composable
-private fun StatusBanners(state: BattleTestUiState, showLastDay: Boolean) {
+private fun StatusBanners(state: BattleTestUiState) {
     val error = state.errorText
     Box(Modifier.fillMaxWidth().heightIn(max = BattleLayout.bannerHeight).fillMaxHeight(), contentAlignment = Alignment.Center) {
-        if (error != null) ErrorBanner(error) else LastDayStrip(visible = showLastDay)
+        if (error != null) ErrorBanner(error)
     }
 }

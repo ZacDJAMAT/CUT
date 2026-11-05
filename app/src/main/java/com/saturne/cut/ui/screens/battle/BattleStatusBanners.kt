@@ -1,15 +1,9 @@
 package com.saturne.cut.ui.screens.battle
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -26,25 +20,10 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
-
-/** Bandeau « Dernier jour » sous les salles, masqué en mode compact. */
-@Composable
-internal fun LastDayStrip(visible: Boolean) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically(),
-    ) {
-        Text(
-            "Dernier jour · bonus renforcés", color = BattleColors.Ink, fontSize = 12.sp, fontWeight = FontWeight.Black,
-            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().background(BattleColors.Gold).padding(vertical = 3.dp),
-        )
-    }
-}
 
 /** Message d'erreur de pose ou de tour. Il disparaît seul (voir BattleContent). */
 @Composable

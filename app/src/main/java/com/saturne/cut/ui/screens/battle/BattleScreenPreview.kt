@@ -145,7 +145,14 @@ private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 @Composable private fun TurnTicketTearPreview() = CinemaTicketTurn(4, 6, 3000, initialProgress = 0.85f)
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Annonce : bobine acte II")
-@Composable private fun ActReelPreview() = BattleAnnouncementOverlay(BattleAnnouncement.Act("ACTE II", "COMBAT"))
+@Composable private fun ActReelPreview() = BattleAnnouncementOverlay(BattleAnnouncement.Act("ACTE II", "LES COMBATS", "Les salles s'affrontent chaque tour"))
+
+/** Instants figés de la bobine : pellicule en train de brûler (0,30) et titre révélé (0,80). */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Annonce : bobine en feu")
+@Composable private fun ActReelBurningPreview() = FilmReelAct("ACTE II", "LES COMBATS", "Les salles s'affrontent chaque tour", 4500, initialProgress = 0.30f)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Annonce : bobine, titre d'acte")
+@Composable private fun ActReelTitlePreview() = FilmReelAct("ACTE II", "LES COMBATS", "Les salles s'affrontent chaque tour", 4500, initialProgress = 0.80f)
 
 /** Fiche détaillée d'une carte posée, dernier jour : ATK = base + bonus, multiplicateur détaillé. */
 @Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : fiche détail")

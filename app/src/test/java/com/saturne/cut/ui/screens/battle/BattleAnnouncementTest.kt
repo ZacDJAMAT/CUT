@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.model.BattleConfig
+import com.saturne.cut.ui.components.battle.TurnAct
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -18,6 +19,22 @@ class BattleAnnouncementTest {
     @Test
     fun actTwoFollowsCombatStartTurn() {
         assertEquals(listOf(1, 2, 6), actStarts(BattleConfig(combatStartTurn = 2)))
+    }
+
+    @Test
+    fun actStartShowsActThenTicketInOrder() {
+        assertEquals(
+            listOf(BattleAnnouncement.Act("ACTE II", "COMBAT"), BattleAnnouncement.Turn(3, 6)),
+            turnAnnouncements(actStart = true, act = TurnAct.COMBAT, turn = 3, maxTurns = 6),
+        )
+    }
+
+    @Test
+    fun turnWithoutActShowsOnlyTicket() {
+        assertEquals(
+            listOf(BattleAnnouncement.Turn(4, 6)),
+            turnAnnouncements(actStart = false, act = TurnAct.COMBAT, turn = 4, maxTurns = 6),
+        )
     }
 
     @Test

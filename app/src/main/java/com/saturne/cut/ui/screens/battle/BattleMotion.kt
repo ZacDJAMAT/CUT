@@ -82,9 +82,11 @@ internal fun rememberTurnOverlay(state: BattleTestUiState, motion: Boolean): Tur
         if (state.replay == null && !state.isFinished && state.turn >= 1 && announcedTurn != state.turn && motion) {
             announcedTurn = state.turn
             try {
-                val announcement = if (state.actStart) actAnnouncement(state.act) else BattleAnnouncement.Turn(state.turn, state.maxTurns)
-                overlay = TurnOverlay(announcement = announcement)
-                delay(announcement.durationMillis.toLong())
+                // Une seule coroutine : chaque annonce attend la fin de la précédente, jamais deux en même temps
+                for (announcement in turnAnnouncements(state.actStart, state.act, state.turn, state.maxTurns)) {
+                    overlay = TurnOverlay(announcement = announcement)
+                    delay(announcement.durationMillis.toLong())
+                }
                 if (state.lastDay) {
                     overlay = TurnOverlay(lastDay = true)
                     delay(LAST_DAY_BANNER_MILLIS)
@@ -102,4 +104,10 @@ private fun actAnnouncement(act: TurnAct): BattleAnnouncement.Act = when (act) {
     TurnAct.PREPARATION -> BattleAnnouncement.Act("ACTE I", "PRÉPARATION")
     TurnAct.COMBAT -> BattleAnnouncement.Act("ACTE II", "COMBAT")
     TurnAct.LAST_DAY -> BattleAnnouncement.Act("ACTE III", "LE CLIMAX")
+}
+
+/** Annonces d'un changement de tour, dans l'ordre : l'acte d'abord s'il ouvre, puis toujours le ticket du tour. */
+internal fun turnAnnouncements(actStart: Boolean, act: TurnAct, turn: Int, maxTurns: Int): List<BattleAnnouncement> {
+    val ticket = BattleAnnouncement.Turn(turn, maxTurns)
+    return if (actStart) listOf(actAnnouncement(act), ticket) else listOf(ticket)
 }

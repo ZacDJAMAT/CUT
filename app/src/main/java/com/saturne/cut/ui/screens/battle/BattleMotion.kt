@@ -121,25 +121,29 @@ internal fun rememberClapShake(clapBurst: Int, motion: Boolean): Animatable<Floa
 
 /**
  * Annonce du changement de tour, une fois par tour : l'acte d'abord s'il ouvre (bobine), puis toujours le ticket du tour.
- * Rien en mode animations réduites.
+ * [onDone] est appelé quand le tour est annoncé (aussi en mode animations réduites, où il n'y a rien à montrer).
  */
 @Composable
-internal fun rememberTurnAnnouncement(state: BattleTestUiState, motion: Boolean): BattleAnnouncement? {
+internal fun rememberTurnAnnouncement(state: BattleTestUiState, motion: Boolean, onDone: () -> Unit): BattleAnnouncement? {
     var announcedTurn by rememberSaveable { mutableIntStateOf(-1) }
     var announcement by remember { mutableStateOf<BattleAnnouncement?>(null) }
     LaunchedEffect(state.turn, state.isResolving, state.isFinished) {
-        if (!state.isResolving && !state.isFinished && state.turn >= 1 && announcedTurn != state.turn && motion) {
-            announcedTurn = state.turn
-            try {
-                // Une seule coroutine : chaque annonce attend la fin de la précédente, jamais deux en même temps
-                for (next in turnAnnouncements(state.actStart, state.act, state.turn, state.maxTurns)) {
-                    announcement = next
-                    delay(next.durationMillis.toLong())
-                }
-            } finally {
-                announcement = null
-            }
+        if (state.isResolving || state.isFinished || state.turn < 1) return@LaunchedEffect
+        if (announcedTurn == state.turn || !motion) {
+            onDone()
+            return@LaunchedEffect
         }
+        announcedTurn = state.turn
+        try {
+            // Une seule coroutine : chaque annonce attend la fin de la précédente, jamais deux en même temps
+            for (next in turnAnnouncements(state.actStart, state.act, state.turn, state.maxTurns)) {
+                announcement = next
+                delay(next.durationMillis.toLong())
+            }
+        } finally {
+            announcement = null
+        }
+        onDone()
     }
     return announcement
 }

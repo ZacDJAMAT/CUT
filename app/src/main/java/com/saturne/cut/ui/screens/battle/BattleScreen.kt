@@ -85,7 +85,7 @@ fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewM
             onSelectCard = viewModel::onSelectCard, onPlaceInRoom = viewModel::onPlaceInRoom, onDropCard = viewModel::onDropCard,
             canPlace = viewModel::canPlace, onClearError = viewModel::onClearError,
             onUndoCard = viewModel::onUndoCard,
-            onEndTurn = viewModel::onEndTurn, onCombatAdvance = viewModel::onCombatAdvance,
+            onEndTurn = viewModel::onEndTurn, onCombatAdvance = viewModel::onCombatAdvance, onTurnAnnounced = viewModel::onTurnAnnounced,
             onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() }, onReplaySameSeed = viewModel::onReplaySameSeed,
@@ -154,7 +154,7 @@ fun BattleContent(
     var clapCenter by remember { mutableStateOf(Offset.Unspecified) }
     val haptic = LocalHapticFeedback.current
     val shake = rememberClapShake(clapBurst, motion)
-    val announcement = rememberTurnAnnouncement(state, motion)
+    val announcement = rememberTurnAnnouncement(state, motion, actions.onTurnAnnounced)
 
     // Le geste retour ferme d'abord ce qui est ouvert, puis demande confirmation avant d'abandonner une partie entamée.
     BackHandler {

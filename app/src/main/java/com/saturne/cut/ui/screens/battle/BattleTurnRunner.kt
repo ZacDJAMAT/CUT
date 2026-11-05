@@ -11,12 +11,14 @@ import kotlin.random.Random
 
 /** Logique pure (sans coroutines) du ViewModel : démarrage de partie et résolution d'un tour. Testable en JVM. */
 internal object BattleTurnRunner {
-    class Started(val state: BattleState, val log: List<String>)
+    /** [opening] : la donne de départ, avant la pioche et l'énergie du tour 1 (affichée jusqu'à l'annonce du tour). */
+    class Started(val state: BattleState, val log: List<String>, val opening: BattleState)
 
     sealed interface TurnOutcome {
         /**
          * [events] : tous les événements du tour, résolution PUIS ouverture du tour suivant (séparés par [TurnStarted]).
          * [before] : l'état avant la résolution, point de départ du rejeu.
+         * [beforeTurnStart] : l'état après la résolution, avant la pioche et l'énergie du tour suivant.
          */
         data class Done(
             val before: BattleState,
@@ -24,6 +26,7 @@ internal object BattleTurnRunner {
             val log: List<String>,
             val events: List<BattleEvent>,
             val names: Map<Int, String>,
+            val beforeTurnStart: BattleState,
         ) : TurnOutcome
         /** [message] : null quand il n'y a rien à afficher (manque d'énergie). */
         data class Failed(val message: String?) : TurnOutcome
@@ -32,8 +35,9 @@ internal object BattleTurnRunner {
     fun start(deckA: List<CardDef>, deckB: List<CardDef>, config: BattleConfig, seed: Long): Started {
         val sink = ListSink()
         // Le sink reçoit aussi la pioche de départ : le journal du tour 1 nomme toutes les cartes de la main
-        val state = BattleEngine.beginTurn(BattleEngine.newGame(deckA, deckB, config, Random(seed), sink), config, sink)
-        return Started(state, BattleLogFormatter.format(sink.events, namesOf(state)))
+        val opening = BattleEngine.newGame(deckA, deckB, config, Random(seed), sink)
+        val state = BattleEngine.beginTurn(opening, config, sink)
+        return Started(state, BattleLogFormatter.format(sink.events, namesOf(state)), opening)
     }
 
     /** Plan de l'IA, résolution, puis ouverture du tour suivant si la partie continue. À appeler hors thread principal. */
@@ -45,7 +49,7 @@ internal object BattleTurnRunner {
             is TurnResolution.Resolved -> {
                 val after = if (r.state.phase == TurnPhase.FINISHED) r.state else BattleEngine.beginTurn(r.state, config, sink)
                 val names = namesOf(before, after)
-                TurnOutcome.Done(before, after, BattleLogFormatter.format(sink.events, names), sink.events.toList(), names)
+                TurnOutcome.Done(before, after, BattleLogFormatter.format(sink.events, names), sink.events.toList(), names, r.state)
             }
         }
     }

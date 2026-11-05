@@ -13,6 +13,7 @@ class BattleActions(
     val onUndoCard: (String) -> Unit = {},
     val onEndTurn: () -> Unit = {},
     val onCombatAdvance: () -> Unit = {},
+    val onTurnAnnounced: () -> Unit = {},
     val onShowDetail: (String) -> Unit = {},
     val onDismissDetail: () -> Unit = {},
     val onDismissEndGame: () -> Unit = {},

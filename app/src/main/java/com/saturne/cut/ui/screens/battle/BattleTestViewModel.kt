@@ -49,6 +49,11 @@ class BattleTestViewModel(
     /** Résolution en cours : annulée si on relance une partie, pour ne jamais appliquer un tour périmé. */
     private var resolveJob: Job? = null
     private var engineState: BattleState
+    /**
+     * Donne d'avant la pioche et l'énergie du tour en cours : la main et l'énergie affichées restent celles-ci jusqu'à la
+     * fin de l'annonce du tour. Null quand rien n'est retenu (animations réduites, partie finie, annonce passée).
+     */
+    private var heldStart: BattleState? = null
     private var fullLog: List<String>
     private var frames: List<CombatFrame>? = null
     private var frameIndex = 0
@@ -73,6 +78,7 @@ class BattleTestViewModel(
         val started = startGame()
         engineState = started.state
         fullLog = started.log
+        heldStart = started.opening
         publish()
     }
 
@@ -81,7 +87,7 @@ class BattleTestViewModel(
     private fun startGame(): BattleTurnRunner.Started =
         BattleTurnRunner.start(deck(playerDeckId).cards, deck(opponentDeckId).cards, config, seed)
 
-    private val canAct: Boolean get() = !isResolving && engineState.phase == TurnPhase.PLANNING
+    private val canAct: Boolean get() = !isResolving && heldStart == null && engineState.phase == TurnPhase.PLANNING
 
     // --- Pose des cartes -------------------------------------------------------------------
 
@@ -186,6 +192,8 @@ class BattleTestViewModel(
     /** Applique un tour résolu : nouvel état du moteur, puis déroulé salle par salle (si animations actives) ou état final direct. */
     internal fun applyPrepared(p: PreparedTurn) {
         engineState = p.outcome.state
+        // La pioche et l'énergie du nouveau tour n'apparaissent qu'après son annonce (sans animation : tout de suite)
+        heldStart = if (motionEnabled && engineState.phase == TurnPhase.PLANNING) p.outcome.beforeTurnStart else null
         pending = emptyList()
         fullLog = fullLog + p.outcome.log
         if (p.frames.isNotEmpty()) {
@@ -213,9 +221,17 @@ class BattleTestViewModel(
         publish()
     }
 
-    /** Réglage système « réduire les animations » : sans animation, pas de déroulé. */
+    /** L'annonce du tour est passée : la pioche et l'énergie du tour apparaissent. */
+    fun onTurnAnnounced() {
+        if (heldStart == null) return
+        heldStart = null
+        publish()
+    }
+
+    /** Réglage système « réduire les animations » : sans animation, pas de déroulé ni d'annonce à attendre. */
     fun setMotionEnabled(enabled: Boolean) {
         motionEnabled = enabled
+        if (!enabled) onTurnAnnounced()
         if (!enabled && frames != null) finishPresentation()
     }
 
@@ -243,6 +259,7 @@ class BattleTestViewModel(
         val started = startGame()
         engineState = started.state
         fullLog = started.log
+        heldStart = if (motionEnabled) started.opening else null
         pending = emptyList()
         selectedId = null
         errorText = null
@@ -274,7 +291,7 @@ class BattleTestViewModel(
 
     private fun publish() {
         cacheKeys.fill(-1)
-        val base = toUiState(engineState, TurnPlan(pending), config, fullLog, selectedId)
+        val base = toUiState(displayedState(), TurnPlan(pending), config, fullLog, selectedId)
         val shown = frames
         val frame = shown?.getOrNull(frameIndex)
         _uiState.value = base.copy(
@@ -292,6 +309,12 @@ class BattleTestViewModel(
             opponentName = deck(opponentDeckId).name,
             posterPaths = posterPaths,
         )
+    }
+
+    /** État affiché : le moteur, sauf que la pioche et l'énergie restent celles d'avant tant que l'annonce du tour n'est pas passée. */
+    private fun displayedState(): BattleState {
+        val held = heldStart ?: return engineState
+        return engineState.copy(playerA = held.playerA, playerB = held.playerB)
     }
 
     private companion object { const val CACHE_SIZE = 64 }

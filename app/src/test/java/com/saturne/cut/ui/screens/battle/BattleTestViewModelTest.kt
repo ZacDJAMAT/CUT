@@ -52,6 +52,7 @@ class BattleTestViewModelTest {
     fun selectionPuisPose_creeUnePoseEnAttenteEtAnnulerLaRetire() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
+        vm.onTurnAnnounced()
         val card = vm.affordable()
         vm.onSelectCard(card.id)
         assertEquals(card.title, vm.uiState.value.selectedTitle)
@@ -69,6 +70,7 @@ class BattleTestViewModelTest {
     fun glisserDeposer_poseDirectement_etCanPlaceRefuseLEnergieInsuffisante() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
+        vm.onTurnAnnounced()
         val ui = vm.uiState.value
         val cheap = vm.affordable()
         assertTrue(vm.canPlace(cheap.id, 0))
@@ -87,9 +89,11 @@ class BattleTestViewModelTest {
     fun nouvellePartie_memeGraine_memeMainEtEffaceLesPoses() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
+        vm.onTurnAnnounced()
         val first = vm.uiState.value.hand.map { it.title }
         vm.onDropCard(vm.affordable().id, 0)
         vm.onReplaySameSeed()
+        vm.onTurnAnnounced()
         assertEquals(first, vm.uiState.value.hand.map { it.title })
         assertEquals(0, vm.uiState.value.pendingCount)
         assertEquals(7L, vm.uiState.value.seed)
@@ -99,6 +103,7 @@ class BattleTestViewModelTest {
     fun choisirLeDeckDejaActif_neRelancePasLaPartie() {
         val vm = BattleTestViewModel()
         vm.onNewGame(11)
+        vm.onTurnAnnounced()
         vm.onDropCard(vm.affordable().id, 0)
         vm.onSelectPlayerDeck("palier-1")
         assertEquals(1, vm.uiState.value.pendingCount)         // inchangé
@@ -151,6 +156,21 @@ class BattleTestViewModelTest {
         assertNull(ui.combat)
         assertFalse(ui.isResolving)
         assertEquals(p.outcome.state.turn, ui.turn)
+    }
+
+    @Test
+    fun avecAnimations_piocheEtEnergieNeSontDonneesQuApresLAnnonceDuTour() {
+        val vm = BattleTestViewModel()
+        val p = resolveOnce(vm, motion = true)
+        val held = p.outcome.beforeTurnStart.playerA
+        val next = p.outcome.state.playerA
+        repeat(p.frames.size) { vm.onCombatAdvance() }
+        // Le déroulé est fini mais l'annonce du tour n'est pas passée : main et énergie restent celles d'avant
+        assertEquals(held.energy, vm.uiState.value.energyTotal)
+        assertEquals(held.hand.size, vm.uiState.value.hand.size)
+        vm.onTurnAnnounced()
+        assertEquals(next.energy, vm.uiState.value.energyTotal)
+        assertEquals(next.hand.size, vm.uiState.value.hand.size)
     }
 
     @Test
@@ -219,6 +239,7 @@ class BattleTestViewModelTest {
     fun canPlace_cacheInvalideApresUnePose() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
+        vm.onTurnAnnounced()
         val cheap = vm.affordable()
         val other = vm.uiState.value.hand.first { it.id != cheap.id }
         assertTrue(vm.canPlace(cheap.id, 0))

@@ -14,12 +14,14 @@ import androidx.compose.material.icons.filled.SportsKabaddi
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.PackOpeningScreen
 import com.saturne.cut.ui.screens.battle.BattleScreen
+import com.saturne.cut.ui.screens.battle.CombatMenuScreen
 import com.saturne.cut.ui.simulator.GachaSimulatorScreen
 import com.saturne.cut.ui.theme.CUTTheme
 
@@ -31,12 +33,15 @@ class MainActivity : ComponentActivity() {
             CUTTheme {
                 // currentTab : 0 = Gacha, 1 = Galerie, 2 = Simulateur, 3 = Combat
                 var currentTab by remember { mutableIntStateOf(2) } // <-- Démarre direct sur le simulateur (2)
+                // Onglet Combat : menu (false) ou partie en cours (true)
+                var inBattle by rememberSaveable { mutableStateOf(false) }
+                val inGame = currentTab == 3 && inBattle
 
                 Scaffold(
                     bottomBar = {
-                        // Pendant l'onglet Combat (3), la barre de navigation est masquée : l'écran de partie
-                        // occupe tout l'écran et a son propre menu « Quitter le mode combat ».
-                        if (currentTab != 3) NavigationBar(
+                        // Pendant une partie, la barre de navigation est masquée : l'écran de partie occupe tout l'écran
+                        // et sort vers le menu Combat (abandon, fin de partie, « Quitter le mode combat »).
+                        if (!inGame) NavigationBar(
                             containerColor = Color(0xFF14111D),
                             contentColor = Color.White
                         ) {
@@ -70,13 +75,17 @@ class MainActivity : ComponentActivity() {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(bottom = if (currentTab == 3) 0.dp else innerPadding.calculateBottomPadding())
+                            .padding(bottom = if (inGame) 0.dp else innerPadding.calculateBottomPadding())
                     ) {
                         when (currentTab) {
                             0 -> PackOpeningScreen()
                             1 -> CardGalleryScreen()
                             2 -> GachaSimulatorScreen() // <-- Votre nouvel écran de simulation
-                            3 -> BattleScreen(onExit = { currentTab = 2 })
+                            3 -> if (inBattle) {
+                                BattleScreen(onExit = { inBattle = false })
+                            } else {
+                                CombatMenuScreen(onPlay = { inBattle = true }, onDeck = { /* Deck : pas encore branché */ })
+                            }
                         }
                     }
                 }

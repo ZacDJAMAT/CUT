@@ -77,7 +77,9 @@ fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewM
     val context = LocalContext.current
     var tutorial by rememberSaveable { mutableStateOf(if (TutorialPrefs.hasSeen(context)) TutorialMode.NONE else TutorialMode.INTRO) }
     val debugTools = remember(context) { (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 }
-    val actions = remember(viewModel, onExit) {
+    // Quitter le mode combat termine la partie : le retour au menu repart toujours d'une partie propre
+    val exit = remember(viewModel, onExit) { { viewModel.onNewGame(); onExit() } }
+    val actions = remember(viewModel, exit) {
         BattleActions(
             onSelectCard = viewModel::onSelectCard, onPlaceInRoom = viewModel::onPlaceInRoom, onDropCard = viewModel::onDropCard,
             canPlace = viewModel::canPlace, onClearError = viewModel::onClearError,
@@ -87,7 +89,7 @@ fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewM
             onDismissRecap = viewModel::onDismissRecap, onShowRecap = viewModel::onShowRecap,
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() }, onReplaySameSeed = viewModel::onReplaySameSeed,
-            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onExit = onExit,
+            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onExit = exit,
         )
     }
     PreloadPosters(state.posterPaths)
@@ -141,6 +143,7 @@ fun BattleContent(
 ) {
     val dropState = remember { BattleDropState() }
     var confirmAbandon by rememberSaveable { mutableStateOf(false) }
+    var confirmNewGame by rememberSaveable { mutableStateOf(false) }
     var decksOpen by rememberSaveable { mutableStateOf(false) }
     var logOpen by rememberSaveable { mutableStateOf(false) }
     var seedOpen by rememberSaveable { mutableStateOf(false) }
@@ -224,7 +227,7 @@ fun BattleContent(
                 BattleTopBar(
                     state = state, tight = tight, debugTools = debugTools, actions = actions,
                     onTutorialOpen = onTutorialOpen,
-                    onNewGame = { if (state.hasProgress) confirmAbandon = true else actions.onNewGame() },
+                    onNewGame = { if (state.hasProgress) confirmNewGame = true else actions.onNewGame() },
                     onDecks = { decksOpen = true },
                     onLog = { logOpen = true },
                     onSeed = { seedOpen = true },
@@ -267,7 +270,7 @@ fun BattleContent(
         state.recap?.let { TurnRecapPanel(it, onDismiss = actions.onDismissRecap) }
         val end = state.endGame
         if (end != null && state.endGameVisible) {
-            EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onReplay = actions.onReplaySameSeed, onNewGame = actions.onNewGame)
+            EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onReplay = actions.onReplaySameSeed, onNewGame = actions.onNewGame, onMenu = actions.onExit)
         }
         if (tutorial != TutorialMode.NONE) TutorialPage(onClose = onTutorialClose, full = tutorial == TutorialMode.HELP, text = tutorialText)
         announcement?.let { BattleAnnouncementOverlay(it) }
@@ -277,7 +280,8 @@ fun BattleContent(
 
     CardDetailSheet(state.detail, onDismiss = actions.onDismissDetail)
 
-    if (confirmAbandon) AbandonDialog(onConfirm = { confirmAbandon = false; actions.onNewGame() }, onDismiss = { confirmAbandon = false })
+    if (confirmAbandon) AbandonDialog(onConfirm = { confirmAbandon = false; actions.onExit() }, onDismiss = { confirmAbandon = false })
+    if (confirmNewGame) NewGameDialog(onConfirm = { confirmNewGame = false; actions.onNewGame() }, onDismiss = { confirmNewGame = false })
     if (debugTools && decksOpen) DecksDialog(state, actions, onClose = { decksOpen = false })
     if (debugTools && logOpen) GameLogDialog(state.log, onClose = { logOpen = false })
     if (debugTools && seedOpen) SeedDialog(state.seed, onReplay = { seedOpen = false; actions.onReplaySameSeed() }, onClose = { seedOpen = false })

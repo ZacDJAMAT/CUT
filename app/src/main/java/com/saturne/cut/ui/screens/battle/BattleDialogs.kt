@@ -22,14 +22,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.RoomUi
 
-/** Abandon : demande confirmation avant de perdre la partie en cours. */
+/** Abandon : demande confirmation avant de perdre la partie en cours et de revenir au menu. */
 @Composable
 internal fun AbandonDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Abandonner la partie ?") },
-        text = { Text("La partie en cours sera perdue et une nouvelle partie commencera.") },
+        text = { Text("La partie en cours sera perdue et vous reviendrez au menu.") },
         confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text("Abandonner") } },
+        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Continuer à jouer") } },
+    )
+}
+
+/** Nouvelle partie depuis le menu de la partie : confirmation avant de perdre la partie en cours. */
+@Composable
+internal fun NewGameDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nouvelle partie ?") },
+        text = { Text("La partie en cours sera perdue et une nouvelle partie commencera.") },
+        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text("Nouvelle partie") } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Continuer à jouer") } },
     )
 }

@@ -55,6 +55,7 @@ fun EndGamePanel(
     onViewBoard: () -> Unit,
     onReplay: () -> Unit,
     onNewGame: () -> Unit,
+    onMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val tint = when (end.result) {
@@ -103,6 +104,10 @@ fun EndGamePanel(
                     Text("Rejouer la même partie", fontSize = 14.sp, color = BattleColors.OnDark, textAlign = TextAlign.Center)
                 }
             }
+            // Sortie du mode combat : retour au menu Combat (la barre de navigation revient)
+            TextButton(onClick = onMenu, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text("Retour au menu", fontSize = 14.sp, color = BattleColors.OnDarkMuted, textAlign = TextAlign.Center)
+            }
         }
     }
 }
@@ -150,7 +155,7 @@ internal fun sampleEndGame(result: GameResult = GameResult.VICTORY) = EndGameUi(
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES, name = "Fin de partie victoire")
 @Composable
-private fun EndGameVictoryPreview() = EndGamePanel(sampleEndGame(), {}, {}, {})
+private fun EndGameVictoryPreview() = EndGamePanel(sampleEndGame(), {}, {}, {}, {})
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, fontScale = 1.3f, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES, name = "Fin de partie départage x1,3")
 @Composable
@@ -159,5 +164,5 @@ private fun EndGameTiebreakPreview() = EndGamePanel(
         roomsMine = 1, roomsTheirs = 1, decidedByPv = true, totalPvMine = 14, totalPvTheirs = 17,
         rooms = sampleEndGame().rooms.mapIndexed { i, r -> if (i == 2) r.copy(result = RoomResult.TIED) else r },
     ),
-    {}, {}, {},
+    {}, {}, {}, {},
 )

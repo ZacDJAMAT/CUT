@@ -47,6 +47,7 @@ import com.saturne.cut.ui.components.battle.battleDensity
 import com.saturne.cut.ui.components.battle.rememberMotionEnabled
 import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
 fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewModel()) {
@@ -147,14 +148,14 @@ fun BattleContent(
     val onAdvance by rememberUpdatedState(actions.onReplayAdvance)
     if (replay != null) {
         LaunchedEffect(replay.index, replay.count) {
-            delay(replay.holdMillis)
+            delay(replay.holdMillis.milliseconds)
             onAdvance()
         }
     }
 
     LaunchedEffect(state.errorText) {
         if (state.errorText != null) {
-            delay(ERROR_VISIBLE_MILLIS)
+            delay(ERROR_VISIBLE_MILLIS.milliseconds)
             actions.onClearError()
         }
     }

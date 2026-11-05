@@ -111,7 +111,7 @@ private fun DeckGroup(title: String, decks: List<DeckOption>, selectedId: String
 internal fun RoomInfoDialog(room: RoomUi, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text(if (room.revealed) room.name else "Salle mystère") },
+        title = { Text(if (room.revealed) room.name else "Salle Mystère") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(

@@ -158,7 +158,7 @@ class BattleUiMapperTest {
     fun salleNonRevelee_estMystere_sansFuiterSonEffet() {
         val r = one(room(0, effect = RoomEffect.IMAX, revealed = false))
         assertEquals(RoomArt.HIDDEN, r.art)
-        assertEquals("Salle mystère", r.name)
+        assertEquals("Salle Mystère", r.name)
         assertEquals("", r.effectText)
         assertFalse(r.revealed)
         assertEquals(1, r.revealTurn)

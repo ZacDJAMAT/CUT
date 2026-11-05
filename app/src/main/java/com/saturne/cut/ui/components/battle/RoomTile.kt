@@ -27,8 +27,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -356,15 +354,13 @@ private fun CentralRoomStela(
                     .padding(horizontal = 6.dp, vertical = 14.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                val title = if (room.revealed) room.name.uppercase() else "SALLE ?"
+                val title = if (room.revealed) room.name.uppercase() else "SALLE MYSTÈRE"
                 val description = if (room.revealed) room.shortEffect.ifEmpty { room.effectText } else "Révélée tour ${room.revealTurn}"
-                val lockReserve = if (room.revealed && room.isMyZoneFull) 16.dp else 0.dp
                 val fit = rememberStelaTextFit(
                     title = title,
                     description = description,
                     maxWidth = maxWidth,
                     maxHeight = maxHeight,
-                    titleReserve = lockReserve,
                     maxTitleSp = if (compact) 14f else 18f,
                 )
                 Column(
@@ -376,10 +372,6 @@ private fun CentralRoomStela(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
-                        if (lockReserve > 0.dp) {
-                            Icon(Icons.Filled.Lock, null, tint = BattleColors.Gold, modifier = Modifier.size(13.dp))
-                            Box(Modifier.width(3.dp))
-                        }
                         OutlinedStelaTitle(text = title, sizeSp = fit.titleSp)
                     }
 
@@ -464,12 +456,11 @@ private fun rememberStelaTextFit(
     description: String,
     maxWidth: Dp,
     maxHeight: Dp,
-    titleReserve: Dp,
     maxTitleSp: Float,
 ): StelaTextFit {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    return remember(measurer, density, title, description, maxWidth, maxHeight, titleReserve, maxTitleSp) {
+    return remember(measurer, density, title, description, maxWidth, maxHeight, maxTitleSp) {
         with(density) {
             var titleSp = maxTitleSp
             var titleHeightPx = 0
@@ -479,7 +470,7 @@ private fun rememberStelaTextFit(
                     style = stelaTitleStyle(titleSp),
                     softWrap = false,
                     maxLines = 1,
-                    constraints = Constraints(maxWidth = (maxWidth - titleReserve - StelaOutlineWidth).roundToPx()),
+                    constraints = Constraints(maxWidth = (maxWidth - StelaOutlineWidth).roundToPx()),
                 )
                 titleHeightPx = result.size.height
                 if (!result.didOverflowWidth || titleSp <= MinStelaSp) break

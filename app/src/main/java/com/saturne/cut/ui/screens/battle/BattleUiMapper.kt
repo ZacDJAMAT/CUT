@@ -129,7 +129,7 @@ private fun roomUi(room: RoomState, turn: Int, config: BattleConfig, pending: Li
     return RoomUi(
         index = room.index,
         art = if (room.revealed) RoomArt.valueOf(room.effect.name) else RoomArt.HIDDEN,
-        name = if (room.revealed) info.cinemaName else "Salle mystère",
+        name = if (room.revealed) info.cinemaName else "Salle Mystère",
         effectText = if (room.revealed) info.effectText.removePrefix("${info.cinemaName} : ") else "",
         shortEffect = if (room.revealed) info.shortText else "",
         revealTurn = RoomInfo.revealTurn(room.index, config),

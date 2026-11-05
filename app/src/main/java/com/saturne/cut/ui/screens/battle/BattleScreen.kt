@@ -225,12 +225,7 @@ fun BattleContent(
             // Aucun clip dans cette colonne : la carte glissée passe par-dessus les salles (la main est dessinée après elles)
             Column(Modifier.fillMaxSize()) {
                 BattleTopBar(
-                    state = state, tight = tight, debugTools = debugTools, actions = actions,
-                    onTutorialOpen = onTutorialOpen,
-                    onNewGame = { if (state.hasProgress) confirmNewGame = true else actions.onNewGame() },
-                    onDecks = { decksOpen = true },
-                    onLog = { logOpen = true },
-                    onSeed = { seedOpen = true },
+                    state = state, tight = tight,
                     onClapPositioned = { clapCenter = it },
                     onClapClick = {
                         // Le choc du clapet : vibration du téléphone, secousse de l'écran et explosion partent ensemble

@@ -11,11 +11,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
@@ -24,21 +20,11 @@ import com.saturne.cut.ui.components.battle.BattleDropState
 import com.saturne.cut.ui.components.battle.HandFan
 import com.saturne.cut.ui.components.battle.handAreaHeight
 
-/** Zone de la main : la main elle-même, ou le texte du rejeu, ou le bouton de fin de partie. */
+/** Zone de la main : la main elle-même (toujours visible, bloquée pendant la résolution), ou le bouton de fin de partie. */
 @Composable
-internal fun HandArea(state: BattleTestUiState, replay: ReplayUi?, dropState: BattleDropState, density: BattleDensity, actions: BattleActions) {
+internal fun HandArea(state: BattleTestUiState, dropState: BattleDropState, density: BattleDensity, actions: BattleActions) {
     val areaHeight = handAreaHeight(density)
     when {
-        replay != null -> Column(
-            Modifier.fillMaxWidth().height(areaHeight).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(
-                replay.caption, color = BattleColors.OnDark, fontSize = 17.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-            Text("${replay.index + 1}/${replay.count}", color = BattleColors.OnDarkMuted, fontSize = 12.sp)
-        }
         state.isFinished -> Column(
             Modifier.fillMaxWidth().height(areaHeight).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,

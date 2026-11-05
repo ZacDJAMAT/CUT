@@ -84,9 +84,8 @@ fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewM
             onSelectCard = viewModel::onSelectCard, onPlaceInRoom = viewModel::onPlaceInRoom, onDropCard = viewModel::onDropCard,
             canPlace = viewModel::canPlace, onClearError = viewModel::onClearError,
             onUndoCard = viewModel::onUndoCard,
-            onEndTurn = viewModel::onEndTurn, onReplayAdvance = viewModel::onReplayAdvance, onSkipReplay = viewModel::onSkipReplay,
+            onEndTurn = viewModel::onEndTurn, onCombatAdvance = viewModel::onCombatAdvance,
             onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
-            onDismissRecap = viewModel::onDismissRecap, onShowRecap = viewModel::onShowRecap,
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() }, onReplaySameSeed = viewModel::onReplaySameSeed,
             onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onExit = exit,
@@ -161,19 +160,19 @@ fun BattleContent(
         when {
             tutorial != TutorialMode.NONE -> onTutorialClose()
             state.detail != null -> actions.onDismissDetail()
-            state.recap != null -> actions.onDismissRecap()
             state.endGame != null && state.endGameVisible -> actions.onDismissEndGame()
-            state.replay != null -> actions.onSkipReplay()
             state.hasProgress -> confirmAbandon = true
             else -> actions.onExit()
         }
     }
 
-    val replay = state.replay
-    val onAdvance by rememberUpdatedState(actions.onReplayAdvance)
-    if (replay != null) {
-        LaunchedEffect(replay.index, replay.count) {
-            delay(replay.holdMillis.milliseconds)
+    // Les salles se battent une par une : chaque image du plateau reste affichée son temps, puis l'écran passe à la suivante
+    val combat = state.combat
+    val impactShake = rememberImpactShake(combat, motion, haptic)
+    val onAdvance by rememberUpdatedState(actions.onCombatAdvance)
+    if (combat != null) {
+        LaunchedEffect(combat.index, combat.count) {
+            delay(combat.holdMillis.milliseconds)
             onAdvance()
         }
     }
@@ -218,7 +217,7 @@ fun BattleContent(
             }
         }
         BattleSmoke(Modifier.fillMaxSize(), edgeBounds = plateauBounds)
-        BoxWithConstraints(Modifier.fillMaxSize().clapShake(shake).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        BoxWithConstraints(Modifier.fillMaxSize().clapShake(shake).impactShake(impactShake).windowInsetsPadding(WindowInsets.safeDrawing)) {
             val density = battleDensity(maxHeight.value, LocalDensity.current.fontScale)
             val compact = density != BattleDensity.COMFORTABLE
             val tight = density == BattleDensity.TIGHT
@@ -238,7 +237,7 @@ fun BattleContent(
                     Modifier.fillMaxWidth().height(if (tight) BattleLayout.bannerTightReserveHeight else BattleLayout.bannerReserveHeight),
                     contentAlignment = Alignment.Center,
                 ) {
-                    StatusBanners(state)
+                    if (combat?.focusRoom != null) CombatProgress(combat.focusRoom, state.rooms.size) else StatusBanners(state)
                 }
 
                 val interactive = !state.isResolving && !state.isFinished
@@ -252,17 +251,17 @@ fun BattleContent(
                     onCardLongClick = { actions.onShowDetail(it.id) },
                     onCardUndo = { actions.onUndoCard(it) },
                     onBoardCenter = { boardCenterY = it },
+                    combat = combat,
                     // clipToBounds : l'effet 3D des salles ne peut jamais déborder sur les bandeaux ni sur la main
                     modifier = Modifier.weight(1f).clipToBounds(),
                 )
 
                 // Main puis barre du bas en colonne : jamais l'une par-dessus l'autre
-                HandArea(state, replay, dropState, density, actions)
-                BottomBar(state, replay, compact, tight, confirmAbandon = { confirmAbandon = true }, actions)
+                HandArea(state, dropState, density, actions)
+                BottomBar(state, compact, tight, confirmAbandon = { confirmAbandon = true }, actions)
             }
         }
 
-        state.recap?.let { TurnRecapPanel(it, onDismiss = actions.onDismissRecap) }
         val end = state.endGame
         if (end != null && state.endGameVisible) {
             EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onReplay = actions.onReplaySameSeed, onNewGame = actions.onNewGame, onMenu = actions.onExit)

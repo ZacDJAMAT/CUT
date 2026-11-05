@@ -109,6 +109,15 @@ data class RoomUi(
 /** Survol d'un glisser au-dessus de la salle. */
 enum class DragHover { NONE, VALID, INVALID }
 
+/** Rôle de la salle pendant le déroulé du combat : la salle en cours est mise en avant, les autres s'estompent. */
+enum class RoomFocus { NONE, ACTIVE, DIMMED }
+
+/** Agrandissement de la salle qui se bat (1,0 = taille normale). */
+private const val ACTIVE_ROOM_ZOOM = 1.10f
+
+/** Qui attaque à cet instant dans la salle en cours : l'adversaire (vers nos cartes) ou nous (vers les siennes). */
+enum class RoomAttack { NONE, THEIRS, MINE }
+
 /**
  * Architecture de Salle façon Marvel Snap :
  * - Haut : 2×2 cartes adverses posées sur la table.
@@ -123,12 +132,16 @@ fun RoomTile(
     hover: DragHover = DragHover.NONE,
     targetable: Boolean = false,
     density: BattleDensity = BattleDensity.COMFORTABLE,
+    focus: RoomFocus = RoomFocus.NONE,
+    attack: RoomAttack = RoomAttack.NONE,
     onClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
     onCardLongClick: (CardFaceUi) -> Unit = {},
     onCardUndo: (String) -> Unit = {},
 ) {
     val motion = rememberMotionEnabled()
+    // Salle en cours : léger zoom, qui se fond en douceur d'une salle à la suivante
+    val zoom by animateFloatAsState(if (focus == RoomFocus.ACTIVE) ACTIVE_ROOM_ZOOM else 1f, tween(if (motion) 250 else 0), label = "zoom")
     val frame by animateFloatAsState(
         if (hover == DragHover.VALID) 1f else 0f,
         tween(if (motion) 120 else 0),
@@ -142,7 +155,10 @@ fun RoomTile(
     BoxWithConstraints(
         modifier = modifier
             .semantics { contentDescription = description }
-            .padding(horizontal = 2.dp),
+            .padding(horizontal = 2.dp)
+            // La salle zoomée passe au-dessus de ses voisines
+            .zIndex(if (focus == RoomFocus.ACTIVE) 1f else 0f)
+            .graphicsLayer { scaleX = zoom; scaleY = zoom },
     ) {
         val colWidth = maxWidth
         // La salle s'adapte à sa hauteur (stèle puis sièges rétrécissent) : son contenu ne déborde jamais sur la main
@@ -263,6 +279,8 @@ fun RoomTile(
                 onCardUndo = onCardUndo,
             )
         }
+
+        if (focus == RoomFocus.ACTIVE) ShockwaveOverlay(attack, Modifier.matchParentSize().zIndex(2f))
     }
 }
 

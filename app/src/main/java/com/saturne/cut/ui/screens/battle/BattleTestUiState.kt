@@ -3,6 +3,7 @@ package com.saturne.cut.ui.screens.battle
 import androidx.compose.runtime.Immutable
 import com.saturne.cut.ui.components.battle.CardDetailUi
 import com.saturne.cut.ui.components.battle.CardFaceUi
+import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomArt
 import com.saturne.cut.ui.components.battle.RoomUi
 import com.saturne.cut.ui.components.battle.TurnAct
@@ -11,13 +12,29 @@ import com.saturne.cut.ui.components.battle.TurnAct
 @Immutable
 data class DeckOption(val id: String, val name: String)
 
-/** Image fixe du rejeu d'un tour : le plateau tel qu'il est à cet instant et ce qu'il faut en lire. */
+/**
+ * Image fixe du déroulé d'un tour : le plateau tel qu'il est à cet instant. [focusRoom] : la salle en train de se battre
+ * (null pendant la révélation) ; [attack] : qui attaque à cet instant dans cette salle ; [damage] : total infligé par cette attaque.
+ */
 @Immutable
-data class ReplayFrame(val rooms: List<RoomUi>, val caption: String, val holdMillis: Long)
+data class CombatFrame(
+    val rooms: List<RoomUi>,
+    val holdMillis: Long,
+    val focusRoom: Int? = null,
+    val attack: RoomAttack = RoomAttack.NONE,
+    val damage: Int = 0,
+)
 
-/** Position dans le rejeu en cours (affichée sous le plateau avec le bouton « Passer »). */
+/** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
 @Immutable
-data class ReplayUi(val index: Int, val count: Int, val caption: String, val holdMillis: Long)
+data class CombatUi(
+    val index: Int,
+    val count: Int,
+    val holdMillis: Long,
+    val focusRoom: Int? = null,
+    val attack: RoomAttack = RoomAttack.NONE,
+    val damage: Int = 0,
+)
 
 enum class GameResult { VICTORY, DEFEAT, DRAW }
 
@@ -83,11 +100,10 @@ data class BattleTestUiState(
     val hasProgress: Boolean = false,
     val pendingCount: Int = 0,
     val errorText: String? = null,
-    /** Vrai pendant le calcul et le rejeu du tour : les actions sont bloquées. */
+    /** Vrai pendant le calcul et le déroulé du tour : la main reste visible mais les actions sont bloquées. */
     val isResolving: Boolean = false,
-    val replay: ReplayUi? = null,
-    /** Non nul : le panneau « ce qui s'est passé » est ouvert. */
-    val recap: TurnRecap? = null,
+    /** Non nul pendant que les salles se battent une par une. */
+    val combat: CombatUi? = null,
     val endGame: EndGameUi? = null,
     /** Faux après « Voir le plateau » : l'écran de fin est refermé mais la partie reste terminée. */
     val endGameVisible: Boolean = false,
@@ -99,7 +115,6 @@ data class BattleTestUiState(
     val opponentDeckId: String = "",
     val playerName: String = "Vous",
     val opponentName: String = "Adversaire",
-    val hasRecap: Boolean = false,
     /** Chemins TMDB des affiches des deux decks : l'écran les précharge pour que les cartes n'apparaissent pas vides. */
     val posterPaths: List<String> = emptyList(),
 ) {

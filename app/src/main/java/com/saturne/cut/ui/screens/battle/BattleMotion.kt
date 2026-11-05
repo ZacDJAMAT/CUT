@@ -7,6 +7,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,6 +15,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.saturne.cut.ui.components.battle.IMPACT_DELAY_MILLIS
+import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.TurnAct
 import com.saturne.cut.ui.components.battle.actTitle
 import kotlin.math.PI
@@ -55,6 +60,52 @@ internal fun Modifier.clapShake(shake: Animatable<Float, AnimationVector1D>): Mo
     }
 }
 
+/** Secousse d'un impact de combat : amortie comme celle du clap, mais son amplitude (dp) dépend des dégâts de l'attaque. */
+private const val IMPACT_SHAKE_MS = 420
+private const val IMPACT_MIN_DP = 2f
+private const val IMPACT_MAX_DP = 9f
+private const val IMPACT_DP_PER_DAMAGE = 0.3f
+/** Sous ce seuil de dégâts, la vibration est légère. */
+private const val HEAVY_HIT_DAMAGE = 5
+
+/** Amplitude de secousse (dp) pour une attaque qui inflige [damage] : proportionnelle, bornée. */
+internal fun impactShakeDp(damage: Int): Float = (IMPACT_MIN_DP + damage * IMPACT_DP_PER_DAMAGE).coerceAtMost(IMPACT_MAX_DP)
+
+/** Secousse de l'écran à l'impact d'une attaque : lue en phase de rendu, à enrouler après [rememberImpactShake]. */
+internal class ImpactShake(val progress: Animatable<Float, AnimationVector1D>) {
+    var amplitudeDp by mutableFloatStateOf(0f)
+}
+
+internal fun Modifier.impactShake(shake: ImpactShake): Modifier = graphicsLayer {
+    val progress = shake.progress.value
+    if (progress < 1f) {
+        val seconds = progress * IMPACT_SHAKE_MS / 1000f
+        val amplitude = shake.amplitudeDp * this.density * exp(-6f * seconds)
+        translationX = sin(seconds * 2f * PI.toFloat() * 19f) * amplitude
+        translationY = sin(seconds * 2f * PI.toFloat() * 24f + 1f) * amplitude * 0.7f
+    }
+}
+
+/**
+ * À chaque image d'attaque du déroulé qui inflige des dégâts : une fois l'onde arrivée, l'écran tremble proportionnellement
+ * aux dégâts et le téléphone vibre (court si léger, plus net si lourd). Sans effet si les animations sont réduites.
+ */
+@Composable
+internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: HapticFeedback): ImpactShake {
+    val shake = remember { ImpactShake(Animatable(1f)) }
+    val attacking = combat != null && combat.attack != RoomAttack.NONE && combat.damage > 0
+    LaunchedEffect(combat?.index, attacking, motion) {
+        if (attacking && motion && combat != null) {
+            delay(IMPACT_DELAY_MILLIS)
+            shake.amplitudeDp = impactShakeDp(combat.damage)
+            haptic.performHapticFeedback(if (combat.damage >= HEAVY_HIT_DAMAGE) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)
+            shake.progress.snapTo(0f)
+            shake.progress.animateTo(1f, tween(IMPACT_SHAKE_MS, easing = LinearEasing))
+        }
+    }
+    return shake
+}
+
 /** Relance la secousse à chaque claquement ([clapBurst] s'incrémente). Sans effet si les animations sont réduites. */
 @Composable
 internal fun rememberClapShake(clapBurst: Int, motion: Boolean): Animatable<Float, AnimationVector1D> {
@@ -76,8 +127,8 @@ internal fun rememberClapShake(clapBurst: Int, motion: Boolean): Animatable<Floa
 internal fun rememberTurnAnnouncement(state: BattleTestUiState, motion: Boolean): BattleAnnouncement? {
     var announcedTurn by rememberSaveable { mutableIntStateOf(-1) }
     var announcement by remember { mutableStateOf<BattleAnnouncement?>(null) }
-    LaunchedEffect(state.turn, state.replay == null, state.isFinished) {
-        if (state.replay == null && !state.isFinished && state.turn >= 1 && announcedTurn != state.turn && motion) {
+    LaunchedEffect(state.turn, state.isResolving, state.isFinished) {
+        if (!state.isResolving && !state.isFinished && state.turn >= 1 && announcedTurn != state.turn && motion) {
             announcedTurn = state.turn
             try {
                 // Une seule coroutine : chaque annonce attend la fin de la précédente, jamais deux en même temps

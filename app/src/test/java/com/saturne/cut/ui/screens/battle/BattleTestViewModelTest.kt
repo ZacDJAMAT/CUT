@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.ai.GreedyAi
+import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
 import com.saturne.cut.domain.battle.fixtures.RealDecks
 import com.saturne.cut.domain.battle.model.*
@@ -116,45 +117,60 @@ class BattleTestViewModelTest {
         assertNull(vm.uiState.value.detail)
     }
 
+    /** Ce que fait onEndTurn, sans coroutine : joue des tours jusqu'au premier qui a un déroulé à montrer, puis l'applique. */
     private fun resolveOnce(vm: BattleTestViewModel, motion: Boolean): PreparedTurn {
-        // Ce que fait onEndTurn, sans coroutine : calcul puis application
-        val state = BattleTurnRunner.start(RealDecks.PALIER_1, RealDecks.FULL_CURVE, config, 3).state
-        val done = BattleTurnRunner.resolve(state, TurnPlan.EMPTY, GreedyAi(), Random(1), config) as BattleTurnRunner.TurnOutcome.Done
-        return BattleTurnPresenter.prepare(done, config, motion).also { vm.applyPrepared(it) }
+        val ai = GreedyAi()
+        val rnd = Random(1)
+        var state = BattleTurnRunner.start(RealDecks.PALIER_1, RealDecks.FULL_CURVE, config, 3).state
+        while (true) {
+            val plan = ai.plan(PlayerView.of(state, Side.A, config), rnd)
+            val done = BattleTurnRunner.resolve(state, plan, ai, rnd, config) as BattleTurnRunner.TurnOutcome.Done
+            val prepared = BattleTurnPresenter.prepare(done, config, motion)
+            if (!motion || prepared.frames.isNotEmpty() || done.state.phase != TurnPhase.PLANNING) return prepared.also { vm.applyPrepared(it) }
+            state = done.state
+        }
     }
 
     @Test
-    fun avecAnimations_leRejeuPrecedeLeRecap_etPasserLeTermine() {
+    fun avecAnimations_lesImagesDefilentUneParUne_puisLeTourSuivantEstJouable() {
         val vm = BattleTestViewModel()
         val p = resolveOnce(vm, motion = true)
         assertTrue(p.frames.isNotEmpty())
         var ui = vm.uiState.value
-        assertNotNull(ui.replay)
+        assertEquals(0, ui.combat!!.index)
+        assertEquals(p.frames.size, ui.combat!!.count)
         assertTrue(ui.isResolving)
-        assertNull(ui.recap)
-        vm.onReplayAdvance()
+        // La main reste visible mais rien n'est jouable tant que les salles se battent
+        assertTrue(ui.hand.isNotEmpty())
+        assertFalse(vm.canPlace(ui.hand.first().id, 0))
+        repeat(p.frames.size) {
+            assertNotNull(vm.uiState.value.combat)
+            vm.onCombatAdvance()
+        }
         ui = vm.uiState.value
-        assertTrue(ui.replay == null || ui.replay!!.index == 1)
-        vm.onSkipReplay()
-        ui = vm.uiState.value
-        assertNull(ui.replay)
+        assertNull(ui.combat)
         assertFalse(ui.isResolving)
-        assertNotNull(ui.recap)
-        vm.onDismissRecap()
-        assertNull(vm.uiState.value.recap)
-        assertTrue(vm.uiState.value.hasRecap)
+        assertEquals(p.outcome.state.turn, ui.turn)
     }
 
     @Test
-    fun sansAnimations_pasDeRejeu_etLEtatFinalEtLeRecapSontDirects() {
+    fun sansAnimations_pasDeDeroule_etLEtatFinalEstDirect() {
         val vm = BattleTestViewModel()
         val p = resolveOnce(vm, motion = false)
         assertTrue(p.frames.isEmpty())
         val ui = vm.uiState.value
-        assertNull(ui.replay)
+        assertNull(ui.combat)
         assertFalse(ui.isResolving)
-        assertNotNull(ui.recap)
         assertEquals(p.outcome.state.turn, ui.turn)
+    }
+
+    @Test
+    fun reglageAnimationsReduites_pendantLeDeroule_afficheLEtatFinalSansAttendre() {
+        val vm = BattleTestViewModel()
+        resolveOnce(vm, motion = true)
+        vm.setMotionEnabled(false)
+        assertNull(vm.uiState.value.combat)
+        assertFalse(vm.uiState.value.isResolving)
     }
 
     @Test
@@ -196,21 +212,6 @@ class BattleTestViewModelTest {
         vm.onDismissEndGame()
         assertFalse(vm.uiState.value.endGameVisible)
         assertTrue(vm.uiState.value.isFinished)
-    }
-
-    // I8 : si le rejeu vient d'être regardé en entier, aucun récapitulatif n'est imposé (il reste au menu)
-    @Test
-    fun rejeuRegardeEnEntier_neRouvrePasLeRecap_maisLeGardeAuMenu() {
-        val vm = BattleTestViewModel()
-        val p = resolveOnce(vm, motion = true)
-        repeat(p.frames.size) { vm.onReplayAdvance() }
-        val ui = vm.uiState.value
-        assertNull(ui.replay)
-        assertFalse(ui.isResolving)
-        assertNull(ui.recap)
-        assertTrue(ui.hasRecap)
-        vm.onShowRecap()
-        assertNotNull(vm.uiState.value.recap)
     }
 
     // P1 : le cache de légalité ne doit jamais servir une réponse périmée

@@ -23,7 +23,7 @@ import kotlin.random.Random
  * Écran de partie v1 : le joueur humain (camp A) affronte l'IA gloutonne (camp B) avec des decks réels et des salles à effet.
  * Toutes les règles restent dans le moteur ; ce ViewModel orchestre les tours et expose un état d'affichage immuable.
  * Les actions sont appelées depuis le thread principal ; seul le calcul d'un tour passe par [Dispatchers.Default].
- * Le rejeu (images successives du plateau) est piloté par l'écran, qui appelle [onReplayAdvance] après chaque pause.
+ * Le déroulé d'un tour (révélation, puis une salle après l'autre) est piloté par l'écran, qui appelle [onCombatAdvance] après chaque pause.
  */
 class BattleTestViewModel(
     private val config: BattleConfig = RealBattleConfig.WITH_ROOMS,
@@ -50,10 +50,8 @@ class BattleTestViewModel(
     private var resolveJob: Job? = null
     private var engineState: BattleState
     private var fullLog: List<String>
-    private var replayFrames: List<ReplayFrame>? = null
-    private var replayIndex = 0
-    private var recap: TurnRecap? = null
-    private var lastRecap: TurnRecap? = null
+    private var frames: List<CombatFrame>? = null
+    private var frameIndex = 0
     private var endGameVisible = false
     private var detail: CardDetailUi? = null
     // Cache direct-mapped sans boxing : une collision recalcule simplement
@@ -185,53 +183,44 @@ class BattleTestViewModel(
         }
     }
 
-    /** Applique un tour résolu : nouvel état du moteur, puis rejeu (si animations actives) ou récapitulatif direct. */
+    /** Applique un tour résolu : nouvel état du moteur, puis déroulé salle par salle (si animations actives) ou état final direct. */
     internal fun applyPrepared(p: PreparedTurn) {
         engineState = p.outcome.state
         pending = emptyList()
         fullLog = fullLog + p.outcome.log
-        recap = null
-        lastRecap = p.recap
         if (p.frames.isNotEmpty()) {
-            replayFrames = p.frames
-            replayIndex = 0
+            frames = p.frames
+            frameIndex = 0
             isResolving = true
             publish()
         } else {
-            finishPresentation(openRecap = true)
+            finishPresentation()
         }
     }
 
-    /** Appelé par l'écran après la pause d'une image : passe à la suivante, ou termine le rejeu. */
-    fun onReplayAdvance() {
-        val frames = replayFrames ?: return
-        replayIndex++
-        // Rejeu regardé en entier : le joueur vient de tout voir, pas de récapitulatif imposé (il reste au menu)
-        if (replayIndex >= frames.size) finishPresentation(openRecap = false) else publish()
+    /** Appelé par l'écran après la pause d'une image : passe à la suivante, ou termine le déroulé. */
+    fun onCombatAdvance() {
+        val current = frames ?: return
+        frameIndex++
+        if (frameIndex >= current.size) finishPresentation() else publish()
     }
 
-    fun onSkipReplay() {
-        if (replayFrames != null) finishPresentation(openRecap = true)
-    }
-
-    private fun finishPresentation(openRecap: Boolean) {
-        replayFrames = null
-        replayIndex = 0
+    private fun finishPresentation() {
+        frames = null
+        frameIndex = 0
         isResolving = false
-        if (engineState.outcome != null) endGameVisible = true else if (openRecap) recap = lastRecap
+        if (engineState.outcome != null) endGameVisible = true
         publish()
     }
 
-    /** Réglage système « réduire les animations » : sans animation, pas de rejeu. */
+    /** Réglage système « réduire les animations » : sans animation, pas de déroulé. */
     fun setMotionEnabled(enabled: Boolean) {
         motionEnabled = enabled
-        if (!enabled) onSkipReplay()
+        if (!enabled && frames != null) finishPresentation()
     }
 
     // --- Panneaux --------------------------------------------------------------------------
 
-    fun onDismissRecap() { recap = null; publish() }
-    fun onShowRecap() { if (lastRecap != null && !isResolving) { recap = lastRecap; publish() } }
     fun onDismissEndGame() { endGameVisible = false; publish() }
     fun onShowEndGame() { if (engineState.outcome != null && !isResolving) { endGameVisible = true; publish() } }
 
@@ -258,10 +247,8 @@ class BattleTestViewModel(
         selectedId = null
         errorText = null
         isResolving = false
-        replayFrames = null
-        replayIndex = 0
-        recap = null
-        lastRecap = null
+        frames = null
+        frameIndex = 0
         endGameVisible = false
         detail = null
         publish()
@@ -288,16 +275,14 @@ class BattleTestViewModel(
     private fun publish() {
         cacheKeys.fill(-1)
         val base = toUiState(engineState, TurnPlan(pending), config, fullLog, selectedId)
-        val frames = replayFrames
-        val frame = frames?.getOrNull(replayIndex)
+        val shown = frames
+        val frame = shown?.getOrNull(frameIndex)
         _uiState.value = base.copy(
             rooms = frame?.rooms ?: base.rooms,
             errorText = errorText,
             isResolving = isResolving,
-            replay = frame?.let { ReplayUi(replayIndex, frames.size, it.caption, it.holdMillis) },
-            recap = recap,
-            hasRecap = lastRecap != null,
-            endGameVisible = endGameVisible && frames == null,
+            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage) },
+            endGameVisible = endGameVisible && shown == null,
             detail = detail,
             seed = seed,
             decks = decks.map { DeckOption(it.id, it.name) },

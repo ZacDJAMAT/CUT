@@ -1,7 +1,6 @@
 package com.saturne.cut.ui.components.battle
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -29,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import kotlinx.coroutines.delay
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
@@ -473,20 +474,36 @@ private fun Modifier.stampBorder(color: Color): Modifier =
         onDrawBehind { drawRoundRect(color, style = stroke, cornerRadius = r) }
     })
 
+/**
+ * Bulle de dégâts : pastille ronde rouge au contour blanc, centrée sur la carte touchée. Elle jaillit avec un petit rebond
+ * quand l'onde de choc arrive ([IMPACT_DELAY_MILLIS]) et reste affichée tant que dure l'attaque.
+ */
 @Composable
 private fun BoxScope.HitNumber(amount: Int, motion: Boolean, sp: Float) {
-    val p = remember(amount) { Animatable(0f) }
-    LaunchedEffect(amount) { if (motion) p.animateTo(1f, tween(900, easing = LinearOutSlowInEasing)) else p.snapTo(0f) }
-    Text(
-        "−$amount", color = Color.White, fontSize = sp.sp, fontWeight = FontWeight.Black, maxLines = 1,
-        modifier = Modifier.align(Alignment.Center)
+    val pop = remember(amount) { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(amount) {
+        if (motion) {
+            delay(IMPACT_DELAY_MILLIS)
+            pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
+        }
+    }
+    Box(
+        Modifier.align(Alignment.Center)
             .graphicsLayer {
-                translationY = -p.value * 22.dp.toPx()
-                alpha = 1f - 0.85f * p.value * p.value
+                val s = pop.value
+                scaleX = s
+                scaleY = s
+                alpha = (s * 4f).coerceIn(0f, 1f)
             }
-            .background(BattleColors.PvCritical.copy(alpha = 0.92f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 3.dp, vertical = 1.dp),
-    )
+            .size((sp * 2.4f).dp)
+            .shadow(4.dp, CircleShape)
+            .clip(CircleShape)
+            .background(Brush.radialGradient(listOf(Color(0xFFFF6B5E), BattleColors.PvCritical, Color(0xFF8E1B16))))
+            .border(1.5.dp, Color.White, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("−$amount", color = Color.White, fontSize = (sp * 1.1f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    }
 }
 
 // --- Aperçus ------------------------------------------------------------------------------------

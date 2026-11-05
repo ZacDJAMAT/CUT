@@ -13,6 +13,7 @@ import com.saturne.cut.domain.battle.fixtures.RealDecks
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.CardDetailContent
+import com.saturne.cut.ui.components.battle.RoomAttack
 
 /*
  * Aperçus d'écran entier (360 x 800 dp, thème sombre). Les états sont fabriqués avec le vrai mapper et de vraies cartes ;
@@ -27,7 +28,6 @@ private fun room(i: Int, e: RoomEffect, a: List<SeatedCard> = emptyList(), b: Li
 private fun decorate(ui: BattleTestUiState) = ui.copy(
     seed = 42, decks = RealDecks.all.map { DeckOption(it.id, it.name) },
     playerDeckId = "palier-1", opponentDeckId = "courbe-complete", playerName = "Palier 1", opponentName = "Courbe complète",
-    hasRecap = true,
 )
 
 private fun battle(
@@ -104,9 +104,14 @@ private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : dernier jour")
 @Composable private fun LastDayPreview() = Screen(previewLastDay())
 
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : rejeu en cours")
-@Composable private fun ReplayPreview() = Screen(
-    previewCombat().copy(isResolving = true, replay = ReplayUi(2, 6, "Salle 1 : vous infligez 5, l'adversaire inflige 3.", 1400)),
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : salles en combat (main bloquée)")
+@Composable private fun CombatRunningPreview() = Screen(
+    previewCombat().copy(isResolving = true, combat = CombatUi(4, 12, CombatSequenceBuilder.ATTACK_MILLIS, focusRoom = 1, attack = RoomAttack.THEIRS)),
+)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : salle 1, nous attaquons")
+@Composable private fun CombatMineAttackPreview() = Screen(
+    previewCombat().copy(isResolving = true, combat = CombatUi(2, 12, CombatSequenceBuilder.ATTACK_MILLIS, focusRoom = 0, attack = RoomAttack.MINE)),
 )
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : fin de partie")
@@ -114,9 +119,6 @@ private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : tutoriel")
 @Composable private fun TutorialPreview() = Screen(previewAct1(), tutorial = TutorialMode.INTRO)
-
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : récap de tour")
-@Composable private fun RecapPreview() = Screen(previewCombat().copy(recap = sampleRecap()))
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : erreur de pose")
 @Composable private fun ErrorPreview() = Screen(previewAct1().copy(errorText = "Salle pleine"))

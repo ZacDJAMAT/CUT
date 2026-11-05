@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import com.saturne.cut.ui.components.battle.BattleDensity
 import com.saturne.cut.ui.components.battle.BattleDropState
 import com.saturne.cut.ui.components.battle.CardFaceUi
+import com.saturne.cut.ui.components.battle.RoomAttack
+import com.saturne.cut.ui.components.battle.RoomFocus
 import com.saturne.cut.ui.components.battle.RoomTile
 import com.saturne.cut.ui.components.battle.roomColumnWidthDp
 import com.saturne.cut.ui.components.battle.roomContentHeightDp
@@ -42,6 +44,8 @@ internal fun RoomsRow(
     /** Reçoit la hauteur (en px, repère de la fenêtre) du centre de la rangée, sur lequel est centré le plateau en fond. */
     onBoardCenter: (Float) -> Unit,
     modifier: Modifier = Modifier,
+    /** Image du déroulé en cours : met en avant la salle qui se bat et estompe les autres. */
+    combat: CombatUi? = null,
 ) {
     BoxWithConstraints(modifier) {
         // Marge haute et basse toujours présentes : les cartes ne touchent ni la barre du haut ni la main
@@ -66,6 +70,12 @@ internal fun RoomsRow(
                         room,
                         Modifier.weight(1f).fillMaxHeight().roomDropTarget(dropState, room.index),
                         hover = dropState.hoverFor(room.index),
+                        focus = when {
+                            combat?.focusRoom == null -> RoomFocus.NONE
+                            combat.focusRoom == room.index -> RoomFocus.ACTIVE
+                            else -> RoomFocus.DIMMED
+                        },
+                        attack = if (combat?.focusRoom == room.index) combat.attack else RoomAttack.NONE,
                         targetable = interactive && state.selectedCardId != null,
                         density = density,
                         onClick = { onRoomClick(room.index) },

@@ -14,12 +14,10 @@ import com.saturne.cut.ui.components.battle.AbandonButton
 import com.saturne.cut.ui.components.battle.BattleLayout
 import com.saturne.cut.ui.components.battle.EndTurnButton
 import com.saturne.cut.ui.components.battle.EnergyOrb
-import com.saturne.cut.ui.components.battle.SlantedButton
-import com.saturne.cut.ui.components.battle.SlantedVariant
 
-/** Barre du bas : abandon, orbe d'énergie, puis « Fin de tour » (ou « Passer » pendant le rejeu). */
+/** Barre du bas : abandon, orbe d'énergie, puis « Fin de tour » (bloqué pendant que les salles se battent). */
 @Composable
-internal fun BottomBar(state: BattleTestUiState, replay: ReplayUi?, compact: Boolean, tight: Boolean, confirmAbandon: () -> Unit, actions: BattleActions) {
+internal fun BottomBar(state: BattleTestUiState, compact: Boolean, tight: Boolean, confirmAbandon: () -> Unit, actions: BattleActions) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -42,22 +40,12 @@ internal fun BottomBar(state: BattleTestUiState, replay: ReplayUi?, compact: Boo
                 size = if (tight) 56.dp else if (compact) 64.dp else 68.dp,
             )
         }
-        if (replay != null) {
-            SlantedButton(
-                "Passer",
-                onClick = actions.onSkipReplay,
-                variant = SlantedVariant.ACTION,
-                leaning = false,
-                modifier = Modifier.weight(1f),
-            )
-        } else {
-            EndTurnButton(
-                onClick = actions.onEndTurn,
-                enabled = !state.isResolving && !state.isFinished,
-                turn = maxOf(state.turn, 1),
-                maxTurns = state.maxTurns,
-                modifier = Modifier.weight(1f),
-            )
-        }
+        EndTurnButton(
+            onClick = actions.onEndTurn,
+            enabled = !state.isResolving && !state.isFinished,
+            turn = maxOf(state.turn, 1),
+            maxTurns = state.maxTurns,
+            modifier = Modifier.weight(1f),
+        )
     }
 }

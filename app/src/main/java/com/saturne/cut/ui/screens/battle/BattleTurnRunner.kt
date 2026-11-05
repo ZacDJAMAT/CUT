@@ -25,7 +25,8 @@ internal object BattleTurnRunner {
             val events: List<BattleEvent>,
             val names: Map<Int, String>,
         ) : TurnOutcome
-        data class Failed(val message: String) : TurnOutcome
+        /** [message] : null quand il n'y a rien à afficher (manque d'énergie). */
+        data class Failed(val message: String?) : TurnOutcome
     }
 
     fun start(deckA: List<CardDef>, deckB: List<CardDef>, config: BattleConfig, seed: Long): Started {
@@ -62,8 +63,9 @@ internal object BattleTurnRunner {
         return names
     }
 
-    fun describe(error: PlanError): String = when (error) {
-        is PlanError.NotEnoughEnergy -> "Énergie : ${error.required} demandée, ${error.available} dispo"
+    /** Message affiché pour un refus, ou null : un manque d'énergie ne produit aucun message, la carte ne se pose simplement pas. */
+    fun describe(error: PlanError): String? = when (error) {
+        is PlanError.NotEnoughEnergy -> null
         is PlanError.RoomFull -> "Salle pleine"
         is PlanError.CardNotInHand -> "Carte indisponible"
         is PlanError.DuplicateCard -> "Déjà posée"

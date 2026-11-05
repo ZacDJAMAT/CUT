@@ -77,8 +77,6 @@ data class BattleTestUiState(
     val selectedCardId: String? = null,
     /** Titre de la carte sélectionnée (consigne « Touchez une salle pour poser … »). */
     val selectedTitle: String? = null,
-    /** Vrai s'il reste de l'énergie ET une carte de la main qu'on pourrait encore payer. */
-    val unusedEnergyWarning: Boolean = false,
     /** Partie entamée (au-delà du tour 1 ou avec des poses) : abandonner fait perdre quelque chose. */
     val hasProgress: Boolean = false,
     val pendingCount: Int = 0,

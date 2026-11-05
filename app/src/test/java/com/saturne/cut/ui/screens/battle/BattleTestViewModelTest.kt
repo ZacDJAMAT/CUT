@@ -73,11 +73,11 @@ class BattleTestViewModelTest {
         assertTrue(vm.canPlace(cheap.id, 0))
         vm.onDropCard(cheap.id, 0)
         assertEquals(1, vm.uiState.value.pendingCount)
-        // L'énergie du tour 1 (1) est épuisée : toute autre carte est refusée avec une explication
+        // L'énergie du tour 1 (1) est épuisée : toute autre carte est refusée, sans aucun message
         val other = vm.uiState.value.hand.first()
         assertFalse(vm.canPlace(other.id, 2))
         vm.onInvalidPlacement(other.id, 2)
-        assertTrue(vm.uiState.value.errorText.orEmpty(), vm.uiState.value.errorText.orEmpty().contains("Énergie"))
+        assertNull(vm.uiState.value.errorText)
         assertEquals(ui.energyTotal - cheap.cost, vm.uiState.value.energyLeft)
     }
 
@@ -230,14 +230,15 @@ class BattleTestViewModelTest {
     }
 
     @Test
-    fun placementProblem_expliqueLeRefus() {
+    fun placementProblem_pasDeMessagePourUnManqueDEnergie() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
         val cheap = vm.affordable()
         assertNull(vm.placementProblem(cheap.id, 0))
         vm.onDropCard(cheap.id, 0)
         val other = vm.uiState.value.hand.first()
-        assertTrue(vm.placementProblem(other.id, 1).orEmpty().contains("Énergie"))
+        assertNull(vm.placementProblem(other.id, 1))
+        assertFalse(vm.refusalShowsFeedback(other.id, 1))
     }
 
     // I3 : l'erreur s'efface quand l'écran le demande

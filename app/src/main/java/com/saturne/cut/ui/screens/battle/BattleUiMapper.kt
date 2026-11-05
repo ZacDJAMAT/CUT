@@ -61,7 +61,6 @@ fun toUiState(
         hand = hand,
         selectedCardId = selected?.id,
         selectedTitle = selected?.title,
-        unusedEnergyWarning = !finished && energyLeft > 0 && hand.any { it.cost <= energyLeft },
         hasProgress = !finished && (state.turn > 1 || pendingInstances.isNotEmpty()),
         pendingCount = pendingInstances.size,
         log = log,

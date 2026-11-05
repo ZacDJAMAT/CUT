@@ -154,7 +154,10 @@ class BattleTestViewModel(
     /** L'erreur affichée disparaît seule (l'écran appelle ceci après quelques secondes). */
     fun onClearError() { if (errorText != null) { errorText = null; publish() } }
 
-    /** Dépôt refusé : explique pourquoi (énergie, salle pleine). */
+    /** Vrai si le refus de cette pose mérite un retour (un message existe) : un manque d'énergie n'en a aucun. */
+    fun refusalShowsFeedback(cardId: String, roomIndex: Int): Boolean = placementProblem(cardId, roomIndex) != null
+
+    /** Dépôt refusé : explique pourquoi (salle pleine, etc.). Pas de message pour un manque d'énergie. */
     fun onInvalidPlacement(cardId: String, roomIndex: Int) {
         val id = cardId.toIntOrNull() ?: return
         val error = MoveValidator.validate(engineState, Side.A, TurnPlan(pending + PlaceCard(id, roomIndex)), config) ?: return

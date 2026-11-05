@@ -68,7 +68,7 @@ fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewM
         BattleActions(
             onSelectCard = viewModel::onSelectCard, onPlaceInRoom = viewModel::onPlaceInRoom, onDropCard = viewModel::onDropCard,
             canPlace = viewModel::canPlace, onClearError = viewModel::onClearError,
-            onInvalidPlacement = viewModel::onInvalidPlacement, onUndoCard = viewModel::onUndoCard,
+            onInvalidPlacement = viewModel::onInvalidPlacement, refusalShowsFeedback = viewModel::refusalShowsFeedback, onUndoCard = viewModel::onUndoCard,
             onEndTurn = viewModel::onEndTurn, onReplayAdvance = viewModel::onReplayAdvance, onSkipReplay = viewModel::onSkipReplay,
             onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
             onDismissRecap = viewModel::onDismissRecap, onShowRecap = viewModel::onShowRecap,

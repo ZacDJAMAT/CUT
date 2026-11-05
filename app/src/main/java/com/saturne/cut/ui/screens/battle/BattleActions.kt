@@ -11,6 +11,7 @@ class BattleActions(
     val canPlace: (String, Int) -> Boolean = { _, _ -> true },
     val onClearError: () -> Unit = {},
     val onInvalidPlacement: (String, Int) -> Unit = { _, _ -> },
+    val refusalShowsFeedback: (String, Int) -> Boolean = { _, _ -> true },
     val onUndoCard: (String) -> Unit = {},
     val onEndTurn: () -> Unit = {},
     val onReplayAdvance: () -> Unit = {},

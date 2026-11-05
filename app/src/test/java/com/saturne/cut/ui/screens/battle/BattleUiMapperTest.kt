@@ -233,14 +233,6 @@ class BattleUiMapperTest {
     }
 
     @Test
-    fun alerteEnergieInutilisee_seulementSiUneCartePeutEncoreEtrePayee() {
-        val hand = listOf(CardInstance(0, film("a", 1, 1, cost = 2)))
-        assertTrue(ui(state(energy = 3, hand = hand)).unusedEnergyWarning)
-        assertFalse(ui(state(energy = 1, hand = hand)).unusedEnergyWarning)
-        assertFalse(ui(state(energy = 3, hand = hand), TurnPlan(listOf(PlaceCard(0, 0)))).unusedEnergyWarning)
-    }
-
-    @Test
     fun partieEntamee_apresLeTour1OuAvecUnePose() {
         val hand = listOf(CardInstance(0, film("a", 1, 1)))
         assertFalse(ui(state(turn = 1)).hasProgress)

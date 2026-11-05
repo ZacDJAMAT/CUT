@@ -147,6 +147,8 @@ fun HandFan(
     density: BattleDensity = BattleDensity.COMFORTABLE,
     onInvalidDrop: (card: CardFaceUi, roomIndex: Int) -> Unit = { _, _ -> },
     onLongPress: (CardFaceUi) -> Unit = {},
+    /** Faux : le refus ne produit aucun retour (ni secousse, ni bord rouge, ni [onInvalidDrop]). */
+    refusalShowsFeedback: (card: CardFaceUi, roomIndex: Int) -> Boolean = { _, _ -> true },
 ) {
     val motion = rememberMotionEnabled()
     val scope = rememberCoroutineScope()
@@ -160,6 +162,7 @@ fun HandFan(
     val onInvalidS by rememberUpdatedState(onInvalidDrop)
     val onLongS by rememberUpdatedState(onLongPress)
     val canDropS by rememberUpdatedState(canDropOn)
+    val feedbackS by rememberUpdatedState(refusalShowsFeedback)
 
     BoxWithConstraints(modifier.fillMaxWidth().height(handAreaHeight(density))) {
         val fan = remember(cards.size, maxWidth, density) {
@@ -202,11 +205,12 @@ fun HandFan(
                                 onDragEnd = {
                                     val room = dropState.end()
                                     val valid = room != null && canDropS(card, room)
-                                    scope.launch { finishDrag(st, card, room, valid, motion, onDropS, onInvalidS) }
+                                    val feedback = room != null && !valid && feedbackS(card, room)
+                                    scope.launch { finishDrag(st, card, room, valid, feedback, motion, onDropS, onInvalidS) }
                                 },
                                 onDragCancel = {
                                     dropState.end()
-                                    scope.launch { finishDrag(st, card, null, false, motion, onDropS, onInvalidS) }
+                                    scope.launch { finishDrag(st, card, null, false, false, motion, onDropS, onInvalidS) }
                                 },
                             )
                         }
@@ -242,19 +246,20 @@ private fun Modifier.fanLayer(slot: FanSlot, st: FanCardState): Modifier = this
         scaleX = s; scaleY = s
     }
 
-/** Fin du glisser : dépôt valide, refus visible (secousse + bord rouge), ou simple retour. */
+/** Fin du glisser : dépôt valide, refus visible (secousse + bord rouge), ou simple retour. [feedback] faux = refus silencieux. */
 private suspend fun finishDrag(
     st: FanCardState,
     card: CardFaceUi,
     room: Int?,
     valid: Boolean,
+    feedback: Boolean,
     motion: Boolean,
     onDrop: (CardFaceUi, Int) -> Unit,
     onInvalid: (CardFaceUi, Int) -> Unit,
 ) {
     if (room != null && valid) {
         onDrop(card, room)
-    } else if (room != null) {
+    } else if (room != null && feedback) {
         onInvalid(card, room)
         st.rejected = true
         if (motion) {

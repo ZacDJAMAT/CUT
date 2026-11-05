@@ -3,24 +3,31 @@ package com.saturne.cut.ui.components.battle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Text
+import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
-/** Bandeau de joueur : nom du studio sur un bandeau oblique. Le camp n'est pas écrit, seule la couleur le distingue. */
+/** Taille du nom : la plus grande qui tient dans le bandeau, sans descendre sous [NAME_MIN_DP]. */
+private const val NAME_MAX_DP = 17f
+private const val NAME_MIN_DP = 9f
+
+/**
+ * Bandeau de joueur : nom du studio sur un bandeau oblique, qui prend toute la place de son conteneur.
+ * La taille du nom s'adapte à la largeur du bandeau (pas l'inverse). Le camp n'est pas écrit, seule la couleur le distingue.
+ */
 @Composable
 fun PlayerBanner(
     name: String,
@@ -31,16 +38,22 @@ fun PlayerBanner(
     val slantPx = with(LocalDensity.current) { 10.dp.toPx() }
     val shape = remember(slantPx) { SlantedShape(slantPx, leaning = !isMine) }
     val camp = if (isMine) "VOUS" else "ADVERSAIRE"
-    Column(
+    Box(
         modifier = modifier
             .semantics(mergeDescendants = true) { contentDescription = "$camp : $name" }
-            .widthIn(max = 104.dp)
             .clip(shape)
             .background(tint.copy(alpha = 0.22f))
             .border(1.dp, tint.copy(alpha = 0.6f), shape)
-            .padding(horizontal = 12.dp, vertical = 2.dp),
+            .padding(horizontal = 10.dp, vertical = 2.dp),
     ) {
-        Text(name, color = BattleColors.OnDark, fontSize = fixedSp(13.dp), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        FitText(
+            name,
+            color = BattleColors.OnDark,
+            maxDp = NAME_MAX_DP,
+            minDp = NAME_MIN_DP,
+            modifier = Modifier.fillMaxSize(),
+            fontWeight = FontWeight.Bold,
+        )
     }
 }
 
@@ -48,7 +61,7 @@ fun PlayerBanner(
 @Composable
 private fun PlayerBannerPreview() {
     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PlayerBanner("Lucas", isMine = true)
-        PlayerBanner("Adversaire très long nom", isMine = false)
+        PlayerBanner("Lucas", isMine = true, modifier = Modifier.width(140.dp).height(40.dp))
+        PlayerBanner("Adversaire très long nom", isMine = false, modifier = Modifier.width(140.dp).height(40.dp))
     }
 }

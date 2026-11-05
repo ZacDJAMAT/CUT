@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -265,6 +266,12 @@ fun BattleContent(
         val end = state.endGame
         if (end != null && state.endGameVisible) {
             EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onReplay = actions.onReplaySameSeed, onNewGame = actions.onNewGame, onMenu = actions.onExit)
+        }
+        // Pendant une annonce ou un déroulé de combat, aucun toucher n'atteint le plateau, la main ni la barre du bas
+        if (announcement != null || state.isResolving) {
+            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+            })
         }
         if (tutorial != TutorialMode.NONE) TutorialPage(onClose = onTutorialClose, full = tutorial == TutorialMode.HELP, text = tutorialText)
         announcement?.let { BattleAnnouncementOverlay(it) }

@@ -238,8 +238,11 @@ fun fanStatRects(layout: FanLayout, cardHeightDp: Float, showsAtk: Boolean, show
 const val ROOM_SLOT_GAP_DP = 6f
 const val ROOM_SLOT_MIN_WIDTH_DP = 30f
 const val ROOM_SLOT_MAX_WIDTH_DP = 58f
-const val ROOM_STELA_MAX_DP = 112f
+const val ROOM_STELA_MAX_DP = 120f
 const val ROOM_STELA_MIN_DP = 84f
+
+/** Siège le plus petit pris en compte pour réserver la place de la stèle (hauteur du gabarit minimal). */
+const val ROOM_SLOT_FLOOR_DP = 36f
 
 /** Largeur d'un siège de carte, hauteur de la stèle et marge entre la stèle et chaque grille de cartes. */
 data class RoomFit(val slotWidthDp: Float, val stelaHeightDp: Float, val stelaGapDp: Float)
@@ -261,16 +264,17 @@ fun roomContentHeightDp(fit: RoomFit): Float =
     4f * fit.slotWidthDp * ROOM_SLOT_RATIO + 2f * ROOM_SLOT_GAP_DP + fit.stelaHeightDp + 2f * fit.stelaGapDp
 
 /**
- * Gabarit d'une salle pour la place disponible. La largeur donne la taille idéale des sièges ; si la hauteur manque,
- * la stèle rétrécit d'abord (jusqu'à [ROOM_STELA_MIN_DP]), puis les sièges (jusqu'à [ROOM_SLOT_MIN_WIDTH_DP]).
- * La marge [stelaGapDp] autour de la stèle est conservée. Le contenu ne déborde donc jamais de la salle tant que sa
- * hauteur dépasse celle du gabarit minimal.
+ * Gabarit d'une salle pour la place disponible. La stèle est prioritaire : elle prend sa hauteur maximale
+ * ([ROOM_STELA_MAX_DP]) pour que son texte tienne sur 3 lignes, et les sièges rétrécissent avec le reste de la place.
+ * Si même des sièges à [ROOM_SLOT_FLOOR_DP] ne tiennent pas, la stèle cède jusqu'à [ROOM_STELA_MIN_DP].
+ * La largeur donne la taille idéale des sièges, plafonnée par la hauteur disponible (au moins [ROOM_SLOT_MIN_WIDTH_DP]).
+ * La marge [stelaGapDp] autour de la stèle est conservée.
  */
 fun roomFit(tileHeightDp: Float, columnWidthDp: Float, stelaGapDp: Float): RoomFit {
     val widthSlot = ((columnWidthDp - ROOM_SLOT_GAP_DP) / 2f).coerceIn(ROOM_SLOT_MIN_WIDTH_DP, ROOM_SLOT_MAX_WIDTH_DP)
     val fixed = 2f * ROOM_SLOT_GAP_DP + 2f * stelaGapDp
-    val gridsAtFullSize = 4f * widthSlot * ROOM_SLOT_RATIO + fixed
-    val stela = (tileHeightDp - gridsAtFullSize).coerceIn(ROOM_STELA_MIN_DP, ROOM_STELA_MAX_DP)
+    val gridsAtFloor = 4f * ROOM_SLOT_FLOOR_DP * ROOM_SLOT_RATIO + fixed
+    val stela = min(ROOM_STELA_MAX_DP, tileHeightDp - gridsAtFloor).coerceIn(ROOM_STELA_MIN_DP, ROOM_STELA_MAX_DP)
     val heightSlot = (tileHeightDp - stela - fixed) / 4f / ROOM_SLOT_RATIO
     return RoomFit(min(widthSlot, heightSlot).coerceAtLeast(ROOM_SLOT_MIN_WIDTH_DP), stela, stelaGapDp)
 }

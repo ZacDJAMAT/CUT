@@ -351,7 +351,7 @@ private fun CentralRoomStela(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 6.dp, vertical = 14.dp),
+                    .padding(horizontal = StelaContentSidePadding, vertical = StelaContentVerticalPadding),
                 contentAlignment = Alignment.Center,
             ) {
                 val title = if (room.revealed) room.name.uppercase() else "SALLE MYSTÈRE"
@@ -384,7 +384,7 @@ private fun CentralRoomStela(
                         textAlign = TextAlign.Center,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 4.dp),
+                        modifier = Modifier.padding(start = StelaTextSidePadding, end = StelaTextSidePadding, top = StelaTextTopPadding),
                     )
                 }
             }
@@ -436,8 +436,13 @@ private fun CentralRoomStela(
 /** Tailles (en sp) retenues pour le titre et la description de la stèle. */
 private class StelaTextFit(val titleSp: Float, val descriptionSp: Float, val descriptionLineHeightSp: Float)
 
-private const val MinStelaSp = 7f
+private const val MinStelaSp = 5.5f
 private val StelaOutlineWidth = 3.dp
+/** Marges du contenu de la stèle : titre et description restent à distance du bord et des médaillons. */
+private val StelaContentSidePadding = 10.dp
+private val StelaContentVerticalPadding = 20.dp
+private val StelaTextSidePadding = 6.dp
+private val StelaTextTopPadding = 6.dp
 
 private fun stelaTitleStyle(sizeSp: Float) = TextStyle(
     fontSize = sizeSp.sp,
@@ -477,8 +482,8 @@ private fun rememberStelaTextFit(
                 titleSp -= 0.5f
             }
 
-            val descriptionWidth = (maxWidth - 4.dp).roundToPx()
-            val descriptionHeight = (maxHeight - titleHeightPx.toDp() - 4.dp).roundToPx()
+            val descriptionWidth = (maxWidth - StelaTextSidePadding * 2).coerceAtLeast(0.dp).roundToPx()
+            val descriptionHeight = (maxHeight - titleHeightPx.toDp() - StelaTextTopPadding).coerceAtLeast(0.dp).roundToPx()
             var descriptionSp = 14f
             while (true) {
                 val result = measurer.measure(
@@ -883,6 +888,20 @@ private fun RoomPreview(
         effectText = "Les films gagnent +1 PV et les séries +1 ATK à chaque tour, les cartes posées ici ne peuvent plus être retirées.",
     ),
 )
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 340, name = "RoomTile : petite salle, description sur 3 lignes")
+@Composable private fun RoomTileSmallLongTextPreview() = BattlePreviewSurface {
+    RoomTile(
+        room = sampleRoom().copy(
+            name = "Film muet",
+            art = RoomArt.SILENT_FILM,
+            shortEffect = "Bonus personnes coupés, cartes posées ici verrouillées",
+            effectText = "Film Muet : les bonus des acteurs et réalisateurs sont désactivés ici.",
+        ),
+        modifier = Modifier.width(110.dp).height(300.dp),
+        density = BattleDensity.TIGHT,
+    )
+}
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : non révélée")
 @Composable private fun RoomTileHiddenPreview() = RoomPreview(sampleRoom(revealed = false))

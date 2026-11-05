@@ -10,7 +10,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.ui.components.battle.BattleDensity
 import com.saturne.cut.ui.components.battle.BattleDropState
@@ -38,6 +39,8 @@ internal fun RoomsRow(
     onRoomLongClick: (Int) -> Unit,
     onCardLongClick: (CardFaceUi) -> Unit,
     onCardUndo: (String) -> Unit,
+    /** Reçoit la hauteur (en px, repère de la fenêtre) du centre de la rangée, sur lequel est centré le plateau en fond. */
+    onBoardCenter: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BoxWithConstraints(modifier) {
@@ -49,11 +52,8 @@ internal fun RoomsRow(
         val tileHeight = minOf(zoneTile, roomContentHeightDp(fit))
         Row(
             Modifier
-                .graphicsLayer {
-                    // Effet 3D isométrique
-                    rotationX = 16f
-                    cameraDistance = 14f * this.density
-                    translationY = -15f * this.density
+                .onGloballyPositioned { coords ->
+                    onBoardCenter(coords.positionInRoot().y + coords.size.height / 2f)
                 }
                 .fillMaxWidth()
                 .height((tileHeight + 2f * margin).dp)

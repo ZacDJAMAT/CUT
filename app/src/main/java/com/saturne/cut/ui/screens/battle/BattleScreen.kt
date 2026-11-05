@@ -2,6 +2,7 @@ package com.saturne.cut.ui.screens.battle
 
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -18,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,21 +31,31 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.imageLoader
 import coil.request.ImageRequest
 import coil.size.Size
+import com.saturne.cut.R
 import com.saturne.cut.data.remote.TmdbImageSize
 import com.saturne.cut.data.remote.TmdbNetworkClient
 import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.ui.components.battle.BattleColors
+import com.saturne.cut.ui.components.battle.BattleBackdrop
 import com.saturne.cut.ui.components.battle.BattleDensity
+import com.saturne.cut.ui.components.battle.BattleSmoke
 import com.saturne.cut.ui.components.battle.BattleDropState
 import com.saturne.cut.ui.components.battle.BattleLayout
 import com.saturne.cut.ui.components.battle.CardDetailSheet
@@ -68,7 +81,7 @@ fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewM
         BattleActions(
             onSelectCard = viewModel::onSelectCard, onPlaceInRoom = viewModel::onPlaceInRoom, onDropCard = viewModel::onDropCard,
             canPlace = viewModel::canPlace, onClearError = viewModel::onClearError,
-            onInvalidPlacement = viewModel::onInvalidPlacement, refusalShowsFeedback = viewModel::refusalShowsFeedback, onUndoCard = viewModel::onUndoCard,
+            onInvalidPlacement = viewModel::onInvalidPlacement, onUndoCard = viewModel::onUndoCard,
             onEndTurn = viewModel::onEndTurn, onReplayAdvance = viewModel::onReplayAdvance, onSkipReplay = viewModel::onSkipReplay,
             onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
             onDismissRecap = viewModel::onDismissRecap, onShowRecap = viewModel::onShowRecap,
@@ -105,6 +118,10 @@ private fun PreloadPosters(paths: List<String>) {
         }
     }
 }
+
+/** Plateau de tournage (plateau_de_tournage.png) : ratio largeur / hauteur et position de son centre de jeu (fraction de la hauteur). */
+private const val BOARD_IMAGE_RATIO = 1408f / 2073f
+private const val BOARD_IMAGE_CENTER = 0.49f
 
 /** I3 : l'erreur disparaît seule, elle ne s'accumule pas. */
 private const val ERROR_VISIBLE_MILLIS = 4000L
@@ -166,7 +183,39 @@ fun BattleContent(
         }
     }
 
-    Box(modifier.fillMaxSize().background(BattleColors.Ink)) {
+    // Hauteur du centre visuel des salles (repère de la fenêtre) et haut de cet écran : lues seulement à la mise en page du fond
+    var boardCenterY by remember { mutableFloatStateOf(Float.NaN) }
+    var containerTop by remember { mutableFloatStateOf(0f) }
+    Box(modifier.fillMaxSize().background(BattleColors.Ink).onGloballyPositioned { containerTop = it.positionInRoot().y }) {
+        // Fond animé (lueurs rose et bleue, fumée) : derrière le plateau, visible autour et à travers ses bords transparents
+        BattleBackdrop(Modifier.fillMaxSize())
+        // Fumée épaisse : au fond, derrière le plateau (elle n'est visible qu'autour de lui et à travers ses bords transparents)
+        BattleSmoke(Modifier.fillMaxSize())
+        // Plateau de tournage : image entière à toute la largeur, son centre de jeu posé sur le centre des salles
+        Image(
+            painter = painterResource(R.drawable.plateau_de_tournage),
+            contentDescription = null,
+            modifier = Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(
+                    constraints.copy(minWidth = constraints.maxWidth, minHeight = 0, maxHeight = Constraints.Infinity),
+                )
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    val centerY = if (boardCenterY.isNaN()) constraints.maxHeight / 2f else boardCenterY - containerTop
+                    placeable.place(0, (centerY - placeable.height * BOARD_IMAGE_CENTER).toInt())
+                }
+            }.fillMaxWidth().aspectRatio(BOARD_IMAGE_RATIO),
+            contentScale = ContentScale.FillBounds,
+        )
+        // Même fumée, mais devant le plateau et seulement sur ses bords (rectangle de l'image, calculé comme à son placement)
+        val plateauBounds = remember {
+            { width: Float, height: Float ->
+                val imageHeight = width / BOARD_IMAGE_RATIO
+                val centerY = if (boardCenterY.isNaN()) height / 2f else boardCenterY - containerTop
+                val top = centerY - imageHeight * BOARD_IMAGE_CENTER
+                Rect(0f, top, width, top + imageHeight)
+            }
+        }
+        BattleSmoke(Modifier.fillMaxSize(), edgeBounds = plateauBounds)
         BoxWithConstraints(Modifier.fillMaxSize().clapShake(shake).windowInsetsPadding(WindowInsets.safeDrawing)) {
             val density = battleDensity(maxHeight.value, LocalDensity.current.fontScale)
             val compact = density != BattleDensity.COMFORTABLE
@@ -206,6 +255,7 @@ fun BattleContent(
                     onRoomLongClick = { roomInfo = it },
                     onCardLongClick = { actions.onShowDetail(it.id) },
                     onCardUndo = { actions.onUndoCard(it) },
+                    onBoardCenter = { boardCenterY = it },
                     // clipToBounds : l'effet 3D des salles ne peut jamais déborder sur les bandeaux ni sur la main
                     modifier = Modifier.weight(1f).clipToBounds(),
                 )

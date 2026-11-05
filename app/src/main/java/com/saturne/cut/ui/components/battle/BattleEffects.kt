@@ -200,7 +200,7 @@ internal fun EffectBox(
 
 /** Temps continu en secondes, partagé par les shaders et les particules : lu en phase de dessin uniquement. */
 @Composable
-private fun rememberEffectTime(): State<Float> {
+internal fun rememberEffectTime(): State<Float> {
     val transition = rememberInfiniteTransition(label = "effectTime")
     return transition.animateFloat(
         initialValue = 0f,

@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.ui.components.battle.BattleColors
+import com.saturne.cut.ui.components.battle.BattleLayout
 import com.saturne.cut.ui.components.battle.ClapBadge
 import com.saturne.cut.ui.components.battle.PlayerBanner
 
@@ -49,7 +50,7 @@ internal fun BattleTopBar(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(if (tight) 56.dp else 62.dp)
+            .height(if (tight) BattleLayout.topBarTightHeight else BattleLayout.topBarHeight)
             .padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,

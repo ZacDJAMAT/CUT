@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.ui.components.battle.AbandonButton
+import com.saturne.cut.ui.components.battle.BattleLayout
 import com.saturne.cut.ui.components.battle.EndTurnButton
 import com.saturne.cut.ui.components.battle.EnergyOrb
 import com.saturne.cut.ui.components.battle.SlantedButton
@@ -22,7 +23,7 @@ internal fun BottomBar(state: BattleTestUiState, replay: ReplayUi?, compact: Boo
     Row(
         Modifier
             .fillMaxWidth()
-            .height(if (tight) 66.dp else if (compact) 74.dp else 80.dp)
+            .height(if (tight) BattleLayout.bottomBarTightHeight else if (compact) BattleLayout.bottomBarCompactHeight else BattleLayout.bottomBarHeight)
             .padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,

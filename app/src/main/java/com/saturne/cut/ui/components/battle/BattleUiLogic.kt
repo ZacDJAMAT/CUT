@@ -100,8 +100,8 @@ fun BattleDensity.handScale(): Float = if (this == BattleDensity.TIGHT) 0.8f els
 /** Hauteur utile (après barres système) sous laquelle le plateau complet ne tient plus sans écraser l'info de salle. */
 const val COMFORTABLE_MIN_HEIGHT_DP = 840f
 
-/** En dessous : mode TIGHT (plateau, main et barres réduits, l'erreur remplace la consigne). */
-const val COMPACT_MIN_HEIGHT_DP = 700f
+/** En dessous : mode TIGHT (plateau, main et barres réduits, bandeaux superposés aux salles). Plancher du plateau : 430 dp. */
+const val COMPACT_MIN_HEIGHT_DP = 760f
 
 fun battleDensity(availableHeightDp: Float, fontScale: Float): BattleDensity = when {
     availableHeightDp < COMPACT_MIN_HEIGHT_DP -> BattleDensity.TIGHT

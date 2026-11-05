@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -39,6 +41,7 @@ import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattleDensity
 import com.saturne.cut.ui.components.battle.BattleDropState
+import com.saturne.cut.ui.components.battle.BattleLayout
 import com.saturne.cut.ui.components.battle.CardDetailSheet
 import com.saturne.cut.ui.components.battle.CardSize
 import com.saturne.cut.ui.components.battle.ClapBurstOverlay
@@ -181,7 +184,14 @@ fun BattleContent(
                         clapBurst++
                     },
                 )
-                LastDayStrip(visible = state.lastDay && !state.isFinished && !compact)
+                val showLastDay = state.lastDay && !state.isFinished && !compact
+                // Zone de bandeaux : sa place est réservée en permanence, un bandeau ne recouvre jamais les salles
+                Box(
+                    Modifier.fillMaxWidth().height(if (tight) BattleLayout.bannerTightReserveHeight else BattleLayout.bannerReserveHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    StatusBanners(state, showLastDay)
+                }
 
                 val interactive = !state.isResolving && !state.isFinished
                 RoomsRow(
@@ -196,12 +206,9 @@ fun BattleContent(
                     modifier = Modifier.weight(1f),
                 )
 
-                if (state.errorText != null) ErrorBanner(state.errorText)
-
-                Box(contentAlignment = Alignment.BottomCenter) {
-                    HandArea(state, replay, dropState, density, actions)
-                    BottomBar(state, replay, compact, tight, confirmAbandon = { confirmAbandon = true }, actions)
-                }
+                // Main puis barre du bas en colonne : jamais l'une par-dessus l'autre
+                HandArea(state, replay, dropState, density, actions)
+                BottomBar(state, replay, compact, tight, confirmAbandon = { confirmAbandon = true }, actions)
             }
         }
 
@@ -224,4 +231,13 @@ fun BattleContent(
     if (debugTools && logOpen) GameLogDialog(state.log, onClose = { logOpen = false })
     if (debugTools && seedOpen) SeedDialog(state.seed, onReplay = { seedOpen = false; actions.onReplaySameSeed() }, onClose = { seedOpen = false })
     state.rooms.getOrNull(roomInfo)?.let { room -> RoomInfoDialog(room, onClose = { roomInfo = -1 }) }
+}
+
+/** Une seule ligne à la fois dans la zone des bandeaux : l'erreur passe avant le « Dernier jour ». */
+@Composable
+private fun StatusBanners(state: BattleTestUiState, showLastDay: Boolean) {
+    val error = state.errorText
+    Box(Modifier.fillMaxWidth().height(BattleLayout.bannerHeight), contentAlignment = Alignment.Center) {
+        if (error != null) ErrorBanner(error) else LastDayStrip(visible = showLastDay)
+    }
 }

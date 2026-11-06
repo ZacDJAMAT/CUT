@@ -17,6 +17,7 @@ import com.saturne.cut.ui.components.battle.ACTIVE_ROOM_ZOOM
 import com.saturne.cut.ui.components.battle.BattleDensity
 import com.saturne.cut.ui.components.battle.BattleDropState
 import com.saturne.cut.ui.components.battle.CardFaceUi
+import com.saturne.cut.ui.components.battle.DragHover
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomFocus
 import com.saturne.cut.ui.components.battle.RoomTile
@@ -38,6 +39,8 @@ internal fun RoomsRow(
     dropState: BattleDropState,
     density: BattleDensity,
     interactive: Boolean,
+    /** Légalité de la pose d'une carte dans une salle : sert à éclairer les salles où la carte choisie au toucher peut aller. */
+    canPlace: (String, Int) -> Boolean,
     onRoomClick: (Int) -> Unit,
     onRoomLongClick: (Int) -> Unit,
     onLaneClick: (Int) -> Unit,
@@ -69,19 +72,22 @@ internal fun RoomsRow(
                 .padding(horizontal = 6.dp, vertical = edge.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            val selectedId = state.selectedCardId
             state.rooms.forEach { room ->
                 key(room.index) {
+                    // Carte choisie au toucher : les salles où elle est posable s'éclairent (cadre doré et emplacements), comme pendant un glisser
+                    val tapHover = if (interactive && selectedId != null && canPlace(selectedId, room.index)) DragHover.VALID else DragHover.NONE
                     RoomTile(
                         room,
                         Modifier.weight(1f).fillMaxHeight().roomDropTarget(dropState, room.index),
-                        hover = dropState.hoverFor(room.index),
+                        hover = dropState.hoverFor(room.index).takeIf { it != DragHover.NONE } ?: tapHover,
                         focus = when {
                             combat?.focusRoom == null -> RoomFocus.NONE
                             combat.focusRoom == room.index -> RoomFocus.ACTIVE
                             else -> RoomFocus.DIMMED
                         },
                         attack = if (combat?.focusRoom == room.index) combat.attack else RoomAttack.NONE,
-                        targetable = interactive && state.selectedCardId != null,
+                        targetable = interactive && selectedId != null,
                         density = density,
                         onClick = { onRoomClick(room.index) },
                         onLongClick = { onRoomLongClick(room.index) },

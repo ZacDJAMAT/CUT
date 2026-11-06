@@ -247,6 +247,7 @@ fun BattleContent(
                 val turnClockRunning = interactive && announcement == null && state.detail == null && !confirmAbandon
                 RoomsRow(
                     state, dropState, density, interactive,
+                    canPlace = actions.canPlace,
                     onRoomClick = { room ->
                         // Une carte est choisie et la pose est légale : on la pose. Sinon, la salle s'explique (rien de refusé en silence).
                         val selected = state.selectedCardId

@@ -9,6 +9,7 @@ import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardDetailUi
 import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.CardStatus
+import com.saturne.cut.ui.components.battle.HandBonusUi
 import com.saturne.cut.ui.components.battle.PersonBonusUi
 import com.saturne.cut.ui.components.battle.RoomArt
 import com.saturne.cut.ui.components.battle.RoomUi
@@ -117,9 +118,15 @@ internal fun roomsUi(
     config: BattleConfig,
     pending: List<Pair<CardInstance, Int>> = emptyList(),
     hits: Map<Int, Int> = emptyMap(),
-): List<RoomUi> = state.rooms.map { roomUi(it, state.turn, config, pending.filter { p -> p.second == it.index }.map { p -> p.first }, hits) }
+): List<RoomUi> {
+    // Main affichée : les cartes déjà en attente de pose n'y figurent plus
+    val hand = state.playerA.hand.filter { card -> pending.none { it.first.instanceId == card.instanceId } }
+    return state.rooms.map { roomUi(it, state.turn, config, pending.filter { p -> p.second == it.index }.map { p -> p.first }, hits, hand) }
+}
 
-private fun roomUi(room: RoomState, turn: Int, config: BattleConfig, pending: List<CardInstance>, hits: Map<Int, Int>): RoomUi {
+private fun roomUi(
+    room: RoomState, turn: Int, config: BattleConfig, pending: List<CardInstance>, hits: Map<Int, Int>, hand: List<CardInstance>,
+): RoomUi {
     val info = RoomInfo.of(room.effect, config.roomValues)
     val mine = sideView(room, Side.A, turn, config, emptyList(), hits)
     val theirs = sideView(room, Side.B, turn, config, emptyList(), hits)
@@ -138,8 +145,17 @@ private fun roomUi(room: RoomState, turn: Int, config: BattleConfig, pending: Li
         mySlots = List(capacity) { myFaces.getOrNull(it) },
         theirPv = theirs.pv, theirAtk = theirs.atk, myPv = mine.pv, myAtk = mine.atk,
         previewPv = preview?.pv, previewAtk = preview?.atk,
+        handBonuses = if (room.revealed) handBonuses(room.effect, hand, config) else emptyList(),
     )
 }
+
+/** Cartes de la main que l'effet de la salle touche si elles sont posées ici. */
+private fun handBonuses(effect: RoomEffect, hand: List<CardInstance>, config: BattleConfig): List<HandBonusUi> =
+    hand.mapNotNull { card ->
+        RoomInfo.cardBonus(effect, card.def, config.roomValues)?.let { bonus ->
+            HandBonusUi(card.instanceId.toString(), displayName(card.def), bonus.label, bonus.positive)
+        }
+    }
 
 private class SideView(val faces: List<CardFaceUi>, val atk: Int, val pv: Int)
 

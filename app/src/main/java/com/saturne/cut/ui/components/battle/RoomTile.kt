@@ -13,6 +13,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalView
+import android.view.HapticFeedbackConstants
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -99,10 +105,16 @@ data class RoomUi(
     val previewPv: Int? = null,
     val previewAtk: Int? = null,
     val shortEffect: String = "",
+    /** Cartes de la main que l'effet de la salle touche si elles sont posées ici (vide si aucun effet sur les cartes). */
+    val handBonuses: List<HandBonusUi> = emptyList(),
 ) {
     val lead: RoomLead get() = roomLead(myPv, theirPv)
     val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= SEATS_PER_SIDE
 }
+
+/** Carte de la main touchée par l'effet d'une salle, avec le libellé du bonus ou du malus. */
+@Immutable
+data class HandBonusUi(val cardId: String, val title: String, val label: String, val positive: Boolean)
 
 /** Survol d'un glisser au-dessus de la salle. */
 enum class DragHover { NONE, VALID, INVALID }
@@ -310,14 +322,30 @@ private fun CentralRoomStela(
     modifier: Modifier = Modifier,
 ) {
     val shape = remember { CutCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 10.dp, bottomEnd = 10.dp) }
+    // Appui : la stèle se réduit de 2 % tant que le doigt est dessus, pour un retour tactile et visuel
+    val motion = rememberMotionEnabled()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(if (pressed) 0.98f else 1f, tween(if (motion) 90 else 0), label = "press")
+    // Salle non révélée : rien ne s'ouvre, la stèle tremble et le téléphone vibre comme pour un refus
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val shake = remember { Animatable(0f) }
+    val onRejected = {
+        view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+        if (motion) scope.launch { RejectShakeDegrees.forEach { shake.snapTo(it); delay(20.milliseconds) } }
+    }
 
     Box(
         modifier = modifier
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale; rotationZ = shake.value }
             .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
                 role = Role.Button,
                 onClickLabel = if (targetable) "Poser la carte sélectionnée ici" else "Voir la salle",
-                onClick = onClick,
-                onLongClick = onLongClick,
+                onClick = { if (room.revealed) onClick() else onRejected() },
+                onLongClick = { if (room.revealed) onLongClick() else onRejected() },
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -622,6 +650,9 @@ private fun DrawScope.drawCarpetHalf(left: Float, width: Float, anchorY: Float, 
         cornerRadius = CornerRadius(rollH / 2f),
     )
 }
+
+/** Secousse d'une stèle refusée : légère rotation qui s'amortit, en degrés. */
+private val RejectShakeDegrees = floatArrayOf(-1.5f, 1.5f, -1f, 1f, -0.5f, 0.5f, 0f)
 
 /** Tons de la dorure : reflet clair et creux sombre, déclinés de l'or de la salle. */
 private val GildLight = Color(0xFFF3DB94)

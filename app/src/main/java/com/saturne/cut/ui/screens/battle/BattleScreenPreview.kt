@@ -167,3 +167,36 @@ private fun DetailPreview() {
     val state = BattleState(6, TurnPhase.PLANNING, PlayerState(emptyList(), emptyList(), 6), PlayerState(emptyList(), emptyList(), 6), rooms, null)
     Box(Modifier.fillMaxSize().background(BattleColors.Panel)) { CardDetailContent(cardDetail(state, cfg, TurnPlan.EMPTY, 0)!!) }
 }
+
+/** Salle mystère : la salle du milieu n'est pas révélée. Toucher la stèle grise fait trembler la stèle et vibrer le téléphone, sans popup. Mode interactif pour toucher. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : salle mystère (appui = secousse)")
+@Composable
+private fun MysteryRoomPreview() = Screen(
+    battle(
+        turn = 2,
+        rooms = listOf(
+            room(0, RoomEffect.IMAX, a = listOf(film("hulk", 0)), b = listOf(film("spectre", 12))),
+            room(1, RoomEffect.ART_HOUSE, revealed = false),
+            room(2, RoomEffect.DRIVE_IN, revealed = false),
+        ),
+        hand = hand(6 to "hulk", 7 to "batman-robin", 8 to "halle-berry"),
+        energy = 2,
+    ),
+)
+
+/** Infos d'une salle IMAX : règle, et les films de la main qui gagnent +1 ATK. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 640, uiMode = NIGHT, name = "Infos salle : IMAX, films en main")
+@Composable
+private fun RoomInfoImaxPreview() = RoomInfoDialog(previewCombat().rooms[0], onClose = {})
+
+/** Infos d'une salle Film Muet : les personnes de la main voient leur bonus coupé. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 640, uiMode = NIGHT, name = "Infos salle : Film Muet, personnes en main")
+@Composable
+private fun RoomInfoSilentPreview() = RoomInfoDialog(
+    battle(
+        turn = 4,
+        rooms = listOf(room(0, RoomEffect.SILENT_FILM, a = listOf(film("hulk", 0)))),
+        hand = hand(6 to "halle-berry", 7 to "george-clooney", 8 to "hulk"),
+    ).rooms[0],
+    onClose = {},
+)

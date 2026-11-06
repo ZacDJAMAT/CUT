@@ -245,8 +245,9 @@ fun BattleContent(
                 RoomsRow(
                     state, dropState, density, interactive,
                     onRoomClick = { room ->
-                        // Une carte est choisie : on la pose. Sinon, la salle s'explique au lieu de produire une erreur.
-                        if (interactive && state.selectedCardId != null) actions.onPlaceInRoom(room) else roomInfo = room
+                        // Une carte est choisie et la pose est légale : on la pose. Sinon, la salle s'explique (rien de refusé en silence).
+                        val selected = state.selectedCardId
+                        if (interactive && selected != null && actions.canPlace(selected, room)) actions.onPlaceInRoom(room) else roomInfo = room
                     },
                     onRoomLongClick = { roomInfo = it },
                     onCardLongClick = { actions.onShowDetail(it.id) },

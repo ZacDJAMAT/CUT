@@ -27,6 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -39,7 +42,9 @@ fun PackSummaryView(
     ownedCounts: Map<String, Int>,
     newCardIds: Set<String>,
     onOpenAnother: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onCardBoundsChanged: (String, Rect) -> Unit = { _, _ -> },
+    hideCards: Boolean = false,
 ) {
     Column(
         modifier = modifier.padding(horizontal = 16.dp),
@@ -75,16 +80,36 @@ fun PackSummaryView(
                     visible = true,
                     enter = fadeIn() + scaleIn(initialScale = 0.85f)
                 ) {
-                    Box(contentAlignment = Alignment.TopCenter) {
-                        CutCard(
-                            card = slot.card,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OwnershipBadge(
-                            isNew = isNew,
-                            ownedCount = count,
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
+                        modifier = if (hideCards) {
+                            Modifier
+                        } else {
+                            Modifier.onGloballyPositioned { coordinates ->
+                                val position = coordinates.positionInRoot()
+                                onCardBoundsChanged(
+                                    slot.card.id,
+                                    Rect(
+                                        left = position.x,
+                                        top = position.y,
+                                        right = position.x + coordinates.size.width,
+                                        bottom = position.y + coordinates.size.height,
+                                    ),
+                                )
+                            }
+                        },
+                    ) {
+                        if (!hideCards) {
+                            CutCard(
+                                card = slot.card,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            OwnershipBadge(
+                                isNew = isNew,
+                                ownedCount = count,
+                                modifier = Modifier.padding(top = 6.dp),
+                            )
+                        }
                     }
                 }
             }
@@ -100,7 +125,8 @@ fun PackSummaryView(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 12.dp)
-                .height(56.dp)
+                .height(56.dp),
+            enabled = !hideCards,
         ) {
             Icon(Icons.Default.AutoAwesome, contentDescription = null)
             Spacer(modifier = Modifier.width(8.dp))

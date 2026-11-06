@@ -6,9 +6,9 @@ import com.saturne.cut.domain.gacha.model.PlayerGachaState
 enum class PackPhase {
     LOADING_POOL,
     ERROR,
-    SEALED_PACK,   // Le booster attend d'être déchiré
-    CARD_REVEAL,   // Le joueur effeuille les 5 cartes une par une
-    SUMMARY        // Récapitulatif Bento des 5 cartes + Bouton Rejouer rapide
+    SEALED_PACK,  // Le booster attend d'être déchiré
+    CARD_REVEAL,  // Le joueur effeuille les 5 cartes une par une
+    SUMMARY       // Récapitulatif Bento des 5 cartes + Bouton Rejouer rapide
 }
 
 data class PackOpeningUiState(

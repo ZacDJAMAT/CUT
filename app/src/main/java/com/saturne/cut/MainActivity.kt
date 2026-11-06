@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
             CUTTheme {
                 // currentTab : 0 = Gacha, 1 = Galerie, 2 = Simulateur
                 var currentTab by remember { mutableIntStateOf(2) } // <-- Démarre direct sur le simulateur (2)
+                var catalogTransferInProgress by remember { mutableStateOf(false) }
 
                 Scaffold(
                     bottomBar = {
@@ -62,7 +63,16 @@ class MainActivity : ComponentActivity() {
                             .padding(bottom = innerPadding.calculateBottomPadding())
                     ) {
                         when (currentTab) {
-                            0 -> PackOpeningScreen()
+                            0 -> PackOpeningScreen(
+                                onCatalogTransferStateChange = { isTransferring ->
+                                    if (isTransferring) {
+                                        catalogTransferInProgress = true
+                                    } else if (catalogTransferInProgress) {
+                                        catalogTransferInProgress = false
+                                        currentTab = 0
+                                    }
+                                },
+                            )
                             1 -> CardGalleryScreen()
                             2 -> GachaSimulatorScreen() // <-- Votre nouvel écran de simulation
                         }

@@ -108,7 +108,10 @@ class PackOpeningViewModel(
                 isGlitchUpgrading = false
             )
         } else {
-            _uiState.value = state.copy(phase = PackPhase.SUMMARY, isAutoSkipping = false)
+            _uiState.value = state.copy(
+                phase = PackPhase.SUMMARY,
+                isAutoSkipping = false
+            )
         }
     }
 

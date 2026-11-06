@@ -52,7 +52,6 @@ import coil.size.Size
 import com.saturne.cut.R
 import com.saturne.cut.data.remote.TmdbImageSize
 import com.saturne.cut.data.remote.TmdbNetworkClient
-import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattleBackdrop
 import com.saturne.cut.ui.components.battle.BattleDensity
@@ -76,7 +75,6 @@ fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewM
     val motion = rememberSystemMotionEnabled()
     LaunchedEffect(motion) { viewModel.setMotionEnabled(motion) }
     val context = LocalContext.current
-    var tutorial by rememberSaveable { mutableStateOf(if (TutorialPrefs.hasSeen(context)) TutorialMode.NONE else TutorialMode.INTRO) }
     val debugTools = remember(context) { (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 }
     // Quitter le mode combat termine la partie : le retour au menu repart toujours d'une partie propre
     val exit = remember(viewModel, onExit) { { viewModel.onNewGame(); onExit() } }
@@ -94,11 +92,7 @@ fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewM
     }
     PreloadPosters(state.posterPaths)
     ProvideMotionEnabled(motion) {
-        BattleContent(
-            state = state, actions = actions, tutorial = tutorial, tutorialText = viewModel.tutorialText, debugTools = debugTools,
-            onTutorialOpen = { tutorial = TutorialMode.HELP },
-            onTutorialClose = { tutorial = TutorialMode.NONE; TutorialPrefs.markSeen(context) },
-        )
+        BattleContent(state = state, actions = actions, debugTools = debugTools)
     }
 }
 
@@ -133,11 +127,7 @@ private const val ERROR_VISIBLE_MILLIS = 4000L
 fun BattleContent(
     state: BattleTestUiState,
     actions: BattleActions,
-    tutorial: TutorialMode,
-    onTutorialOpen: () -> Unit,
-    onTutorialClose: () -> Unit,
     modifier: Modifier = Modifier,
-    tutorialText: TutorialText = remember { TutorialText(BattleConfig()) },
     /** Outils de test (graine, choix des decks, journal complet) : build de débogage seulement. */
     debugTools: Boolean = false,
 ) {
@@ -164,7 +154,6 @@ fun BattleContent(
     // Le geste retour ferme d'abord ce qui est ouvert, puis demande confirmation avant d'abandonner une partie entamée.
     BackHandler {
         when {
-            tutorial != TutorialMode.NONE -> onTutorialClose()
             state.detail != null -> actions.onDismissDetail()
             state.endGame != null && state.endGameVisible -> actions.onDismissEndGame()
             state.hasProgress -> confirmAbandon = true
@@ -248,7 +237,7 @@ fun BattleContent(
 
                 val interactive = !state.isResolving && !state.isFinished
                 // Le chrono du tour ne court que pendant que le joueur joue : pas pendant une annonce, un déroulé ou une fenêtre ouverte
-                val turnClockRunning = interactive && announcement == null && tutorial == TutorialMode.NONE && state.detail == null && !confirmAbandon
+                val turnClockRunning = interactive && announcement == null && state.detail == null && !confirmAbandon
                 RoomsRow(
                     state, dropState, density, interactive,
                     onRoomClick = { room ->
@@ -284,7 +273,6 @@ fun BattleContent(
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
             })
         }
-        if (tutorial != TutorialMode.NONE) TutorialPage(onClose = onTutorialClose, full = tutorial == TutorialMode.HELP, text = tutorialText)
         announcement?.let { BattleAnnouncementOverlay(it) }
         // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers
         ClapBurstOverlay(trigger = clapBurst, origin = clapCenter)

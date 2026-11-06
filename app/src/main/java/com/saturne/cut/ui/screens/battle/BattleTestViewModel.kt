@@ -31,9 +31,6 @@ class BattleTestViewModel(
 ) : ViewModel() {
     private val ai = GreedyAi()
 
-    /** Textes du tutoriel alimentés par la configuration de partie (règles PROVISOIRES). */
-    val tutorialText = TutorialText(config)
-
     private val _uiState = MutableStateFlow(BattleTestUiState())
     val uiState: StateFlow<BattleTestUiState> = _uiState.asStateFlow()
 

@@ -87,8 +87,8 @@ internal fun previewEnd(): BattleTestUiState {
 }
 
 @Composable
-private fun Screen(ui: BattleTestUiState, tutorial: TutorialMode = TutorialMode.NONE, debugTools: Boolean = false) =
-    BattleContent(ui, BattleActions(), tutorial = tutorial, onTutorialOpen = {}, onTutorialClose = {}, debugTools = debugTools)
+private fun Screen(ui: BattleTestUiState, debugTools: Boolean = false) =
+    BattleContent(ui, BattleActions(), debugTools = debugTools)
 
 private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 
@@ -116,9 +116,6 @@ private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : fin de partie")
 @Composable private fun EndPreview() = Screen(previewEnd())
-
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : tutoriel")
-@Composable private fun TutorialPreview() = Screen(previewAct1(), tutorial = TutorialMode.INTRO)
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : erreur de pose")
 @Composable private fun ErrorPreview() = Screen(previewAct1().copy(errorText = "Salle pleine"))

@@ -24,6 +24,3 @@ class BattleActions(
     val onSelectOpponentDeck: (String) -> Unit = {},
     val onExit: () -> Unit = {},
 )
-
-/** Mode du tutoriel : NONE = fermé, INTRO = trois cartes du premier lancement, HELP = aide complète (bouton « ? »). */
-enum class TutorialMode { NONE, INTRO, HELP }

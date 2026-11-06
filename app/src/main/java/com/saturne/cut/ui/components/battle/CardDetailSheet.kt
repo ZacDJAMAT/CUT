@@ -96,6 +96,7 @@ private fun CardDetailUi.displayFace(showBase: Boolean): CardFaceUi {
             atkBase = if (f.isPerson) bonus?.amount ?: f.atk else atkBase,
             pv = (pvBase - f.damage).coerceAtLeast(0),
             pvMax = pvBase,
+            pvBase = pvBase,
             cost = f.costBase,
             personBonus = bonus?.copy(multiplier = 1),
         )

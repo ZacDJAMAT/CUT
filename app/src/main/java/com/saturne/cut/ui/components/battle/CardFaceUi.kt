@@ -31,6 +31,8 @@ data class CardFaceUi(
     val hitAmount: Int = 0,
     val atkBase: Int = atk,
     val costBase: Int = cost,
+    /** PV d'origine de la carte, sans bonus de salle ni aura : référence du chiffre de PV (vert au-dessus, rouge en dessous). */
+    val pvBase: Int = pvMax,
 ) {
     val damage: Int get() = (pvMax - pv).coerceAtLeast(0)
     val isPerson: Boolean get() = kind.isPerson

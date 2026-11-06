@@ -199,7 +199,7 @@ private fun sideView(
                     cost = def.cost, kind = def.kind, rarity = def.rarity,
                     atk = atk[i], pv = remaining, pvMax = if (s.flopped) def.pv else pv[i], status = status,
                     hitAmount = hits[s.card.instanceId] ?: 0,
-                    atkBase = def.atk, costBase = def.cost,
+                    atkBase = def.atk, costBase = def.cost, pvBase = def.pv,
                 )
             }
         }

@@ -420,7 +420,7 @@ fun BattleCard(
                     kind = StatKind.PV,
                     value = card.pv,
                     size = m.pvBadge,
-                    textColor = statTextColor(card.pv, card.pvMax),
+                    textColor = statTextColor(card.pv, card.pvBase),
                     modifier = Modifier
                         .align(if (size == CardSize.BOARD) Alignment.TopStart else Alignment.TopCenter)
                         .offset(x = if (size == CardSize.BOARD) -m.popoutOffset else 0.dp, y = -m.popoutOffset * 1.5f)

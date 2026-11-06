@@ -155,6 +155,11 @@ fun BattleContent(
     val haptic = LocalHapticFeedback.current
     val shake = rememberClapShake(clapBurst, motion)
     val announcement = rememberTurnAnnouncement(state, motion, actions.onTurnAnnounced)
+    // Annonce de fin (2 s, passable d'un toucher) puis panneau ; une nouvelle fin rejoue l'annonce
+    val end = state.endGame
+    var introDone by remember(end) { mutableStateOf(false) }
+    // Panneau de fin apparu : la barre du bas disparaît et le titre de fin remplace la main
+    val endPanelShown = end != null && introDone
 
     // Le geste retour ferme d'abord ce qui est ouvert, puis demande confirmation avant d'abandonner une partie entamée.
     BackHandler {
@@ -261,15 +266,12 @@ fun BattleContent(
                 )
 
                 // Main puis barre du bas en colonne : jamais l'une par-dessus l'autre
-                HandArea(state, dropState, density, actions)
-                BottomBar(state, compact, tight, turnClockRunning, confirmAbandon = { confirmAbandon = true }, actions)
+                HandArea(state, dropState, density, actions, showEndMessage = endPanelShown)
+                if (!endPanelShown) BottomBar(state, compact, tight, turnClockRunning, confirmAbandon = { confirmAbandon = true }, actions)
             }
         }
 
-        val end = state.endGame
         if (end != null && state.endGameVisible) {
-            // Annonce de fin (2 s, passable d'un toucher) puis panneau ; une nouvelle fin rejoue l'annonce
-            var introDone by remember(end) { mutableStateOf(false) }
             if (introDone) {
                 EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onNewGame = actions.onNewGame, onMenu = actions.onExit)
             } else {

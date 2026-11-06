@@ -14,10 +14,13 @@ object BattleLayout {
     val topBarHeight: Dp = 72.dp
     val topBarTightHeight: Dp = 56.dp
 
-    /** Barre du bas : abandon, orbe d'énergie, fin de tour. */
-    val bottomBarHeight: Dp = 80.dp
-    val bottomBarCompactHeight: Dp = 74.dp
-    val bottomBarTightHeight: Dp = 60.dp
+    /** Marge sous la barre du bas : les boutons ne collent plus au bord de l'écran. Incluse dans les hauteurs ci-dessous. */
+    val bottomBarMargin: Dp = 12.dp
+
+    /** Barre du bas : abandon, orbe d'énergie, fin de tour (contenu + [bottomBarMargin]). */
+    val bottomBarHeight: Dp = 92.dp
+    val bottomBarCompactHeight: Dp = 86.dp
+    val bottomBarTightHeight: Dp = 72.dp
 
     /** Réserve sous la barre du haut pour les bandeaux (48 dp, 32 dp en TIGHT) : un bandeau ne recouvre jamais les salles. */
     val bannerReserveHeight: Dp = 36.dp

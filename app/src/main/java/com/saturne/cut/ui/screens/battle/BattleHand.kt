@@ -20,12 +20,15 @@ import com.saturne.cut.ui.components.battle.BattleDropState
 import com.saturne.cut.ui.components.battle.HandFan
 import com.saturne.cut.ui.components.battle.handAreaHeight
 
-/** Zone de la main : la main elle-même (toujours visible, bloquée pendant la résolution), ou le bouton de fin de partie. */
+/**
+ * Zone de la main : la main elle-même (toujours visible, bloquée pendant la résolution), ou, une fois le panneau de fin apparu
+ * ([showEndMessage]), le titre de la partie avec le bouton pour le revoir.
+ */
 @Composable
-internal fun HandArea(state: BattleTestUiState, dropState: BattleDropState, density: BattleDensity, actions: BattleActions) {
+internal fun HandArea(state: BattleTestUiState, dropState: BattleDropState, density: BattleDensity, actions: BattleActions, showEndMessage: Boolean) {
     val areaHeight = handAreaHeight(density)
     when {
-        state.isFinished -> Column(
+        showEndMessage -> Column(
             Modifier.fillMaxWidth().height(areaHeight).padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally,
         ) {

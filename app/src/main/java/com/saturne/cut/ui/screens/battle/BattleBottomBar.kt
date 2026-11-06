@@ -33,7 +33,7 @@ internal fun BottomBar(
         Modifier
             .fillMaxWidth()
             .height(if (tight) BattleLayout.bottomBarTightHeight else if (compact) BattleLayout.bottomBarCompactHeight else BattleLayout.bottomBarHeight)
-            .padding(horizontal = 12.dp),
+            .padding(start = 12.dp, end = 12.dp, bottom = BattleLayout.bottomBarMargin),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {

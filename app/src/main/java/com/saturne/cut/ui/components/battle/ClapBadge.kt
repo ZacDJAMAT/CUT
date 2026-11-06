@@ -16,6 +16,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -39,7 +40,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
-import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -248,7 +248,8 @@ fun ClapBadge(
 
     Box(
         modifier = modifier
-            .size(size)
+            // requiredSize : la taille est imposée même si la barre du haut laisse moins de place, le clap ne se compresse plus
+            .requiredSize(size)
             .semantics { contentDescription = "Clap de cinéma 3D : Clap!" }
             .graphicsLayer {
                 rotationX = 8f
@@ -285,145 +286,138 @@ fun ClapBadge(
             // 1. Particules qui passent derrière le clap
             drawSparkleLayer(sparkleShader, sparkleBrush, time, front = false, gain = sparkleGain)
 
-            // Le clap s'écrase très légèrement au claquement, posé sur son socle
-            scale(
-                scaleX = 1f + 0.02f * impact,
-                scaleY = 1f - 0.035f * impact,
-                pivot = Offset(w / 2f, bodyBottom + depth),
+            // 2. Ombre au sol, en trois couches pour un bord doux
+            for (k in 0 until 3) {
+                val grow = k * 2.dp.toPx()
+                drawOval(
+                    color = Color.Black.copy(alpha = 0.16f),
+                    topLeft = Offset(bodyLeft + 6.dp.toPx() - grow, bodyBottom + depth - 3.dp.toPx() - grow / 2f),
+                    size = Size(bodyWidth - 12.dp.toPx() + 2f * grow, 6.dp.toPx() + grow),
+                )
+            }
+
+            // 3. Épaisseur du corps : la tranche sombre visible sous la face avant
+            drawRoundRect(
+                color = Color(0xFF02070A),
+                topLeft = Offset(bodyLeft, bodyTop + depth),
+                size = Size(bodyWidth, bodyHeight),
+                cornerRadius = CornerRadius(bodyRadius, bodyRadius),
+            )
+
+            // 4. Face avant : dégradé métallique sombre
+            drawRoundRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        BattleColors.CinemaPetrolLight,
+                        BattleColors.CinemaPetrol,
+                        Color(0xFF040A0E),
+                    ),
+                    startY = bodyTop,
+                    endY = bodyBottom,
+                ),
+                topLeft = Offset(bodyLeft, bodyTop),
+                size = Size(bodyWidth, bodyHeight),
+                cornerRadius = CornerRadius(bodyRadius, bodyRadius),
+            )
+
+            // 5. Ardoise en creux sous le bras fixe, avec un liseré fin
+            val inset = 3.5.dp.toPx()
+            val panelTop = bodyTop + barHeight
+            val panelSize = Size(bodyWidth - 2f * inset, bodyBottom - inset - panelTop)
+            drawRoundRect(
+                color = Color.Black.copy(alpha = 0.4f),
+                topLeft = Offset(bodyLeft + inset, panelTop),
+                size = panelSize,
+                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+            )
+            drawRoundRect(
+                color = BattleColors.CinemaChrome.copy(alpha = 0.25f),
+                topLeft = Offset(bodyLeft + inset, panelTop),
+                size = panelSize,
+                cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+                style = Stroke(width = 1.dp.toPx()),
+            )
+
+            // 6. Reflet diagonal permanent sur la face avant
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
+                    start = Offset(bodyLeft, bodyTop),
+                    end = Offset(bodyLeft + bodyWidth * 0.7f, bodyTop + bodyHeight * 0.7f),
+                ),
+                topLeft = Offset(bodyLeft, bodyTop),
+                size = Size(bodyWidth, bodyHeight),
+                cornerRadius = CornerRadius(bodyRadius, bodyRadius),
+            )
+
+            // 7. Éclat qui balaie la face avant juste après le claquement
+            val glint = (ms - 2480f) / 620f
+            if (glint in 0f..1f) {
+                val band = bodyWidth * 0.45f
+                val x0 = bodyLeft - band + (bodyWidth + band) * glint
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.3f), Color.Transparent),
+                        start = Offset(x0, bodyTop),
+                        end = Offset(x0 + band, bodyTop + band * 0.6f),
+                    ),
+                    topLeft = Offset(bodyLeft, bodyTop),
+                    size = Size(bodyWidth, bodyHeight),
+                    cornerRadius = CornerRadius(bodyRadius, bodyRadius),
+                )
+            }
+
+            // 8. Contour chromé biseauté
+            drawRoundRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(
+                        BattleColors.CinemaChrome,
+                        BattleColors.CinemaSilverDark,
+                        BattleColors.CinemaSilver,
+                    ),
+                ),
+                topLeft = Offset(bodyLeft, bodyTop),
+                size = Size(bodyWidth, bodyHeight),
+                cornerRadius = CornerRadius(bodyRadius, bodyRadius),
+                style = Stroke(width = 1.5.dp.toPx()),
+            )
+
+            // 9. Texte « Clap! » centré sur la zone visible de l'ardoise, sous le bras fixe
+            drawClapText(label, w / 2f, (panelTop + panelTop + panelSize.height) / 2f)
+
+            // 10. Bras inférieur fixe de la charnière
+            drawStripedBar(
+                left = bodyLeft,
+                top = bodyTop,
+                width = bodyWidth,
+                height = barHeight,
+                stripeCount = 5,
+            )
+
+            // 11. Bras supérieur articulé : l'angle suit le cycle d'idle
+            rotate(
+                degrees = armAngle,
+                pivot = Offset(bodyLeft + 4.dp.toPx(), bodyTop + barHeight / 2f),
             ) {
-                // 2. Ombre au sol, en trois couches pour un bord doux
-                for (k in 0 until 3) {
-                    val grow = k * 2.dp.toPx()
-                    drawOval(
-                        color = Color.Black.copy(alpha = 0.16f),
-                        topLeft = Offset(bodyLeft + 6.dp.toPx() - grow, bodyBottom + depth - 3.dp.toPx() - grow / 2f),
-                        size = Size(bodyWidth - 12.dp.toPx() + 2f * grow, 6.dp.toPx() + grow),
-                    )
-                }
-
-                // 3. Épaisseur du corps : la tranche sombre visible sous la face avant
-                drawRoundRect(
-                    color = Color(0xFF02070A),
-                    topLeft = Offset(bodyLeft, bodyTop + depth),
-                    size = Size(bodyWidth, bodyHeight),
-                    cornerRadius = CornerRadius(bodyRadius, bodyRadius),
-                )
-
-                // 4. Face avant : dégradé métallique sombre
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            BattleColors.CinemaPetrolLight,
-                            BattleColors.CinemaPetrol,
-                            Color(0xFF040A0E),
-                        ),
-                        startY = bodyTop,
-                        endY = bodyBottom,
-                    ),
-                    topLeft = Offset(bodyLeft, bodyTop),
-                    size = Size(bodyWidth, bodyHeight),
-                    cornerRadius = CornerRadius(bodyRadius, bodyRadius),
-                )
-
-                // 5. Ardoise en creux sous le bras fixe, avec un liseré fin
-                val inset = 3.5.dp.toPx()
-                val panelTop = bodyTop + barHeight
-                val panelSize = Size(bodyWidth - 2f * inset, bodyBottom - inset - panelTop)
-                drawRoundRect(
-                    color = Color.Black.copy(alpha = 0.4f),
-                    topLeft = Offset(bodyLeft + inset, panelTop),
-                    size = panelSize,
-                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                )
-                drawRoundRect(
-                    color = BattleColors.CinemaChrome.copy(alpha = 0.25f),
-                    topLeft = Offset(bodyLeft + inset, panelTop),
-                    size = panelSize,
-                    cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-
-                // 6. Reflet diagonal permanent sur la face avant
-                drawRoundRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
-                        start = Offset(bodyLeft, bodyTop),
-                        end = Offset(bodyLeft + bodyWidth * 0.7f, bodyTop + bodyHeight * 0.7f),
-                    ),
-                    topLeft = Offset(bodyLeft, bodyTop),
-                    size = Size(bodyWidth, bodyHeight),
-                    cornerRadius = CornerRadius(bodyRadius, bodyRadius),
-                )
-
-                // 7. Éclat qui balaie la face avant juste après le claquement
-                val glint = (ms - 2480f) / 620f
-                if (glint in 0f..1f) {
-                    val band = bodyWidth * 0.45f
-                    val x0 = bodyLeft - band + (bodyWidth + band) * glint
-                    drawRoundRect(
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, Color.White.copy(alpha = 0.3f), Color.Transparent),
-                            start = Offset(x0, bodyTop),
-                            end = Offset(x0 + band, bodyTop + band * 0.6f),
-                        ),
-                        topLeft = Offset(bodyLeft, bodyTop),
-                        size = Size(bodyWidth, bodyHeight),
-                        cornerRadius = CornerRadius(bodyRadius, bodyRadius),
-                    )
-                }
-
-                // 8. Contour chromé biseauté
-                drawRoundRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            BattleColors.CinemaChrome,
-                            BattleColors.CinemaSilverDark,
-                            BattleColors.CinemaSilver,
-                        ),
-                    ),
-                    topLeft = Offset(bodyLeft, bodyTop),
-                    size = Size(bodyWidth, bodyHeight),
-                    cornerRadius = CornerRadius(bodyRadius, bodyRadius),
-                    style = Stroke(width = 1.5.dp.toPx()),
-                )
-
-                // 9. Texte « Clap! » centré sur la zone visible de l'ardoise, sous le bras fixe
-                drawClapText(label, w / 2f, (panelTop + panelTop + panelSize.height) / 2f)
-
-                // 10. Bras inférieur fixe de la charnière
                 drawStripedBar(
                     left = bodyLeft,
-                    top = bodyTop,
+                    top = bodyTop - barHeight * 0.95f,
                     width = bodyWidth,
                     height = barHeight,
                     stripeCount = 5,
                 )
-
-                // 11. Bras supérieur articulé : l'angle suit le cycle d'idle
-                rotate(
-                    degrees = armAngle,
-                    pivot = Offset(bodyLeft + 4.dp.toPx(), bodyTop + barHeight / 2f),
-                ) {
-                    drawStripedBar(
-                        left = bodyLeft,
-                        top = bodyTop - barHeight * 0.95f,
-                        width = bodyWidth,
-                        height = barHeight,
-                        stripeCount = 5,
-                    )
-                }
-
-                // 12. Vis / Pivot métallique en haut à gauche
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.White, BattleColors.CinemaSilver, Color.Black),
-                        center = Offset(bodyLeft + 5.dp.toPx(), bodyTop + 1.dp.toPx()),
-                        radius = 3.5.dp.toPx(),
-                    ),
-                    radius = 3.2.dp.toPx(),
-                    center = Offset(bodyLeft + 5.dp.toPx(), bodyTop + 1.dp.toPx()),
-                )
             }
+
+            // 12. Vis / Pivot métallique en haut à gauche
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White, BattleColors.CinemaSilver, Color.Black),
+                    center = Offset(bodyLeft + 5.dp.toPx(), bodyTop + 1.dp.toPx()),
+                    radius = 3.5.dp.toPx(),
+                ),
+                radius = 3.2.dp.toPx(),
+                center = Offset(bodyLeft + 5.dp.toPx(), bodyTop + 1.dp.toPx()),
+            )
 
             // 13. Particules qui passent devant le clap
             drawSparkleLayer(sparkleShader, sparkleBrush, time, front = true, gain = sparkleGain)

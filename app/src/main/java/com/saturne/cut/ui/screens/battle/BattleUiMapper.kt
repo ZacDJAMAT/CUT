@@ -322,6 +322,7 @@ private fun seatedDetail(state: BattleState, config: BattleConfig, room: RoomSta
                 return CardDetailUi(
                     face, year, atkBase = 0, atkBonus = 0,
                     bonusLines = listOf("FLOP : la carte garde sa place mais ne compte plus (ATK 0, PV 0)."),
+                    baseFace = handFace(seat.card),
                 )
             }
             val lines = ArrayList<String>()
@@ -341,7 +342,7 @@ private fun seatedDetail(state: BattleState, config: BattleConfig, room: RoomSta
             val pvBonus = pv[idx] - def.pv
             if (atkBonus - fromActors > 0) lines += "Salle ${info.cinemaName} : +${atkBonus - fromActors} ATK"
             if (pvBonus - fromDirectors > 0) lines += "Salle ${info.cinemaName} : +${pvBonus - fromDirectors} PV"
-            CardDetailUi(face, year, atkBase = def.atk, atkBonus = atkBonus, pvBase = def.pv, bonusLines = lines, castingLinks = links)
+            CardDetailUi(face, year, atkBase = def.atk, atkBonus = atkBonus, pvBase = def.pv, bonusLines = lines, castingLinks = links, baseFace = handFace(seat.card))
         }
         is PersonDef -> {
             val lines = ArrayList<String>()
@@ -360,7 +361,7 @@ private fun seatedDetail(state: BattleState, config: BattleConfig, room: RoomSta
             val links = def.castingLinks.map { id ->
                 castingLink(id)
             }
-            CardDetailUi(face, year, atkBase = def.bonus, atkBonus = 0, bonusLines = lines, castingLinks = links)
+            CardDetailUi(face, year, atkBase = def.bonus, atkBonus = 0, bonusLines = lines, castingLinks = links, baseFace = handFace(seat.card))
         }
     }
 }

@@ -88,21 +88,8 @@ fun CardDetailContent(detail: CardDetailUi, modifier: Modifier = Modifier) {
  * Seule la fiche la transforme : la carte du plateau et de la main gardent leurs valeurs.
  */
 private fun CardDetailUi.displayFace(showBase: Boolean): CardFaceUi {
-    val f = face
-    val bonus = f.personBonus
-    if (showBase) {
-        return f.copy(
-            atk = if (f.isPerson) bonus?.amount ?: f.atk else atkBase,
-            atkBase = if (f.isPerson) bonus?.amount ?: f.atk else atkBase,
-            pv = (pvBase - f.damage).coerceAtLeast(0),
-            pvMax = pvBase,
-            pvBase = pvBase,
-            cost = f.costBase,
-            personBonus = bonus?.copy(multiplier = 1),
-        )
-    }
-    // Pastille du réalisateur : affiche le bonus total (base × multiplicateur) et non la seule base
-    return f.copy(personBonus = bonus?.let { it.copy(amount = if (it.active) it.amount * it.multiplier else 0, multiplier = 1) })
+    // Totale : la carte calcule le bonus (base × multiplicateur) face à la base, comme sur le plateau
+    return if (showBase) baseFace else face
 }
 
 @Composable

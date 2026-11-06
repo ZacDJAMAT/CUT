@@ -25,7 +25,7 @@ class BattleTestViewModelTest {
         assertEquals(1, ui.turn)
         assertEquals(3, ui.rooms.size)
         assertTrue(ui.hand.isNotEmpty())
-        assertEquals("Palier 1", ui.playerName)
+        assertEquals("Batman", ui.playerName)
         assertEquals(RealDecks.all.map { it.name }, ui.decks.map { it.name })
         assertTrue(ui.hand.all { it.title.isNotBlank() && !it.title.startsWith("Carte") })
     }
@@ -105,11 +105,11 @@ class BattleTestViewModelTest {
         vm.onNewGame(11)
         vm.onTurnAnnounced()
         vm.onDropCard(vm.affordable().id, 0)
-        vm.onSelectPlayerDeck("palier-1")
+        vm.onSelectPlayerDeck("batman")
         assertEquals(1, vm.uiState.value.pendingCount)         // inchangé
         vm.onSelectPlayerDeck("series")
         assertEquals(0, vm.uiState.value.pendingCount)         // vraie relance
-        assertEquals("Séries", vm.uiState.value.playerName)
+        assertEquals("Petit écran", vm.uiState.value.playerName)
     }
 
     @Test

@@ -389,11 +389,13 @@ fun BattleCard(
             // - Acteur : bonus ATK en ambre (ATK avec isPerson = true)
             // - Film / Série : ATK en ambre
             if (card.kind == CardKind.DIRECTOR) {
-                val bonus = card.personBonus?.amount ?: card.atk
+                // Bonus total (base × multiplicateur) : il double au dernier jour et la pastille le montre, en vert au-dessus de la base
+                val bonus = card.personBonus?.let { if (it.active) it.amount * it.multiplier else 0 } ?: card.atk
                 StatBadge(
                     kind = StatKind.PV,
                     value = bonus,
                     plus = true,
+                    textColor = personStatColor(card.personBonus, bonus),
                     size = m.atkBadge,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -405,7 +407,7 @@ fun BattleCard(
                     kind = StatKind.ATK,
                     value = card.atk,
                     plus = card.isPerson,
-                    textColor = statTextColor(card.atk, card.atkBase),
+                    textColor = if (card.isPerson) personStatColor(card.personBonus, card.atk) else statTextColor(card.atk, card.atkBase),
                     size = m.atkBadge,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -430,6 +432,10 @@ fun BattleCard(
         }
     }
 }
+
+/** Couleur d'une stat de personne : vert si elle dépasse sa valeur d'origine (bonus multiplié), rouge si elle est en dessous (Film Muet), blanc sinon. */
+private fun personStatColor(bonus: PersonBonusUi?, value: Int): Color =
+    if (bonus == null) Color.White else statTextColor(value, bonus.amount)
 
 /** Angle maximal d'inclinaison d'une pastille, atteint dans les coins de la carte. */
 private const val TILT_DEGREES = 16f

@@ -144,7 +144,14 @@ fun BattleContent(
     var clapCenter by remember { mutableStateOf(Offset.Unspecified) }
     val haptic = LocalHapticFeedback.current
     val shake = rememberClapShake(clapBurst, motion)
-    val announcement = rememberTurnAnnouncement(state, motion, actions.onTurnAnnounced)
+    // Dernier tour annoncé : le bouton ACTION n'affiche le nouveau numéro qu'une fois le ticket du tour passé
+    var announcedTurn by rememberSaveable { mutableIntStateOf(0) }
+    // Nouvelle partie (le tour repart de 1) : le numéro repasse tout de suite à 0, sans attendre l'annonce
+    val shownTurn = if (state.turn < announcedTurn) 0 else announcedTurn
+    val announcement = rememberTurnAnnouncement(state, motion) {
+        announcedTurn = state.turn
+        actions.onTurnAnnounced()
+    }
     // Annonce de fin (2 s, passable d'un toucher) puis panneau ; une nouvelle fin rejoue l'annonce
     val end = state.endGame
     var introDone by remember(end) { mutableStateOf(false) }
@@ -246,7 +253,12 @@ fun BattleContent(
                         if (interactive && selected != null && actions.canPlace(selected, room)) actions.onPlaceInRoom(room) else roomInfo = room
                     },
                     onRoomLongClick = { roomInfo = it },
-                    onCardLongClick = { actions.onShowDetail(it.id) },
+                    onLaneClick = { room ->
+                        // Toucher le couloir d'une salle ne fait que poser la carte sélectionnée ; l'information passe par la stèle
+                        val selected = state.selectedCardId
+                        if (interactive && selected != null && actions.canPlace(selected, room)) actions.onPlaceInRoom(room)
+                    },
+                    onCardClick = { actions.onShowDetail(it.id) },
                     onCardUndo = { actions.onUndoCard(it) },
                     onBoardCenter = { boardCenterY = it },
                     combat = combat,
@@ -256,7 +268,7 @@ fun BattleContent(
 
                 // Main puis barre du bas en colonne : jamais l'une par-dessus l'autre
                 HandArea(state, dropState, density, actions, showEndMessage = endPanelShown)
-                if (!endPanelShown) BottomBar(state, compact, tight, turnClockRunning, confirmAbandon = { confirmAbandon = true }, actions)
+                if (!endPanelShown) BottomBar(state, shownTurn, compact, tight, turnClockRunning, confirmAbandon = { confirmAbandon = true }, actions)
             }
         }
 

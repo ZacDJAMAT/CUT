@@ -11,6 +11,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -146,7 +147,9 @@ fun RoomTile(
     attack: RoomAttack = RoomAttack.NONE,
     onClick: () -> Unit = {},
     onLongClick: () -> Unit = {},
-    onCardLongClick: (CardFaceUi) -> Unit = {},
+    /** Toucher la salle hors de la stèle (carte sélectionnée) : pose la carte, sinon ne fait rien. */
+    onLaneClick: () -> Unit = {},
+    onCardClick: (CardFaceUi) -> Unit = {},
     onCardUndo: (String) -> Unit = {},
 ) {
     val motion = rememberMotionEnabled()
@@ -165,6 +168,8 @@ fun RoomTile(
     BoxWithConstraints(
         modifier = modifier
             .semantics { contentDescription = description }
+            // Toucher la salle hors stèle et hors carte : pose la carte sélectionnée. Les cartes et la stèle captent leurs propres touchers.
+            .then(if (targetable) Modifier.clickable(indication = null, interactionSource = null, onClick = onLaneClick) else Modifier)
             .padding(horizontal = 2.dp)
             // La salle zoomée passe au-dessus de ses voisines
             .zIndex(if (focus == RoomFocus.ACTIVE) 1f else 0f)
@@ -258,8 +263,7 @@ fun RoomTile(
                 slotW = slotW,
                 showSlots = false,
                 mirrored = true,
-                onCardClick = onClick,
-                onCardLongClick = onCardLongClick,
+                onCardClick = onCardClick,
             )
 
             // 2. Totem Central 3D de la Salle avec scores incrustés au sommet et à la base
@@ -284,8 +288,7 @@ fun RoomTile(
                 slots = room.mySlots,
                 slotW = slotW,
                 showSlots = hover == DragHover.VALID,
-                onCardClick = onClick,
-                onCardLongClick = onCardLongClick,
+                onCardClick = onCardClick,
                 onCardUndo = onCardUndo,
             )
         }
@@ -671,8 +674,7 @@ private fun SlotGrid(
     slots: List<CardFaceUi?>,
     slotW: Dp,
     showSlots: Boolean,
-    onCardClick: () -> Unit,
-    onCardLongClick: (CardFaceUi) -> Unit,
+    onCardClick: (CardFaceUi) -> Unit,
     onCardUndo: ((String) -> Unit)? = null,
     mirrored: Boolean = false,
 ) {
@@ -705,12 +707,9 @@ private fun SlotGrid(
                                             },
                                         )
                                     }
-                                    .cardClickable(
-                                        onClick = { onCardUndo(card.id) },
-                                        onLong = { onCardLongClick(card) },
-                                    )
+                                    .cardClickable { onCardUndo(card.id) }
                             } else {
-                                Modifier.cardClickable(onCardClick) { onCardLongClick(card) }
+                                Modifier.cardClickable { onCardClick(card) }
                             }
                             BattleCard(
                                 card = card,
@@ -742,9 +741,9 @@ private fun Modifier.slotJitter(cardId: String): Modifier {
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.cardClickable(onClick: () -> Unit, onLong: () -> Unit): Modifier =
-    this.combinedClickable(onClick = onClick, onLongClick = onLong, onLongClickLabel = "Voir la carte")
+/** Toucher une carte ouvre sa fiche (les cartes en attente, elles, se retirent au toucher : voir SlotGrid). */
+private fun Modifier.cardClickable(onClick: () -> Unit): Modifier =
+    this.clickable(role = Role.Button, onClickLabel = "Voir la carte", onClick = onClick)
 
 /** Shader AGSL : anneau d'or qui se propage, halo qui s'éteint et rayons tournants. Android 13+ uniquement. */
 private const val PlacementGlowSkSL = """

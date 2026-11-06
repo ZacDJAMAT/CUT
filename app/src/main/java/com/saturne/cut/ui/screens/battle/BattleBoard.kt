@@ -40,7 +40,8 @@ internal fun RoomsRow(
     interactive: Boolean,
     onRoomClick: (Int) -> Unit,
     onRoomLongClick: (Int) -> Unit,
-    onCardLongClick: (CardFaceUi) -> Unit,
+    onLaneClick: (Int) -> Unit,
+    onCardClick: (CardFaceUi) -> Unit,
     onCardUndo: (String) -> Unit,
     /** Reçoit la hauteur (en px, repère de la fenêtre) du centre de la rangée, sur lequel est centré le plateau en fond. */
     onBoardCenter: (Float) -> Unit,
@@ -84,7 +85,8 @@ internal fun RoomsRow(
                         density = density,
                         onClick = { onRoomClick(room.index) },
                         onLongClick = { onRoomLongClick(room.index) },
-                        onCardLongClick = onCardLongClick,
+                        onLaneClick = { onLaneClick(room.index) },
+                        onCardClick = onCardClick,
                         onCardUndo = onCardUndo,
                     )
                 }

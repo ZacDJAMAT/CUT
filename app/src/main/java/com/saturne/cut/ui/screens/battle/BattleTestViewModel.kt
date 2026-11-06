@@ -41,8 +41,9 @@ class BattleTestViewModel(
     private var errorText: String? = null
     private var isResolving = false
     private var motionEnabled = true
-    private var playerDeckId = decks.firstOrNull { it.id == "palier-1" }?.id ?: decks.first().id
-    private var opponentDeckId = decks.firstOrNull { it.id == "courbe-complete" }?.id ?: decks.last().id
+    private var playerDeckId = decks.first().id
+    /** L'IA tire au hasard un de ces decks à chaque nouvelle partie (voir [onNewGame]). */
+    private var opponentDeckId = decks.random().id
     /** Résolution en cours : annulée si on relance une partie, pour ne jamais appliquer un tour périmé. */
     private var resolveJob: Job? = null
     private var engineState: BattleState
@@ -248,9 +249,16 @@ class BattleTestViewModel(
 
     // --- Parties et decks ------------------------------------------------------------------
 
+    /** Nouvelle partie : l'IA tire au hasard son deck, puis la partie repart de zéro. */
     fun onNewGame(newSeed: Long = Random.nextLong(1, 1_000_000)) {
+        opponentDeckId = decks.random().id
+        restart(newSeed)
+    }
+
+    private fun restart(newSeed: Long) {
         resolveJob?.cancel()
         resolveJob = null
+        posterPaths = emptyList()
         seed = newSeed
         aiRandom = Random(newSeed * 31 + 2)
         val started = startGame()
@@ -269,21 +277,19 @@ class BattleTestViewModel(
     }
 
     /** « Rejouer » : même graine, donc mêmes salles, mêmes pioches et même IA. */
-    fun onReplaySameSeed() = onNewGame(seed)
+    fun onReplaySameSeed() = restart(seed)
 
     /** Changer de deck relance la partie ; choisir le deck déjà actif ne fait rien. */
     fun onSelectPlayerDeck(id: String) {
         if (id == playerDeckId || decks.none { it.id == id }) return
         playerDeckId = id
-        posterPaths = emptyList()
-        onNewGame()
+        restart(Random.nextLong(1, 1_000_000))
     }
 
     fun onSelectOpponentDeck(id: String) {
         if (id == opponentDeckId || decks.none { it.id == id }) return
         opponentDeckId = id
-        posterPaths = emptyList()
-        onNewGame()
+        restart(Random.nextLong(1, 1_000_000))
     }
 
     private fun publish() {

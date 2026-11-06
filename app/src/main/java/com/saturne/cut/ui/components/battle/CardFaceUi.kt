@@ -58,6 +58,8 @@ data class CardDetailUi(
     /** Ex. « Multiplicateur ×2 (dernier jour) », « Lien de casting : Nolan → Inception ». */
     val bonusLines: List<String> = emptyList(),
     val castingLinks: List<CastingLinkUi> = emptyList(),
+    /** Carte de base, sans dégâts ni bonus ni malus de salle : affichée quand on demande la carte initiale. */
+    val baseFace: CardFaceUi = face,
 )
 
 enum class CardSize(val widthDp: Float, val heightDp: Float) {

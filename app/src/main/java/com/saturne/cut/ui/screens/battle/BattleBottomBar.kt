@@ -22,6 +22,8 @@ import com.saturne.cut.ui.components.battle.EnergyOrb
 @Composable
 internal fun BottomBar(
     state: BattleTestUiState,
+    /** Tour affiché dans le bouton ACTION : celui dont l'annonce est passée. */
+    shownTurn: Int,
     compact: Boolean,
     tight: Boolean,
     turnClockRunning: Boolean,
@@ -54,7 +56,7 @@ internal fun BottomBar(
         EndTurnButton(
             onClick = actions.onEndTurn,
             enabled = !state.isResolving && !state.isFinished,
-            turn = maxOf(state.turn, 1),
+            turn = maxOf(shownTurn, 1),
             maxTurns = state.maxTurns,
             progress = clock.fraction,
             urgent = clock.urgent.value,

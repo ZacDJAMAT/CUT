@@ -123,7 +123,7 @@ enum class DragHover { NONE, VALID, INVALID }
 enum class RoomFocus { NONE, ACTIVE, DIMMED }
 
 /** Agrandissement de la salle qui se bat (1,0 = taille normale). */
-private const val ACTIVE_ROOM_ZOOM = 1.10f
+internal const val ACTIVE_ROOM_ZOOM = 1.10f
 
 /** Qui attaque à cet instant dans la salle en cours : l'adversaire (vers nos cartes) ou nous (vers les siennes). */
 enum class RoomAttack { NONE, THEIRS, MINE }

@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
+import com.saturne.cut.ui.components.battle.ACTIVE_ROOM_ZOOM
 import com.saturne.cut.ui.components.battle.BattleDensity
 import com.saturne.cut.ui.components.battle.BattleDropState
 import com.saturne.cut.ui.components.battle.CardFaceUi
@@ -50,7 +51,10 @@ internal fun RoomsRow(
     BoxWithConstraints(modifier) {
         // Marge haute et basse toujours présentes : les cartes ne touchent ni la barre du haut ni la main
         val margin = roomsVerticalMarginDp(density)
-        val zoneTile = maxHeight.value - 2f * margin
+        // Place réservée au zoom de la salle en cours : la rangée la clippe, elle ne doit jamais rogner ses cartes ni son tapis
+        val zoomHeadroom = (maxHeight.value - 2f * margin) * (ACTIVE_ROOM_ZOOM - 1f) / 2f
+        val edge = margin + zoomHeadroom
+        val zoneTile = maxHeight.value - 2f * edge
         // Hauteur naturelle des salles, réduite seulement si la zone manque de place (voir roomFit)
         val fit = roomFit(zoneTile, roomColumnWidthDp(maxWidth.value, state.rooms.size), roomStelaGapDp(density))
         val tileHeight = minOf(zoneTile, roomContentHeightDp(fit))
@@ -60,8 +64,8 @@ internal fun RoomsRow(
                     onBoardCenter(coords.positionInRoot().y + coords.size.height / 2f)
                 }
                 .fillMaxWidth()
-                .height((tileHeight + 2f * margin).dp)
-                .padding(horizontal = 6.dp, vertical = margin.dp),
+                .height((tileHeight + 2f * edge).dp)
+                .padding(horizontal = 6.dp, vertical = edge.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             state.rooms.forEach { room ->

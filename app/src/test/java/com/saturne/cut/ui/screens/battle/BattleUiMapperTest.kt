@@ -299,7 +299,7 @@ class BattleUiMapperTest {
         assertEquals(8, d.face.atk)
         val line = d.bonusLines.single { it.contains("Marion") }
         assertTrue(line, line.contains("×3") && line.contains("lien de casting") && line.contains("dernier jour") && line.contains("+6 ATK"))
-        assertTrue(d.castingLinks.single(), d.castingLinks.single().contains("Marion"))
+        assertTrue(d.castingLinks.single().title, d.castingLinks.single().title.contains("Marion"))
     }
 
     @Test
@@ -325,7 +325,7 @@ class BattleUiMapperTest {
         val d = detail(s, id = 1)!!
         assertTrue(d.bonusLines.single(), d.bonusLines.single().contains("×2") && d.bonusLines.single().contains("+6 PV"))
         assertEquals(2, d.castingLinks.size)
-        assertTrue(d.castingLinks.first { it.startsWith("f") }.contains("présent dans cette salle"))
+        assertEquals(listOf("f", "autre"), d.castingLinks.map { it.title })
     }
 
     @Test

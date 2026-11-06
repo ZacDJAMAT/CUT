@@ -7,6 +7,7 @@ import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardDetailUi
+import com.saturne.cut.ui.components.battle.CastingLinkUi
 import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.CardStatus
 import com.saturne.cut.ui.components.battle.HandBonusUi
@@ -252,6 +253,9 @@ private fun statLabel(kind: CardKind) = if (kind == CardKind.ACTOR) "ATK" else "
 /** Titre d'une œuvre liée par un lien de casting (id du catalogue vers titre réel). */
 private fun linkTitle(id: String): String = CardVisuals.find(id)?.title ?: id
 
+/** Lien de casting vers l'œuvre ou la personne [id] : titre, affiche et type (Film, Série, Acteur, Réalisateur). */
+private fun castingLink(id: String) = CastingLinkUi(linkTitle(id), CardVisuals.find(id)?.imagePath, CardVisuals.find(id)?.kind?.label.orEmpty())
+
 /**
  * Fiche d'une carte : en main, posée (en attente ou résolue), de l'un ou l'autre camp. null si la carte est inconnue.
  * ATK = base + bonus, PV = max − dégâts, multiplicateurs détaillés personne par personne.
@@ -285,7 +289,7 @@ private fun handDetail(card: CardInstance, config: BattleConfig): CardDetailUi {
                 "Posée dans une salle : +${def.bonus} ${statLabel(def.kind)} de base à tous vos films et séries de cette salle.",
                 "Multiplicateur : ×1 de base, +1 avec un vrai lien de casting, +1 au dernier jour, ×${config.maxPersonMultiplier} au maximum.",
             ),
-            castingLinks = def.castingLinks.map { "${linkTitle(it)} : lien de casting réel" },
+            castingLinks = def.castingLinks.map { castingLink(it) },
         )
     }
 }
@@ -321,7 +325,7 @@ private fun seatedDetail(state: BattleState, config: BattleConfig, room: RoomSta
                 )
             }
             val lines = ArrayList<String>()
-            val links = ArrayList<String>()
+            val links = ArrayList<CastingLinkUi>()
             var fromActors = 0
             var fromDirectors = 0
             if (silent && seats.any { it.card.def is PersonDef }) lines += "Film Muet : les bonus des personnes sont désactivés dans cette salle."
@@ -331,13 +335,13 @@ private fun seatedDetail(state: BattleState, config: BattleConfig, room: RoomSta
                 val gain = p.bonus * m
                 if (p.kind == CardKind.ACTOR) fromActors += gain else fromDirectors += gain
                 lines += "${displayName(p)} (${roleLabel(p.kind)}) : +${p.bonus} ${statLabel(p.kind)} ${explain(p, def)} = +$gain ${statLabel(p.kind)}"
-                if (def.id in p.castingLinks) links += "${displayName(p)} (${roleLabel(p.kind)}) : lien de casting réel avec ce film"
+                if (def.id in p.castingLinks) links += CastingLinkUi(displayName(p), CardVisuals.find(p.id)?.imagePath, roleLabel(p.kind).replaceFirstChar { it.uppercase() })
             }
             val atkBonus = atk[idx] - def.atk
             val pvBonus = pv[idx] - def.pv
             if (atkBonus - fromActors > 0) lines += "Salle ${info.cinemaName} : +${atkBonus - fromActors} ATK"
             if (pvBonus - fromDirectors > 0) lines += "Salle ${info.cinemaName} : +${pvBonus - fromDirectors} PV"
-            CardDetailUi(face, year, atkBase = def.atk, atkBonus = atkBonus, bonusLines = lines, castingLinks = links)
+            CardDetailUi(face, year, atkBase = def.atk, atkBonus = atkBonus, pvBase = def.pv, bonusLines = lines, castingLinks = links)
         }
         is PersonDef -> {
             val lines = ArrayList<String>()
@@ -353,9 +357,8 @@ private fun seatedDetail(state: BattleState, config: BattleConfig, room: RoomSta
                     lines += "${displayName(f)} : ${explain(def, f)} = +${def.bonus * m} ${statLabel(def.kind)}"
                 }
             }
-            val present = seats.mapTo(HashSet()) { it.card.def.id }
             val links = def.castingLinks.map { id ->
-                "${linkTitle(id)} : lien de casting réel" + if (id in present) " (présent dans cette salle)" else ""
+                castingLink(id)
             }
             CardDetailUi(face, year, atkBase = def.bonus, atkBonus = 0, bonusLines = lines, castingLinks = links)
         }

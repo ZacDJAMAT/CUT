@@ -60,6 +60,7 @@ internal fun BottomBar(
             maxTurns = state.maxTurns,
             progress = clock.fraction,
             urgent = clock.urgent.value,
+            pulse = clock.pulsing.value,
             modifier = Modifier.weight(1f),
         )
     }

@@ -16,13 +16,17 @@ internal const val TURN_LIMIT_MILLIS = 60_000L
 /** En dessous de ce temps restant, le bouton « ACTION ! » clignote en rouge. */
 internal const val TURN_URGENT_MILLIS = 10_000L
 
+/** En dessous de ce temps restant, le bouton « ACTION ! » pulse en taille. */
+internal const val TURN_PULSE_MILLIS = 5_000L
+
 /**
  * Chrono d'un tour. [fraction] (de 1 à 0) n'est lu qu'à la phase de dessin, donc le décompte ne recompose rien ;
- * [urgent] ne change qu'une fois, à 10 s de la fin.
+ * [urgent] ne change qu'une fois, à 10 s de la fin, [pulsing] à 5 s. Les deux s'éteignent à zéro : le bouton revient à sa couleur d'origine.
  */
 internal class TurnClock(private val remaining: MutableLongState) {
     val fraction: () -> Float = { remaining.longValue / TURN_LIMIT_MILLIS.toFloat() }
-    val urgent: State<Boolean> = derivedStateOf { remaining.longValue <= TURN_URGENT_MILLIS }
+    val urgent: State<Boolean> = derivedStateOf { remaining.longValue in 1L..TURN_URGENT_MILLIS }
+    val pulsing: State<Boolean> = derivedStateOf { remaining.longValue in 1L..TURN_PULSE_MILLIS }
 
     /** Décompte image par image jusqu'à zéro, puis [onExpire]. Annulé en pause : le temps restant est gardé. */
     suspend fun tick(onExpire: () -> Unit) {

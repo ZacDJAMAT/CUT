@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.components.battle
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -60,6 +62,8 @@ fun SlantedButton(
     progress: (() -> Float)? = null,
     /** Clignote en rouge (urgence). */
     urgent: Boolean = false,
+    /** Pulse en taille (le temps presse). */
+    pulse: Boolean = false,
 ) {
     val motion = rememberMotionEnabled()
     val slantPx = with(LocalDensity.current) { 20.dp.toPx() }
@@ -91,12 +95,15 @@ fun SlantedButton(
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 0.94f else 1f, tween(if (motion) 80 else 0), label = "press")
+    // Battement de taille : lu au dessin (pas de recomposition à chaque image), absent hors de la fenêtre de pulsation
+    val heartbeat: State<Float>? = if (pulse && motion) rememberHeartbeat() else null
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 52.dp, minWidth = 52.dp)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                val beat = heartbeat?.value ?: 1f
+                scaleX = scale * beat
+                scaleY = scale * beat
                 rotationY = if (leaning) 8f else -8f // Effet 3D isométrique orienté vers l'écran
                 cameraDistance = 16f * density
             }
@@ -118,6 +125,21 @@ fun SlantedButton(
             }
         }
     }
+}
+
+/** Battement de taille (1 → 1,06 → 1) une fois par seconde, pour le temps qui presse. */
+@Composable
+private fun rememberHeartbeat(): State<Float> {
+    val transition = rememberInfiniteTransition(label = "heartbeat")
+    return transition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.06f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 500, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "heartbeat",
+    )
 }
 
 /** Pulse rouge une fois par seconde (montée douce, retour doux) par-dessus le dégradé, pour signaler le temps qui presse. */
@@ -147,7 +169,10 @@ private fun BoxScope.TurnLightening(remaining: () -> Float) {
         Modifier
             .matchParentSize()
             .graphicsLayer {
-                scaleX = 1f - remaining()
+                // Au zéro, le voile disparaît : le bouton revient à sa couleur d'origine
+                val left = remaining()
+                scaleX = 1f - left
+                alpha = if (left > 0f) 1f else 0f
                 transformOrigin = TransformOrigin(0f, 0.5f)
             }
             .background(Color.White.copy(alpha = 0.3f)),
@@ -164,13 +189,13 @@ private fun OutlinedLabel(
     Box(contentAlignment = Alignment.Center) {
         // Contour noir
         Text(
-            text, color = Color.Black, fontSize = fontSize, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+            text, color = Color.Black, fontSize = fontSize, lineHeight = fontSize, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
             style = TextStyle(drawStyle = Stroke(width = 4f, join = StrokeJoin.Round)),
         )
         // Texte rempli
         Text(
-            text, color = fill, fontSize = fontSize, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+            text, color = fill, fontSize = fontSize, lineHeight = fontSize, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
         )
     }
@@ -191,6 +216,7 @@ fun EndTurnButton(
     maxTurns: Int = 6,
     progress: (() -> Float)? = null,
     urgent: Boolean = false,
+    pulse: Boolean = false,
 ) {
     SlantedButton(
         text = "ACTION !",
@@ -202,6 +228,7 @@ fun EndTurnButton(
         leaning = false,
         progress = progress,
         urgent = urgent,
+        pulse = pulse,
     )
 }
 

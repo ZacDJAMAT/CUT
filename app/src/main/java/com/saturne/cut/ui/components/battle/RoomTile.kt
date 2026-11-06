@@ -377,7 +377,7 @@ private fun CentralRoomStela(
 
                     Text(
                         text = description,
-                        color = BattleColors.CinemaAmberGlow,
+                        color = Color.White,
                         fontSize = fit.descriptionSp.sp,
                         lineHeight = fit.descriptionLineHeightSp.sp,
                         fontWeight = FontWeight.Bold,
@@ -507,7 +507,7 @@ private fun rememberStelaTextFit(
     }
 }
 
-/** Titre blanc à contour noir, sur une seule ligne, lisible sur toutes les couleurs de salle. */
+/** Titre doré à contour noir, sur une seule ligne, lisible sur toutes les couleurs de salle. */
 @Composable
 private fun OutlinedStelaTitle(text: String, sizeSp: Float, modifier: Modifier = Modifier) {
     val style = stelaTitleStyle(sizeSp)
@@ -523,7 +523,7 @@ private fun OutlinedStelaTitle(text: String, sizeSp: Float, modifier: Modifier =
         Text(
             text = text,
             style = style,
-            color = Color.White,
+            color = BattleColors.Gold,
             maxLines = 1,
             softWrap = false,
         )

@@ -242,6 +242,8 @@ fun BattleContent(
                 }
 
                 val interactive = !state.isResolving && !state.isFinished
+                // Le chrono du tour ne court que pendant que le joueur joue : pas pendant une annonce, un déroulé ou une fenêtre ouverte
+                val turnClockRunning = interactive && announcement == null && tutorial == TutorialMode.NONE && state.detail == null && !confirmAbandon
                 RoomsRow(
                     state, dropState, density, interactive,
                     onRoomClick = { room ->
@@ -260,7 +262,7 @@ fun BattleContent(
 
                 // Main puis barre du bas en colonne : jamais l'une par-dessus l'autre
                 HandArea(state, dropState, density, actions)
-                BottomBar(state, compact, tight, confirmAbandon = { confirmAbandon = true }, actions)
+                BottomBar(state, compact, tight, turnClockRunning, confirmAbandon = { confirmAbandon = true }, actions)
             }
         }
 

@@ -15,9 +15,20 @@ import com.saturne.cut.ui.components.battle.BattleLayout
 import com.saturne.cut.ui.components.battle.EndTurnButton
 import com.saturne.cut.ui.components.battle.EnergyOrb
 
-/** Barre du bas : abandon, orbe d'énergie, puis « Fin de tour » (bloqué pendant que les salles se battent). */
+/**
+ * Barre du bas : abandon, orbe d'énergie, puis « Fin de tour » (bloqué pendant que les salles se battent).
+ * Le chrono du tour ne tourne que si [turnClockRunning] ; à zéro, le tour se termine tout seul avec les cartes posées.
+ */
 @Composable
-internal fun BottomBar(state: BattleTestUiState, compact: Boolean, tight: Boolean, confirmAbandon: () -> Unit, actions: BattleActions) {
+internal fun BottomBar(
+    state: BattleTestUiState,
+    compact: Boolean,
+    tight: Boolean,
+    turnClockRunning: Boolean,
+    confirmAbandon: () -> Unit,
+    actions: BattleActions,
+) {
+    val clock = rememberTurnClock(key = state.seed to state.turn, running = turnClockRunning, onExpire = actions.onEndTurn)
     Row(
         Modifier
             .fillMaxWidth()
@@ -45,6 +56,8 @@ internal fun BottomBar(state: BattleTestUiState, compact: Boolean, tight: Boolea
             enabled = !state.isResolving && !state.isFinished,
             turn = maxOf(state.turn, 1),
             maxTurns = state.maxTurns,
+            progress = clock.fraction,
+            urgent = clock.urgent.value,
             modifier = Modifier.weight(1f),
         )
     }

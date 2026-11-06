@@ -1,6 +1,11 @@
 package com.saturne.cut.ui.components.battle
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,6 +14,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
@@ -24,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -49,6 +56,10 @@ fun SlantedButton(
     subtitle: String? = null,
     enabled: Boolean = true,
     leaning: Boolean = true,
+    /** Barre de progression sous le texte (fraction de 0 à 1, lue au dessin) ; null = pas de barre. */
+    progress: (() -> Float)? = null,
+    /** Clignote en rouge (urgence). */
+    urgent: Boolean = false,
 ) {
     val motion = rememberMotionEnabled()
     val slantPx = with(LocalDensity.current) { 20.dp.toPx() }
@@ -93,11 +104,12 @@ fun SlantedButton(
             .clip(shape)
             .background(brush)
             .border(1.5.dp, borderColor.copy(alpha = 0.85f), shape)
-            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
+            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (progress != null) TurnLightening(progress)
+        if (urgent) UrgentTint()
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val titleSize = if (variant == SlantedVariant.ACTION) 18.sp else 16.sp
             OutlinedLabel(text, titleSize, Color.White)
             if (subtitle != null) {
@@ -106,6 +118,40 @@ fun SlantedButton(
             }
         }
     }
+}
+
+/** Pulse rouge une fois par seconde (montée douce, retour doux) par-dessus le dégradé, pour signaler le temps qui presse. */
+@Composable
+private fun BoxScope.UrgentTint() {
+    val transition = rememberInfiniteTransition(label = "urgent")
+    val alpha by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = 1000
+                0f at 0 using FastOutSlowInEasing
+                0.5f at 500 using FastOutSlowInEasing
+                0f at 1000
+            },
+        ),
+        label = "pulse",
+    )
+    Box(Modifier.matchParentSize().background(Color(0xFFE5392B).copy(alpha = alpha)))
+}
+
+/** Le fond s'éclaircit de gauche à droite à mesure que le temps passe. [remaining] (de 1 à 0) n'est lu qu'au dessin. */
+@Composable
+private fun BoxScope.TurnLightening(remaining: () -> Float) {
+    Box(
+        Modifier
+            .matchParentSize()
+            .graphicsLayer {
+                scaleX = 1f - remaining()
+                transformOrigin = TransformOrigin(0f, 0.5f)
+            }
+            .background(Color.White.copy(alpha = 0.3f)),
+    )
 }
 
 /** Texte blanc (ou doré) avec contour noir net, sans ombre. */
@@ -143,6 +189,8 @@ fun EndTurnButton(
     enabled: Boolean = true,
     turn: Int = 1,
     maxTurns: Int = 6,
+    progress: (() -> Float)? = null,
+    urgent: Boolean = false,
 ) {
     SlantedButton(
         text = "ACTION !",
@@ -152,6 +200,8 @@ fun EndTurnButton(
         subtitle = "TOUR $turn/$maxTurns",
         enabled = enabled,
         leaning = false,
+        progress = progress,
+        urgent = urgent,
     )
 }
 

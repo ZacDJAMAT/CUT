@@ -629,7 +629,6 @@ private fun DrawScope.drawCarpetHalf(left: Float, width: Float, anchorY: Float, 
     val reach = if (towardBottom) size.height - anchorY else anchorY
     val length = reach * progress
     val leadY = if (towardBottom) anchorY + length else anchorY - length
-    val rollH = 10.dp.toPx()
     drawRect(
         brush = Brush.verticalGradient(listOf(Color(0xFFA11C2C), Color(0xFF6E0F1A))),
         topLeft = Offset(left, minOf(anchorY, leadY)),
@@ -645,12 +644,76 @@ private fun DrawScope.drawCarpetHalf(left: Float, width: Float, anchorY: Float, 
     for (x in listOf(left + inset, left + width - inset)) {
         drawLine(gold.copy(alpha = 0.6f), Offset(x, top), Offset(x, top + length), strokeWidth = 0.6.dp.toPx())
     }
-    // Rouleau au bout qui avance
+    drawCarpetRoll(left, width, leadY, towardBottom)
+}
+
+/**
+ * Rouleau de tapis vu de côté : cylindre horizontal ombré de haut en bas, ombre portée sur le tapis,
+ * et galons dorés près des extrémités.
+ */
+private fun DrawScope.drawCarpetRoll(left: Float, width: Float, centerY: Float, towardBottom: Boolean) {
+    val radius = 8.dp.toPx()
+    val right = left + width
+    val dir = if (towardBottom) 1f else -1f
+
+    // Ombre portée sur le tapis, côté stèle
+    val shadowH = 12.dp.toPx()
+    val shadowFar = centerY - dir * (radius + shadowH)
+    val shadowNear = centerY - dir * radius
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = if (towardBottom) listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f))
+            else listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent),
+            startY = minOf(shadowFar, shadowNear),
+            endY = maxOf(shadowFar, shadowNear),
+        ),
+        topLeft = Offset(left, minOf(shadowFar, shadowNear)),
+        size = Size(width, shadowH),
+    )
+
+    // Corps cylindrique : ombre, reflet net près du haut, retour de lumière en bas
+    val top = centerY - radius
+    val bodyBrush = Brush.verticalGradient(
+        0f to Color(0xFF3A060D),
+        0.22f to Color(0xFFB8283A),
+        0.34f to Color(0xFFF0586A),
+        0.5f to Color(0xFFB01C2E),
+        0.82f to Color(0xFF560A14),
+        0.93f to Color(0xFF7A1424),
+        1f to Color(0xFF2A0409),
+        startY = top,
+        endY = centerY + radius,
+    )
     drawRoundRect(
-        brush = Brush.horizontalGradient(listOf(Color(0xFF4A0810), Color(0xFFE0394A), Color(0xFF4A0810))),
-        topLeft = Offset(left - 3.dp.toPx(), leadY - rollH / 2f),
-        size = androidx.compose.ui.geometry.Size(width + 6.dp.toPx(), rollH),
-        cornerRadius = CornerRadius(rollH / 2f),
+        brush = bodyBrush,
+        topLeft = Offset(left, top),
+        size = Size(width, radius * 2f),
+        cornerRadius = CornerRadius(1.5.dp.toPx()),
+    )
+
+    // Mêmes filets dorés que le tapis (bord 1,5 dp + filet fin à 3 dp), ombrés comme le cylindre
+    val inset = 3.dp.toPx()
+    val gildBrush = Brush.verticalGradient(
+        0f to GildDark,
+        0.3f to GildLight,
+        0.6f to BattleColors.Gold,
+        1f to GildDark,
+        startY = top,
+        endY = centerY + radius,
+    )
+    for (x in listOf(left, right)) {
+        drawLine(gildBrush, Offset(x, top), Offset(x, top + radius * 2f), strokeWidth = 1.5.dp.toPx())
+    }
+    for (x in listOf(left + inset, right - inset)) {
+        drawLine(gildBrush, Offset(x, top), Offset(x, top + radius * 2f), strokeWidth = 0.6.dp.toPx(), alpha = 0.6f)
+    }
+
+    // Fine ligne de lumière sur le dessus
+    drawLine(
+        color = Color.White.copy(alpha = 0.28f),
+        start = Offset(left + radius * 0.6f, top + radius * 0.62f),
+        end = Offset(right - radius * 0.6f, top + radius * 0.62f),
+        strokeWidth = 1.dp.toPx(),
     )
 }
 

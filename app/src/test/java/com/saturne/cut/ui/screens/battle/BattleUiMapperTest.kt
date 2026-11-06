@@ -158,7 +158,7 @@ class BattleUiMapperTest {
     fun salleNonRevelee_estMystere_sansFuiterSonEffet() {
         val r = one(room(0, effect = RoomEffect.IMAX, revealed = false))
         assertEquals(RoomArt.HIDDEN, r.art)
-        assertEquals("Salle mystère", r.name)
+        assertEquals("Salle Mystère", r.name)
         assertEquals("", r.effectText)
         assertFalse(r.revealed)
         assertEquals(1, r.revealTurn)
@@ -233,14 +233,6 @@ class BattleUiMapperTest {
     }
 
     @Test
-    fun alerteEnergieInutilisee_seulementSiUneCartePeutEncoreEtrePayee() {
-        val hand = listOf(CardInstance(0, film("a", 1, 1, cost = 2)))
-        assertTrue(ui(state(energy = 3, hand = hand)).unusedEnergyWarning)
-        assertFalse(ui(state(energy = 1, hand = hand)).unusedEnergyWarning)
-        assertFalse(ui(state(energy = 3, hand = hand), TurnPlan(listOf(PlaceCard(0, 0)))).unusedEnergyWarning)
-    }
-
-    @Test
     fun partieEntamee_apresLeTour1OuAvecUnePose() {
         val hand = listOf(CardInstance(0, film("a", 1, 1)))
         assertFalse(ui(state(turn = 1)).hasProgress)
@@ -279,7 +271,7 @@ class BattleUiMapperTest {
         val tie = RoomCaptures(listOf(Side.A, Side.B, null), 10, 10)
         val draw = ui(state(outcome = GameOutcome.Draw(tie))).endGame!!
         assertEquals("ÉGALITÉ 1–1", draw.title)
-        assertTrue(draw.tiebreakText.orEmpty().contains("égalité parfaite"))
+        assertNull(draw.tiebreakText)
         assertNull(ui(state()).endGame)
     }
 
@@ -307,7 +299,7 @@ class BattleUiMapperTest {
         assertEquals(8, d.face.atk)
         val line = d.bonusLines.single { it.contains("Marion") }
         assertTrue(line, line.contains("×3") && line.contains("lien de casting") && line.contains("dernier jour") && line.contains("+6 ATK"))
-        assertTrue(d.castingLinks.single(), d.castingLinks.single().contains("Marion"))
+        assertTrue(d.castingLinks.single().title, d.castingLinks.single().title.contains("Marion"))
     }
 
     @Test
@@ -333,7 +325,7 @@ class BattleUiMapperTest {
         val d = detail(s, id = 1)!!
         assertTrue(d.bonusLines.single(), d.bonusLines.single().contains("×2") && d.bonusLines.single().contains("+6 PV"))
         assertEquals(2, d.castingLinks.size)
-        assertTrue(d.castingLinks.first { it.startsWith("f") }.contains("présent dans cette salle"))
+        assertEquals(listOf("f", "autre"), d.castingLinks.map { it.title })
     }
 
     @Test

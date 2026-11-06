@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 /**
  * Orbe d'énergie avec aura de flamme bleue :
  * Affiche uniquement le chiffre d'énergie restante en grand format sur une aura de plasma bleu électrique.
+ * Une flamme et des éclairs AGSL animés l'entourent (API 33+ uniquement).
  */
 @Composable
 fun EnergyOrb(
@@ -46,92 +47,99 @@ fun EnergyOrb(
         }
     }
 
-    Box(
-        modifier = modifier
-            .size(size)
-            .semantics(mergeDescendants = true) {
-                contentDescription = "Énergie restante : $remaining"
-            }
-            .graphicsLayer {
-                scaleX = pulse.value
-                scaleY = pulse.value
-                shadowElevation = 10.dp.toPx()
-            }
-            .drawWithCache {
-                val c = Offset(this.size.width / 2f, this.size.height / 2f)
-                val minDim = this.size.minDimension
-                val orbR = minDim * 0.44f
-
-                // 1. Aura extérieure de flamme bleue électrique rayonnante
-                val flameAura = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF00E5FF).copy(alpha = 0.65f), // Cyan étincelant
-                        Color(0xFF2E8BFF).copy(alpha = 0.45f), // Bleu flamme
-                        Color(0xFF0A3A8F).copy(alpha = 0.20f), // Bleu profond
-                        Color.Transparent,
-                    ),
-                    center = c,
-                    radius = minDim / 1.6f,
-                )
-
-                // 2. Coeur de flamme plasma bleu profond
-                val plasmaCore = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF80E5FF),
-                        Color(0xFF00B0FF),
-                        Color(0xFF1565C0),
-                        Color(0xFF0D2554),
-                        Color(0xFF040E22),
-                    ),
-                    center = Offset(c.x - orbR * 0.25f, c.y - orbR * 0.35f),
-                    radius = orbR * 1.4f,
-                )
-
-                onDrawBehind {
-                    // Dessin de l'aura
-                    drawCircle(flameAura)
-                    // Dessin du coeur de flamme
-                    drawCircle(plasmaCore, radius = orbR)
-                    // Cerclage néon extérieur
-                    drawCircle(
-                        color = Color.White,
-                        radius = orbR,
-                        style = Stroke(2.2.dp.toPx()),
-                    )
-                    // Anneau interne cyan
-                    drawCircle(
-                        color = Color(0xFF00E5FF).copy(alpha = 0.75f),
-                        radius = orbR - 1.8.dp.toPx(),
-                        style = Stroke(1.2.dp.toPx()),
-                    )
-                }
-            },
-        contentAlignment = Alignment.Center,
+    EffectBox(
+        size = size,
+        modifier = modifier,
+        flame = ElectricFlame,
+        lightning = true,
     ) {
-        val textSize = fixedSp(size * 0.48f)
-        
-        Box(contentAlignment = Alignment.Center) {
-            // Contour noir
-            Text(
-                text = remaining.toString(),
-                color = Color.Black,
-                fontSize = textSize,
-                fontWeight = FontWeight.Black,
-                style = androidx.compose.ui.text.TextStyle(
-                    drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(
-                        width = 4f,
-                        join = androidx.compose.ui.graphics.StrokeJoin.Round
+        Box(
+            modifier = Modifier
+                .size(size)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Énergie restante : $remaining"
+                }
+                .graphicsLayer {
+                    scaleX = pulse.value
+                    scaleY = pulse.value
+                    shadowElevation = 10.dp.toPx()
+                }
+                .drawWithCache {
+                    val c = Offset(this.size.width / 2f, this.size.height / 2f)
+                    val minDim = this.size.minDimension
+                    val orbR = minDim * 0.44f
+
+                    // 1. Aura extérieure de flamme bleue électrique rayonnante
+                    val flameAura = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF00E5FF).copy(alpha = 0.65f), // Cyan étincelant
+                            Color(0xFF2E8BFF).copy(alpha = 0.45f), // Bleu flamme
+                            Color(0xFF0A3A8F).copy(alpha = 0.20f), // Bleu profond
+                            Color.Transparent,
+                        ),
+                        center = c,
+                        radius = minDim / 1.6f,
                     )
-                ),
-            )
-            // Texte blanc
-            Text(
-                text = remaining.toString(),
-                color = Color.White,
-                fontSize = textSize,
-                fontWeight = FontWeight.Black,
-                modifier = Modifier.clearAndSetSemantics { },
-            )
+
+                    // 2. Coeur de flamme plasma bleu profond
+                    val plasmaCore = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF80E5FF),
+                            Color(0xFF00B0FF),
+                            Color(0xFF1565C0),
+                            Color(0xFF0D2554),
+                            Color(0xFF040E22),
+                        ),
+                        center = Offset(c.x - orbR * 0.25f, c.y - orbR * 0.35f),
+                        radius = orbR * 1.4f,
+                    )
+
+                    onDrawBehind {
+                        // Dessin de l'aura
+                        drawCircle(flameAura)
+                        // Dessin du coeur de flamme
+                        drawCircle(plasmaCore, radius = orbR)
+                        // Cerclage néon extérieur
+                        drawCircle(
+                            color = Color.White,
+                            radius = orbR,
+                            style = Stroke(2.2.dp.toPx()),
+                        )
+                        // Anneau interne cyan
+                        drawCircle(
+                            color = Color(0xFF00E5FF).copy(alpha = 0.75f),
+                            radius = orbR - 1.8.dp.toPx(),
+                            style = Stroke(1.2.dp.toPx()),
+                        )
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            val textSize = fixedSp(size * 0.48f)
+
+            Box(contentAlignment = Alignment.Center) {
+                // Contour noir
+                Text(
+                    text = remaining.toString(),
+                    color = Color.Black,
+                    fontSize = textSize,
+                    fontWeight = FontWeight.Black,
+                    style = androidx.compose.ui.text.TextStyle(
+                        drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = 4f,
+                            join = androidx.compose.ui.graphics.StrokeJoin.Round
+                        )
+                    ),
+                )
+                // Texte blanc
+                Text(
+                    text = remaining.toString(),
+                    color = Color.White,
+                    fontSize = textSize,
+                    fontWeight = FontWeight.Black,
+                    modifier = Modifier.clearAndSetSemantics { },
+                )
+            }
         }
     }
 }

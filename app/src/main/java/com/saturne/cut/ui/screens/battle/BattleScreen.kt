@@ -1,0 +1,311 @@
+package com.saturne.cut.ui.screens.battle
+
+import android.content.pm.ApplicationInfo
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.imageLoader
+import coil.request.ImageRequest
+import coil.size.Size
+import com.saturne.cut.R
+import com.saturne.cut.data.remote.TmdbImageSize
+import com.saturne.cut.data.remote.TmdbNetworkClient
+import com.saturne.cut.ui.components.battle.BattleColors
+import com.saturne.cut.ui.components.battle.BattleBackdrop
+import com.saturne.cut.ui.components.battle.BattleDensity
+import com.saturne.cut.ui.components.battle.BattleSmoke
+import com.saturne.cut.ui.components.battle.BattleDropState
+import com.saturne.cut.ui.components.battle.BattleLayout
+import com.saturne.cut.ui.components.battle.CardDetailSheet
+import com.saturne.cut.ui.components.battle.CardSize
+import com.saturne.cut.ui.components.battle.ClapBurstOverlay
+import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
+import com.saturne.cut.ui.components.battle.battleDensity
+import com.saturne.cut.ui.components.battle.rememberMotionEnabled
+import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
+import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
+
+@Composable
+fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewModel()) {
+    val state by viewModel.uiState.collectAsState()
+    // UN seul observateur du réglage « réduire les animations » pour tout l'écran
+    val motion = rememberSystemMotionEnabled()
+    LaunchedEffect(motion) { viewModel.setMotionEnabled(motion) }
+    val context = LocalContext.current
+    val debugTools = remember(context) { (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 }
+    // Quitter le mode combat termine la partie : le retour au menu repart toujours d'une partie propre
+    val exit = remember(viewModel, onExit) { { viewModel.onNewGame(); onExit() } }
+    val actions = remember(viewModel, exit) {
+        BattleActions(
+            onSelectCard = viewModel::onSelectCard, onPlaceInRoom = viewModel::onPlaceInRoom, onDropCard = viewModel::onDropCard,
+            canPlace = viewModel::canPlace, onClearError = viewModel::onClearError,
+            onUndoCard = viewModel::onUndoCard,
+            onEndTurn = viewModel::onEndTurn, onCombatAdvance = viewModel::onCombatAdvance, onTurnAnnounced = viewModel::onTurnAnnounced,
+            onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
+            onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
+            onNewGame = { viewModel.onNewGame() }, onReplaySameSeed = viewModel::onReplaySameSeed,
+            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onExit = exit,
+        )
+    }
+    PreloadPosters(state.posterPaths)
+    ProvideMotionEnabled(motion) {
+        BattleContent(state = state, actions = actions, debugTools = debugTools)
+    }
+}
+
+/**
+ * Précharge les affiches des deux decks avant la partie (une requête à la taille de la main, une à celle du plateau).
+ * Les images de remplacement restent affichées tant que le chargement n'est pas fini (PosterImage).
+ */
+@Composable
+private fun PreloadPosters(paths: List<String>) {
+    if (LocalInspectionMode.current) return
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    LaunchedEffect(paths) {
+        val loader = context.imageLoader
+        val sizes = listOf(CardSize.HAND, CardSize.BOARD).map { with(density) { Size(it.widthDp.dp.roundToPx(), it.heightDp.dp.roundToPx()) } }
+        for (path in paths) {
+            val url = TmdbNetworkClient.buildPosterUrl(path, TmdbImageSize.W342) ?: continue
+            for (size in sizes) loader.enqueue(ImageRequest.Builder(context).data(url).size(size).build())
+        }
+    }
+}
+
+/** Plateau de tournage (plateau_de_tournage.png) : ratio largeur / hauteur et position de son centre de jeu (fraction de la hauteur). */
+private const val BOARD_IMAGE_RATIO = 1408f / 2073f
+private const val BOARD_IMAGE_CENTER = 0.49f
+
+/** I3 : l'erreur disparaît seule, elle ne s'accumule pas. */
+private const val ERROR_VISIBLE_MILLIS = 4000L
+
+/** Écran de partie : orchestre les zones (barre, salles, main, barre du bas) et les superpositions. */
+@Composable
+fun BattleContent(
+    state: BattleTestUiState,
+    actions: BattleActions,
+    modifier: Modifier = Modifier,
+    /** Outils de test (graine, choix des decks, journal complet) : build de débogage seulement. */
+    debugTools: Boolean = false,
+) {
+    val dropState = remember { BattleDropState() }
+    var confirmAbandon by rememberSaveable { mutableStateOf(false) }
+    var confirmNewGame by rememberSaveable { mutableStateOf(false) }
+    var decksOpen by rememberSaveable { mutableStateOf(false) }
+    var logOpen by rememberSaveable { mutableStateOf(false) }
+    var seedOpen by rememberSaveable { mutableStateOf(false) }
+    var roomInfo by rememberSaveable { mutableIntStateOf(-1) }
+    val motion = rememberMotionEnabled()
+    // Explosion d'étoiles au clic sur le clap : le compteur la relance, le centre du clap est son point de départ
+    var clapBurst by remember { mutableIntStateOf(0) }
+    var clapCenter by remember { mutableStateOf(Offset.Unspecified) }
+    val haptic = LocalHapticFeedback.current
+    val shake = rememberClapShake(clapBurst, motion)
+    // Dernier tour annoncé : le bouton ACTION n'affiche le nouveau numéro qu'une fois le ticket du tour passé
+    var announcedTurn by rememberSaveable { mutableIntStateOf(0) }
+    // Nouvelle partie (le tour repart de 1) : le numéro repasse tout de suite à 0, sans attendre l'annonce
+    val shownTurn = if (state.turn < announcedTurn) 0 else announcedTurn
+    val announcement = rememberTurnAnnouncement(state, motion) {
+        announcedTurn = state.turn
+        actions.onTurnAnnounced()
+    }
+    // Annonce de fin (2 s, passable d'un toucher) puis panneau ; une nouvelle fin rejoue l'annonce
+    val end = state.endGame
+    var introDone by remember(end) { mutableStateOf(false) }
+    // Panneau de fin apparu : la barre du bas disparaît et le titre de fin remplace la main
+    val endPanelShown = end != null && introDone
+
+    // Le geste retour ferme d'abord ce qui est ouvert, puis demande confirmation avant d'abandonner une partie entamée.
+    BackHandler {
+        when {
+            state.detail != null -> actions.onDismissDetail()
+            state.endGame != null && state.endGameVisible -> actions.onDismissEndGame()
+            state.hasProgress -> confirmAbandon = true
+            else -> actions.onExit()
+        }
+    }
+
+    // Les salles se battent une par une : chaque image du plateau reste affichée son temps, puis l'écran passe à la suivante
+    val combat = state.combat
+    val impactShake = rememberImpactShake(combat, motion, haptic)
+    val onAdvance by rememberUpdatedState(actions.onCombatAdvance)
+    if (combat != null) {
+        LaunchedEffect(combat.index, combat.count) {
+            delay(combat.holdMillis.milliseconds)
+            onAdvance()
+        }
+    }
+
+    LaunchedEffect(state.errorText) {
+        if (state.errorText != null) {
+            delay(ERROR_VISIBLE_MILLIS.milliseconds)
+            actions.onClearError()
+        }
+    }
+
+    // Hauteur du centre visuel des salles (repère de la fenêtre) et haut de cet écran : lues seulement à la mise en page du fond
+    var boardCenterY by remember { mutableFloatStateOf(Float.NaN) }
+    var containerTop by remember { mutableFloatStateOf(0f) }
+    Box(modifier.fillMaxSize().background(BattleColors.Ink).onGloballyPositioned { containerTop = it.positionInRoot().y }) {
+        // Fond animé (lueurs rose et bleue, fumée) : derrière le plateau, visible autour et à travers ses bords transparents
+        BattleBackdrop(Modifier.fillMaxSize())
+        // Fumée épaisse : au fond, derrière le plateau (elle n'est visible qu'autour de lui et à travers ses bords transparents)
+        BattleSmoke(Modifier.fillMaxSize())
+        // Plateau de tournage : image entière à toute la largeur, son centre de jeu posé sur le centre des salles
+        Image(
+            painter = painterResource(R.drawable.plateau_de_tournage),
+            contentDescription = null,
+            modifier = Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(
+                    constraints.copy(minWidth = constraints.maxWidth, minHeight = 0, maxHeight = Constraints.Infinity),
+                )
+                layout(constraints.maxWidth, constraints.maxHeight) {
+                    val centerY = if (boardCenterY.isNaN()) constraints.maxHeight / 2f else boardCenterY - containerTop
+                    placeable.place(0, (centerY - placeable.height * BOARD_IMAGE_CENTER).toInt())
+                }
+            }.fillMaxWidth().aspectRatio(BOARD_IMAGE_RATIO),
+            contentScale = ContentScale.FillBounds,
+        )
+        // Même fumée, mais devant le plateau et seulement sur ses bords (rectangle de l'image, calculé comme à son placement)
+        val plateauBounds = remember {
+            { width: Float, height: Float ->
+                val imageHeight = width / BOARD_IMAGE_RATIO
+                val centerY = if (boardCenterY.isNaN()) height / 2f else boardCenterY - containerTop
+                val top = centerY - imageHeight * BOARD_IMAGE_CENTER
+                Rect(0f, top, width, top + imageHeight)
+            }
+        }
+        BattleSmoke(Modifier.fillMaxSize(), edgeBounds = plateauBounds)
+        BoxWithConstraints(Modifier.fillMaxSize().clapShake(shake).impactShake(impactShake).windowInsetsPadding(WindowInsets.safeDrawing)) {
+            val density = battleDensity(maxHeight.value, LocalDensity.current.fontScale)
+            val compact = density != BattleDensity.COMFORTABLE
+            val tight = density == BattleDensity.TIGHT
+            // Aucun clip dans cette colonne : la carte glissée passe par-dessus les salles (la main est dessinée après elles)
+            Column(Modifier.fillMaxSize()) {
+                BattleTopBar(
+                    state = state, tight = tight,
+                    onClapPositioned = { clapCenter = it },
+                    onClapClick = {
+                        // Le choc du clapet : vibration du téléphone, secousse de l'écran et explosion partent ensemble
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        clapBurst++
+                    },
+                )
+                // Zone de bandeaux : sa place est réservée en permanence, un bandeau ne recouvre jamais les salles
+                Box(
+                    Modifier.fillMaxWidth().height(if (tight) BattleLayout.bannerTightReserveHeight else BattleLayout.bannerReserveHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (combat?.focusRoom != null) CombatProgress(combat.focusRoom, state.rooms.size) else StatusBanners(state)
+                }
+
+                val interactive = !state.isResolving && !state.isFinished
+                // Le chrono du tour ne court que pendant que le joueur joue : pas pendant une annonce, un déroulé ou une fenêtre ouverte
+                val turnClockRunning = interactive && announcement == null && state.detail == null && !confirmAbandon
+                RoomsRow(
+                    state, dropState, density, interactive,
+                    canPlace = actions.canPlace,
+                    onRoomClick = { room ->
+                        // Une carte est choisie et la pose est légale : on la pose. Sinon, la salle s'explique (rien de refusé en silence).
+                        val selected = state.selectedCardId
+                        if (interactive && selected != null && actions.canPlace(selected, room)) actions.onPlaceInRoom(room) else roomInfo = room
+                    },
+                    onRoomLongClick = { roomInfo = it },
+                    onLaneClick = { room ->
+                        // Toucher le couloir d'une salle ne fait que poser la carte sélectionnée ; l'information passe par la stèle
+                        val selected = state.selectedCardId
+                        if (interactive && selected != null && actions.canPlace(selected, room)) actions.onPlaceInRoom(room)
+                    },
+                    onCardClick = { actions.onShowDetail(it.id) },
+                    onCardUndo = { actions.onUndoCard(it) },
+                    onBoardCenter = { boardCenterY = it },
+                    combat = combat,
+                    // clipToBounds : l'effet 3D des salles ne peut jamais déborder sur les bandeaux ni sur la main
+                    modifier = Modifier.weight(1f).clipToBounds(),
+                )
+
+                // Main puis barre du bas en colonne : jamais l'une par-dessus l'autre
+                HandArea(state, dropState, density, actions, showEndMessage = endPanelShown)
+                if (!endPanelShown) BottomBar(state, shownTurn, compact, tight, turnClockRunning, confirmAbandon = { confirmAbandon = true }, actions)
+            }
+        }
+
+        if (end != null && state.endGameVisible) {
+            if (introDone) {
+                EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onNewGame = actions.onNewGame, onMenu = actions.onExit)
+            } else {
+                EndGameAnnouncement(end, motion, onDone = { introDone = true })
+            }
+        }
+        // Pendant une annonce ou un déroulé de combat, aucun toucher n'atteint le plateau, la main ni la barre du bas
+        if (announcement != null || state.isResolving) {
+            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
+            })
+        }
+        announcement?.let { BattleAnnouncementOverlay(it) }
+        // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers
+        ClapBurstOverlay(trigger = clapBurst, origin = clapCenter)
+    }
+
+    CardDetailSheet(state.detail, onDismiss = actions.onDismissDetail)
+
+    if (confirmAbandon) AbandonDialog(onConfirm = { confirmAbandon = false; actions.onExit() }, onDismiss = { confirmAbandon = false })
+    if (confirmNewGame) NewGameDialog(onConfirm = { confirmNewGame = false; actions.onNewGame() }, onDismiss = { confirmNewGame = false })
+    if (debugTools && decksOpen) DecksDialog(state, actions, onClose = { decksOpen = false })
+    if (debugTools && logOpen) GameLogDialog(state.log, onClose = { logOpen = false })
+    if (debugTools && seedOpen) SeedDialog(state.seed, onReplay = { seedOpen = false; actions.onReplaySameSeed() }, onClose = { seedOpen = false })
+    state.rooms.getOrNull(roomInfo)?.let { room -> RoomInfoDialog(room, onClose = { roomInfo = -1 }) }
+}
+
+/** Zone des bandeaux : seul le message d'erreur y apparaît, il disparaît seul. */
+@Composable
+private fun StatusBanners(state: BattleTestUiState) {
+    val error = state.errorText
+    Box(Modifier.fillMaxWidth().heightIn(max = BattleLayout.bannerHeight).fillMaxHeight(), contentAlignment = Alignment.Center) {
+        if (error != null) ErrorBanner(error)
+    }
+}

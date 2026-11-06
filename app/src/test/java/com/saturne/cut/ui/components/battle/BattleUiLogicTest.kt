@@ -56,9 +56,9 @@ class BattleUiLogicTest {
     // --- Libellés ----------------------------------------------------------------------------
 
     @Test fun act_labels() {
-        assertEquals("Acte I", actLabel(TurnAct.PREPARATION))
-        assertEquals("Acte II", actLabel(TurnAct.COMBAT))
-        assertEquals("Dernier jour", actLabel(TurnAct.LAST_DAY))
+        assertEquals("Acte I : Préparation", actLabel(TurnAct.PREPARATION))
+        assertEquals("Acte II : Les combats", actLabel(TurnAct.COMBAT))
+        assertEquals("Acte III : Bonus doublés", actLabel(TurnAct.LAST_DAY))
     }
 
 
@@ -132,7 +132,9 @@ class BattleUiLogicTest {
 
     @Test fun density_compact_on_small_height_or_big_font() {
         assertEquals(BattleDensity.TIGHT, battleDensity(560f, 1f))
-        assertEquals(BattleDensity.COMPACT, battleDensity(730f, 1f))
+        assertEquals(BattleDensity.TIGHT, battleDensity(700f, 1f))
+        assertEquals(BattleDensity.TIGHT, battleDensity(750f, 1f))
+        assertEquals(BattleDensity.COMPACT, battleDensity(800f, 1f))
         assertEquals(BattleDensity.COMPACT, battleDensity(900f, 1.3f))
         assertEquals(BattleDensity.COMFORTABLE, battleDensity(900f, 1f))
     }

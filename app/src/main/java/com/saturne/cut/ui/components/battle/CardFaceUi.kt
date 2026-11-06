@@ -31,6 +31,8 @@ data class CardFaceUi(
     val hitAmount: Int = 0,
     val atkBase: Int = atk,
     val costBase: Int = cost,
+    /** PV d'origine de la carte, sans bonus de salle ni aura : référence du chiffre de PV (vert au-dessus, rouge en dessous). */
+    val pvBase: Int = pvMax,
 ) {
     val damage: Int get() = (pvMax - pv).coerceAtLeast(0)
     val isPerson: Boolean get() = kind.isPerson
@@ -40,6 +42,10 @@ data class CardFaceUi(
     val showsPv: Boolean get() = !kind.isPerson
 }
 
+/** Lien de casting affiché avec l'affiche de l'œuvre ou de la personne liée (texte formaté par le mapper). */
+@Immutable
+data class CastingLinkUi(val title: String, val posterPath: String?, val detail: String)
+
 /** Contenu de la fiche détaillée (textes déjà formatés par le mapper : aucune règle ici). */
 @Immutable
 data class CardDetailUi(
@@ -47,10 +53,13 @@ data class CardDetailUi(
     val year: Int?,
     val atkBase: Int,
     val atkBonus: Int,
+    /** PV max sans bonus de salle (valeur de base du film). */
+    val pvBase: Int = face.pvMax,
     /** Ex. « Multiplicateur ×2 (dernier jour) », « Lien de casting : Nolan → Inception ». */
     val bonusLines: List<String> = emptyList(),
-    val castingLinks: List<String> = emptyList(),
-    val notoriety: String? = null,
+    val castingLinks: List<CastingLinkUi> = emptyList(),
+    /** Carte de base, sans dégâts ni bonus ni malus de salle : affichée quand on demande la carte initiale. */
+    val baseFace: CardFaceUi = face,
 )
 
 enum class CardSize(val widthDp: Float, val heightDp: Float) {

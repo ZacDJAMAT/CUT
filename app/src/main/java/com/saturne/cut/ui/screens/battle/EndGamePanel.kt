@@ -1,39 +1,44 @@
 package com.saturne.cut.ui.screens.battle
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.SentimentDissatisfied
-import androidx.compose.material.icons.filled.Balance
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -41,112 +46,214 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.data.remote.TmdbImageSize
+import com.saturne.cut.domain.model.CardKind
+import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.BattleColors
+import com.saturne.cut.ui.components.battle.CardFaceUi
+import com.saturne.cut.ui.components.battle.PosterImage
 import com.saturne.cut.ui.components.battle.RoomArt
-import com.saturne.cut.ui.components.battle.RoomIllustration
+import com.saturne.cut.ui.components.battle.SlantedButton
+import com.saturne.cut.ui.components.battle.SlantedVariant
+import com.saturne.cut.ui.components.battle.rememberMotionEnabled
+import com.saturne.cut.ui.components.battle.roomThemeGradient
 
-/** Fin de partie : résultat en grand, une carte par salle, totaux de PV, départage éventuel. « Nouvelle partie » est l'action principale. */
+/** Durée de l'apparition du panneau, élément après élément. */
+private const val PANEL_REVEAL_MILLIS = 1200
+
+/** Part de l'apparition pendant laquelle le panneau glisse depuis la droite ; les éléments suivent une fois posé. */
+private const val SLIDE_SHARE = 0.5f
+
+private typealias Reveal = Animatable<Float, AnimationVector1D>
+
+/**
+ * Fin de partie : résultat et score sur deux lignes, puis une carte par salle (affiche vedette, PV face à face, tampon),
+ * départage éventuel. « Nouvelle partie » est l'action principale, en bas, hors du défilement.
+ * Palette du plateau : pétrole, ambre, or pour vos salles, rouge pour celles de l'adversaire.
+ */
 @Composable
 fun EndGamePanel(
     end: EndGameUi,
     onViewBoard: () -> Unit,
-    onReplay: () -> Unit,
     onNewGame: () -> Unit,
+    onMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val word = when (end.result) {
+        GameResult.VICTORY -> "VICTOIRE"
+        GameResult.DEFEAT -> "DÉFAITE"
+        GameResult.DRAW -> "ÉGALITÉ"
+    }
     val tint = when (end.result) {
         GameResult.VICTORY -> BattleColors.Gold
         GameResult.DEFEAT -> BattleColors.Theirs
         GameResult.DRAW -> BattleColors.OnDark
     }
-    val icon: ImageVector = when (end.result) {
-        GameResult.VICTORY -> Icons.Filled.EmojiEvents
-        GameResult.DEFEAT -> Icons.Filled.SentimentDissatisfied
-        GameResult.DRAW -> Icons.Filled.Balance
+    val motion = rememberMotionEnabled()
+    val reveal = remember { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(motion) {
+        if (motion) reveal.animateTo(1f, tween(PANEL_REVEAL_MILLIS, easing = LinearEasing)) else reveal.snapTo(1f)
     }
-    Box(modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.78f)).windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.Center) {
+    val shape = RoundedCornerShape(20.dp)
+
+    // Le fond s'éclaircit pendant que le panneau arrive : il ne surgit plus de nulle part
+    BoxWithConstraints(
+        modifier.fillMaxSize().drawBehind { drawRect(Color.Black.copy(alpha = 0.78f * endSmooth(0f, 0.3f, reveal.value))) }.windowInsetsPadding(WindowInsets.safeDrawing),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Largeur de l'écran : le panneau part juste au-delà du bord droit, hors de vue
+        val slidePx = with(LocalDensity.current) { maxWidth.toPx() }
         Column(
-            Modifier.fillMaxWidth().padding(12.dp).heightIn(max = 720.dp).clip(RoundedCornerShape(18.dp)).background(BattleColors.Panel).padding(16.dp),
+            Modifier.fillMaxWidth().padding(12.dp).heightIn(max = 720.dp)
+                .graphicsLayer { translationX = (1f - endEaseOutCubic(reveal.value / SLIDE_SHARE)) * slidePx }
+                .clip(shape)
+                .background(Brush.verticalGradient(listOf(BattleColors.CinemaPetrolLight, BattleColors.CinemaPetrol)))
+                .border(1.dp, BattleColors.CinemaAmber.copy(alpha = 0.55f), shape)
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(48.dp))
             Text(
-                end.title, color = tint, fontSize = 30.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading(); liveRegion = LiveRegionMode.Assertive },
+                word, color = tint, fontSize = 32.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                modifier = Modifier.reveal(reveal, 0.40f, 0.55f, rise = 8f).semantics { heading(); liveRegion = LiveRegionMode.Assertive },
             )
-            Text("Salles gagnées : vous ${end.roomsMine}, adversaire ${end.roomsTheirs}", color = BattleColors.OnDarkMuted, fontSize = 13.sp)
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                end.rooms.forEach { RoomResultCard(it) }
+            Text(
+                "${end.roomsMine} – ${end.roomsTheirs}", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                modifier = Modifier.reveal(reveal, 0.46f, 0.61f, rise = 8f),
+            )
+            end.tiebreakText?.let {
                 Text(
-                    "PV totaux : vous ${end.totalPvMine}, adversaire ${end.totalPvTheirs}", color = BattleColors.OnDark,
-                    fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+                    it, color = BattleColors.Gold, fontSize = 13.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp).reveal(reveal, 0.52f, 0.67f),
                 )
-                end.tiebreakText?.let {
-                    Text(it, color = BattleColors.Gold, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-                }
             }
-            Button(
-                onClick = onNewGame,
-                colors = ButtonDefaults.buttonColors(containerColor = BattleColors.Action, contentColor = Color.White),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            ) { Text("Nouvelle partie", fontSize = 16.sp, fontWeight = FontWeight.Black) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.weight(1f, fill = false).padding(top = 14.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                end.rooms.forEachIndexed { i, room -> RoomResultCard(room, reveal, from = 0.50f + i * 0.12f) }
+            }
+            SlantedButton(
+                "NOUVELLE PARTIE", onClick = onNewGame, variant = SlantedVariant.ACTION, leaning = false,
+                modifier = Modifier.fillMaxWidth().height(64.dp).padding(top = 18.dp).reveal(reveal, 0.74f, 0.92f, rise = 8f),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
                 OutlinedButton(onClick = onViewBoard, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                    Text("Voir le plateau", fontSize = 14.sp, color = BattleColors.OnDark, textAlign = TextAlign.Center)
+                    Text("Voir le plateau", fontSize = 14.sp, color = BattleColors.CinemaChrome, textAlign = TextAlign.Center)
                 }
-                // Secondaire : rejouer exactement la même partie (mêmes salles, mêmes pioches) ; le mot « graine » reste dans le menu de test
-                TextButton(onClick = onReplay, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                    Text("Rejouer la même partie", fontSize = 14.sp, color = BattleColors.OnDark, textAlign = TextAlign.Center)
+                // Sortie du mode combat : retour au menu Combat (la barre de navigation revient)
+                TextButton(onClick = onMenu, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                    Text("Retour au menu", fontSize = 14.sp, color = BattleColors.CinemaSilver, textAlign = TextAlign.Center)
                 }
             }
         }
     }
 }
 
+/** Apparition : fondu et légère montée, entre [from] et [to] de la progression du panneau. */
+private fun Modifier.reveal(reveal: Reveal, from: Float, to: Float = from + 0.2f, rise: Float = 18f): Modifier = graphicsLayer {
+    val t = endSmooth(from, to, reveal.value)
+    alpha = t
+    translationY = (1f - t) * rise * density
+}
+
+/** Carte d'une salle : affiche vedette, nom, PV face à face en barre, tampon GAGNÉE / PERDUE / NULLE qui s'écrase. */
 @Composable
-private fun RoomResultCard(room: EndRoomUi) {
-    val (label, icon) = when (room.result) {
-        RoomResult.MINE -> "À vous" to Icons.Filled.Check
-        RoomResult.THEIRS -> "À l'adversaire" to Icons.Filled.Close
-        RoomResult.TIED -> "Égalité : personne" to Icons.Filled.Balance
+private fun RoomResultCard(room: EndRoomUi, reveal: Reveal, from: Float) {
+    val (label, stamp) = when (room.result) {
+        RoomResult.MINE -> "À vous" to "GAGNÉE"
+        RoomResult.THEIRS -> "À l'adversaire" to "PERDUE"
+        RoomResult.TIED -> "Égalité : personne" to "NULLE"
     }
     val tint = when (room.result) {
-        RoomResult.MINE -> BattleColors.Mine
+        RoomResult.MINE -> BattleColors.Gold
         RoomResult.THEIRS -> BattleColors.Theirs
-        RoomResult.TIED -> BattleColors.OnDarkMuted
+        RoomResult.TIED -> BattleColors.CinemaSilverDark
     }
-    val description = "Salle ${room.index + 1}, ${room.name} : $label. Vous ${room.myPv} PV, ${room.myAtk} ATK. Adversaire ${room.theirPv} PV, ${room.theirAtk} ATK."
+    val description = "Salle ${room.index + 1}, ${room.name} : $label. Vous ${room.myPv} PV. Adversaire ${room.theirPv} PV."
+    val shape = RoundedCornerShape(14.dp)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(BattleColors.Ink.copy(alpha = 0.6f)).padding(8.dp)
+        Modifier.fillMaxWidth().reveal(reveal, from, from + 0.20f, rise = 24f)
+            .clip(shape)
+            .background(Brush.horizontalGradient(listOf(tint.copy(alpha = 0.22f), BattleColors.CinemaPetrol.copy(alpha = 0.85f))))
+            .border(1.dp, tint.copy(alpha = 0.45f), shape)
+            .padding(8.dp)
             .semantics(mergeDescendants = true) { contentDescription = description },
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        RoomIllustration(room.art, Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)))
-        Column(Modifier.weight(1f)) {
-            Text("Salle ${room.index + 1} · ${room.name}", color = BattleColors.OnDark, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1)
-            Text("Vous ${room.myPv} PV · adversaire ${room.theirPv} PV", color = BattleColors.OnDark, fontSize = 13.sp)
-            Text("ATK ${room.myAtk} contre ${room.theirAtk}", color = BattleColors.OnDarkMuted, fontSize = 12.sp)
+        StarPoster(room)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Salle ${room.index + 1} · ${room.name}", color = BattleColors.CinemaChrome, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            PvDuel(room.myPv, room.theirPv)
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-            Text(label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        }
+        Stamp(stamp, tint, reveal, from + 0.12f)
     }
 }
 
-internal fun sampleEndGame(result: GameResult = GameResult.VICTORY) = EndGameUi(
-    result = result, roomsMine = 2, roomsTheirs = 1,
-    rooms = listOf(
-        EndRoomUi(0, "IMAX", RoomArt.IMAX, RoomResult.MINE, 9, 4, 12, 7),
-        EndRoomUi(1, "Drive-in", RoomArt.DRIVE_IN, RoomResult.THEIRS, 4, 6, 3, 5),
-        EndRoomUi(2, "Casting Ouvert", RoomArt.OPEN_CASTING, RoomResult.MINE, 8, 8 - 1, 6, 6),
-    ),
-    totalPvMine = 21, totalPvTheirs = 17, decidedByPv = false,
-)
+/** Affiche vedette de la salle, bordée de la couleur de son camp ; à défaut de film vivant, le décor de la salle. */
+@Composable
+private fun StarPoster(room: EndRoomUi) {
+    val star = room.star
+    val shape = RoundedCornerShape(6.dp)
+    val border = if (room.starIsMine) BattleColors.Mine else BattleColors.Theirs
+    if (star != null) {
+        PosterImage(
+            posterPath = star.posterPath, title = star.title, rarity = star.rarity, kind = star.kind,
+            displayWidth = 46.dp, displayHeight = 66.dp, tmdbSize = TmdbImageSize.W342,
+            modifier = Modifier.size(width = 46.dp, height = 66.dp).clip(shape).border(1.5.dp, border, shape),
+        )
+    } else {
+        Box(Modifier.size(width = 46.dp, height = 66.dp).clip(shape).background(roomThemeGradient(room.art)).border(1.5.dp, BattleColors.CinemaSilverDark, shape))
+    }
+}
+
+/** Barre de PV face à face : vos PV à gauche en bleu, ceux de l'adversaire à droite en rouge. */
+@Composable
+private fun PvDuel(mine: Int, theirs: Int) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("$mine", color = BattleColors.Mine, fontSize = 14.sp, fontWeight = FontWeight.Black)
+        Row(Modifier.weight(1f).height(6.dp).clip(RoundedCornerShape(3.dp))) {
+            Box(Modifier.weight(mine.coerceAtLeast(0) + 0.05f).fillMaxHeight().background(BattleColors.Mine))
+            Box(Modifier.width(2.dp).fillMaxHeight().background(BattleColors.CinemaPetrol))
+            Box(Modifier.weight(theirs.coerceAtLeast(0) + 0.05f).fillMaxHeight().background(BattleColors.Theirs))
+        }
+        Text("$theirs", color = BattleColors.Theirs, fontSize = 14.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+/** Tampon encreur : arrive grand et transparent, s'écrase à sa taille, légèrement penché. */
+@Composable
+private fun Stamp(text: String, tint: Color, reveal: Reveal, from: Float) {
+    Text(
+        text, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp,
+        modifier = Modifier
+            .graphicsLayer {
+                val t = endSmooth(from, from + 0.10f, reveal.value)
+                val s = 2.2f - 1.2f * t
+                scaleX = s
+                scaleY = s
+                alpha = t
+                rotationZ = -9f
+            }
+            .border(2.dp, tint, RoundedCornerShape(6.dp))
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+    )
+}
+
+internal fun sampleEndGame(result: GameResult = GameResult.VICTORY): EndGameUi {
+    fun star(title: String, pv: Int, rarity: CardRarity) =
+        CardFaceUi(id = title, title = title, posterPath = null, cost = 3, kind = CardKind.MOVIE, rarity = rarity, atk = 4, pv = pv, pvMax = pv)
+    return EndGameUi(
+        result = result, roomsMine = 2, roomsTheirs = 1,
+        rooms = listOf(
+            EndRoomUi(0, "IMAX", RoomArt.IMAX, RoomResult.MINE, 9, 4, 12, 7, star("Inception", 9, CardRarity.EPIC)),
+            EndRoomUi(1, "Drive-in", RoomArt.DRIVE_IN, RoomResult.THEIRS, 4, 6, 3, 5, star("Le Parrain", 6, CardRarity.LEGENDARY), starIsMine = false),
+            EndRoomUi(2, "Casting Ouvert", RoomArt.OPEN_CASTING, RoomResult.MINE, 8, 7, 6, 6, star("Interstellar", 8, CardRarity.RARE)),
+        ),
+        totalPvMine = 21, totalPvTheirs = 17, decidedByPv = false,
+    )
+}
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES, name = "Fin de partie victoire")
 @Composable
@@ -157,7 +264,7 @@ private fun EndGameVictoryPreview() = EndGamePanel(sampleEndGame(), {}, {}, {})
 private fun EndGameTiebreakPreview() = EndGamePanel(
     sampleEndGame(GameResult.DEFEAT).copy(
         roomsMine = 1, roomsTheirs = 1, decidedByPv = true, totalPvMine = 14, totalPvTheirs = 17,
-        rooms = sampleEndGame().rooms.mapIndexed { i, r -> if (i == 2) r.copy(result = RoomResult.TIED) else r },
+        rooms = sampleEndGame().rooms.mapIndexed { i, r -> if (i == 2) r.copy(result = RoomResult.TIED, star = null) else r },
     ),
     {}, {}, {},
 )

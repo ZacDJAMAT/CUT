@@ -1,8 +1,15 @@
 package com.saturne.cut.domain.battle.fixtures
 
 import com.saturne.cut.domain.battle.model.BattleConfig
+import com.saturne.cut.domain.battle.model.CardDef
+import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.PersonDef
 import com.saturne.cut.domain.battle.model.RoomEffect
 import com.saturne.cut.domain.battle.model.RoomValues
+import com.saturne.cut.domain.model.CardRarity
+
+/** Effet d'une salle sur une carte posée ici : libellé court et sens (bonus ou malus). */
+data class CardBonus(val label: String, val positive: Boolean)
 
 /**
  * Présentation d'une salle pour un joueur novice : nom de cinéma, effet en une phrase, repère visuel.
@@ -53,5 +60,16 @@ data class RoomInfo(
 
         /** Tour où la salle d'index [roomIndex] (0, 1, 2) est révélée : 1, 2, 3 avec la configuration par défaut. */
         fun revealTurn(roomIndex: Int, config: BattleConfig = BattleConfig()): Int = config.roomRevealTurns[roomIndex]
+
+        /** Ce que l'effet [effect] fait à la carte [def] si elle est posée dans la salle, ou null si l'effet ne la touche pas. */
+        fun cardBonus(effect: RoomEffect, def: CardDef, values: RoomValues): CardBonus? = when {
+            effect == RoomEffect.IMAX && def is FilmDef -> CardBonus("+${values.imaxAtkBonus} ATK", positive = true)
+            effect == RoomEffect.ART_HOUSE && def is FilmDef && def.rarity <= CardRarity.RARE ->
+                CardBonus("+${values.artHousePvBonus} PV", positive = true)
+            effect == RoomEffect.OPEN_CASTING && def is PersonDef ->
+                CardBonus("Multiplicateur +${values.openCastingMultiplierBonus}", positive = true)
+            effect == RoomEffect.SILENT_FILM && def is PersonDef -> CardBonus("Bonus coupé", positive = false)
+            else -> null
+        }
     }
 }

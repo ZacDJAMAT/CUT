@@ -69,6 +69,16 @@ class RealDecksTest {
         assertTrue(RealDecks.PALIER_1.all { it.cost <= 3 && it.rarity <= CardRarity.RARE })
     }
 
+    /** Les 5 decks d'équilibrage partent du même niveau : même palier et même courbe de coûts (donc même coût total). */
+    @Test fun fiveBalancedDecksShareTierAndCostCurve() {
+        assertEquals(5, RealDecks.all.size)
+        assertEquals(RealDecks.all.size, RealDecks.all.map { it.id }.toSet().size)
+        assertTrue(RealDecks.all.all { it.tier == 1 })
+        val curves = RealDecks.all.map { d -> d.cards.groupingBy { it.cost }.eachCount() }
+        assertEquals(1, curves.toSet().size)
+        assertEquals(mapOf(1 to 2, 2 to 5, 3 to 5), curves.first())
+    }
+
     @Test fun decksHaveEffectiveCastingLinks() {
         for (d in RealDecks.all) {
             val filmIds = d.cards.filterIsInstance<FilmDef>().map { it.id }.toSet()

@@ -13,6 +13,7 @@ import com.saturne.cut.domain.battle.fixtures.RealDecks
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.CardDetailContent
+import com.saturne.cut.ui.components.battle.RoomAttack
 
 /*
  * Aperçus d'écran entier (360 x 800 dp, thème sombre). Les états sont fabriqués avec le vrai mapper et de vraies cartes ;
@@ -26,8 +27,7 @@ private fun room(i: Int, e: RoomEffect, a: List<SeatedCard> = emptyList(), b: Li
 
 private fun decorate(ui: BattleTestUiState) = ui.copy(
     seed = 42, decks = RealDecks.all.map { DeckOption(it.id, it.name) },
-    playerDeckId = "palier-1", opponentDeckId = "courbe-complete", playerName = "Palier 1", opponentName = "Courbe complète",
-    hasRecap = true,
+    playerDeckId = "batman", opponentDeckId = "series", playerName = "Batman", opponentName = "Petit écran",
 )
 
 private fun battle(
@@ -87,8 +87,8 @@ internal fun previewEnd(): BattleTestUiState {
 }
 
 @Composable
-private fun Screen(ui: BattleTestUiState, tutorial: TutorialMode = TutorialMode.NONE, debugTools: Boolean = false) =
-    BattleTestContent(ui, BattleActions(), tutorial = tutorial, onTutorialOpen = {}, onTutorialClose = {}, debugTools = debugTools)
+private fun Screen(ui: BattleTestUiState, debugTools: Boolean = false) =
+    BattleContent(ui, BattleActions(), debugTools = debugTools)
 
 private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 
@@ -104,22 +104,54 @@ private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : dernier jour")
 @Composable private fun LastDayPreview() = Screen(previewLastDay())
 
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : rejeu en cours")
-@Composable private fun ReplayPreview() = Screen(
-    previewCombat().copy(isResolving = true, replay = ReplayUi(2, 6, "Salle 1 : vous infligez 5, l'adversaire inflige 3.", 1400)),
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : salles en combat (main bloquée)")
+@Composable private fun CombatRunningPreview() = Screen(
+    previewCombat().copy(isResolving = true, combat = CombatUi(4, 12, CombatSequenceBuilder.ATTACK_MILLIS, focusRoom = 1, attack = RoomAttack.THEIRS)),
+)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : salle 1, nous attaquons")
+@Composable private fun CombatMineAttackPreview() = Screen(
+    previewCombat().copy(isResolving = true, combat = CombatUi(2, 12, CombatSequenceBuilder.ATTACK_MILLIS, focusRoom = 0, attack = RoomAttack.MINE)),
 )
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : fin de partie")
 @Composable private fun EndPreview() = Screen(previewEnd())
 
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : tutoriel")
-@Composable private fun TutorialPreview() = Screen(previewAct1(), tutorial = TutorialMode.INTRO)
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : erreur de pose")
+@Composable private fun ErrorPreview() = Screen(previewAct1().copy(errorText = "Salle pleine"))
 
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : récap de tour")
-@Composable private fun RecapPreview() = Screen(previewCombat().copy(recap = sampleRecap()))
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 640, uiMode = NIGHT, name = "Écran : combat TIGHT 360×640")
+@Composable private fun TightPreview() = Screen(previewCombat())
 
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : erreur et énergie inutilisée")
-@Composable private fun ErrorPreview() = Screen(previewAct1().copy(errorText = "Énergie : 3 demandée, 1 dispo"))
+/** Hauteur utile minimale prise en charge (360×640 moins les barres système) : tout doit tenir, avec le bandeau d'erreur. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 568, uiMode = NIGHT, name = "Écran : TIGHT hauteur minimale 568 dp, erreur")
+@Composable private fun TightMinPreview() = Screen(previewCombat().copy(errorText = "Salle pleine"))
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 900, uiMode = NIGHT, name = "Écran : combat COMFORTABLE 360×900")
+@Composable private fun ComfortablePreview() = Screen(previewLastDay())
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Annonce : ticket de tour 4/6")
+@Composable private fun TurnTicketPreview() = BattleAnnouncementOverlay(BattleAnnouncement.Turn(4, 6))
+
+/** Instants figés du ticket : tenue au centre avec le reflet (0,50), puis déchiré et en chute (0,85). */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Annonce : ticket en descente")
+@Composable private fun TurnTicketEnterPreview() = CinemaTicketTurn(4, 6, 3000, initialProgress = 0.12f)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 400, uiMode = NIGHT, name = "Annonce : ticket posé, reflet")
+@Composable private fun TurnTicketHoldPreview() = CinemaTicketTurn(4, 6, 3000, initialProgress = 0.50f)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 400, uiMode = NIGHT, name = "Annonce : ticket déchiré, en chute")
+@Composable private fun TurnTicketTearPreview() = CinemaTicketTurn(4, 6, 3000, initialProgress = 0.85f)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Annonce : bobine acte II")
+@Composable private fun ActReelPreview() = BattleAnnouncementOverlay(BattleAnnouncement.Act("ACTE II", "LES COMBATS", "Les salles s'affrontent chaque tour"))
+
+/** Instants figés de la bobine : pellicule en train de brûler (0,30) et titre révélé (0,80). */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Annonce : bobine en feu")
+@Composable private fun ActReelBurningPreview() = FilmReelAct("ACTE II", "LES COMBATS", "Les salles s'affrontent chaque tour", 4500, initialProgress = 0.30f)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Annonce : bobine, titre d'acte")
+@Composable private fun ActReelTitlePreview() = FilmReelAct("ACTE II", "LES COMBATS", "Les salles s'affrontent chaque tour", 4500, initialProgress = 0.80f)
 
 /** Fiche détaillée d'une carte posée, dernier jour : ATK = base + bonus, multiplicateur détaillé. */
 @Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : fiche détail")
@@ -132,3 +164,36 @@ private fun DetailPreview() {
     val state = BattleState(6, TurnPhase.PLANNING, PlayerState(emptyList(), emptyList(), 6), PlayerState(emptyList(), emptyList(), 6), rooms, null)
     Box(Modifier.fillMaxSize().background(BattleColors.Panel)) { CardDetailContent(cardDetail(state, cfg, TurnPlan.EMPTY, 0)!!) }
 }
+
+/** Salle mystère : la salle du milieu n'est pas révélée. Toucher la stèle grise fait trembler la stèle et vibrer le téléphone, sans popup. Mode interactif pour toucher. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : salle mystère (appui = secousse)")
+@Composable
+private fun MysteryRoomPreview() = Screen(
+    battle(
+        turn = 2,
+        rooms = listOf(
+            room(0, RoomEffect.IMAX, a = listOf(film("hulk", 0)), b = listOf(film("spectre", 12))),
+            room(1, RoomEffect.ART_HOUSE, revealed = false),
+            room(2, RoomEffect.DRIVE_IN, revealed = false),
+        ),
+        hand = hand(6 to "hulk", 7 to "batman-robin", 8 to "halle-berry"),
+        energy = 2,
+    ),
+)
+
+/** Infos d'une salle IMAX : règle, et les films de la main qui gagnent +1 ATK. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 640, uiMode = NIGHT, name = "Infos salle : IMAX, films en main")
+@Composable
+private fun RoomInfoImaxPreview() = RoomInfoDialog(previewCombat().rooms[0], onClose = {})
+
+/** Infos d'une salle Film Muet : les personnes de la main voient leur bonus coupé. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 640, uiMode = NIGHT, name = "Infos salle : Film Muet, personnes en main")
+@Composable
+private fun RoomInfoSilentPreview() = RoomInfoDialog(
+    battle(
+        turn = 4,
+        rooms = listOf(room(0, RoomEffect.SILENT_FILM, a = listOf(film("hulk", 0)))),
+        hand = hand(6 to "halle-berry", 7 to "george-clooney", 8 to "hulk"),
+    ).rooms[0],
+    onClose = {},
+)

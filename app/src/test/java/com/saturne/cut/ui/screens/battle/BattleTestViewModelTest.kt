@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.ai.GreedyAi
+import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
 import com.saturne.cut.domain.battle.fixtures.RealDecks
 import com.saturne.cut.domain.battle.model.*
@@ -24,7 +25,7 @@ class BattleTestViewModelTest {
         assertEquals(1, ui.turn)
         assertEquals(3, ui.rooms.size)
         assertTrue(ui.hand.isNotEmpty())
-        assertEquals("Palier 1", ui.playerName)
+        assertEquals("Batman", ui.playerName)
         assertEquals(RealDecks.all.map { it.name }, ui.decks.map { it.name })
         assertTrue(ui.hand.all { it.title.isNotBlank() && !it.title.startsWith("Carte") })
     }
@@ -40,10 +41,10 @@ class BattleTestViewModelTest {
     }
 
     @Test
-    fun poseSansSelection_donneLeMessageDeConsigne() {
+    fun poseSansSelection_neFaitRienEtNAfficheAucunMessage() {
         val vm = BattleTestViewModel()
         vm.onPlaceInRoom(0)
-        assertNotNull(vm.uiState.value.errorText)
+        assertNull(vm.uiState.value.errorText)
         assertEquals(0, vm.uiState.value.pendingCount)
     }
 
@@ -51,6 +52,7 @@ class BattleTestViewModelTest {
     fun selectionPuisPose_creeUnePoseEnAttenteEtAnnulerLaRetire() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
+        vm.onTurnAnnounced()
         val card = vm.affordable()
         vm.onSelectCard(card.id)
         assertEquals(card.title, vm.uiState.value.selectedTitle)
@@ -68,16 +70,18 @@ class BattleTestViewModelTest {
     fun glisserDeposer_poseDirectement_etCanPlaceRefuseLEnergieInsuffisante() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
+        vm.onTurnAnnounced()
         val ui = vm.uiState.value
         val cheap = vm.affordable()
         assertTrue(vm.canPlace(cheap.id, 0))
         vm.onDropCard(cheap.id, 0)
         assertEquals(1, vm.uiState.value.pendingCount)
-        // L'énergie du tour 1 (1) est épuisée : toute autre carte est refusée avec une explication
+        // L'énergie du tour 1 (1) est épuisée : toute autre carte est refusée, et le dépôt refusé ne change rien (ni pose, ni message)
         val other = vm.uiState.value.hand.first()
         assertFalse(vm.canPlace(other.id, 2))
-        vm.onInvalidPlacement(other.id, 2)
-        assertTrue(vm.uiState.value.errorText.orEmpty(), vm.uiState.value.errorText.orEmpty().contains("Énergie"))
+        vm.onDropCard(other.id, 2)
+        assertEquals(1, vm.uiState.value.pendingCount)
+        assertNull(vm.uiState.value.errorText)
         assertEquals(ui.energyTotal - cheap.cost, vm.uiState.value.energyLeft)
     }
 
@@ -85,9 +89,11 @@ class BattleTestViewModelTest {
     fun nouvellePartie_memeGraine_memeMainEtEffaceLesPoses() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
+        vm.onTurnAnnounced()
         val first = vm.uiState.value.hand.map { it.title }
         vm.onDropCard(vm.affordable().id, 0)
         vm.onReplaySameSeed()
+        vm.onTurnAnnounced()
         assertEquals(first, vm.uiState.value.hand.map { it.title })
         assertEquals(0, vm.uiState.value.pendingCount)
         assertEquals(7L, vm.uiState.value.seed)
@@ -97,12 +103,13 @@ class BattleTestViewModelTest {
     fun choisirLeDeckDejaActif_neRelancePasLaPartie() {
         val vm = BattleTestViewModel()
         vm.onNewGame(11)
+        vm.onTurnAnnounced()
         vm.onDropCard(vm.affordable().id, 0)
-        vm.onSelectPlayerDeck("palier-1")
+        vm.onSelectPlayerDeck("batman")
         assertEquals(1, vm.uiState.value.pendingCount)         // inchangé
         vm.onSelectPlayerDeck("series")
         assertEquals(0, vm.uiState.value.pendingCount)         // vraie relance
-        assertEquals("Séries", vm.uiState.value.playerName)
+        assertEquals("Petit écran", vm.uiState.value.playerName)
     }
 
     @Test
@@ -115,45 +122,75 @@ class BattleTestViewModelTest {
         assertNull(vm.uiState.value.detail)
     }
 
+    /** Ce que fait onEndTurn, sans coroutine : joue des tours jusqu'au premier qui a un déroulé à montrer, puis l'applique. */
     private fun resolveOnce(vm: BattleTestViewModel, motion: Boolean): PreparedTurn {
-        // Ce que fait onEndTurn, sans coroutine : calcul puis application
-        val state = BattleTurnRunner.start(RealDecks.PALIER_1, RealDecks.FULL_CURVE, config, 3).state
-        val done = BattleTurnRunner.resolve(state, TurnPlan.EMPTY, GreedyAi(), Random(1), config) as BattleTurnRunner.TurnOutcome.Done
-        return BattleTurnPresenter.prepare(done, config, motion).also { vm.applyPrepared(it) }
+        val ai = GreedyAi()
+        val rnd = Random(1)
+        var state = BattleTurnRunner.start(RealDecks.PALIER_1, RealDecks.FULL_CURVE, config, 3).state
+        while (true) {
+            val plan = ai.plan(PlayerView.of(state, Side.A, config), rnd)
+            val done = BattleTurnRunner.resolve(state, plan, ai, rnd, config) as BattleTurnRunner.TurnOutcome.Done
+            val prepared = BattleTurnPresenter.prepare(done, config, motion)
+            if (!motion || prepared.frames.isNotEmpty() || done.state.phase != TurnPhase.PLANNING) return prepared.also { vm.applyPrepared(it) }
+            state = done.state
+        }
     }
 
     @Test
-    fun avecAnimations_leRejeuPrecedeLeRecap_etPasserLeTermine() {
+    fun avecAnimations_lesImagesDefilentUneParUne_puisLeTourSuivantEstJouable() {
         val vm = BattleTestViewModel()
         val p = resolveOnce(vm, motion = true)
         assertTrue(p.frames.isNotEmpty())
         var ui = vm.uiState.value
-        assertNotNull(ui.replay)
+        assertEquals(0, ui.combat!!.index)
+        assertEquals(p.frames.size, ui.combat!!.count)
         assertTrue(ui.isResolving)
-        assertNull(ui.recap)
-        vm.onReplayAdvance()
+        // La main reste visible mais rien n'est jouable tant que les salles se battent
+        assertTrue(ui.hand.isNotEmpty())
+        assertFalse(vm.canPlace(ui.hand.first().id, 0))
+        repeat(p.frames.size) {
+            assertNotNull(vm.uiState.value.combat)
+            vm.onCombatAdvance()
+        }
         ui = vm.uiState.value
-        assertTrue(ui.replay == null || ui.replay!!.index == 1)
-        vm.onSkipReplay()
-        ui = vm.uiState.value
-        assertNull(ui.replay)
+        assertNull(ui.combat)
         assertFalse(ui.isResolving)
-        assertNotNull(ui.recap)
-        vm.onDismissRecap()
-        assertNull(vm.uiState.value.recap)
-        assertTrue(vm.uiState.value.hasRecap)
+        assertEquals(p.outcome.state.turn, ui.turn)
     }
 
     @Test
-    fun sansAnimations_pasDeRejeu_etLEtatFinalEtLeRecapSontDirects() {
+    fun avecAnimations_piocheEtEnergieNeSontDonneesQuApresLAnnonceDuTour() {
+        val vm = BattleTestViewModel()
+        val p = resolveOnce(vm, motion = true)
+        val held = p.outcome.beforeTurnStart.playerA
+        val next = p.outcome.state.playerA
+        repeat(p.frames.size) { vm.onCombatAdvance() }
+        // Le déroulé est fini mais l'annonce du tour n'est pas passée : main et énergie restent celles d'avant
+        assertEquals(held.energy, vm.uiState.value.energyTotal)
+        assertEquals(held.hand.size, vm.uiState.value.hand.size)
+        vm.onTurnAnnounced()
+        assertEquals(next.energy, vm.uiState.value.energyTotal)
+        assertEquals(next.hand.size, vm.uiState.value.hand.size)
+    }
+
+    @Test
+    fun sansAnimations_pasDeDeroule_etLEtatFinalEstDirect() {
         val vm = BattleTestViewModel()
         val p = resolveOnce(vm, motion = false)
         assertTrue(p.frames.isEmpty())
         val ui = vm.uiState.value
-        assertNull(ui.replay)
+        assertNull(ui.combat)
         assertFalse(ui.isResolving)
-        assertNotNull(ui.recap)
         assertEquals(p.outcome.state.turn, ui.turn)
+    }
+
+    @Test
+    fun reglageAnimationsReduites_pendantLeDeroule_afficheLEtatFinalSansAttendre() {
+        val vm = BattleTestViewModel()
+        resolveOnce(vm, motion = true)
+        vm.setMotionEnabled(false)
+        assertNull(vm.uiState.value.combat)
+        assertFalse(vm.uiState.value.isResolving)
     }
 
     @Test
@@ -197,26 +234,12 @@ class BattleTestViewModelTest {
         assertTrue(vm.uiState.value.isFinished)
     }
 
-    // I8 : si le rejeu vient d'être regardé en entier, aucun récapitulatif n'est imposé (il reste au menu)
-    @Test
-    fun rejeuRegardeEnEntier_neRouvrePasLeRecap_maisLeGardeAuMenu() {
-        val vm = BattleTestViewModel()
-        val p = resolveOnce(vm, motion = true)
-        repeat(p.frames.size) { vm.onReplayAdvance() }
-        val ui = vm.uiState.value
-        assertNull(ui.replay)
-        assertFalse(ui.isResolving)
-        assertNull(ui.recap)
-        assertTrue(ui.hasRecap)
-        vm.onShowRecap()
-        assertNotNull(vm.uiState.value.recap)
-    }
-
     // P1 : le cache de légalité ne doit jamais servir une réponse périmée
     @Test
     fun canPlace_cacheInvalideApresUnePose() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
+        vm.onTurnAnnounced()
         val cheap = vm.affordable()
         val other = vm.uiState.value.hand.first { it.id != cheap.id }
         assertTrue(vm.canPlace(cheap.id, 0))
@@ -227,27 +250,6 @@ class BattleTestViewModelTest {
         assertFalse(vm.canPlace(other.id, 1))
         vm.onUndo()
         assertTrue(vm.canPlace(cheap.id, 0))
-    }
-
-    @Test
-    fun placementProblem_expliqueLeRefus() {
-        val vm = BattleTestViewModel()
-        vm.onNewGame(7)
-        val cheap = vm.affordable()
-        assertNull(vm.placementProblem(cheap.id, 0))
-        vm.onDropCard(cheap.id, 0)
-        val other = vm.uiState.value.hand.first()
-        assertTrue(vm.placementProblem(other.id, 1).orEmpty().contains("Énergie"))
-    }
-
-    // I3 : l'erreur s'efface quand l'écran le demande
-    @Test
-    fun erreur_disparaitSurDemande() {
-        val vm = BattleTestViewModel()
-        vm.onPlaceInRoom(0)
-        assertNotNull(vm.uiState.value.errorText)
-        vm.onClearError()
-        assertNull(vm.uiState.value.errorText)
     }
 
     @Test

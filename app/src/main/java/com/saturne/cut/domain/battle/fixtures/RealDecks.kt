@@ -29,26 +29,48 @@ object RealDecks {
         "roland-emmerich", "sandra-bullock", "bryce-dallas-howard", "david-ayer",
     )
 
-    /** Blockbusters : Terminator, Matrix, Man of Steel, Interstellar (palier 4 : 5 épiques ou mieux, dont 2 légendaires). */
-    val BLOCKBUSTERS: List<CardDef> = deck(
-        "batman-robin", "batman-forever", "terminator-genisys", "matrix-revolutions", "man-of-steel", "spectre",
-        "terminator", "interstellar",
-        "arnold-schwarzenegger", "zack-snyder", "lana-wachowski", "val-kilmer",
-    )
-
-    /** Séries : huit séries et quatre acteurs, sans réalisateur (la base n'en a pas pour ces séries) (palier 3). */
-    val SERIES: List<CardDef> = deck(
-        "she-hulk", "arrow", "under-the-dome", "supergirl", "star-trek-discovery", "once-upon-a-time",
-        "obi-wan-kenobi", "big-bang-theory",
-        "david-ramsey", "dean-norris", "mike-vogel", "melissa-benoist",
-    )
-
+    /**
+     * Les 5 decks d'équilibrage, tous palier 1. Même gabarit : 2 réalisateurs (coût 2) + 2 acteurs (coût 3), tous liés
+     * à un film de leur deck (bonus doublé), et 8 films à 2 de coût 1, 3 de coût 2, 3 de coût 3. Ainsi le coût total
+     * est identique et seules les stats des films et les liens distinguent les decks.
+     */
     val all: List<NamedDeck> by lazy {
         listOf(
-            NamedDeck("palier-1", "Palier 1", 1, PALIER_1),
-            NamedDeck("courbe-complete", "Courbe complète", 3, FULL_CURVE),
-            NamedDeck("blockbusters", "Blockbusters", 4, BLOCKBUSTERS),
-            NamedDeck("series", "Séries", 3, SERIES),
+            NamedDeck(
+                "batman", "Batman", 1,
+                deck(
+                    "batman-robin", "catwoman", "batman-forever", "hulk", "green-lantern", "suicide-squad", "under-the-dome", "obi-wan-kenobi",
+                    "joel-schumacher", "david-ayer", "george-clooney", "val-kilmer",
+                ),
+            ),
+            NamedDeck(
+                "blockbusters", "Blockbusters", 1,
+                deck(
+                    "speed-2", "catwoman", "hulk", "independence-day-resurgence", "green-lantern", "jurassic-world-fallen-kingdom", "star-trek-discovery", "once-upon-a-time",
+                    "ang-lee", "roland-emmerich", "sandra-bullock", "bryce-dallas-howard",
+                ),
+            ),
+            NamedDeck(
+                "series", "Petit écran", 1,
+                deck(
+                    "catwoman", "batman-robin", "independence-day-resurgence", "batman-forever", "she-hulk", "arrow", "under-the-dome", "obi-wan-kenobi",
+                    "joel-schumacher", "roland-emmerich", "halle-berry", "george-clooney",
+                ),
+            ),
+            NamedDeck(
+                "chaos", "Chaos", 1,
+                deck(
+                    "speed-2", "batman-robin", "hulk", "batman-forever", "she-hulk", "suicide-squad", "spectre", "once-upon-a-time",
+                    "david-ayer", "ang-lee", "val-kilmer", "george-clooney",
+                ),
+            ),
+            NamedDeck(
+                "mosaique", "Mosaïque", 1,
+                deck(
+                    "speed-2", "batman-robin", "independence-day-resurgence", "terminator-genisys", "green-lantern", "jurassic-world-fallen-kingdom", "arrow", "star-trek-discovery",
+                    "joel-schumacher", "roland-emmerich", "sandra-bullock", "bryce-dallas-howard",
+                ),
+            ),
         )
     }
 }

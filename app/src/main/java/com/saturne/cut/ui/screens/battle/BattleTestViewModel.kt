@@ -23,16 +23,13 @@ import kotlin.random.Random
  * Écran de partie v1 : le joueur humain (camp A) affronte l'IA gloutonne (camp B) avec des decks réels et des salles à effet.
  * Toutes les règles restent dans le moteur ; ce ViewModel orchestre les tours et expose un état d'affichage immuable.
  * Les actions sont appelées depuis le thread principal ; seul le calcul d'un tour passe par [Dispatchers.Default].
- * Le rejeu (images successives du plateau) est piloté par l'écran, qui appelle [onReplayAdvance] après chaque pause.
+ * Le déroulé d'un tour (révélation, puis une salle après l'autre) est piloté par l'écran, qui appelle [onCombatAdvance] après chaque pause.
  */
 class BattleTestViewModel(
     private val config: BattleConfig = RealBattleConfig.WITH_ROOMS,
     private val decks: List<NamedDeck> = RealDecks.all,
 ) : ViewModel() {
     private val ai = GreedyAi()
-
-    /** Textes du tutoriel alimentés par la configuration de partie (règles PROVISOIRES). */
-    val tutorialText = TutorialText(config)
 
     private val _uiState = MutableStateFlow(BattleTestUiState())
     val uiState: StateFlow<BattleTestUiState> = _uiState.asStateFlow()
@@ -44,16 +41,20 @@ class BattleTestViewModel(
     private var errorText: String? = null
     private var isResolving = false
     private var motionEnabled = true
-    private var playerDeckId = decks.firstOrNull { it.id == "palier-1" }?.id ?: decks.first().id
-    private var opponentDeckId = decks.firstOrNull { it.id == "courbe-complete" }?.id ?: decks.last().id
+    private var playerDeckId = decks.first().id
+    /** L'IA tire au hasard un de ces decks à chaque nouvelle partie (voir [onNewGame]). */
+    private var opponentDeckId = decks.random().id
     /** Résolution en cours : annulée si on relance une partie, pour ne jamais appliquer un tour périmé. */
     private var resolveJob: Job? = null
     private var engineState: BattleState
+    /**
+     * Donne d'avant la pioche et l'énergie du tour en cours : la main et l'énergie affichées restent celles-ci jusqu'à la
+     * fin de l'annonce du tour. Null quand rien n'est retenu (animations réduites, partie finie, annonce passée).
+     */
+    private var heldStart: BattleState? = null
     private var fullLog: List<String>
-    private var replayFrames: List<ReplayFrame>? = null
-    private var replayIndex = 0
-    private var recap: TurnRecap? = null
-    private var lastRecap: TurnRecap? = null
+    private var frames: List<CombatFrame>? = null
+    private var frameIndex = 0
     private var endGameVisible = false
     private var detail: CardDetailUi? = null
     // Cache direct-mapped sans boxing : une collision recalcule simplement
@@ -75,6 +76,7 @@ class BattleTestViewModel(
         val started = startGame()
         engineState = started.state
         fullLog = started.log
+        heldStart = started.opening
         publish()
     }
 
@@ -83,7 +85,7 @@ class BattleTestViewModel(
     private fun startGame(): BattleTurnRunner.Started =
         BattleTurnRunner.start(deck(playerDeckId).cards, deck(opponentDeckId).cards, config, seed)
 
-    private val canAct: Boolean get() = !isResolving && engineState.phase == TurnPhase.PLANNING
+    private val canAct: Boolean get() = !isResolving && heldStart == null && engineState.phase == TurnPhase.PLANNING
 
     // --- Pose des cartes -------------------------------------------------------------------
 
@@ -96,35 +98,26 @@ class BattleTestViewModel(
         publish()
     }
 
-    /** Alternative au glisser : toucher une salle pose la carte sélectionnée. */
+    /** Alternative au glisser : toucher une salle pose la carte sélectionnée. Sans sélection, ou si la pose est refusée, rien ne se passe. */
     fun onPlaceInRoom(roomIndex: Int) {
         if (!canAct) return
-        val id = selectedId
-        if (id == null) {
-            errorText = "Choisissez une carte"
-            publish()
-            return
-        }
+        val id = selectedId ?: return
         place(id, roomIndex)
     }
 
-    /** Glisser-déposer : pose directement la carte glissée. */
+    /** Glisser-déposer : pose la carte si elle est légale. Un dépôt refusé ne change rien. */
     fun onDropCard(cardId: String, roomIndex: Int) {
         val id = cardId.toIntOrNull() ?: return
         if (!canAct) return
         place(id, roomIndex)
     }
 
+    /** Pose la carte si le moteur l'accepte ; un refus ne change rien (ni pose, ni message). */
     private fun place(id: Int, roomIndex: Int) {
         val candidate = pending + PlaceCard(id, roomIndex)
-        val error = MoveValidator.validate(engineState, Side.A, TurnPlan(candidate), config)
-        if (error == null) {
-            pending = candidate
-            selectedId = null
-            errorText = null
-        } else {
-            errorText = BattleTurnRunner.describe(error)
-        }
+        if (MoveValidator.validate(engineState, Side.A, TurnPlan(candidate), config) != null) return
+        pending = candidate
+        selectedId = null
         publish()
     }
 
@@ -144,23 +137,8 @@ class BattleTestViewModel(
         return ok
     }
 
-    /** Pourquoi la pose est refusée (texte du moteur), ou null si elle est possible. Appelé quand la salle survolée change. */
-    fun placementProblem(cardId: String, roomIndex: Int): String? {
-        val id = cardId.toIntOrNull() ?: return null
-        if (!canAct) return null
-        return MoveValidator.validate(engineState, Side.A, TurnPlan(pending + PlaceCard(id, roomIndex)), config)?.let(BattleTurnRunner::describe)
-    }
-
     /** L'erreur affichée disparaît seule (l'écran appelle ceci après quelques secondes). */
     fun onClearError() { if (errorText != null) { errorText = null; publish() } }
-
-    /** Dépôt refusé : explique pourquoi (énergie, salle pleine). */
-    fun onInvalidPlacement(cardId: String, roomIndex: Int) {
-        val id = cardId.toIntOrNull() ?: return
-        val error = MoveValidator.validate(engineState, Side.A, TurnPlan(pending + PlaceCard(id, roomIndex)), config) ?: return
-        errorText = BattleTurnRunner.describe(error)
-        publish()
-    }
 
     fun onUndo() {
         if (!canAct || pending.isEmpty()) return
@@ -209,53 +187,54 @@ class BattleTestViewModel(
         }
     }
 
-    /** Applique un tour résolu : nouvel état du moteur, puis rejeu (si animations actives) ou récapitulatif direct. */
+    /** Applique un tour résolu : nouvel état du moteur, puis déroulé salle par salle (si animations actives) ou état final direct. */
     internal fun applyPrepared(p: PreparedTurn) {
         engineState = p.outcome.state
+        // La pioche et l'énergie du nouveau tour n'apparaissent qu'après son annonce (sans animation : tout de suite)
+        heldStart = if (motionEnabled && engineState.phase == TurnPhase.PLANNING) p.outcome.beforeTurnStart else null
         pending = emptyList()
         fullLog = fullLog + p.outcome.log
-        recap = null
-        lastRecap = p.recap
         if (p.frames.isNotEmpty()) {
-            replayFrames = p.frames
-            replayIndex = 0
+            frames = p.frames
+            frameIndex = 0
             isResolving = true
             publish()
         } else {
-            finishPresentation(openRecap = true)
+            finishPresentation()
         }
     }
 
-    /** Appelé par l'écran après la pause d'une image : passe à la suivante, ou termine le rejeu. */
-    fun onReplayAdvance() {
-        val frames = replayFrames ?: return
-        replayIndex++
-        // Rejeu regardé en entier : le joueur vient de tout voir, pas de récapitulatif imposé (il reste au menu)
-        if (replayIndex >= frames.size) finishPresentation(openRecap = false) else publish()
+    /** Appelé par l'écran après la pause d'une image : passe à la suivante, ou termine le déroulé. */
+    fun onCombatAdvance() {
+        val current = frames ?: return
+        frameIndex++
+        if (frameIndex >= current.size) finishPresentation() else publish()
     }
 
-    fun onSkipReplay() {
-        if (replayFrames != null) finishPresentation(openRecap = true)
-    }
-
-    private fun finishPresentation(openRecap: Boolean) {
-        replayFrames = null
-        replayIndex = 0
+    private fun finishPresentation() {
+        frames = null
+        frameIndex = 0
         isResolving = false
-        if (engineState.outcome != null) endGameVisible = true else if (openRecap) recap = lastRecap
+        if (engineState.outcome != null) endGameVisible = true
         publish()
     }
 
-    /** Réglage système « réduire les animations » : sans animation, pas de rejeu. */
+    /** L'annonce du tour est passée : la pioche et l'énergie du tour apparaissent. */
+    fun onTurnAnnounced() {
+        if (heldStart == null) return
+        heldStart = null
+        publish()
+    }
+
+    /** Réglage système « réduire les animations » : sans animation, pas de déroulé ni d'annonce à attendre. */
     fun setMotionEnabled(enabled: Boolean) {
         motionEnabled = enabled
-        if (!enabled) onSkipReplay()
+        if (!enabled) onTurnAnnounced()
+        if (!enabled && frames != null) finishPresentation()
     }
 
     // --- Panneaux --------------------------------------------------------------------------
 
-    fun onDismissRecap() { recap = null; publish() }
-    fun onShowRecap() { if (lastRecap != null && !isResolving) { recap = lastRecap; publish() } }
     fun onDismissEndGame() { endGameVisible = false; publish() }
     fun onShowEndGame() { if (engineState.outcome != null && !isResolving) { endGameVisible = true; publish() } }
 
@@ -270,58 +249,60 @@ class BattleTestViewModel(
 
     // --- Parties et decks ------------------------------------------------------------------
 
+    /** Nouvelle partie : l'IA tire au hasard son deck, puis la partie repart de zéro. */
     fun onNewGame(newSeed: Long = Random.nextLong(1, 1_000_000)) {
+        opponentDeckId = decks.random().id
+        restart(newSeed)
+    }
+
+    private fun restart(newSeed: Long) {
         resolveJob?.cancel()
         resolveJob = null
+        posterPaths = emptyList()
         seed = newSeed
         aiRandom = Random(newSeed * 31 + 2)
         val started = startGame()
         engineState = started.state
         fullLog = started.log
+        heldStart = if (motionEnabled) started.opening else null
         pending = emptyList()
         selectedId = null
         errorText = null
         isResolving = false
-        replayFrames = null
-        replayIndex = 0
-        recap = null
-        lastRecap = null
+        frames = null
+        frameIndex = 0
         endGameVisible = false
         detail = null
         publish()
     }
 
     /** « Rejouer » : même graine, donc mêmes salles, mêmes pioches et même IA. */
-    fun onReplaySameSeed() = onNewGame(seed)
+    fun onReplaySameSeed() = restart(seed)
 
     /** Changer de deck relance la partie ; choisir le deck déjà actif ne fait rien. */
     fun onSelectPlayerDeck(id: String) {
         if (id == playerDeckId || decks.none { it.id == id }) return
         playerDeckId = id
-        posterPaths = emptyList()
-        onNewGame()
+        restart(Random.nextLong(1, 1_000_000))
     }
 
     fun onSelectOpponentDeck(id: String) {
         if (id == opponentDeckId || decks.none { it.id == id }) return
         opponentDeckId = id
-        posterPaths = emptyList()
-        onNewGame()
+        restart(Random.nextLong(1, 1_000_000))
     }
 
     private fun publish() {
         cacheKeys.fill(-1)
-        val base = toUiState(engineState, TurnPlan(pending), config, fullLog, selectedId)
-        val frames = replayFrames
-        val frame = frames?.getOrNull(replayIndex)
+        val base = toUiState(displayedState(), TurnPlan(pending), config, fullLog, selectedId)
+        val shown = frames
+        val frame = shown?.getOrNull(frameIndex)
         _uiState.value = base.copy(
             rooms = frame?.rooms ?: base.rooms,
             errorText = errorText,
             isResolving = isResolving,
-            replay = frame?.let { ReplayUi(replayIndex, frames.size, it.caption, it.holdMillis) },
-            recap = recap,
-            hasRecap = lastRecap != null,
-            endGameVisible = endGameVisible && frames == null,
+            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage) },
+            endGameVisible = endGameVisible && shown == null,
             detail = detail,
             seed = seed,
             decks = decks.map { DeckOption(it.id, it.name) },
@@ -331,6 +312,12 @@ class BattleTestViewModel(
             opponentName = deck(opponentDeckId).name,
             posterPaths = posterPaths,
         )
+    }
+
+    /** État affiché : le moteur, sauf que la pioche et l'énergie restent celles d'avant tant que l'annonce du tour n'est pas passée. */
+    private fun displayedState(): BattleState {
+        val held = heldStart ?: return engineState
+        return engineState.copy(playerA = held.playerA, playerB = held.playerB)
     }
 
     private companion object { const val CACHE_SIZE = 64 }

@@ -1,7 +1,6 @@
 package com.saturne.cut.ui.components.battle
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,15 +28,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import kotlinx.coroutines.delay
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -102,7 +108,6 @@ fun PopoutStatBadge(
     size: Dp,
     modifier: Modifier = Modifier,
     isPerson: Boolean = false,
-    tooExpensive: Boolean = false,
 ) {
     val isBonus = value > baseValue
     val isMalus = value < baseValue
@@ -153,7 +158,6 @@ fun PopoutStatBadge(
 
     val shape = if (type == PopoutBadgeType.COST) HexagonShape else CutCornerShape(26)
     val borderColor = when {
-        tooExpensive -> BattleColors.InvalidDrop
         type == PopoutBadgeType.PV && isMalus -> BattleColors.StatMalus
         type == PopoutBadgeType.PV && isBonus -> BattleColors.StatBonus
         type != PopoutBadgeType.DIRECTOR_BONUS && isBonus -> BattleColors.StatBonus
@@ -194,9 +198,9 @@ fun PopoutStatBadge(
 }
 /**
  * Carte de combat inspirée de Marvel Snap & adaptée à l'univers cinéma CUT :
- * - Haut-gauche (pop-out 3D) : COÛT en énergie (badge bleu néon).
- * - Haut-droite (pop-out 3D) : ATTAQUE (badge ambre) ou BONUS RÉALISATEUR (badge vert +?).
- * - Bas de la carte (pop-out 3D) : POINTS DE VIE (badge vert biseauté, rouge si dégâts).
+ * - Haut-gauche (pop-out 3D) : COÛT en énergie (badge bleu).
+ * - Haut-centre (pop-out 3D) : POINTS DE VIE (badge vert).
+ * - Haut-droite (pop-out 3D) : ATTAQUE (badge orange) ou BONUS RÉALISATEUR (badge vert +?).
  * - Pied : Titre du film/série en bandeau cinéma 2 lignes adaptatif.
  */
 @Composable
@@ -206,7 +210,6 @@ fun BattleCard(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     dragging: Boolean = false,
-    rejected: Boolean = false,
     energyAvailable: Int? = null,
     width: Dp = size.widthDp.dp,
     /** Vrai : l'appelant dessine les pastilles lui-même ; la carte n'affiche que le corps. */
@@ -219,21 +222,21 @@ fun BattleCard(
     val palette = remember(card.rarity) { card.rarity.toPalette() }
     val flop = card.status == CardStatus.FLOP
     val pending = card.status == CardStatus.PENDING
-    val tooExpensive = energyAvailable != null && card.status == CardStatus.ALIVE && card.cost > energyAvailable && size != CardSize.BOARD
+    val tooExpensive = energyAvailable != null && size != CardSize.BOARD && card.costsMoreThan(energyAvailable)
     val description = remember(card, tooExpensive) {
         cardDescription(card) + if (tooExpensive) ", coût supérieur à l'énergie disponible" else ""
     }
     val borderColor = when {
-        rejected -> BattleColors.InvalidDrop
         selected || dragging -> Color.White
         else -> palette.background
     }
-    val borderWidth = if (selected || dragging || rejected) m.border * 1.8f else m.border
+    val borderWidth = if (selected || dragging) m.border * 1.8f else m.border
 
     // Conteneur racine sans clip pour permettre l'effet Pop-out 3D des badges
     Box(
         modifier = modifier
             .size(width, height)
+            .then(if (tooExpensive) Modifier.greyscale() else Modifier)
             .clearAndSetSemantics { contentDescription = description },
     ) {
         // --- COUCHE 1 : Corps de la carte (découpé avec coins arrondis) ---
@@ -264,20 +267,6 @@ fun BattleCard(
                     .background(ScrimBrush)
             )
 
-            // Indicateur discret de type de carte (film, acteur, réalisateur)
-            if (size != CardSize.BOARD) {
-                Box(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .padding(top = 3.dp)
-                        .size(16.dp)
-                        .background(Color.Black.copy(alpha = 0.55f), CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(card.kind.icon(), null, tint = Color.White.copy(alpha = 0.9f), modifier = Modifier.size(11.dp))
-                }
-            }
-
             // Pied de la carte : Titre cinématographique adaptatif sur 2 lignes
             Column(
                 Modifier
@@ -304,10 +293,10 @@ fun BattleCard(
                                 )
                             )
                             .padding(
-                                start = 2.dp,
-                                end = 2.dp,
-                                top = if (size == CardSize.BOARD) 1.dp else 2.dp,
-                                bottom = if (card.showsPv && !flop) (m.popoutOffset + 3.dp) else (if (size == CardSize.BOARD) 1.dp else 2.5.dp),
+                                start = m.inset,
+                                end = m.inset,
+                                top = if (size == CardSize.BOARD) 2.dp else 3.dp,
+                                bottom = if (size == CardSize.BOARD) 2.dp else 3.5.dp,
                             ),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -376,60 +365,112 @@ fun BattleCard(
 
         // --- COUCHE 2 : Pastilles 3D Pop-out (non rognées, débordant de la carte) ---
         if (!statsOverlay) {
-            // Pastille COÛT EN ÉNERGIE (Haut-Gauche)
-            PopoutStatBadge(
-                value = card.cost,
-                baseValue = card.costBase,
-                type = PopoutBadgeType.COST,
+            // Pastille COÛT EN ÉNERGIE (Haut-Gauche), absente sur le plateau (BOARD)
+            if (size != CardSize.BOARD) EffectBox(
                 size = m.costBadge,
-                tooExpensive = tooExpensive,
+                flame = ElectricFlame,
+                lightning = true,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .offset(x = -m.popoutOffset, y = -m.popoutOffset),
-            )
+                    .offset(x = -m.popoutOffset, y = -m.popoutOffset * 1.5f)
+                    .tiltTowardCenter(dx = -1f, dy = -1f),
+            ) {
+                HexBadge(
+                    value = card.cost.toString(),
+                    color = BattleColors.Energy,
+                    contentDescription = "Coût ${card.cost}",
+                    size = m.costBadge,
+                    shape = CircleShape,
+                )
+            }
 
             // Pastille HAUT-DROITE :
             // - Réalisateur : bonus PV en vert (DIRECTOR_BONUS)
             // - Acteur : bonus ATK en ambre (ATK avec isPerson = true)
             // - Film / Série : ATK en ambre
             if (card.kind == CardKind.DIRECTOR) {
-                val bonus = card.personBonus?.amount ?: card.atk
-                PopoutStatBadge(
+                // Bonus total (base × multiplicateur) : il double au dernier jour et la pastille le montre, en vert au-dessus de la base
+                val bonus = card.personBonus?.let { if (it.active) it.amount * it.multiplier else 0 } ?: card.atk
+                StatBadge(
+                    kind = StatKind.PV,
                     value = bonus,
-                    baseValue = bonus,
-                    type = PopoutBadgeType.DIRECTOR_BONUS,
+                    plus = true,
+                    textColor = personStatColor(card.personBonus, bonus),
                     size = m.atkBadge,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = m.popoutOffset, y = -m.popoutOffset),
+                        .offset(x = m.popoutOffset, y = -m.popoutOffset * 1.5f)
+                        .tiltTowardCenter(dx = 1f, dy = -1f),
                 )
             } else if (card.showsAtk) {
-                PopoutStatBadge(
+                StatBadge(
+                    kind = StatKind.ATK,
                     value = card.atk,
-                    baseValue = card.atkBase,
-                    type = PopoutBadgeType.ATK,
+                    plus = card.isPerson,
+                    textColor = if (card.isPerson) personStatColor(card.personBonus, card.atk) else statTextColor(card.atk, card.atkBase),
                     size = m.atkBadge,
-                    isPerson = card.isPerson,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .offset(x = m.popoutOffset, y = -m.popoutOffset),
+                        .offset(x = m.popoutOffset, y = -m.popoutOffset * 1.5f)
+                        .tiltTowardCenter(dx = 1f, dy = -1f),
                 )
             }
 
-            // Pastille POINTS DE VIE (Bas-Centre débordante) pour les Films et Séries
+            // Pastille POINTS DE VIE pour les Films et Séries : Haut-Centre, Haut-Gauche sur le plateau (BOARD)
             if (card.showsPv && !flop) {
-                PopoutStatBadge(
+                StatBadge(
+                    kind = StatKind.PV,
                     value = card.pv,
-                    baseValue = card.pvMax,
-                    type = PopoutBadgeType.PV,
                     size = m.pvBadge,
+                    textColor = statTextColor(card.pv, card.pvBase),
                     modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .offset(y = m.popoutOffset),
+                        .align(if (size == CardSize.BOARD) Alignment.TopStart else Alignment.TopCenter)
+                        .offset(x = if (size == CardSize.BOARD) -m.popoutOffset else 0.dp, y = -m.popoutOffset * 1.5f)
+                        .tiltTowardCenter(dx = if (size == CardSize.BOARD) -1f else 0f, dy = -1f),
                 )
             }
         }
     }
+}
+
+/** Couleur d'une stat de personne : vert si elle dépasse sa valeur d'origine (bonus multiplié), rouge si elle est en dessous (Film Muet), blanc sinon. */
+private fun personStatColor(bonus: PersonBonusUi?, value: Int): Color =
+    if (bonus == null) Color.White else statTextColor(value, bonus.amount)
+
+/** Angle maximal d'inclinaison d'une pastille, atteint dans les coins de la carte. */
+private const val TILT_DEGREES = 16f
+
+/**
+ * Incline une pastille pour qu'elle fasse face au centre de la carte, comme une pièce posée dessus.
+ * [dx] et [dy] valent entre -1 et 1 : position de la pastille par rapport au centre (gauche = -1, haut = -1).
+ */
+private fun Modifier.tiltTowardCenter(dx: Float, dy: Float): Modifier = graphicsLayer {
+    rotationX = dy * TILT_DEGREES
+    rotationY = dx * TILT_DEGREES
+    cameraDistance = 20f * density
+}
+
+/**
+ * Vrai si la carte coûte plus d'énergie que la réserve (carte vivante seulement).
+ * Source unique : le grisage de la carte et le blocage du glisser-déposer en dépendent.
+ */
+internal fun CardFaceUi.costsMoreThan(energy: Int): Boolean = status == CardStatus.ALIVE && cost > energy
+
+/** Grise tout le contenu, corps et pastilles de stats compris, en passant par une couche hors écran (les pastilles débordent de la carte, d'où la marge). */
+private fun Modifier.greyscale(): Modifier = this.drawWithContent {
+    val grey = Paint().apply { colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) }) }
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(Rect(-size.width * 0.2f, -size.height * 0.2f, size.width * 1.2f, size.height * 1.2f), grey)
+        drawContent()
+        canvas.restore()
+    }
+}
+
+/** Chiffre vert si la stat dépasse sa référence (bonus), rouge si elle est en dessous (dégâts ou malus), blanc sinon. */
+private fun statTextColor(value: Int, reference: Int): Color = when {
+    value > reference -> BattleColors.StatBonus
+    value < reference -> BattleColors.StatMalus
+    else -> Color.White
 }
 
 private fun Modifier.stampBorder(color: Color): Modifier =
@@ -439,20 +480,36 @@ private fun Modifier.stampBorder(color: Color): Modifier =
         onDrawBehind { drawRoundRect(color, style = stroke, cornerRadius = r) }
     })
 
+/**
+ * Bulle de dégâts : pastille ronde rouge au contour blanc, centrée sur la carte touchée. Elle jaillit avec un petit rebond
+ * quand l'onde de choc arrive ([IMPACT_DELAY_MILLIS]) et reste affichée tant que dure l'attaque.
+ */
 @Composable
 private fun BoxScope.HitNumber(amount: Int, motion: Boolean, sp: Float) {
-    val p = remember(amount) { Animatable(0f) }
-    LaunchedEffect(amount) { if (motion) p.animateTo(1f, tween(900, easing = LinearOutSlowInEasing)) else p.snapTo(0f) }
-    Text(
-        "−$amount", color = Color.White, fontSize = sp.sp, fontWeight = FontWeight.Black, maxLines = 1,
-        modifier = Modifier.align(Alignment.Center)
+    val pop = remember(amount) { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(amount) {
+        if (motion) {
+            delay(IMPACT_DELAY_MILLIS)
+            pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
+        }
+    }
+    Box(
+        Modifier.align(Alignment.Center)
             .graphicsLayer {
-                translationY = -p.value * 22.dp.toPx()
-                alpha = 1f - 0.85f * p.value * p.value
+                val s = pop.value
+                scaleX = s
+                scaleY = s
+                alpha = (s * 4f).coerceIn(0f, 1f)
             }
-            .background(BattleColors.PvCritical.copy(alpha = 0.92f), RoundedCornerShape(4.dp))
-            .padding(horizontal = 3.dp, vertical = 1.dp),
-    )
+            .size((sp * 2.4f).dp)
+            .shadow(4.dp, CircleShape)
+            .clip(CircleShape)
+            .background(Brush.radialGradient(listOf(Color(0xFFFF6B5E), BattleColors.PvCritical, Color(0xFF8E1B16))))
+            .border(1.5.dp, Color.White, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("−$amount", color = Color.White, fontSize = (sp * 1.1f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    }
 }
 
 // --- Aperçus ------------------------------------------------------------------------------------
@@ -473,6 +530,12 @@ private fun CardStates(size: CardSize) {
     val g = Arrangement.spacedBy(10.dp)
     Column(verticalArrangement = g) {
         Row(horizontalArrangement = g) {
+            BattleCard(previewFace(atk = 7, atkBase = 4), size)
+            BattleCard(previewFace(atk = 2, atkBase = 4, title = "Le Parrain"), size)
+            BattleCard(previewFace(pv = 8, pvMax = 5, title = "Dune"), size)
+            BattleCard(previewFace(pv = 2, pvMax = 5, title = "Dune"), size)
+        }
+        Row(horizontalArrangement = g) {
             BattleCard(previewFace(), size)
             BattleCard(previewFace(pv = 3, atk = 6, atkBase = 4, rarity = CardRarity.EPIC), size)
             BattleCard(previewFace(pv = 1, atk = 2, atkBase = 4, rarity = CardRarity.LEGENDARY, title = "Le Parrain"), size)
@@ -483,6 +546,10 @@ private fun CardStates(size: CardSize) {
             BattleCard(previewFace(), size, selected = true)
             BattleCard(previewFace(cost = 6, costBase = 4), size, energyAvailable = 2)
             BattleCard(previewFace(kind = CardKind.ACTOR, title = "Marion Cotillard", rarity = CardRarity.EPIC, bonus = PersonBonusUi(3, 2)), size)
+        }
+        Row(horizontalArrangement = g) {
+            BattleCard(previewFace(kind = CardKind.DIRECTOR, title = "Christopher Nolan", rarity = CardRarity.LEGENDARY, bonus = PersonBonusUi(3, 2)), size)
+            BattleCard(previewFace(kind = CardKind.DIRECTOR, title = "Denis Villeneuve", rarity = CardRarity.RARE, pv = 2), size)
         }
     }
 }

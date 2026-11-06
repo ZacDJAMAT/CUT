@@ -13,6 +13,22 @@ object HexagonShape : Shape {
         Outline.Generic(hexagonPath(size.width, size.height))
 }
 
+/** Octogone régulier (8 faces), coins coupés à environ 29 % de la taille. Objet unique : aucune allocation par composable. */
+object OctagonShape : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val w = size.width
+        val h = size.height
+        val cx = w * 0.29f
+        val cy = h * 0.29f
+        val path = Path().apply {
+            moveTo(cx, 0f); lineTo(w - cx, 0f); lineTo(w, cy); lineTo(w, h - cy)
+            lineTo(w - cx, h); lineTo(cx, h); lineTo(0f, h - cy); lineTo(0f, cy)
+            close()
+        }
+        return Outline.Generic(path)
+    }
+}
+
 fun hexagonPath(w: Float, h: Float): Path = Path().apply {
     moveTo(w / 2f, 0f)
     lineTo(w, h * 0.25f)

@@ -1,0 +1,129 @@
+package com.saturne.cut.ui.screens.battle
+
+import androidx.compose.runtime.Immutable
+import com.saturne.cut.ui.components.battle.CardDetailUi
+import com.saturne.cut.ui.components.battle.CardFaceUi
+import com.saturne.cut.ui.components.battle.RoomAttack
+import com.saturne.cut.ui.components.battle.RoomArt
+import com.saturne.cut.ui.components.battle.RoomUi
+import com.saturne.cut.ui.components.battle.TurnAct
+
+/** Deck proposé dans le menu (les decks réels viennent de `RealDecks.all`). */
+@Immutable
+data class DeckOption(val id: String, val name: String)
+
+/**
+ * Image fixe du déroulé d'un tour : le plateau tel qu'il est à cet instant. [focusRoom] : la salle en train de se battre
+ * (null pendant la révélation) ; [attack] : qui attaque à cet instant dans cette salle ; [damage] : total infligé par cette attaque.
+ */
+@Immutable
+data class CombatFrame(
+    val rooms: List<RoomUi>,
+    val holdMillis: Long,
+    val focusRoom: Int? = null,
+    val attack: RoomAttack = RoomAttack.NONE,
+    val damage: Int = 0,
+)
+
+/** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
+@Immutable
+data class CombatUi(
+    val index: Int,
+    val count: Int,
+    val holdMillis: Long,
+    val focusRoom: Int? = null,
+    val attack: RoomAttack = RoomAttack.NONE,
+    val damage: Int = 0,
+)
+
+enum class GameResult { VICTORY, DEFEAT, DRAW }
+
+/** Qui a pris la salle à la fin de la partie ; [TIED] = égalité de PV, personne ne la prend. */
+enum class RoomResult { MINE, THEIRS, TIED }
+
+@Immutable
+data class EndRoomUi(
+    val index: Int,
+    val name: String,
+    val art: RoomArt,
+    val result: RoomResult,
+    val myPv: Int,
+    val theirPv: Int,
+    val myAtk: Int,
+    val theirAtk: Int,
+    /** Affiche vedette : le film ou la série qui a le plus de PV dans la salle (les deux camps confondus). Null si aucun n'a survécu. */
+    val star: CardFaceUi? = null,
+    /** Camp de [star] : vrai si c'est un de vos films. */
+    val starIsMine: Boolean = true,
+)
+
+/** Écran de fin de partie. Tout est calculé par le moteur (captures et victoire) ; ici on ne fait que présenter. */
+@Immutable
+data class EndGameUi(
+    val result: GameResult,
+    val roomsMine: Int,
+    val roomsTheirs: Int,
+    val rooms: List<EndRoomUi>,
+    val totalPvMine: Int,
+    val totalPvTheirs: Int,
+    /** Même nombre de salles mais victoire ou défaite : c'est le total des PV qui a tranché. */
+    val decidedByPv: Boolean,
+) {
+    val title: String
+        get() = when (result) {
+            GameResult.VICTORY -> "VICTOIRE"
+            GameResult.DEFEAT -> "DÉFAITE"
+            GameResult.DRAW -> "ÉGALITÉ"
+        } + " $roomsMine–$roomsTheirs"
+
+    val tiebreakText: String?
+        get() = when {
+            decidedByPv -> "Autant de salles de chaque côté : le total des PV départage ($totalPvMine contre $totalPvTheirs)."
+            else -> null
+        }
+}
+
+@Immutable
+data class BattleTestUiState(
+    val turn: Int = 0,
+    val maxTurns: Int = 6,
+    val act: TurnAct = TurnAct.PREPARATION,
+    /** Premier tour d'un acte : annonce en bobine qui brûle, sinon ticket de tour. */
+    val actStart: Boolean = false,
+    /** Dernier jour : les bonus des personnes sont renforcés (annonce à l'écran). */
+    val lastDay: Boolean = false,
+    val energyLeft: Int = 0,
+    val energyTotal: Int = 0,
+    val rooms: List<RoomUi> = emptyList(),
+    val hand: List<CardFaceUi> = emptyList(),
+    val selectedCardId: String? = null,
+    /** Titre de la carte sélectionnée (consigne « Touchez une salle pour poser … »). */
+    val selectedTitle: String? = null,
+    /** Partie entamée (au-delà du tour 1 ou avec des poses) : abandonner fait perdre quelque chose. */
+    val hasProgress: Boolean = false,
+    val pendingCount: Int = 0,
+    val errorText: String? = null,
+    /** Vrai pendant le calcul et le déroulé du tour : la main reste visible mais les actions sont bloquées. */
+    val isResolving: Boolean = false,
+    /** Non nul pendant que les salles se battent une par une. */
+    val combat: CombatUi? = null,
+    val endGame: EndGameUi? = null,
+    /** Faux après « Voir le plateau » : l'écran de fin est refermé mais la partie reste terminée. */
+    val endGameVisible: Boolean = false,
+    val detail: CardDetailUi? = null,
+    val log: List<String> = emptyList(),
+    val seed: Long = 0L,
+    val decks: List<DeckOption> = emptyList(),
+    val playerDeckId: String = "",
+    val opponentDeckId: String = "",
+    val playerName: String = "Vous",
+    val opponentName: String = "Adversaire",
+    /** Chemins TMDB des affiches des deux decks : l'écran les précharge pour que les cartes n'apparaissent pas vides. */
+    val posterPaths: List<String> = emptyList(),
+) {
+    val isFinished: Boolean get() = endGame != null
+
+    /** Une seule consigne claire, juste au-dessus de la main. */
+    val instruction: String
+        get() = if (selectedTitle != null) "$selectedTitle : touchez une salle" else "Glissez une carte sur une salle"
+}

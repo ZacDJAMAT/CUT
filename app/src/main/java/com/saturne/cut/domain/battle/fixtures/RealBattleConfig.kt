@@ -1,0 +1,20 @@
+package com.saturne.cut.domain.battle.fixtures
+
+import com.saturne.cut.domain.battle.model.BattleConfig
+import com.saturne.cut.domain.battle.model.RoomEffect
+
+/**
+ * Configuration de partie prête pour l'écran de test avec des cartes réelles.
+ * [PROVISOIRE] : les six effets de salle implémentés sont activés ; les trois salles d'une partie sont tirées au
+ * hasard et distinctes parmi eux (NEUTRAL n'est jamais tiré). Valeurs de salle : voir `RoomValues` [PROVISOIRE].
+ */
+object RealBattleConfig {
+    /** Effets tirables : tous les effets implémentés sauf la salle neutre. */
+    val ENABLED_ROOM_EFFECTS: Set<RoomEffect> = setOf(
+        RoomEffect.IMAX, RoomEffect.ART_HOUSE, RoomEffect.DRIVE_IN,
+        RoomEffect.ARMORED, RoomEffect.OPEN_CASTING, RoomEffect.SILENT_FILM,
+    )
+
+    /** Partie avec salles à effet. */
+    val WITH_ROOMS: BattleConfig = BattleConfig(enabledRoomEffects = ENABLED_ROOM_EFFECTS)
+}

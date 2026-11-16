@@ -1,0 +1,293 @@
+package com.saturne.cut.ui.components.battle
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.launch
+
+/**
+ * État partagé du glisser-déposer entre la main et les salles. Les salles s'enregistrent via
+ * [roomDropTarget] ; la main y écrit la salle survolée ; les salles lisent [hoverFor].
+ * Le chemin chaud ([update], appelé à chaque événement tactile) n'alloue rien et ne revalide que si la salle survolée change.
+ */
+@Stable
+class BattleDropState {
+    var draggedCardId by mutableStateOf<String?>(null)
+        private set
+    private var hoveredIndex by mutableIntStateOf(-1)
+    var hoverValid by mutableStateOf(false)
+        private set
+
+    /** Salle survolée, ou null. Les petits entiers sont mis en cache par la JVM : pas d'allocation. */
+    val hoveredRoom: Int? get() = if (hoveredIndex >= 0) hoveredIndex else null
+
+    private val rooms: MutableList<Bounds?> = MutableList(MAX_ROOMS) { null }
+    private var validator: (Int) -> Boolean = { true }
+    private var slopPx = 0f
+
+    fun registerRoom(index: Int, bounds: Bounds) { if (index in rooms.indices) rooms[index] = bounds }
+
+    fun hoverFor(roomIndex: Int): DragHover =
+        if (hoveredIndex != roomIndex) DragHover.NONE else if (hoverValid) DragHover.VALID else DragHover.INVALID
+
+    /** [isValid] est créé une fois par glisser ; [slopPx] élargit les zones pour un doigt imprécis. */
+    internal fun begin(cardId: String, slopPx: Float, isValid: (Int) -> Boolean) {
+        draggedCardId = cardId
+        this.slopPx = slopPx
+        validator = isValid
+    }
+
+    internal fun update(x: Float, y: Float) {
+        val room = resolveDropRoom(x, y, rooms, slopPx) ?: -1
+        if (room == hoveredIndex) return
+        hoveredIndex = room
+        hoverValid = room >= 0 && validator(room)
+    }
+
+    /** Termine le glisser et rend la salle survolée (ou null). */
+    internal fun end(): Int? {
+        val room = hoveredRoom
+        draggedCardId = null; hoveredIndex = -1; hoverValid = false
+        validator = { true }
+        return room
+    }
+
+    private companion object { const val MAX_ROOMS = 8 }
+}
+
+/** À poser sur chaque RoomTile : enregistre sa zone (coordonnées racine) pour la résolution du dépôt. */
+fun Modifier.roomDropTarget(state: BattleDropState, roomIndex: Int): Modifier =
+    this.onGloballyPositioned { c: LayoutCoordinates ->
+        val b = c.boundsInRoot()
+        state.registerRoom(roomIndex, Bounds(b.left, b.top, b.right, b.bottom))
+    }
+
+@Stable
+private class FanCardState {
+    var drag by mutableStateOf(Offset.Zero)
+    var dragging by mutableStateOf(false)
+    val lift = Animatable(0f)
+    val straighten = Animatable(0f)
+    var coords: LayoutCoordinates? = null
+}
+
+private const val LIFT_DP = 18f
+private const val FAN_SIDE_MARGIN_DP = 12f
+
+/**
+ * Hauteur réservée à la main : constante pour une densité donnée, la zone ne bouge pas quand la main change.
+ * Elle contient l'éventail au repos en entier (chute de l'arc et inclinaison comprises, voir [handAreaHeightDp]) : seule la carte
+ * soulevée ou glissée sort de la zone, volontairement.
+ */
+fun handAreaHeight(density: BattleDensity) = handAreaHeightDp(density).dp
+
+/**
+ * Main en éventail. Deux façons de jouer, toujours accessibles :
+ * glisser la carte sur une salle, ou toucher la carte (elle remonte) puis toucher la salle.
+ * Les ATK/PV de toutes les cartes sont dessinés dans une couche au-dessus de l'éventail : jamais masqués ni superposés
+ * (positions calculées par [fanStatRects], testées).
+ * Ne pas mettre ce composable dans un parent qui rogne (clip) : la carte glissée doit passer sur les salles,
+ * et la main doit être placée APRÈS les salles dans l'ordre de dessin.
+ */
+@Composable
+fun HandFan(
+    cards: List<CardFaceUi>,
+    energyAvailable: Int,
+    selectedCardId: String?,
+    dropState: BattleDropState,
+    canDropOn: (card: CardFaceUi, roomIndex: Int) -> Boolean,
+    onTap: (CardFaceUi) -> Unit,
+    onDragStart: (CardFaceUi) -> Unit,
+    onDrop: (card: CardFaceUi, roomIndex: Int) -> Unit,
+    modifier: Modifier = Modifier,
+    density: BattleDensity = BattleDensity.COMFORTABLE,
+    onLongPress: (CardFaceUi) -> Unit = {},
+) {
+    val motion = rememberMotionEnabled()
+    val scope = rememberCoroutineScope()
+    val compact = density != BattleDensity.COMFORTABLE
+    val scale = density.handScale()
+    val topPad = handTopPadDp(density)
+    val slopPx = with(LocalDensity.current) { 24.dp.toPx() }
+    val onTapS by rememberUpdatedState(onTap)
+    val onDragStartS by rememberUpdatedState(onDragStart)
+    val onDropS by rememberUpdatedState(onDrop)
+    val onLongS by rememberUpdatedState(onLongPress)
+    val canDropS by rememberUpdatedState(canDropOn)
+
+    BoxWithConstraints(modifier.fillMaxWidth().height(handAreaHeight(density))) {
+        val fan = remember(cards.size, maxWidth, density) {
+            val baseW = CardSize.HAND.widthDp * scale
+            fanLayout(cards.size, maxWidth.value - 24f, baseW, arcDp = if (compact) 1.2f else 2.5f, minCardWidthDp = baseW * 0.9f)
+        }
+        val cardW = fan.cardWidthDp
+        val cardH = cardW * CardSize.HAND.heightDp / CardSize.HAND.widthDp
+
+        cards.forEachIndexed { i, card ->
+            key(card.id) {
+                val st = remember { FanCardState() }
+                val slot = fan.slots[i]
+                val selected = card.id == selectedCardId
+                // Coût supérieur à l'énergie : carte grisée et non glissable (le toucher reste possible)
+                val tooExpensive = card.costsMoreThan(energyAvailable)
+                LaunchedEffect(selected) {
+                    val target = if (selected) -LIFT_DP else 0f
+                    if (motion) st.lift.animateTo(target, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) else st.lift.snapTo(target)
+                }
+                // Couche 1 : corps de la carte (touchable)
+                Box(
+                    Modifier
+                        .fanPlacement(slot, topPad)
+                        .zIndex(if (st.dragging) 100f else if (selected) 50f else i.toFloat())
+                        .pointerInput(card.id) {
+                            detectTapGestures(onTap = { onTapS(card) }, onLongPress = { onLongS(card) })
+                        }
+                        .pointerInput(card.id, tooExpensive) {
+                            if (!tooExpensive) detectDragGestures(
+                                onDragStart = {
+                                    st.dragging = true
+                                    dropState.begin(card.id, slopPx) { room -> canDropS(card, room) }
+                                    onDragStartS(card)
+                                    scope.launch { if (motion) st.straighten.animateTo(1f, tween(120)) else st.straighten.snapTo(1f) }
+                                },
+                                onDrag = { change, amount ->
+                                    change.consume()
+                                    st.drag += amount
+                                    st.coords?.localToRoot(change.position)?.let { p -> dropState.update(p.x, p.y) }
+                                },
+                                onDragEnd = {
+                                    val room = dropState.end()
+                                    val valid = room != null && canDropS(card, room)
+                                    scope.launch { finishDrag(st, card, room, valid, motion, onDropS) }
+                                },
+                                onDragCancel = {
+                                    dropState.end()
+                                    scope.launch { finishDrag(st, card, null, false, motion, onDropS) }
+                                },
+                            )
+                        }
+                        .onGloballyPositioned { st.coords = it }
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            onClick("Sélectionner la carte") { onTapS(card); true }
+                            onLongClick("Voir la fiche") { onLongS(card); true }
+                        }
+                        .fanLayer(slot, st),
+                ) {
+                    BattleCard(
+                        card, CardSize.HAND, selected = selected, dragging = st.dragging,
+                        energyAvailable = energyAvailable, width = cardW.dp, statsOverlay = false,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.fanPlacement(slot: FanSlot, topPad: Float): Modifier = this
+    // 12 dp de marge de chaque côté (la largeur donnée à fanLayout est celle de l'écran moins 24 dp) : la rotation ne rogne pas la première carte
+    .offset { IntOffset((slot.leftDp + FAN_SIDE_MARGIN_DP).dp.roundToPx(), (topPad + slot.dropDp).dp.roundToPx()) }
+
+private fun Modifier.fanLayer(slot: FanSlot, st: FanCardState): Modifier = this
+    .graphicsLayer {
+        translationX = st.drag.x
+        translationY = st.drag.y + st.lift.value.dp.toPx()
+        rotationZ = slot.rotationDeg * (1f - st.straighten.value)
+        transformOrigin = TransformOrigin(0.5f, 1f) // pivot en bas : les stats bougent à peine
+        val s = 1f + 0.08f * st.straighten.value
+        scaleX = s; scaleY = s
+    }
+
+/** Fin du glisser : dépôt valide → la carte est posée ; sinon elle revient dans la main, sans aucun retour (ni secousse, ni bord rouge). */
+private suspend fun finishDrag(
+    st: FanCardState,
+    card: CardFaceUi,
+    room: Int?,
+    valid: Boolean,
+    motion: Boolean,
+    onDrop: (CardFaceUi, Int) -> Unit,
+) {
+    if (room != null && valid) onDrop(card, room)
+    if (motion) {
+        animate(Offset.VectorConverter, st.drag, Offset.Zero, animationSpec = spring(Spring.DampingRatioLowBouncy, Spring.StiffnessMediumLow)) { v, _ -> st.drag = v }
+        st.straighten.animateTo(0f, tween(120))
+    } else {
+        st.drag = Offset.Zero
+        st.straighten.snapTo(0f)
+    }
+    st.dragging = false
+}
+
+// --- Aperçus -----------------------------------------------------------------------------------
+
+private fun handOf(n: Int) = List(n) { i ->
+    previewFace(
+        id = "c$i", title = listOf("Inception", "Alien", "Heat", "Marion Cotillard", "Le Parrain", "Dune", "Seven")[i % 7],
+        cost = 1 + i % 5, atk = 2 + i % 4, pv = 3 + i % 3, pvMax = 5 + i % 3,
+        rarity = com.saturne.cut.domain.model.CardRarity.values()[i % 5],
+        kind = if (i == 3) com.saturne.cut.domain.model.CardKind.ACTOR else com.saturne.cut.domain.model.CardKind.MOVIE,
+        bonus = if (i == 3) PersonBonusUi(3, 1) else null,
+    )
+}
+
+@Composable
+private fun HandPreview(n: Int, selected: String? = null, energy: Int = 3, density: BattleDensity = BattleDensity.COMFORTABLE) = BattlePreviewSurface {
+    HandFan(handOf(n), energy, selected, remember { BattleDropState() }, { _, _ -> true }, {}, {}, { _, _ -> }, density = density)
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 200, name = "HandFan 4 cartes")
+@Composable private fun HandFan4Preview() = HandPreview(4, selected = "c1")
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 200, name = "HandFan 7 cartes")
+@Composable private fun HandFan7Preview() = HandPreview(7, energy = 2)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 200, fontScale = 1.3f, name = "HandFan 7 cartes police x1,3")
+@Composable private fun HandFan7BigFontPreview() = HandPreview(7)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 160, name = "HandFan 7 cartes compact")
+@Composable private fun HandFan7CompactPreview() = HandPreview(7, selected = "c2", density = BattleDensity.COMPACT)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 200, name = "HandFan 5 cartes")
+@Composable private fun HandFan5Preview() = HandPreview(5)

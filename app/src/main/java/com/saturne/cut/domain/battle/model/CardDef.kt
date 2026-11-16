@@ -1,0 +1,57 @@
+package com.saturne.cut.domain.battle.model
+
+import com.saturne.cut.domain.model.CardKind
+import com.saturne.cut.domain.model.CardRarity
+
+/**
+ * Définition d'une carte de combat (immuable). CineClap/03-stats/calcul-stats.md.
+ * Séparée de `CutCardModel`, qui ne porte aucune stat de combat.
+ */
+sealed interface CardDef {
+    val id: String
+    val name: String
+    val rarity: CardRarity
+    val cost: Int
+    val kind: CardKind
+}
+
+/** Film ou série : seules cartes qui attaquent, sont ciblées et peuvent flop. */
+data class FilmDef(
+    override val id: String,
+    override val name: String,
+    override val rarity: CardRarity,
+    override val cost: Int,
+    override val kind: CardKind,
+    val atk: Int,
+    val pv: Int,
+) : CardDef {
+    init {
+        require(!kind.isPerson) { "FilmDef doit être un film ou une série : $kind" }
+    }
+}
+
+/**
+ * Acteur (bonus d'ATK) ou réalisateur (bonus de PV). Immortelle, non ciblable.
+ * [castingLinks] : ids des [FilmDef] avec lesquels existe un lien de casting réel.
+ */
+data class PersonDef(
+    override val id: String,
+    override val name: String,
+    override val rarity: CardRarity,
+    override val cost: Int,
+    override val kind: CardKind,
+    val bonus: Int,
+    val castingLinks: Set<String> = emptySet(),
+) : CardDef {
+    init {
+        require(kind.isPerson) { "PersonDef doit être un acteur ou un réalisateur : $kind" }
+    }
+}
+
+/** Exemplaire d'une carte dans une partie. Camp A : 0..11, camp B : 12..23. */
+data class CardInstance(val instanceId: Int, val def: CardDef) {
+    companion object {
+        /** Décalage des identifiants d'instance du camp B. */
+        const val SIDE_B_OFFSET = 12
+    }
+}

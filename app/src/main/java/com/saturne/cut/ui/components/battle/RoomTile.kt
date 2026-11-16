@@ -1,0 +1,1062 @@
+package com.saturne.cut.ui.components.battle
+
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalView
+import android.view.HapticFeedbackConstants
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.sp
+import com.saturne.cut.domain.model.CardKind
+import com.saturne.cut.domain.model.CardRarity
+import kotlinx.coroutines.delay
+import kotlin.random.Random
+import kotlin.time.Duration.Companion.milliseconds
+
+/** Visuel de salle choisi par le mapper (découplé de l'énumération du moteur). */
+enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM, HIDDEN }
+
+/** Modèle d'affichage d'une salle. Les 4 sièges de chaque camp sont `null` si vides. */
+@Immutable
+data class RoomUi(
+    val index: Int,
+    val art: RoomArt,
+    val name: String,
+    val effectText: String,
+    val revealTurn: Int,
+    val revealed: Boolean,
+    val theirSlots: List<CardFaceUi?>,
+    val mySlots: List<CardFaceUi?>,
+    val theirPv: Int,
+    val theirAtk: Int,
+    val myPv: Int,
+    val myAtk: Int,
+    val previewPv: Int? = null,
+    val previewAtk: Int? = null,
+    val shortEffect: String = "",
+    /** Cartes de la main que l'effet de la salle touche si elles sont posées ici (vide si aucun effet sur les cartes). */
+    val handBonuses: List<HandBonusUi> = emptyList(),
+) {
+    val lead: RoomLead get() = roomLead(myPv, theirPv)
+    val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= SEATS_PER_SIDE
+}
+
+/** Carte de la main touchée par l'effet d'une salle, avec le libellé du bonus ou du malus. */
+@Immutable
+data class HandBonusUi(val cardId: String, val title: String, val label: String, val positive: Boolean)
+
+/** Survol d'un glisser au-dessus de la salle. */
+enum class DragHover { NONE, VALID, INVALID }
+
+/** Rôle de la salle pendant le déroulé du combat : la salle en cours est mise en avant, les autres s'estompent. */
+enum class RoomFocus { NONE, ACTIVE, DIMMED }
+
+/** Agrandissement de la salle qui se bat (1,0 = taille normale). */
+internal const val ACTIVE_ROOM_ZOOM = 1.10f
+
+/** Qui attaque à cet instant dans la salle en cours : l'adversaire (vers nos cartes) ou nous (vers les siennes). */
+enum class RoomAttack { NONE, THEIRS, MINE }
+
+/**
+ * Architecture de Salle façon Marvel Snap :
+ * - Haut : 2×2 cartes adverses posées sur la table.
+ * - Centre : Grande Stèle 3D de Salle avec couleurs studio épurées, plaque titre métal biseautée et médaillons incrustés.
+ * - Bas : 2×2 cartes du joueur posées sur la table (annulables au tap ou au glisser).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun RoomTile(
+    room: RoomUi,
+    modifier: Modifier = Modifier,
+    hover: DragHover = DragHover.NONE,
+    targetable: Boolean = false,
+    density: BattleDensity = BattleDensity.COMFORTABLE,
+    focus: RoomFocus = RoomFocus.NONE,
+    attack: RoomAttack = RoomAttack.NONE,
+    onClick: () -> Unit = {},
+    onLongClick: () -> Unit = {},
+    /** Toucher la salle hors de la stèle (carte sélectionnée) : pose la carte, sinon ne fait rien. */
+    onLaneClick: () -> Unit = {},
+    onCardClick: (CardFaceUi) -> Unit = {},
+    onCardUndo: (String) -> Unit = {},
+) {
+    val motion = rememberMotionEnabled()
+    // Salle en cours : léger zoom, qui se fond en douceur d'une salle à la suivante
+    val zoom by animateFloatAsState(if (focus == RoomFocus.ACTIVE) ACTIVE_ROOM_ZOOM else 1f, tween(if (motion) 250 else 0), label = "zoom")
+    val frame by animateFloatAsState(
+        if (hover == DragHover.VALID) 1f else 0f,
+        tween(if (motion) 120 else 0),
+        label = "frame",
+    )
+    val status = roomStatusText(room.revealed, room.revealTurn, room.mySlots.count { it != null })
+    val compact = density != BattleDensity.COMFORTABLE
+    val description = "${if (room.revealed) room.name else "Salle non révélée"}. ${if (room.revealed) room.effectText else ""} $status. " +
+        "Vous : ${room.myPv} PV, ${room.myAtk} ATK. Adversaire : ${room.theirPv} PV, ${room.theirAtk} ATK."
+
+    BoxWithConstraints(
+        modifier = modifier
+            .semantics { contentDescription = description }
+            // Toucher la salle hors stèle et hors carte : pose la carte sélectionnée. Les cartes et la stèle captent leurs propres touchers.
+            .then(if (targetable) Modifier.clickable(indication = null, interactionSource = null, onClick = onLaneClick) else Modifier)
+            .padding(horizontal = 2.dp)
+            // La salle zoomée passe au-dessus de ses voisines
+            .zIndex(if (focus == RoomFocus.ACTIVE) 1f else 0f)
+            .graphicsLayer { scaleX = zoom; scaleY = zoom },
+    ) {
+        val colWidth = maxWidth
+        // La salle s'adapte à sa hauteur (stèle puis sièges rétrécissent) : son contenu ne déborde jamais sur la main
+        val fit = roomFit(maxHeight.value, colWidth.value, roomStelaGapDp(density))
+        val slotW = fit.slotWidthDp.dp
+
+        // Tapis du camp qui mène : le tapis sortant s'enroule d'abord, puis celui du vainqueur se déroule
+        val winner = if (room.revealed) room.lead.takeIf { it != RoomLead.TIED } else null
+        var carpetSide by remember { mutableStateOf<RoomLead?>(null) }
+        val carpet = remember { Animatable(0f) }
+        LaunchedEffect(winner) {
+            if (carpetSide != null) {
+                carpet.animateTo(0f, tween(if (motion) 450 else 0, easing = FastOutSlowInEasing))
+                carpetSide = null
+            }
+            if (winner != null) {
+                carpetSide = winner
+                carpet.animateTo(1f, tween(if (motion) 700 else 0, easing = FastOutSlowInEasing))
+            }
+        }
+        // Dorure gravée autour de la salle, posée sous le tapis : visible sur les bords seulement, et uniquement quand la pose est possible
+        if (frame > 0f) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .drawWithCache {
+                        val inset = 2.dp.toPx()
+                        val band = 4.dp.toPx()
+                        val r = CornerRadius(12.dp.toPx())
+                        val gilt = Brush.verticalGradient(
+                            listOf(GildLight, BattleColors.Gold, GildDark, BattleColors.Gold, GildLight),
+                            startY = 0f,
+                            endY = size.height,
+                        )
+                        val rivetStep = 9.dp.toPx()
+                        val rivetRadius = 0.9.dp.toPx()
+                        val rivetInset = inset + band / 2f
+                        onDrawBehind {
+                            // Côté joueur seulement : la dorure part du niveau de la stèle vers le bas
+                            clipRect(top = size.height / 2f) {
+                            // Bande d'or en dégradé mat
+                            drawRoundRect(
+                                brush = gilt,
+                                topLeft = Offset(inset, inset),
+                                size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
+                                cornerRadius = r,
+                                style = Stroke(band),
+                                alpha = 0.7f * frame,
+                            )
+                            // Filet sombre intérieur : le métal s'enfonce dans la table
+                            val inner = inset + band
+                            drawRoundRect(
+                                color = Color.Black,
+                                topLeft = Offset(inner, inner),
+                                size = androidx.compose.ui.geometry.Size(size.width - 2 * inner, size.height - 2 * inner),
+                                cornerRadius = r,
+                                style = Stroke(0.6.dp.toPx()),
+                                alpha = 0.5f * frame,
+                            )
+                            // Rivets le long des bords gauche et droit
+                            var y = 14.dp.toPx()
+                            while (y < size.height - 14.dp.toPx()) {
+                                for (x in listOf(rivetInset, size.width - rivetInset)) {
+                                    drawCircle(GildLight, rivetRadius, Offset(x, y), alpha = 0.8f * frame)
+                                }
+                                y += rivetStep
+                            }
+                            }
+                        }
+                    },
+            )
+        }
+        RoomCarpet(
+            mineProgress = if (carpetSide == RoomLead.MINE) carpet.value else 0f,
+            theirsProgress = if (carpetSide == RoomLead.THEIRS) carpet.value else 0f,
+            modifier = Modifier.matchParentSize(),
+        )
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween,
+        ) {
+            // 1. Grille 2×2 des cartes adverses (Haut, miroir de la nôtre : la rangée près de la stèle se remplit en premier)
+            SlotGrid(
+                slots = room.theirSlots,
+                slotW = slotW,
+                showSlots = false,
+                mirrored = true,
+                onCardClick = onCardClick,
+            )
+
+            // 2. Totem Central 3D de la Salle avec scores incrustés au sommet et à la base
+            CentralRoomStela(
+                room = room,
+                compact = compact,
+                targetable = targetable,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                modifier = Modifier
+                    // La stèle et ses médaillons de score passent toujours au-dessus des cartes posées
+                    .zIndex(1f)
+                    // Marge entre la stèle et les cartes : elles respirent, les médaillons ne les touchent pas
+                    .padding(vertical = fit.stelaGapDp.dp)
+                    .fillMaxWidth()
+                    .height(fit.stelaHeightDp.dp)
+                    .padding(vertical = 4.dp),
+            )
+
+            // 3. Grille 2×2 des cartes du joueur (Bas)
+            SlotGrid(
+                slots = room.mySlots,
+                slotW = slotW,
+                showSlots = hover == DragHover.VALID,
+                onCardClick = onCardClick,
+                onCardUndo = onCardUndo,
+            )
+        }
+
+        if (focus == RoomFocus.ACTIVE) ShockwaveOverlay(attack, Modifier.matchParentSize().zIndex(2f))
+    }
+}
+
+internal fun roomThemeGradient(art: RoomArt): Brush = when (art) {
+    RoomArt.NEUTRAL -> Brush.verticalGradient(listOf(Color(0xFF242C3D), Color(0xFF131722), Color(0xFF0A0D14)))
+    RoomArt.IMAX -> Brush.verticalGradient(listOf(Color(0xFF13365E), Color(0xFF0C1B33), Color(0xFF070F1E)))
+    RoomArt.ART_HOUSE -> Brush.verticalGradient(listOf(Color(0xFF481B30), Color(0xFF240E1B), Color(0xFF12070D)))
+    RoomArt.DRIVE_IN -> Brush.verticalGradient(listOf(Color(0xFF592D1B), Color(0xFF291515), Color(0xFF120A0B)))
+    RoomArt.ARMORED -> Brush.verticalGradient(listOf(Color(0xFF323D47), Color(0xFF182026), Color(0xFF0B0E12)))
+    RoomArt.OPEN_CASTING -> Brush.verticalGradient(listOf(Color(0xFF523F13), Color(0xFF291E09), Color(0xFF120C03)))
+    RoomArt.SILENT_FILM -> Brush.verticalGradient(listOf(Color(0xFF383631), Color(0xFF1E1D1B), Color(0xFF0E0E0D)))
+    RoomArt.HIDDEN -> Brush.verticalGradient(listOf(Color(0xFF351A47), Color(0xFF1A0D24), Color(0xFF0C0612)))
+}
+
+/**
+ * Grande Stèle 3D de la Salle :
+ * - Arche de cinéma biseautée avec encadrement métal & couleur studio épurée.
+ * - Titre blanc contouré de noir (sans cadre) et description claire.
+ * - Badges de score (PV + ATK) incrustés au bord haut (Adversaire) et bas (Joueur), rayonnant d'or en cas de domination.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CentralRoomStela(
+    room: RoomUi,
+    compact: Boolean,
+    targetable: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = remember { CutCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 10.dp, bottomEnd = 10.dp) }
+    // Appui : la stèle se réduit de 2 % tant que le doigt est dessus, pour un retour tactile et visuel
+    val motion = rememberMotionEnabled()
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(if (pressed) 0.98f else 1f, tween(if (motion) 90 else 0), label = "press")
+    // Salle non révélée : rien ne s'ouvre, la stèle tremble et le téléphone vibre comme pour un refus
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val shake = remember { Animatable(0f) }
+    val onRejected = {
+        view.performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.REJECT else HapticFeedbackConstants.LONG_PRESS)
+        if (motion) scope.launch { RejectShakeDegrees.forEach { shake.snapTo(it); delay(20.milliseconds) } }
+    }
+
+    Box(
+        modifier = modifier
+            .graphicsLayer { scaleX = pressScale; scaleY = pressScale; rotationZ = shake.value }
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = if (targetable) "Poser la carte sélectionnée ici" else "Voir la salle",
+                onClick = { if (room.revealed) onClick() else onRejected() },
+                onLongClick = { if (room.revealed) onLongClick() else onRejected() },
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Corps de la stèle découpé avec dégradé studio épuré
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    shadowElevation = 8.dp.toPx()
+                    clip = false
+                }
+                .clip(shape)
+                .background(roomThemeGradient(room.art)),
+        ) {
+            // Lueur d'ambiance et dégradé subtil
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = 0.35f),
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.65f),
+                            ),
+                        ),
+                    ),
+            )
+
+            // Informations de la salle au centre, tailles calculées pour tout afficher sans débordement
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = StelaContentSidePadding, vertical = StelaContentVerticalPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                val title = if (room.revealed) room.name.uppercase() else "SALLE MYSTÈRE"
+                val description = if (room.revealed) room.shortEffect.ifEmpty { room.effectText } else "Révélée tour ${room.revealTurn}"
+                val fit = rememberStelaTextFit(
+                    title = title,
+                    description = description,
+                    maxWidth = maxWidth,
+                    maxHeight = maxHeight,
+                    maxTitleSp = if (compact) 14f else 18f,
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    // Titre blanc à contour noir, sans cadre, toujours sur une ligne
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        OutlinedStelaTitle(text = title, sizeSp = fit.titleSp)
+                    }
+
+                    Text(
+                        text = description,
+                        color = Color.White,
+                        fontSize = fit.descriptionSp.sp,
+                        lineHeight = fit.descriptionLineHeightSp.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = StelaTextSidePadding, end = StelaTextSidePadding, top = StelaTextTopPadding),
+                    )
+                }
+            }
+
+            // Encadrement métallique de la stèle
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .border(
+                        width = 1.5.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                BattleColors.CinemaChrome,
+                                BattleColors.CinemaSilverDark,
+                                BattleColors.CinemaPetrolLight,
+                            ),
+                        ),
+                        shape = shape,
+                    ),
+            )
+        }
+
+        // Médaillon de score supérieur (Adversaire) incrusté au sommet de la stèle
+        StelaScoreBadge(
+            pv = room.theirPv,
+            atk = room.theirAtk,
+            isMine = false,
+            isWinner = room.revealed && room.lead == RoomLead.THEIRS,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .offset(y = (-11).dp),
+        )
+
+        // Médaillon de score inférieur (Joueur) incrusté à la base de la stèle
+        StelaScoreBadge(
+            pv = room.myPv,
+            atk = room.myAtk,
+            isMine = true,
+            isWinner = room.revealed && room.lead == RoomLead.MINE,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .offset(y = 11.dp),
+        )
+    }
+}
+
+/** Tailles (en sp) retenues pour le titre et la description de la stèle. */
+private class StelaTextFit(val titleSp: Float, val descriptionSp: Float, val descriptionLineHeightSp: Float)
+
+private const val MinStelaSp = 5.5f
+private val StelaOutlineWidth = 3.dp
+/** Marges du contenu de la stèle : titre et description restent à distance du bord et des médaillons. */
+private val StelaContentSidePadding = 10.dp
+private val StelaContentVerticalPadding = 20.dp
+private val StelaTextSidePadding = 6.dp
+private val StelaTextTopPadding = 6.dp
+
+private fun stelaTitleStyle(sizeSp: Float) = TextStyle(
+    fontSize = sizeSp.sp,
+    fontWeight = FontWeight.Black,
+    letterSpacing = 0.8.sp,
+    textAlign = TextAlign.Center,
+)
+
+/**
+ * Diminue le titre (une seule ligne) puis la description (3 lignes max) jusqu'à ce que tout tienne
+ * dans la place disponible de la stèle, sans jamais tronquer le texte avant [MinStelaSp].
+ */
+@Composable
+private fun rememberStelaTextFit(
+    title: String,
+    description: String,
+    maxWidth: Dp,
+    maxHeight: Dp,
+    maxTitleSp: Float,
+): StelaTextFit {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(measurer, density, title, description, maxWidth, maxHeight, maxTitleSp) {
+        with(density) {
+            var titleSp = maxTitleSp
+            var titleHeightPx = 0
+            while (true) {
+                val result = measurer.measure(
+                    text = title,
+                    style = stelaTitleStyle(titleSp),
+                    softWrap = false,
+                    maxLines = 1,
+                    constraints = Constraints(maxWidth = (maxWidth - StelaOutlineWidth).roundToPx()),
+                )
+                titleHeightPx = result.size.height
+                if (!result.didOverflowWidth || titleSp <= MinStelaSp) break
+                titleSp -= 0.5f
+            }
+
+            val descriptionWidth = (maxWidth - StelaTextSidePadding * 2).coerceAtLeast(0.dp).roundToPx()
+            val descriptionHeight = (maxHeight - titleHeightPx.toDp() - StelaTextTopPadding).coerceAtLeast(0.dp).roundToPx()
+            var descriptionSp = 14f
+            while (true) {
+                val result = measurer.measure(
+                    text = description,
+                    style = TextStyle(
+                        fontSize = descriptionSp.sp,
+                        lineHeight = (descriptionSp * 1.2f).sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = TextAlign.Center,
+                    ),
+                    maxLines = 3,
+                    constraints = Constraints(maxWidth = descriptionWidth, maxHeight = descriptionHeight),
+                )
+                // hasVisualOverflow couvre aussi la troncature par maxLines ("...") que les drapeaux de taille ne signalent pas
+                val fits = !result.didOverflowWidth && !result.didOverflowHeight && !result.hasVisualOverflow
+                if (fits || descriptionSp <= MinStelaSp) break
+                descriptionSp -= 0.5f
+            }
+            StelaTextFit(titleSp, descriptionSp, descriptionSp * 1.2f)
+        }
+    }
+}
+
+/** Titre doré à contour noir, sur une seule ligne, lisible sur toutes les couleurs de salle. */
+@Composable
+private fun OutlinedStelaTitle(text: String, sizeSp: Float, modifier: Modifier = Modifier) {
+    val style = stelaTitleStyle(sizeSp)
+    val outlineWidth = with(LocalDensity.current) { StelaOutlineWidth.toPx() }
+    Box(modifier) {
+        Text(
+            text = text,
+            style = style.copy(drawStyle = Stroke(width = outlineWidth, join = StrokeJoin.Round)),
+            color = Color.Black,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Text(
+            text = text,
+            style = style,
+            color = BattleColors.Gold,
+            maxLines = 1,
+            softWrap = false,
+        )
+    }
+}
+
+/**
+ * Médaillon 3D incrusté au bord de la stèle :
+ * Affiche la vie (grand chiffre central) et l'attaque dans un écusson métallique biseauté.
+ */
+@Composable
+private fun StelaScoreBadge(
+    pv: Int,
+    atk: Int,
+    isMine: Boolean,
+    isWinner: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    // Le chiffre PV du camp qui mène grossit puis revient à sa taille normale
+    val motion = rememberMotionEnabled()
+    val pulse = remember { Animatable(1f) }
+    LaunchedEffect(isWinner) {
+        if (isWinner && motion) {
+            pulse.animateTo(1.3f, tween(180))
+            pulse.animateTo(1f, tween(260))
+        }
+    }
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        // Mêmes HexBadge ATK et PV que sur les cartes, en plus grand : PV aux bords gauche, ATK au bord droit
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StatBadge(
+                kind = StatKind.PV,
+                value = pv,
+                size = 30.dp,
+                textColor = if (isWinner) BattleColors.Gold else Color.White,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = pulse.value
+                    scaleY = pulse.value
+                },
+            )
+            StatBadge(kind = StatKind.ATK, value = atk, size = 30.dp)
+        }
+    }
+}
+
+/**
+ * Tapis rouge de chaque moitié de salle : il part de la stèle et se déroule vers le bord de son camp,
+ * le rouleau en tête d'avance. [mineProgress] et [theirsProgress] vont de 0 (roulé) à 1 (déroulé).
+ */
+@Composable
+private fun RoomCarpet(mineProgress: Float, theirsProgress: Float, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        // Le tapis rentre de 12 dp sous la stèle : les coins coupés du haut et du bas ne laissent plus de vide
+        val stelaHalf = (42.dp - 12.dp).toPx()
+        val carpetW = size.width * 0.9f
+        val left = (size.width - carpetW) / 2f
+        val centerY = size.height / 2f
+        drawCarpetHalf(left, carpetW, centerY + stelaHalf, towardBottom = true, progress = mineProgress)
+        drawCarpetHalf(left, carpetW, centerY - stelaHalf, towardBottom = false, progress = theirsProgress)
+    }
+}
+
+private fun DrawScope.drawCarpetHalf(left: Float, width: Float, anchorY: Float, towardBottom: Boolean, progress: Float) {
+    if (progress <= 0f) return
+    val reach = if (towardBottom) size.height - anchorY else anchorY
+    val length = reach * progress
+    val leadY = if (towardBottom) anchorY + length else anchorY - length
+    drawRect(
+        brush = Brush.verticalGradient(listOf(Color(0xFFA11C2C), Color(0xFF6E0F1A))),
+        topLeft = Offset(left, minOf(anchorY, leadY)),
+        size = androidx.compose.ui.geometry.Size(width, length),
+    )
+    // Ornementure dorée : filets sur les bords gauche et droit uniquement (pas de bord contre la stèle)
+    val gold = BattleColors.Gold
+    val top = minOf(anchorY, leadY)
+    val inset = 3.dp.toPx()
+    for (x in listOf(left, left + width)) {
+        drawLine(gold, Offset(x, top), Offset(x, top + length), strokeWidth = 1.5.dp.toPx())
+    }
+    for (x in listOf(left + inset, left + width - inset)) {
+        drawLine(gold.copy(alpha = 0.6f), Offset(x, top), Offset(x, top + length), strokeWidth = 0.6.dp.toPx())
+    }
+    drawCarpetRoll(left, width, leadY, towardBottom)
+}
+
+/**
+ * Rouleau de tapis vu de côté : cylindre horizontal ombré de haut en bas, ombre portée sur le tapis,
+ * et galons dorés près des extrémités.
+ */
+private fun DrawScope.drawCarpetRoll(left: Float, width: Float, centerY: Float, towardBottom: Boolean) {
+    val radius = 8.dp.toPx()
+    val right = left + width
+    val dir = if (towardBottom) 1f else -1f
+
+    // Ombre portée sur le tapis, côté stèle
+    val shadowH = 12.dp.toPx()
+    val shadowFar = centerY - dir * (radius + shadowH)
+    val shadowNear = centerY - dir * radius
+    drawRect(
+        brush = Brush.verticalGradient(
+            colors = if (towardBottom) listOf(Color.Transparent, Color.Black.copy(alpha = 0.5f))
+            else listOf(Color.Black.copy(alpha = 0.5f), Color.Transparent),
+            startY = minOf(shadowFar, shadowNear),
+            endY = maxOf(shadowFar, shadowNear),
+        ),
+        topLeft = Offset(left, minOf(shadowFar, shadowNear)),
+        size = Size(width, shadowH),
+    )
+
+    // Corps cylindrique : ombre, reflet net près du haut, retour de lumière en bas
+    val top = centerY - radius
+    val bodyBrush = Brush.verticalGradient(
+        0f to Color(0xFF3A060D),
+        0.22f to Color(0xFFB8283A),
+        0.34f to Color(0xFFF0586A),
+        0.5f to Color(0xFFB01C2E),
+        0.82f to Color(0xFF560A14),
+        0.93f to Color(0xFF7A1424),
+        1f to Color(0xFF2A0409),
+        startY = top,
+        endY = centerY + radius,
+    )
+    drawRoundRect(
+        brush = bodyBrush,
+        topLeft = Offset(left, top),
+        size = Size(width, radius * 2f),
+        cornerRadius = CornerRadius(1.5.dp.toPx()),
+    )
+
+    // Mêmes filets dorés que le tapis (bord 1,5 dp + filet fin à 3 dp), ombrés comme le cylindre
+    val inset = 3.dp.toPx()
+    val gildBrush = Brush.verticalGradient(
+        0f to GildDark,
+        0.3f to GildLight,
+        0.6f to BattleColors.Gold,
+        1f to GildDark,
+        startY = top,
+        endY = centerY + radius,
+    )
+    for (x in listOf(left, right)) {
+        drawLine(gildBrush, Offset(x, top), Offset(x, top + radius * 2f), strokeWidth = 1.5.dp.toPx())
+    }
+    for (x in listOf(left + inset, right - inset)) {
+        drawLine(gildBrush, Offset(x, top), Offset(x, top + radius * 2f), strokeWidth = 0.6.dp.toPx(), alpha = 0.6f)
+    }
+
+    // Fine ligne de lumière sur le dessus
+    drawLine(
+        color = Color.White.copy(alpha = 0.28f),
+        start = Offset(left + radius * 0.6f, top + radius * 0.62f),
+        end = Offset(right - radius * 0.6f, top + radius * 0.62f),
+        strokeWidth = 1.dp.toPx(),
+    )
+}
+
+/** Secousse d'une stèle refusée : légère rotation qui s'amortit, en degrés. */
+private val RejectShakeDegrees = floatArrayOf(-1.5f, 1.5f, -1f, 1f, -0.5f, 0.5f, 0f)
+
+/** Tons de la dorure : reflet clair et creux sombre, déclinés de l'or de la salle. */
+private val GildLight = Color(0xFFF3DB94)
+private val GildDark = Color(0xFF5E4214)
+
+/** Espace entre les cartes d'une grille 2×2. */
+private val SlotGap = ROOM_SLOT_GAP_DP.dp
+
+/**
+ * 2×2 sièges de cartes avec emplacements biseautés façon tapis de jeu.
+ * Ordre de remplissage : HAUT/GAUCHE, HAUT/DROITE, BAS/GAUCHE, BAS/DROITE, où HAUT est la rangée près de la stèle.
+ * [mirrored] : la grille adverse, retournée pour que sa rangée près de la stèle soit aussi remplie en premier.
+ */
+@Composable
+private fun SlotGrid(
+    slots: List<CardFaceUi?>,
+    slotW: Dp,
+    showSlots: Boolean,
+    onCardClick: (CardFaceUi) -> Unit,
+    onCardUndo: ((String) -> Unit)? = null,
+    mirrored: Boolean = false,
+) {
+    val slotH = slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp)
+    Column(verticalArrangement = Arrangement.spacedBy(SlotGap)) {
+        for (row in 0 until 2) {
+            // Rangée des sièges affichée à cette position : inversée pour la grille adverse
+            val logicalRow = if (mirrored) 1 - row else row
+            Row(horizontalArrangement = Arrangement.spacedBy(SlotGap)) {
+                for (col in 0 until 2) {
+                    val card = slots.getOrNull(logicalRow * 2 + col)
+                    // La lueur est dessinée sous la carte, depuis le centre de l'emplacement
+                    Box(Modifier.size(slotW, slotH).then(placementGlowModifier(card?.id))) {
+                        if (card != null) {
+                            val isPending = card.status == CardStatus.PENDING
+                            var dragDistanceY by remember { mutableFloatStateOf(0f) }
+                            val cardModifier = if (isPending && onCardUndo != null) {
+                                Modifier
+                                    .pointerInput(card.id) {
+                                        detectDragGestures(
+                                            onDragStart = { dragDistanceY = 0f },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragDistanceY += dragAmount.y
+                                            },
+                                            onDragEnd = {
+                                                if (dragDistanceY > 25f) {
+                                                    onCardUndo(card.id)
+                                                }
+                                            },
+                                        )
+                                    }
+                                    .cardClickable { onCardUndo(card.id) }
+                            } else {
+                                Modifier.cardClickable { onCardClick(card) }
+                            }
+                            BattleCard(
+                                card = card,
+                                size = CardSize.BOARD,
+                                width = slotW,
+                                modifier = cardModifier.slotJitter(card.id),
+                            )
+                        } else if (showSlots) {
+                            EmptySlot(slotW, slotH)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Léger désordre figé par carte : rotation de ±2° et décalage vertical de ±1,5 dp, tirés de l'id de la carte
+ * pour qu'il reste stable d'une recomposition à l'autre.
+ */
+private fun Modifier.slotJitter(cardId: String): Modifier {
+    val random = Random(cardId.hashCode())
+    val rotation = random.nextFloat() * 4f - 2f
+    val offsetY = random.nextFloat() * 3f - 1.5f
+    return graphicsLayer {
+        rotationZ = rotation
+        translationY = offsetY.dp.toPx()
+    }
+}
+
+/** Toucher une carte ouvre sa fiche (les cartes en attente, elles, se retirent au toucher : voir SlotGrid). */
+private fun Modifier.cardClickable(onClick: () -> Unit): Modifier =
+    this.clickable(role = Role.Button, onClickLabel = "Voir la carte", onClick = onClick)
+
+/** Shader AGSL : anneau d'or qui se propage, halo qui s'éteint et rayons tournants. Android 13+ uniquement. */
+private const val PlacementGlowSkSL = """
+uniform float2 size;
+uniform float2 card;
+uniform float progress;
+half4 main(float2 coord) {
+    float2 c = coord - size * 0.5;
+    // Distance signée au bord de la carte (négative dessous, positive au dehors)
+    float2 q = abs(c) - card;
+    float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+    float reach = size.x * 0.5 - card.x;
+    float rays = pow(0.5 + 0.5 * cos(atan(c.y, c.x) * 10.0 + progress * 2.0), 4.0);
+    float ring = exp(-pow((d - progress * reach) / 5.0, 2.0));
+    float halo = exp(-max(d, 0.0) / (reach * 0.45)) * (1.0 - progress);
+    float a = clamp(ring * 0.9 + halo * (0.35 + 0.85 * rays), 0.0, 1.0) * (1.0 - progress * progress);
+    float3 col = mix(float3(1.0, 0.55, 0.15), float3(1.0, 0.92, 0.55), exp(-max(d, 0.0) / (reach * 0.3)));
+    return half4(col * a, a);
+}
+"""
+
+/**
+ * Lueur dorée qui jaillit de l'emplacement quand une carte s'y pose (ajout d'un id entre deux compositions).
+ * Pas de lueur au premier affichage, ni quand une carte est retirée. Repli en dégradé radial sous Android 13.
+ */
+@Composable
+private fun placementGlowModifier(cardId: String?): Modifier {
+    val motion = rememberMotionEnabled()
+    val progress = remember { Animatable(1f) }
+    var firstComposition by remember { mutableStateOf(true) }
+    LaunchedEffect(cardId) {
+        if (firstComposition) {
+            firstComposition = false
+            return@LaunchedEffect
+        }
+        if (cardId != null && motion) {
+            progress.snapTo(0f)
+            progress.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        }
+    }
+    val shader = remember { if (Build.VERSION.SDK_INT >= 33) RuntimeShader(PlacementGlowSkSL) else null }
+    // Dessinée dans l'emplacement lui-même : le centre de la lueur est exactement le centre de la carte
+    return Modifier.drawBehind {
+        val p = progress.value
+        if (p >= 1f) return@drawBehind
+        // Marge de 70 % de la carte de chaque côté pour laisser la lueur déborder
+        val marginX = size.width * 0.7f
+        val marginY = size.height * 0.7f
+        val glowW = size.width + 2 * marginX
+        val glowH = size.height + 2 * marginY
+        translate(left = -marginX, top = -marginY) {
+            if (Build.VERSION.SDK_INT >= 33 && shader != null) {
+                drawGlowShader(shader, p, glowW, glowH, size.width / 2f, size.height / 2f)
+            } else {
+                drawGlowFallback(p, glowW, glowH)
+            }
+        }
+    }
+}
+
+@RequiresApi(33)
+private fun DrawScope.drawGlowShader(
+    shader: RuntimeShader,
+    progress: Float,
+    glowW: Float,
+    glowH: Float,
+    cardHalfW: Float,
+    cardHalfH: Float,
+) {
+    shader.setFloatUniform("size", glowW, glowH)
+    shader.setFloatUniform("card", cardHalfW, cardHalfH)
+    shader.setFloatUniform("progress", progress)
+    drawRect(brush = ShaderBrush(shader), size = Size(glowW, glowH), blendMode = BlendMode.Plus)
+}
+
+private fun DrawScope.drawGlowFallback(progress: Float, glowW: Float, glowH: Float) {
+    val fade = (1f - progress) * (1f - progress)
+    drawRect(
+        brush = Brush.radialGradient(
+            colors = listOf(Color(0xFFFFE08A).copy(alpha = 0.7f * fade), Color.Transparent),
+            center = Offset(glowW / 2f, glowH / 2f),
+            radius = minOf(glowW, glowH) / 2f * (0.35f + 0.65f * progress),
+        ),
+        size = Size(glowW, glowH),
+        blendMode = BlendMode.Plus,
+    )
+}
+
+/** Emplacement de carte vide : creux noir discret incrusté dans le tapis, visible seulement pendant un glisser valide. */
+@Composable
+private fun EmptySlot(w: Dp, h: Dp) {
+    val shape = remember { RoundedCornerShape(6.dp) }
+    Box(
+        modifier = Modifier
+            .size(w, h)
+            .clearAndSetSemantics { contentDescription = "Emplacement libre" }
+            .clip(shape)
+            .background(Color.Black.copy(alpha = 0.4f))
+            .border(width = 1.dp, color = Color.Black.copy(alpha = 0.6f), shape = shape),
+    )
+}
+
+// --- Aperçus ------------------------------------------------------------------------------------
+
+private fun sampleRoom(
+    revealed: Boolean = true,
+    mySlots: List<CardFaceUi?> = listOf(
+        previewFace(id = "m1", title = "Inception", rarity = CardRarity.RARE),
+        previewFace(id = "m2", title = "Dune", kind = CardKind.SERIES, rarity = CardRarity.EPIC),
+        null,
+        null,
+    ),
+    theirSlots: List<CardFaceUi?> = listOf(
+        previewFace(id = "t1", title = "Hulk", atk = 2, pv = 3),
+        null,
+        null,
+        null,
+    ),
+    myPv: Int = 9,
+    myAtk: Int = 5,
+    theirPv: Int = 6,
+    theirAtk: Int = 4,
+) = RoomUi(
+    index = 0,
+    art = RoomArt.IMAX,
+    name = "IMAX",
+    effectText = "Les films gagnent +1 PV.",
+    revealTurn = 2,
+    revealed = revealed,
+    theirSlots = theirSlots,
+    mySlots = mySlots,
+    theirPv = theirPv,
+    theirAtk = theirAtk,
+    myPv = myPv,
+    myAtk = myAtk,
+    shortEffect = "+1 PV aux films",
+)
+
+@Composable
+private fun RoomPreview(
+    room: RoomUi,
+    hover: DragHover = DragHover.NONE,
+    targetable: Boolean = false,
+    density: BattleDensity = BattleDensity.COMFORTABLE,
+) = BattlePreviewSurface {
+    RoomTile(
+        room = room,
+        modifier = Modifier.width(150.dp).height(460.dp),
+        hover = hover,
+        targetable = targetable,
+        density = density,
+    )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : révélée, à nous")
+@Composable private fun RoomTileRevealedPreview() = RoomPreview(sampleRoom())
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : pleine, adversaire mène")
+@Composable private fun RoomTileFullPreview() = RoomPreview(
+    sampleRoom(
+        mySlots = List(4) { previewFace(id = "f$it", title = "Film $it") },
+        myPv = 4,
+        theirPv = 9,
+    ),
+)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : titre et description longs")
+@Composable private fun RoomTileLongTextPreview() = RoomPreview(
+    sampleRoom().copy(
+        name = "Rétrospective Nouvelle Vague",
+        shortEffect = "Les films gagnent +1 PV et les séries +1 ATK à chaque tour, les cartes posées ici ne peuvent plus être retirées.",
+        effectText = "Les films gagnent +1 PV et les séries +1 ATK à chaque tour, les cartes posées ici ne peuvent plus être retirées.",
+    ),
+)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 340, name = "RoomTile : petite salle, description sur 3 lignes")
+@Composable private fun RoomTileSmallLongTextPreview() = BattlePreviewSurface {
+    RoomTile(
+        room = sampleRoom().copy(
+            name = "Film muet",
+            art = RoomArt.SILENT_FILM,
+            shortEffect = "Bonus personnes coupés, cartes posées ici verrouillées",
+            effectText = "Film Muet : les bonus des acteurs et réalisateurs sont désactivés ici.",
+        ),
+        modifier = Modifier.width(110.dp).height(300.dp),
+        density = BattleDensity.TIGHT,
+    )
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : non révélée")
+@Composable private fun RoomTileHiddenPreview() = RoomPreview(sampleRoom(revealed = false))
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : glisser valide")
+@Composable private fun RoomTileValidDropPreview() = RoomPreview(sampleRoom(), hover = DragHover.VALID, targetable = true)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : glisser invalide")
+@Composable private fun RoomTileInvalidDropPreview() = RoomPreview(sampleRoom(), hover = DragHover.INVALID)
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : densité compacte")
+@Composable private fun RoomTileCompactPreview() = RoomPreview(sampleRoom(), density = BattleDensity.COMPACT)
+
+/** Une carte se pose en boucle dans le premier emplacement : la lueur dorée se joue à chaque pose. Interactive mode pour la voir. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : lueur à la pose")
+@Composable private fun RoomTilePlacementGlowPreview() = BattlePreviewSurface {
+    var placed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            placed = false
+            delay(700.milliseconds)
+            placed = true
+            delay(1800.milliseconds)
+        }
+    }
+    RoomTile(
+        room = sampleRoom(
+            mySlots = listOf(
+                if (placed) previewFace(id = "p1", title = "Inception", rarity = CardRarity.RARE) else null,
+                null,
+                null,
+                null,
+            ),
+        ),
+        modifier = Modifier.width(150.dp).height(460.dp),
+    )
+}
+
+/** Égalité au départ, puis « nous » mène après 500 ms : le tapis se déroule. Interactive mode pour le voir. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : tapis qui se déroule")
+@Composable private fun RoomTileCarpetPreview() = BattlePreviewSurface {
+    var mineLeads by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(500.milliseconds)
+        mineLeads = true
+    }
+    RoomTile(
+        room = sampleRoom(myPv = if (mineLeads) 9 else 6),
+        modifier = Modifier.width(150.dp).height(460.dp),
+    )
+}
+
+/** « Nous » mène, puis l'adversaire prend la salle après 1 s : le tapis se rembobine d'un côté et se déroule de l'autre. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 520, name = "RoomTile : tapis change de camp")
+@Composable private fun RoomTileCarpetSwitchPreview() = BattlePreviewSurface {
+    var theirsLead by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(1000.milliseconds)
+        theirsLead = true
+    }
+    RoomTile(
+        room = if (theirsLead) sampleRoom(myPv = 4, theirPv = 9) else sampleRoom(myPv = 9, theirPv = 6),
+        modifier = Modifier.width(150.dp).height(460.dp),
+    )
+}

@@ -36,20 +36,39 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import android.os.SystemClock
+import android.os.VibrationEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import kotlinx.coroutines.CompletableDeferred
+import android.os.Vibrator
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LegendaryVibration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.CutCard
+import com.saturne.cut.ui.components.LegendaryRevealState
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LegendaryReelStrip
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.ReelCenterOffsetY
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.ReelScroller
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.ReelWidth
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LegendaryGoldBackdrop
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.playLegendaryReveal
 import com.saturne.cut.ui.screens.packopening.components.animations.EPIC_REVEAL_DURATION_MS
 import com.saturne.cut.ui.screens.packopening.components.animations.EpicCardFlashOverlay
 import com.saturne.cut.ui.screens.packopening.components.animations.EpicRevealBackdrop
+import com.saturne.cut.ui.screens.packopening.components.animations.EpicTint
+import com.saturne.cut.ui.screens.packopening.components.animations.LegendaryTint
 import com.saturne.cut.ui.screens.packopening.components.animations.epicRevealRotationY
 import com.saturne.cut.ui.screens.packopening.components.animations.epicRevealScale
 import com.saturne.cut.ui.screens.packopening.components.animations.epicRevealShowsBack
@@ -59,6 +78,82 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+
+/**
+ * Joue la vibration demandée (chacune remplace la précédente). Repli sur le retour haptique du système
+ * si l'appareil n'a pas de vibreur.
+ */
+private fun vibrate(vibrator: Vibrator?, kind: LegendaryVibration, fallback: () -> Unit) {
+    if (kind == LegendaryVibration.STOP) {
+        vibrator?.cancel()
+        return
+    }
+    if (vibrator == null || !vibrator.hasVibrator()) {
+        if (kind == LegendaryVibration.IMPACT) fallback()
+        return
+    }
+    val effect = when (kind) {
+        // Une seule longue vibration continue qui démarre tout doucement et monte sans palier visible
+        LegendaryVibration.START -> smoothRampVibration(durationMs = 3200, from = 12, to = 255)
+        LegendaryVibration.IMPACT ->
+            VibrationEffect.createWaveform(longArrayOf(0, 45, 35, 80), intArrayOf(0, 255, 0, 255), -1)
+        // Gronde qui monte (1,25 s), coup à l'éclat, puis écho qui s'éteint : tout en paliers de 20 ms, sans à-coups
+        LegendaryVibration.EPIC -> smoothEpicVibration(leadSteps = 21, riseSteps = 46)
+        // Carte épique normale : seulement quatre petits tapotements légers (début de la rotation, milieu de la
+        // rotation, éclat blanc, fin), calqués sur la séquence de 2,4 s
+        LegendaryVibration.EPIC_CARD -> VibrationEffect.createWaveform(
+            longArrayOf(450, 20, 480, 25, 375, 35, 925, 30),
+            intArrayOf(0, 50, 0, 70, 0, 110, 0, 90),
+            -1
+        )
+        LegendaryVibration.STOP -> return
+    }
+    vibrator.vibrate(effect)
+}
+
+/**
+ * Court silence, montée continue (0,9 s) jusqu'au coup de l'éclat (100 ms à fond, calqué sur le voile blanc
+ * à environ 1,35 s), puis décroissance continue (0,4 s).
+ */
+private fun smoothEpicVibration(leadSteps: Int, riseSteps: Int): VibrationEffect {
+    val stepMs = 20L
+    val peakSteps = 5
+    val fallSteps = 20
+    val amplitudes = IntArray(leadSteps + riseSteps + peakSteps + fallSteps) { i ->
+        if (i < leadSteps) return@IntArray 0
+        val j = i - leadSteps
+        when {
+            j < riseSteps -> {
+                val t = (j + 1) / riseSteps.toFloat()
+                (20 + 190 * t * t).toInt()
+            }
+            j < riseSteps + peakSteps -> 255
+            else -> {
+                val t = (j - riseSteps - peakSteps + 1) / fallSteps.toFloat()
+                (200 * (1f - t) * (1f - t)).toInt()
+            }
+        }.coerceIn(1, 255)
+    }
+    return VibrationEffect.createWaveform(LongArray(amplitudes.size) { stepMs }, amplitudes, -1)
+}
+
+/**
+ * Rampe d'amplitude lisse : des paliers de 20 ms seulement (imperceptibles), sur une courbe qui reste douce au début
+ * et s'accélère vers la fin, pour que la vibration « démarre doucement et va de plus en plus fort ».
+ */
+private fun smoothRampVibration(durationMs: Int, from: Int, to: Int): VibrationEffect {
+    val stepMs = 20
+    val steps = durationMs / stepMs
+    val amplitudes = IntArray(steps) { i ->
+        val t = (i + 1) / steps.toFloat()
+        (from + (to - from) * t * t).toInt().coerceIn(1, 255)
+    }
+    return VibrationEffect.createWaveform(LongArray(steps) { stepMs.toLong() }, amplitudes, -1)
+}
+
+/** Délai maximal entre deux appuis pour qu'ils comptent comme une rafale de trois. */
+private const val SKIP_TAP_WINDOW_MS = 700L
 
 @Composable
 fun CardStackRevealView(
@@ -70,6 +165,8 @@ fun CardStackRevealView(
     onCardTapOrSwipe: () -> Unit,
     onInteractionChange: (Boolean) -> Unit = {},
     onAnimationStateChange: (Boolean) -> Unit = {},
+    /** Vrai pendant l'animation légendaire, qui prend tout l'écran (la barre de navigation se masque). */
+    onImmersiveChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -81,26 +178,86 @@ fun CardStackRevealView(
     var isPointerDown by remember { mutableStateOf(false) }
     val currentCardIsEpic = pack.slots.getOrNull(currentIndex)?.card?.rarity == CardRarity.EPIC
     val currentCardIsRare = pack.slots.getOrNull(currentIndex)?.card?.rarity == CardRarity.RARE
-    val isSpecialCard = currentCardIsEpic || currentCardIsRare
+    val currentCardIsLegendary = pack.slots.getOrNull(currentIndex)?.card?.rarity == CardRarity.LEGENDARY
+    val isSpecialCard = currentCardIsEpic || currentCardIsRare || currentCardIsLegendary
+    // La carte légendaire démarre vide dès la première frame, pour ne rien dévoiler avant la séquence
+    var legendaryState by remember(currentIndex, currentCardIsLegendary) {
+        mutableStateOf(if (currentCardIsLegendary) LegendaryRevealState(playVideo = false) else null)
+    }
+    // Vrai pendant la partie « épique » (carte qui tourne, en doré) qui suit la pellicule plein écran
+    var legendaryIntro by remember(currentIndex, currentCardIsLegendary) { mutableStateOf(false) }
+    // Zoom de la caméra sur la pellicule : 0 = carte entière, 1 = la bobine remplit la largeur de l'écran
+    val filmProgress = remember(currentIndex, currentCardIsLegendary) { Animatable(0f) }
+    val reelScroller = remember(currentIndex) { ReelScroller() }
+    var filmActive by remember(currentIndex, currentCardIsLegendary) { mutableStateOf(currentCardIsLegendary) }
+    // Trois appuis rapides pendant la pellicule : on saute directement à la séquence épique
+    val skipFilm = remember(currentIndex) { CompletableDeferred<Unit>() }
+    var skipTapCount by remember(currentIndex) { mutableIntStateOf(0) }
+    var lastSkipTapMs by remember(currentIndex) { mutableLongStateOf(0L) }
+    val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
+    val vibrator = remember(context) { context.getSystemService(Vibrator::class.java) }
+    val displayMetrics = LocalContext.current.resources.displayMetrics
+    val screenWidthDp = displayMetrics.widthPixels / displayMetrics.density
+    val screenHeightDp = displayMetrics.heightPixels / displayMetrics.density
+    val reelZoom = screenWidthDp / ReelWidth.value
+    // Hauteur de pellicule qui, une fois zoomée, dépasse l'écran en haut et en bas
+    val reelExtendedHeight = (screenHeightDp / reelZoom * 1.4f).dp
     var isCardRevealAnimating by remember { mutableStateOf(false) }
     val sparkleProgress = remember(currentIndex) { Animatable(0f) }
-    val isEpicRevealing = currentCardIsEpic && isCardRevealAnimating
+    val isEpicRevealing = (currentCardIsEpic || (currentCardIsLegendary && legendaryIntro)) && isCardRevealAnimating
 
     // Cette séquence est volontairement non-interruptible : le skip reprend à sa fin.
     LaunchedEffect(currentIndex, isSpecialCard) {
         isCardRevealAnimating = isSpecialCard
         onAnimationStateChange(isSpecialCard)
         sparkleProgress.snapTo(0f)
-        if (isSpecialCard) {
-            sparkleProgress.animateTo(
-                targetValue = 1f,
-                // La révélation épique gère ses propres courbes à partir d'une progression linéaire
-                animationSpec = if (currentCardIsEpic) {
-                    tween(durationMillis = EPIC_REVEAL_DURATION_MS, easing = LinearEasing)
-                } else {
-                    tween(durationMillis = 1100, easing = FastOutSlowInEasing)
-                }
+        if (currentCardIsLegendary) {
+            onImmersiveChange(true)
+            try {
+            playLegendaryReveal(
+                card = pack.slots[currentIndex].card,
+                scroller = reelScroller,
+                skip = skipFilm,
+                filmIn = { filmProgress.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) },
+                filmOut = { fast ->
+                    filmProgress.animateTo(0f, tween(if (fast) 350 else 900, easing = FastOutSlowInEasing))
+                    filmActive = false
+                },
+                playEpic = {
+                    legendaryIntro = true
+                    sparkleProgress.snapTo(0f)
+                    sparkleProgress.animateTo(
+                        1f,
+                        tween(EPIC_REVEAL_DURATION_MS, easing = LinearEasing)
+                    )
+                    legendaryIntro = false
+                },
+                onVibrate = { kind ->
+                    vibrate(vibrator, kind) { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
+                },
+                onState = { newState -> legendaryState = newState }
             )
+            } finally {
+                vibrator?.cancel()
+                onImmersiveChange(false)
+            }
+        } else if (isSpecialCard) {
+            try {
+                // Carte épique : même vibration que la séquence épique d'une légendaire, et même « poc » final
+                if (currentCardIsEpic) vibrate(vibrator, LegendaryVibration.EPIC_CARD) { }
+                sparkleProgress.animateTo(
+                    targetValue = 1f,
+                    // La révélation épique gère ses propres courbes à partir d'une progression linéaire
+                    animationSpec = if (currentCardIsEpic) {
+                        tween(durationMillis = EPIC_REVEAL_DURATION_MS, easing = LinearEasing)
+                    } else {
+                        tween(durationMillis = 1100, easing = FastOutSlowInEasing)
+                    }
+                )
+            } finally {
+                if (currentCardIsEpic) vibrator?.cancel()
+            }
         }
         isCardRevealAnimating = false
         onAnimationStateChange(false)
@@ -137,6 +294,14 @@ fun CardStackRevealView(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
+                // Pendant la pellicule légendaire : 3 appuis rapides = on saute à la séquence épique
+                if (isCardRevealAnimating && currentCardIsLegendary && !legendaryIntro) {
+                    val now = SystemClock.uptimeMillis()
+                    skipTapCount = if (now - lastSkipTapMs <= SKIP_TAP_WINDOW_MS) skipTapCount + 1 else 1
+                    lastSkipTapMs = now
+                    if (skipTapCount >= 3) skipFilm.complete(Unit)
+                    return@clickable
+                }
                 if (isAutoSkipping || isCardRevealAnimating) return@clickable
                 
                 // Éjection permise UNIQUEMENT si le paquet est quasiment de face et non en cours d'éjection
@@ -237,7 +402,15 @@ fun CardStackRevealView(
                 EpicRevealBackdrop(
                     progress = sparkleProgress.value,
                     modifier = Modifier.matchParentSize(),
+                    tint = if (currentCardIsLegendary) LegendaryTint else EpicTint,
                 )
+            }
+
+            // Seulement pendant la phase pellicule : après l'épique, rien ne doit réapparaître puis disparaître d'un coup
+            if (currentCardIsLegendary && isCardRevealAnimating && !legendaryIntro && filmActive) {
+                legendaryState?.let {
+                    LegendaryGoldBackdrop(state = it, modifier = Modifier.matchParentSize())
+                }
             }
 
             // Dessin des cartes : de la plus profonde (lastIndex) à la carte actuelle (currentIndex)
@@ -247,7 +420,7 @@ fun CardStackRevealView(
                 val slot = pack.slots[i]
                 val depth = i - currentIndex
                 val isCurrentPage = (i == currentIndex)
-                
+
                 val isNew = newCardIds.contains(slot.card.id)
                 val totalOwned = ownedCounts[slot.card.id] ?: 1
                 val palette = slot.card.rarity.toPalette()
@@ -274,9 +447,16 @@ fun CardStackRevealView(
                             )
                         }
                         .graphicsLayer {
+                            val zoom = if (isCurrentPage && currentCardIsLegendary) {
+                                1f + (reelZoom - 1f) * filmProgress.value
+                            } else 1f
+                            // Le zoom se centre sur la bobine (légèrement sous le centre de la carte)
+                            transformOrigin = if (zoom > 1f) {
+                                TransformOrigin(0.5f, 0.5f + ReelCenterOffsetY.toPx() / size.height)
+                            } else TransformOrigin.Center
                             rotationY = dragRotationY.value + epicSpin
-                            scaleX = depthScale * epicScale
-                            scaleY = depthScale * epicScale
+                            scaleX = depthScale * epicScale * zoom
+                            scaleY = depthScale * epicScale * zoom
                             cameraDistance = 25f * density
                         }
                 ) {
@@ -294,15 +474,39 @@ fun CardStackRevealView(
                         )
                     }
 
+                    // Pellicule derrière la carte (visible par la fenêtre de la bobine et au-delà des bords)
+                    if (isCurrentPage && filmActive) {
+                        LegendaryReelStrip(
+                            state = legendaryState ?: LegendaryRevealState(),
+                            scroller = reelScroller,
+                            progress = { filmProgress.value },
+                            extendedHeight = reelExtendedHeight,
+                        )
+                    }
+
                     // 2. La carte au format standard
-                    if (isEpicCardRevealing && epicRevealShowsBack(sparkleProgress.value)) {
+                    if (isEpicCardRevealing && (currentCardIsEpic || currentCardIsLegendary) && epicRevealShowsBack(sparkleProgress.value)) {
                         // Contre-rotation pour que le dos ne soit pas affiché en miroir
                         Box(modifier = Modifier.graphicsLayer { rotationY = 180f }) {
                             CutCardBack(rarity = slot.card.rarity)
                         }
                     } else {
+                        val isFilmCard = isCurrentPage && currentCardIsLegendary && filmActive
                         CutCard(
-                            card = slot.card
+                            card = slot.card,
+                            modifier = if (isFilmCard) {
+                                // Le cadre de la carte s'efface quand la caméra plonge dans la pellicule, et revient au dézoom
+                                Modifier.graphicsLayer { alpha = (1f - filmProgress.value / 0.5f).coerceIn(0f, 1f) }
+                            } else Modifier,
+                            windowCutout = if (isFilmCard) {
+                                { (filmProgress.value / 0.25f).coerceIn(0f, 1f) }
+                            } else null,
+                            legendary = when {
+                                isCurrentPage -> legendaryState
+                                // Les légendaires encore dans la pile restent vides, sans lecteur vidéo
+                                slot.card.rarity == CardRarity.LEGENDARY -> LegendaryRevealState(playVideo = false)
+                                else -> null
+                            }
                         )
                     }
 
@@ -310,6 +514,11 @@ fun CardStackRevealView(
                         if (currentCardIsEpic) {
                             EpicCardFlashOverlay(
                                 progress = sparkleProgress.value,
+                            )
+                        } else if (currentCardIsLegendary && legendaryIntro) {
+                            EpicCardFlashOverlay(
+                                progress = sparkleProgress.value,
+                                tint = LegendaryTint,
                             )
                         } else if (currentCardIsRare) {
                             RareCardShineAnimation(

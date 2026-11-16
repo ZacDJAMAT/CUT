@@ -41,6 +41,28 @@ data class TmdbPersonDto(
 )
 
 @Serializable
+data class TmdbMovieDetailsDto(
+    @SerialName("release_date") val releaseDate: String? = null,
+    val genres: List<TmdbGenreDto> = emptyList()
+)
+
+@Serializable
+data class TmdbGenreDto(val name: String)
+
+@Serializable
+data class TmdbTvDetailsDto(
+    @SerialName("first_air_date") val firstAirDate: String? = null,
+    val genres: List<TmdbGenreDto> = emptyList()
+)
+
+@Serializable
+data class TmdbPersonDetailsDto(
+    val birthday: String? = null,
+    val deathday: String? = null,
+    @SerialName("place_of_birth") val placeOfBirth: String? = null
+)
+
+@Serializable
 data class TmdbKnownForDto(
     val id: Int,
     val title: String? = null,

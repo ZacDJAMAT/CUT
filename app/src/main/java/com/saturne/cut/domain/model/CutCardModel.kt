@@ -15,5 +15,6 @@ data class CutCardModel(
     val director: String? = null,
     val saga: String? = null,
     val mythRecord: String? = null, // Uniquement pour les cartes Mythe
-    val notorietyScore: Double? = null
+    val notorietyScore: Double? = null,
+    val tmdbId: Int? = null // Sert à récupérer les détails (révélation des cartes légendaires)
 )

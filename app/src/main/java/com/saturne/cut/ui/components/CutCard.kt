@@ -1,5 +1,9 @@
 package com.saturne.cut.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,7 +24,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -37,7 +45,14 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.R
 import com.saturne.cut.domain.model.CutCardModel
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LegendaryFilmStripOverlay
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LoopingRawVideo
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.ReelCenterOffsetY
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.ReelHeight
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.ReelWidth
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.rememberFilmReelScroll
 import com.saturne.cut.ui.theme.RarityPalette
 import com.saturne.cut.ui.theme.toPalette
 
@@ -50,6 +65,9 @@ import com.saturne.cut.ui.theme.toPalette
 fun CutCard(
     card: CutCardModel,
     modifier: Modifier = Modifier,
+    legendary: LegendaryRevealState? = null,
+    /** Ouverture (0..1) d'une fenêtre transparente à la place de la bobine, pour voir la pellicule derrière la carte. */
+    windowCutout: (() -> Float)? = null,
 ) {
     val palette = remember(card.rarity) { card.rarity.toPalette() }
 
@@ -60,12 +78,31 @@ fun CutCard(
 
     Box(
         modifier = cardModifier
+            .then(
+                if (windowCutout == null) Modifier else Modifier
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                    .drawWithContent {
+                        drawContent()
+                        val open = windowCutout()
+                        if (open > 0f) {
+                            val w = ReelWidth.toPx()
+                            val h = ReelHeight.toPx()
+                            drawRoundRect(
+                                color = Color.Black.copy(alpha = open),
+                                topLeft = Offset((size.width - w) / 2f, size.height / 2f + ReelCenterOffsetY.toPx() - h / 2f),
+                                size = Size(w, h),
+                                cornerRadius = CornerRadius(4.dp.toPx()),
+                                blendMode = BlendMode.DstOut
+                            )
+                        }
+                    }
+            )
             .shadow(elevation = 12.dp, shape = RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
             .background(palette.background)
             .padding(4.dp)
     ) {
-        StandardCardContent(card = card, palette = palette)
+        StandardCardContent(card = card, palette = palette, legendary = legendary)
 
     }
 }
@@ -76,7 +113,8 @@ fun CutCard(
 @Composable
 private fun StandardCardContent(
     card: CutCardModel,
-    palette: RarityPalette
+    palette: RarityPalette,
+    legendary: LegendaryRevealState? = null
 ) {
     Column(
         modifier = Modifier
@@ -86,16 +124,19 @@ private fun StandardCardContent(
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         // En-tête (Catégorie + Année + Rareté)
-        CardHeader(card = card, palette = palette)
+        CardHeader(card = card, palette = palette, legendary = legendary)
 
         // Titre & Record Mythique
-        CardTitleBlock(card = card, palette = palette)
+        Box(modifier = Modifier.fadeVisible(legendary == null || legendary.finished)) {
+            CardTitleBlock(card = card, palette = palette)
+        }
 
         // Bloc Pellicule (Perforations + Affiche 2:3)
         FilmReelSection(
             imageUrl = card.imageUrl,
             contentDescription = card.name,
             accentColor = palette.accent,
+            legendary = legendary,
             modifier = Modifier.fillMaxWidth()
         )
 
@@ -103,6 +144,7 @@ private fun StandardCardContent(
         TicketStubSection(
             card = card,
             palette = palette,
+            legendary = legendary,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -118,8 +160,12 @@ private fun StandardCardContent(
 private fun CardHeader(
     card: CutCardModel,
     palette: RarityPalette,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    legendary: LegendaryRevealState? = null
 ) {
+    val showKind = legendary == null || legendary.revealedItems.isNotEmpty()
+    val showYear = legendary == null || legendary.revealedItems.size >= 2
+    val showRarity = legendary == null || legendary.finished
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -134,21 +180,23 @@ private fun CardHeader(
                 color = palette.accent,
                 fontSize = 9.5.sp,
                 fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp
+                letterSpacing = 0.8.sp,
+                modifier = Modifier.fadeVisible(showKind)
             )
             if (!card.kind.isPerson && !card.subtitle.isNullOrBlank()) {
                 Text(
                     text = " · ${card.subtitle}",
                     color = palette.accent.copy(alpha = 0.7f),
                     fontSize = 9.5.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fadeVisible(showYear)
                 )
             }
         }
 
         // Losange lumineux + Rareté
         Row(
-            modifier = Modifier,
+            modifier = Modifier.fadeVisible(showRarity),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
@@ -256,8 +304,11 @@ private fun FilmReelSection(
     imageUrl: String?,
     contentDescription: String,
     accentColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    legendary: LegendaryRevealState? = null
 ) {
+    // Les bords de la bobine défilent pendant la révélation légendaire, comme les images
+    val reelScroll = rememberFilmReelScroll(active = legendary != null && legendary.playVideo && !legendary.finished)
     Row(
         modifier = modifier
             .clip(RoundedCornerShape(4.dp))
@@ -269,6 +320,7 @@ private fun FilmReelSection(
         // Perforations gauches de la pellicule
         FilmPerforations(
             color = accentColor,
+            scroll = reelScroll,
             modifier = Modifier
                 .width(12.dp)
                 .aspectRatio(12f / 300f)
@@ -284,7 +336,14 @@ private fun FilmReelSection(
                 .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(2.dp)),
             contentAlignment = Alignment.Center
         ) {
-            if (imageUrl != null) {
+            if (legendary != null) {
+                LegendaryPoster(
+                    imageUrl = imageUrl,
+                    contentDescription = contentDescription,
+                    accentColor = accentColor,
+                    state = legendary
+                )
+            } else if (imageUrl != null) {
                 AsyncImage(
                     model = imageUrl,
                     contentDescription = contentDescription,
@@ -299,6 +358,7 @@ private fun FilmReelSection(
         // Perforations droites de la pellicule
         FilmPerforations(
             color = accentColor,
+            scroll = reelScroll,
             modifier = Modifier
                 .width(12.dp)
                 .aspectRatio(12f / 300f)
@@ -309,12 +369,14 @@ private fun FilmReelSection(
 @Composable
 private fun FilmPerforations(
     color: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** Avancement (0..1) d'un cran de perforation vers le bas. */
+    scroll: Float = 0f
 ) {
     Canvas(modifier = modifier) {
         val stepPx = 12.dp.toPx()
         val radiusPx = 1.6.dp.toPx()
-        var currentY = 6.dp.toPx()
+        var currentY = 6.dp.toPx() + scroll * stepPx - stepPx
         while (currentY < size.height) {
             drawCircle(
                 color = color.copy(alpha = 0.5f),
@@ -330,7 +392,8 @@ private fun FilmPerforations(
 private fun TicketStubSection(
     card: CutCardModel,
     palette: RarityPalette,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    legendary: LegendaryRevealState? = null
 ) {
     Box(
         modifier = modifier,
@@ -368,7 +431,11 @@ private fun TicketStubSection(
                 .padding(top = 6.dp, start = 12.dp, end = 12.dp),
             contentAlignment = Alignment.Center
         ) {
-            MetadataDetails(card = card, accentColor = palette.accent)
+            if (legendary != null) {
+                LegendaryStubLines(state = legendary, accentColor = palette.accent)
+            } else {
+                MetadataDetails(card = card, accentColor = palette.accent)
+            }
         }
     }
 }
@@ -436,6 +503,109 @@ private fun MetaItemRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/** Fondu animé vers/depuis l'invisible, sans changer la mise en page (la carte garde sa taille). */
+@Composable
+private fun Modifier.fadeVisible(visible: Boolean): Modifier {
+    val alpha by animateFloatAsState(if (visible) 1f else 0f, tween(400), label = "fadeVisible")
+    return graphicsLayer { this.alpha = alpha }
+}
+
+/**
+ * Zone d'affiche d'une carte légendaire : la vidéo de pellicule (avec l'info en cours en grand)
+ * jusqu'à la fin de la révélation, puis fondu vers l'affiche avec un éclat blanc.
+ */
+@Composable
+private fun LegendaryPoster(
+    imageUrl: String?,
+    contentDescription: String,
+    accentColor: Color,
+    state: LegendaryRevealState
+) {
+    val imageAlpha by animateFloatAsState(if (state.finished) 1f else 0f, tween(600), label = "legendaryPoster")
+    val flash = remember { Animatable(0f) }
+    LaunchedEffect(state.finished) {
+        if (state.finished) {
+            flash.snapTo(0.8f)
+            flash.animateTo(0f, tween(700))
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (state.playVideo && imageAlpha < 1f) {
+            LoopingRawVideo(resId = R.raw.legendary_film_overlay, modifier = Modifier.fillMaxSize())
+        }
+        if (state.playVideo && imageAlpha < 1f) {
+            LegendaryFilmStripOverlay(modifier = Modifier.fillMaxSize())
+        }
+        // L'affiche est chargée dès le départ (alpha 0) pour apparaître sans délai
+        if (imageUrl != null) {
+            AsyncImage(
+                model = imageUrl,
+                contentDescription = if (state.finished) contentDescription else null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = imageAlpha }
+            )
+        } else if (state.finished) {
+            NoImagePlaceholder()
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = flash.value }
+                .background(Color(0xFFFFF1B8))
+        )
+    }
+}
+
+/** Infos déjà révélées (hors type, affiché dans l'en-tête), qui se posent une à une dans le talon. */
+@Composable
+private fun LegendaryStubLines(
+    state: LegendaryRevealState,
+    accentColor: Color
+) {
+    // Le talon ne fait que ~44 dp de haut : une info par ligne (libellé + valeur) pour que rien ne soit coupé,
+    // notamment l'année des dates
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
+        state.revealedItems.drop(1).forEach { item ->
+            key(item.label) {
+                AnimatedVisibility(
+                    visibleState = remember { MutableTransitionState(false).apply { targetState = true } },
+                    enter = androidx.compose.animation.fadeIn(tween(500))
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = item.label,
+                            color = accentColor,
+                            fontSize = 7.5.sp,
+                            lineHeight = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            text = item.value,
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = if (item.isFlag) 14.sp else 10.sp,
+                            lineHeight = 12.sp,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

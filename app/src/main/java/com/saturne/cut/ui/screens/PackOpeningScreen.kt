@@ -21,6 +21,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +41,9 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.ImageLoader
 import coil.request.ImageRequest
+import com.saturne.cut.data.repository.LegendaryInfoRepository
+import com.saturne.cut.domain.model.CardRarity
+import kotlinx.coroutines.launch
 import com.saturne.cut.ui.screens.packopening.PackOpeningViewModel
 import com.saturne.cut.ui.screens.packopening.PackPhase
 import com.saturne.cut.ui.screens.packopening.components.CardStackRevealView
@@ -56,6 +60,8 @@ import com.saturne.cut.ui.screens.packopening.components.TopGachaHud
 @Composable
 fun PackOpeningScreen(
     onCatalogTransferStateChange: (Boolean) -> Unit = {},
+    /** Vrai pendant l'animation légendaire plein écran : l'appelant masque sa barre de navigation. */
+    onImmersiveChange: (Boolean) -> Unit = {},
     viewModel: PackOpeningViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -63,6 +69,11 @@ fun PackOpeningScreen(
     val haptic = LocalHapticFeedback.current
     var isSendingToCatalog by remember { mutableStateOf(false) }
     var cardBounds by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
+
+    // Si on quitte l'écran en pleine animation, la barre de navigation doit revenir
+    DisposableEffect(Unit) {
+        onDispose { onImmersiveChange(false) }
+    }
 
     LaunchedEffect(state.phase) {
         if (state.phase == PackPhase.SEALED_PACK) {
@@ -75,6 +86,10 @@ fun PackOpeningScreen(
         val pack = state.currentPack ?: return@LaunchedEffect
         val imageLoader = ImageLoader(context)
         pack.slots.forEach { slot ->
+            if (slot.card.rarity == CardRarity.LEGENDARY) {
+                // Détails (pays, dates, durée) chargés d'avance pour la révélation légendaire
+                launch { LegendaryInfoRepository.load(slot.card) }
+            }
             slot.card.imageUrl?.let { url ->
                 imageLoader.enqueue(ImageRequest.Builder(context).data(url).build())
             }
@@ -158,6 +173,7 @@ fun PackOpeningScreen(
                     onInteractionChange = { interacting ->
                         isInteracting = interacting
                     },
+                    onImmersiveChange = onImmersiveChange,
                     onAnimationStateChange = { animating ->
                         isCardAnimating = animating
                     },

@@ -4,6 +4,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -15,6 +17,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.PackOpeningScreen
 import com.saturne.cut.ui.simulator.GachaSimulatorScreen
@@ -29,10 +33,29 @@ class MainActivity : ComponentActivity() {
                 // currentTab : 0 = Gacha, 1 = Galerie, 2 = Simulateur
                 var currentTab by remember { mutableIntStateOf(2) } // <-- Démarre direct sur le simulateur (2)
                 var catalogTransferInProgress by remember { mutableStateOf(false) }
+                // Animation légendaire plein écran : la barre de navigation s'efface (sans libérer sa place, pour ne rien décaler)
+                var immersiveAnimation by remember { mutableStateOf(false) }
+                val navBarAlpha by animateFloatAsState(
+                    targetValue = if (immersiveAnimation) 0f else 1f,
+                    animationSpec = tween(250),
+                    label = "navBarAlpha"
+                )
 
                 Scaffold(
                     bottomBar = {
                         NavigationBar(
+                            modifier = Modifier
+                                .graphicsLayer { alpha = navBarAlpha }
+                                .then(
+                                    if (immersiveAnimation) {
+                                        // Invisible : elle ne doit pas non plus réagir aux touchers
+                                        Modifier.pointerInput(Unit) {
+                                            awaitPointerEventScope {
+                                                while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                                            }
+                                        }
+                                    } else Modifier
+                                ),
                             containerColor = Color(0xFF14111D),
                             contentColor = Color.White
                         ) {
@@ -64,6 +87,7 @@ class MainActivity : ComponentActivity() {
                     ) {
                         when (currentTab) {
                             0 -> PackOpeningScreen(
+                                onImmersiveChange = { immersiveAnimation = it },
                                 onCatalogTransferStateChange = { isTransferring ->
                                     if (isTransferring) {
                                         catalogTransferInProgress = true

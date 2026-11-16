@@ -68,20 +68,21 @@ fun epicRevealShowsBack(progress: Float): Boolean {
 fun EpicRevealBackdrop(
     progress: Float,
     modifier: Modifier = Modifier,
+    tint: RevealTint = EpicTint,
 ) {
-    val bokeh = remember { generateBokeh() }
-    val sparkles = remember { generateSparkles() }
+    val bokeh = remember(tint) { generateBokeh(tint) }
+    val sparkles = remember(tint) { generateSparkles(tint) }
     val streaks = remember { generateStreaks() }
 
     Canvas(modifier = modifier) {
         val cardSize = Size(CARD_WIDTH.toPx(), CARD_HEIGHT.toPx())
         val reach = size.maxDimension * 2.5f
 
-        drawHaze(progress, reach)
+        drawHaze(progress, reach, tint)
         drawBokeh(progress, bokeh)
-        drawCardGlow(progress, cardSize)
+        drawCardGlow(progress, cardSize, tint)
         drawSparkles(progress, sparkles)
-        drawHalo(progress, cardSize)
+        drawHalo(progress, cardSize, tint)
         drawStreaks(progress, streaks, cardSize)
         drawFlare(progress, cardSize)
     }
@@ -95,6 +96,7 @@ fun EpicRevealBackdrop(
 fun EpicCardFlashOverlay(
     progress: Float,
     modifier: Modifier = Modifier,
+    tint: RevealTint = EpicTint,
 ) {
     Canvas(modifier = modifier.requiredSize(width = CARD_WIDTH, height = CARD_HEIGHT)) {
         val corner = CARD_CORNER.toPx()
@@ -108,7 +110,7 @@ fun EpicCardFlashOverlay(
 
         clipPath(clip) {
             if (wash > 0f) {
-                drawRect(color = Color.White, alpha = wash * 0.6f)
+                drawRect(color = tint.flash, alpha = wash * 0.6f)
             }
 
             // Balayage diagonal haut-gauche -> bas-droite
@@ -121,7 +123,7 @@ fun EpicCardFlashOverlay(
                 drawRect(
                     brush = Brush.linearGradient(
                         0f to Color.Transparent,
-                        0.5f to Color.White.copy(alpha = 0.85f),
+                        0.5f to tint.flash.copy(alpha = 0.85f),
                         1f to Color.Transparent,
                         start = Offset(start, start),
                         end = Offset(end, end),
@@ -131,7 +133,7 @@ fun EpicCardFlashOverlay(
 
             if (edgeGlow > 0f) {
                 drawRoundRect(
-                    color = Color.White,
+                    color = tint.flash,
                     cornerRadius = CornerRadius(corner, corner),
                     style = Stroke(width = 4.dp.toPx()),
                     alpha = edgeGlow * 0.9f,
@@ -176,8 +178,6 @@ private fun smoothStops(
     (from + (to - from) * t) to lerp(startColor, endColor, smoothstep(0f, 1f, t))
 }
 
-private val HAZE_STOPS = smoothStops(0f, 1f, Color(0xFF3A1D68), Color(0xFF070312))
-
 private val VIGNETTE_STOPS = smoothStops(
     from = 0.2f,
     to = 1f,
@@ -185,13 +185,13 @@ private val VIGNETTE_STOPS = smoothStops(
     endColor = Color.Black.copy(alpha = 0.75f),
 )
 
-private fun DrawScope.drawHaze(progress: Float, reach: Float) {
+private fun DrawScope.drawHaze(progress: Float, reach: Float, tint: RevealTint) {
     val alpha = smoothstep(0f, 0.08f, progress) * (1f - smoothstep(0.82f, 1f, progress))
     if (alpha <= 0f) return
 
     drawRect(
         brush = Brush.radialGradient(
-            *HAZE_STOPS,
+            *tint.hazeStops,
             center = center,
             radius = 520.dp.toPx(),
         ),
@@ -244,15 +244,15 @@ private fun DrawScope.drawBokeh(progress: Float, bokeh: List<Bokeh>) {
  * Lueur diffuse qui émane de la carte : bloom violet, halos chromatiques doux,
  * onde de choc floue et traînée anamorphique horizontale.
  */
-private fun DrawScope.drawCardGlow(progress: Float, cardSize: Size) {
+private fun DrawScope.drawCardGlow(progress: Float, cardSize: Size, tint: RevealTint) {
     val alpha = smoothstep(0.02f, 0.1f, progress) * (1f - smoothstep(0.24f, 0.38f, progress))
     if (alpha <= 0f) return
 
     // Bloom violet derrière la carte
     drawCircle(
         brush = Brush.radialGradient(
-            0f to Color(0xFF8C5CD6),
-            0.5f to Color(0xFF5E32A8).copy(alpha = 0.45f),
+            0f to tint.bloomCore,
+            0.5f to tint.bloomOuter.copy(alpha = 0.45f),
             1f to Color.Transparent,
             center = center,
             radius = 300.dp.toPx(),
@@ -273,8 +273,8 @@ private fun DrawScope.drawCardGlow(progress: Float, cardSize: Size) {
         val inflate = (6f + k * 2.5f).dp.toPx() * pulse
         // Les couleurs glissent en continu au lieu de changer par paliers
         val color = lerp(
-            IRIDESCENT_COLORS[(k / 8) % IRIDESCENT_COLORS.size],
-            IRIDESCENT_COLORS[(k / 8 + 1) % IRIDESCENT_COLORS.size],
+            tint.iridescent[(k / 8) % tint.iridescent.size],
+            tint.iridescent[(k / 8 + 1) % tint.iridescent.size],
             (k % 8) / 8f,
         )
         drawRoundRect(
@@ -296,7 +296,7 @@ private fun DrawScope.drawCardGlow(progress: Float, cardSize: Size) {
             brush = Brush.radialGradient(
                 0f to Color.Transparent,
                 ((ringRadius - ringWidth) / outer).coerceAtLeast(0f) to Color.Transparent,
-                ringRadius / outer to Color(0xFFB88CFF),
+                ringRadius / outer to tint.ring,
                 1f to Color.Transparent,
                 center = center,
                 radius = outer,
@@ -311,7 +311,7 @@ private fun DrawScope.drawCardGlow(progress: Float, cardSize: Size) {
     val streakWidth = size.width * 1.8f
     val streakBrush = Brush.horizontalGradient(
         0f to Color.Transparent,
-        0.5f to Color(0xFFD2B4FF),
+        0.5f to tint.streak,
         1f to Color.Transparent,
         startX = center.x - streakWidth / 2f,
         endX = center.x + streakWidth / 2f,
@@ -351,7 +351,7 @@ private fun DrawScope.drawSparkles(progress: Float, sparkles: List<Sparkle>) {
     }
 }
 
-private fun DrawScope.drawHalo(progress: Float, cardSize: Size) {
+private fun DrawScope.drawHalo(progress: Float, cardSize: Size, tint: RevealTint) {
     val halo = haloIntensity(progress)
     if (halo <= 0f) return
 
@@ -362,7 +362,7 @@ private fun DrawScope.drawHalo(progress: Float, cardSize: Size) {
         val inflate = k * 1.05.dp.toPx()
         val fraction = k / layers.toFloat()
         drawRoundRect(
-            color = lerp(Color.White, Color(0xFFE8D8FF), fraction),
+            color = lerp(tint.flash, tint.halo, fraction),
             topLeft = topLeft - Offset(inflate, inflate),
             size = Size(cardSize.width + inflate * 2f, cardSize.height + inflate * 2f),
             cornerRadius = CornerRadius(corner + inflate, corner + inflate),
@@ -489,23 +489,55 @@ private data class Streak(
     val speed: Float,
 )
 
-private val IRIDESCENT_COLORS = listOf(
-    Color(0xFFD27CFF),
-    Color(0xFFFF8FD8),
-    Color(0xFF8C9CFF),
-    Color(0xFFB08CFF),
-    Color(0xFF7FD0FF),
-    Color(0xFFE2C8FF),
+/** Palette d'une révélation : violette pour l'épique, dorée pour la légendaire. */
+class RevealTint(
+    hazeInner: Color,
+    hazeOuter: Color,
+    val bloomCore: Color,
+    val bloomOuter: Color,
+    val ring: Color,
+    val streak: Color,
+    val halo: Color,
+    val flash: Color,
+    val iridescent: List<Color>,
+    val sparkles: List<Color>,
+) {
+    internal val hazeStops = smoothStops(0f, 1f, hazeInner, hazeOuter)
+}
+
+val EpicTint = RevealTint(
+    hazeInner = Color(0xFF3A1D68),
+    hazeOuter = Color(0xFF070312),
+    bloomCore = Color(0xFF8C5CD6),
+    bloomOuter = Color(0xFF5E32A8),
+    ring = Color(0xFFB88CFF),
+    streak = Color(0xFFD2B4FF),
+    halo = Color(0xFFE8D8FF),
+    flash = Color.White,
+    iridescent = listOf(
+        Color(0xFFD27CFF), Color(0xFFFF8FD8), Color(0xFF8C9CFF),
+        Color(0xFFB08CFF), Color(0xFF7FD0FF), Color(0xFFE2C8FF),
+    ),
+    sparkles = listOf(Color.White, Color(0xFFFFC4F0), Color(0xFFC4F0FF), Color(0xFFFFF1B8)),
 )
 
-private val SPARKLE_COLORS = listOf(
-    Color.White,
-    Color(0xFFFFC4F0),
-    Color(0xFFC4F0FF),
-    Color(0xFFFFF1B8),
+val LegendaryTint = RevealTint(
+    hazeInner = Color(0xFF5C3B07),
+    hazeOuter = Color(0xFF0E0802),
+    bloomCore = Color(0xFFFFC94D),
+    bloomOuter = Color(0xFFB8860B),
+    ring = Color(0xFFFFD97A),
+    streak = Color(0xFFFFE9A8),
+    halo = Color(0xFFFFE08A),
+    flash = Color(0xFFFFF6D6),
+    iridescent = listOf(
+        Color(0xFFFFC94D), Color(0xFFFFA726), Color(0xFFFFE082),
+        Color(0xFFE6A800), Color(0xFFFFD54F), Color(0xFFFFF1B8),
+    ),
+    sparkles = listOf(Color.White, Color(0xFFFFE08A), Color(0xFFFFF1B8), Color(0xFFFFC94D)),
 )
 
-private fun generateBokeh(): List<Bokeh> {
+private fun generateBokeh(tint: RevealTint): List<Bokeh> {
     val random = Random(11)
     return List(22) {
         Bokeh(
@@ -514,12 +546,12 @@ private fun generateBokeh(): List<Bokeh> {
             radius = 16f + random.nextFloat() * 36f,
             phase = random.nextFloat(),
             drift = 8f + random.nextFloat() * 24f,
-            color = IRIDESCENT_COLORS[random.nextInt(IRIDESCENT_COLORS.size)],
+            color = tint.iridescent[random.nextInt(tint.iridescent.size)],
         )
     }
 }
 
-private fun generateSparkles(): List<Sparkle> {
+private fun generateSparkles(tint: RevealTint): List<Sparkle> {
     val random = Random(7)
     return List(42) {
         Sparkle(
@@ -529,7 +561,7 @@ private fun generateSparkles(): List<Sparkle> {
             phase = random.nextFloat(),
             frequency = 1.5f + random.nextFloat() * 2f,
             drift = 10f + random.nextFloat() * 30f,
-            color = SPARKLE_COLORS[random.nextInt(SPARKLE_COLORS.size)],
+            color = tint.sparkles[random.nextInt(tint.sparkles.size)],
         )
     }
 }

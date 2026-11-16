@@ -3,6 +3,7 @@ package com.saturne.cut.ui.screens.packopening.components
 import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -46,7 +47,12 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.CutCard
-import com.saturne.cut.ui.screens.packopening.components.animations.EpicCardStarsAnimation
+import com.saturne.cut.ui.screens.packopening.components.animations.EPIC_REVEAL_DURATION_MS
+import com.saturne.cut.ui.screens.packopening.components.animations.EpicCardFlashOverlay
+import com.saturne.cut.ui.screens.packopening.components.animations.EpicRevealBackdrop
+import com.saturne.cut.ui.screens.packopening.components.animations.epicRevealRotationY
+import com.saturne.cut.ui.screens.packopening.components.animations.epicRevealScale
+import com.saturne.cut.ui.screens.packopening.components.animations.epicRevealShowsBack
 import com.saturne.cut.ui.screens.packopening.components.animations.RareCardShineAnimation
 import com.saturne.cut.ui.theme.toPalette
 import kotlinx.coroutines.delay
@@ -78,6 +84,7 @@ fun CardStackRevealView(
     val isSpecialCard = currentCardIsEpic || currentCardIsRare
     var isCardRevealAnimating by remember { mutableStateOf(false) }
     val sparkleProgress = remember(currentIndex) { Animatable(0f) }
+    val isEpicRevealing = currentCardIsEpic && isCardRevealAnimating
 
     // Cette séquence est volontairement non-interruptible : le skip reprend à sa fin.
     LaunchedEffect(currentIndex, isSpecialCard) {
@@ -87,10 +94,12 @@ fun CardStackRevealView(
         if (isSpecialCard) {
             sparkleProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(
-                    durationMillis = 1100,
-                    easing = FastOutSlowInEasing
-                )
+                // La révélation épique gère ses propres courbes à partir d'une progression linéaire
+                animationSpec = if (currentCardIsEpic) {
+                    tween(durationMillis = EPIC_REVEAL_DURATION_MS, easing = LinearEasing)
+                } else {
+                    tween(durationMillis = 1100, easing = FastOutSlowInEasing)
+                }
             )
         }
         isCardRevealAnimating = false
@@ -224,8 +233,17 @@ fun CardStackRevealView(
                     )
                 }
         ) {
+            if (isEpicRevealing) {
+                EpicRevealBackdrop(
+                    progress = sparkleProgress.value,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+
             // Dessin des cartes : de la plus profonde (lastIndex) à la carte actuelle (currentIndex)
-            for (i in pack.slots.lastIndex downTo currentIndex) {
+            // Pendant la révélation épique, seule la carte actuelle est visible (elle tourne sur elle-même)
+            val deepestIndex = if (isEpicRevealing) currentIndex else pack.slots.lastIndex
+            for (i in deepestIndex downTo currentIndex) {
                 val slot = pack.slots[i]
                 val depth = i - currentIndex
                 val isCurrentPage = (i == currentIndex)
@@ -242,6 +260,9 @@ fun CardStackRevealView(
                 val edgeRevealShiftX = depth * 12f * -rotationFraction
                 val depthScale = 1f - (depth * 0.005f)
                 val currentEjectX = if (isCurrentPage) ejectOffsetX.value else 0f
+                val isEpicCardRevealing = isCurrentPage && isEpicRevealing
+                val epicSpin = if (isEpicCardRevealing) epicRevealRotationY(sparkleProgress.value) else 0f
+                val epicScale = if (isEpicCardRevealing) epicRevealScale(sparkleProgress.value) else 1f
 
                 Box(
                     contentAlignment = Alignment.Center,
@@ -253,9 +274,9 @@ fun CardStackRevealView(
                             )
                         }
                         .graphicsLayer {
-                            rotationY = dragRotationY.value
-                            scaleX = depthScale
-                            scaleY = depthScale
+                            rotationY = dragRotationY.value + epicSpin
+                            scaleX = depthScale * epicScale
+                            scaleY = depthScale * epicScale
                             cameraDistance = 25f * density
                         }
                 ) {
@@ -274,15 +295,21 @@ fun CardStackRevealView(
                     }
 
                     // 2. La carte au format standard
-                    CutCard(
-                        card = slot.card
-                    )
+                    if (isEpicCardRevealing && epicRevealShowsBack(sparkleProgress.value)) {
+                        // Contre-rotation pour que le dos ne soit pas affiché en miroir
+                        Box(modifier = Modifier.graphicsLayer { rotationY = 180f }) {
+                            CutCardBack(rarity = slot.card.rarity)
+                        }
+                    } else {
+                        CutCard(
+                            card = slot.card
+                        )
+                    }
 
                     if (isCurrentPage && isCardRevealAnimating) {
                         if (currentCardIsEpic) {
-                            EpicCardStarsAnimation(
+                            EpicCardFlashOverlay(
                                 progress = sparkleProgress.value,
-                                glowColor = palette.accent,
                             )
                         } else if (currentCardIsRare) {
                             RareCardShineAnimation(

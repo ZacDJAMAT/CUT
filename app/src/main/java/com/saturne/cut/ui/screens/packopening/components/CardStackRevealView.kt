@@ -47,6 +47,7 @@ import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.CutCard
 import com.saturne.cut.ui.screens.packopening.components.animations.EpicCardStarsAnimation
+import com.saturne.cut.ui.screens.packopening.components.animations.RareCardShineAnimation
 import com.saturne.cut.ui.theme.toPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -62,6 +63,7 @@ fun CardStackRevealView(
     newCardIds: Set<String>,
     onCardTapOrSwipe: () -> Unit,
     onInteractionChange: (Boolean) -> Unit = {},
+    onAnimationStateChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val coroutineScope = rememberCoroutineScope()
@@ -72,27 +74,31 @@ fun CardStackRevealView(
     val screenWidth = LocalContext.current.resources.displayMetrics.widthPixels.toFloat()
     var isPointerDown by remember { mutableStateOf(false) }
     val currentCardIsEpic = pack.slots.getOrNull(currentIndex)?.card?.rarity == CardRarity.EPIC
-    var isEpicRevealAnimating by remember { mutableStateOf(false) }
+    val currentCardIsRare = pack.slots.getOrNull(currentIndex)?.card?.rarity == CardRarity.RARE
+    val isSpecialCard = currentCardIsEpic || currentCardIsRare
+    var isCardRevealAnimating by remember { mutableStateOf(false) }
     val sparkleProgress = remember(currentIndex) { Animatable(0f) }
 
     // Cette séquence est volontairement non-interruptible : le skip reprend à sa fin.
-    LaunchedEffect(currentIndex, currentCardIsEpic) {
-        isEpicRevealAnimating = currentCardIsEpic
+    LaunchedEffect(currentIndex, isSpecialCard) {
+        isCardRevealAnimating = isSpecialCard
+        onAnimationStateChange(isSpecialCard)
         sparkleProgress.snapTo(0f)
-        if (currentCardIsEpic) {
+        if (isSpecialCard) {
             sparkleProgress.animateTo(
                 targetValue = 1f,
                 animationSpec = tween(
-                    durationMillis = 1500,
+                    durationMillis = 1100,
                     easing = FastOutSlowInEasing
                 )
             )
         }
-        isEpicRevealAnimating = false
+        isCardRevealAnimating = false
+        onAnimationStateChange(false)
     }
 
-    LaunchedEffect(isAutoSkipping, currentIndex, isEpicRevealAnimating) {
-        if (isAutoSkipping && !isEpicRevealAnimating && currentIndex < pack.slots.size) {
+    LaunchedEffect(isAutoSkipping, currentIndex, isCardRevealAnimating) {
+        if (isAutoSkipping && !isCardRevealAnimating && currentIndex < pack.slots.size) {
             isEjecting.value = true
             ejectOffsetX.animateTo(
                 targetValue = -screenWidth - 100f,
@@ -122,7 +128,7 @@ fun CardStackRevealView(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
-                if (isAutoSkipping || isEpicRevealAnimating) return@clickable
+                if (isAutoSkipping || isCardRevealAnimating) return@clickable
                 
                 // Éjection permise UNIQUEMENT si le paquet est quasiment de face et non en cours d'éjection
                 if (abs(dragRotationY.value) < 10f && currentIndex < pack.slots.size) {
@@ -145,7 +151,7 @@ fun CardStackRevealView(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (!isPointerDown) {
+        if (!isPointerDown && !isCardRevealAnimating) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -188,7 +194,7 @@ fun CardStackRevealView(
                                 dragRotationY.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 150f))
                             }
 
-                            if (abs(velocity) > 800f && currentIndex < pack.slots.size && !isEjecting.value && !isAutoSkipping && !isEpicRevealAnimating) {
+                            if (abs(velocity) > 800f && currentIndex < pack.slots.size && !isEjecting.value && !isAutoSkipping && !isCardRevealAnimating) {
                                 isEjecting.value = true
                                 val isCurrentCardNew = newCardIds.contains(pack.slots[currentIndex].card.id)
                                 val duration = if (isCurrentCardNew) 400 else 150
@@ -272,15 +278,22 @@ fun CardStackRevealView(
                         card = slot.card
                     )
 
-                    if (isCurrentPage && currentCardIsEpic && isEpicRevealAnimating) {
-                        EpicCardStarsAnimation(
-                            progress = sparkleProgress.value,
-                            glowColor = palette.accent,
-                        )
+                    if (isCurrentPage && isCardRevealAnimating) {
+                        if (currentCardIsEpic) {
+                            EpicCardStarsAnimation(
+                                progress = sparkleProgress.value,
+                                glowColor = palette.accent,
+                            )
+                        } else if (currentCardIsRare) {
+                            RareCardShineAnimation(
+                                progress = sparkleProgress.value,
+                                glowColor = palette.accent,
+                            )
+                        }
                     }
                     
-                    // 3. Le badge d'obtention (affiché uniquement s'il n'y a pas d'interaction)
-                    if (isCurrentPage && !isPointerDown) {
+                    // 3. Le badge d'obtention (affiché uniquement s'il n'y a pas d'interaction et pas d'animation en cours)
+                    if (isCurrentPage && !isPointerDown && !isCardRevealAnimating) {
                         OwnershipBadge(
                             isNew = isNew,
                             ownedCount = totalOwned,

@@ -102,8 +102,8 @@ class BoosterGachaEngine {
         return when {
             roll < 0.01f -> CardRarity.MYTHIC
             roll < 0.75f -> CardRarity.LEGENDARY
-            roll < 60.75f -> CardRarity.EPIC
-            roll < 30.0f -> CardRarity.RARE
+            roll < 50.75f -> CardRarity.EPIC
+            roll < 100.0f -> CardRarity.RARE
             else -> CardRarity.COMMON
         }
     }

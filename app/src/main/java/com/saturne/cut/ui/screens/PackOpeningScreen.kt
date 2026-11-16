@@ -93,6 +93,7 @@ fun PackOpeningScreen(
     ) {
         // HUD (Compteur & Pity) affiché PAR-DESSUS le contenu principal
         var isInteracting by remember { mutableStateOf(false) }
+        var isCardAnimating by remember { mutableStateOf(false) }
 
         when (state.phase) {
             PackPhase.LOADING_POOL -> {
@@ -157,6 +158,9 @@ fun PackOpeningScreen(
                     onInteractionChange = { interacting ->
                         isInteracting = interacting
                     },
+                    onAnimationStateChange = { animating ->
+                        isCardAnimating = animating
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -198,7 +202,7 @@ fun PackOpeningScreen(
         }
 
         androidx.compose.animation.AnimatedVisibility(
-            visible = !isInteracting,
+            visible = !isInteracting && !isCardAnimating,
             enter = androidx.compose.animation.fadeIn(),
             exit = androidx.compose.animation.fadeOut(),
             modifier = Modifier.align(Alignment.TopCenter)
@@ -211,7 +215,7 @@ fun PackOpeningScreen(
         }
 
         androidx.compose.animation.AnimatedVisibility(
-            visible = state.phase == PackPhase.CARD_REVEAL && !state.isAutoSkipping && !isInteracting,
+            visible = state.phase == PackPhase.CARD_REVEAL && !state.isAutoSkipping && !isInteracting && !isCardAnimating,
             enter = androidx.compose.animation.fadeIn(),
             exit = androidx.compose.animation.fadeOut(),
             modifier = Modifier

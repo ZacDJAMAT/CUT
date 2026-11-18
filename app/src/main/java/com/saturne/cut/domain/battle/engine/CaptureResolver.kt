@@ -12,6 +12,7 @@ object CaptureResolver {
         val atk = IntArray(n)
         val pv = IntArray(n)
         val dir = IntArray(n)
+        val camps = Side.entries.associateWith { CampContext.of(state, it) }
         val byRoom = ArrayList<Side?>(state.rooms.size)
         var totalA = 0
         var totalB = 0
@@ -19,7 +20,9 @@ object CaptureResolver {
             var pvA = 0; var pvB = 0; var bonusA = 0; var bonusB = 0
             for (side in Side.entries) {
                 val seats = room.seats(side)
-                AuraCalculator.compute(seats, room.activeEffect, state.turn, config, atk, pv, dir, room.seats(side.opponent))
+                AuraCalculator.compute(
+                    seats, room.activeEffect, state.turn, config, atk, pv, dir, room.seats(side.opponent), room.index, camps.getValue(side),
+                )
                 var total = 0
                 var bonus = 0
                 for (i in seats.indices) {

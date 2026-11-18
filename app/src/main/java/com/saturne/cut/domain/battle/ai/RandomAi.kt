@@ -8,8 +8,9 @@ import kotlin.random.Random
 object RandomAi : BattleAi {
     override fun plan(view: PlayerView, random: Random): TurnPlan {
         val hand = view.hand.toMutableList()
-        val seats = IntArray(view.rooms.size) { view.rooms[it].mine.size }
         val limit = view.config.seatsPerSide
+        // Une salle fermée (Porte fermée) compte comme pleine
+        val seats = IntArray(view.rooms.size) { if (view.rooms[it].locked) limit else view.rooms[it].mine.size }
         var energy = view.energy
         val placements = ArrayList<PlaceCard>()
         while (true) {

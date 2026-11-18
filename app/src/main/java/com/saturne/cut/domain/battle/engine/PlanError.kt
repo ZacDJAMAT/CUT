@@ -9,6 +9,9 @@ sealed interface PlanError {
     data class NotEnoughEnergy(val required: Int, val available: Int) : PlanError
     data class RoomFull(val roomIndex: Int) : PlanError
     data class InvalidRoom(val roomIndex: Int) : PlanError
+
+    /** Salle fermée par Porte fermée (Psychose adverse). */
+    data class RoomLocked(val roomIndex: Int) : PlanError
 }
 
 sealed interface TurnResolution {

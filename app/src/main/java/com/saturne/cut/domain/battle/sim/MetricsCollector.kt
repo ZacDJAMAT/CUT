@@ -76,6 +76,10 @@ class MetricsCollector(private val combatStartTurn: Int, private val seatsPerSid
     }
 
     override fun emit(event: BattleEvent) {
+        // Les jetons créés par des capacités (ids >= TOKEN_ID_START) ne font pas partie des 24 cartes suivies
+        if (event is AuraComputed && event.instanceId >= IDS) return
+        if (event is CardFlopped && event.instanceId >= IDS) return
+        if (event is DamageDealt && event.targetInstanceId >= IDS) return
         when (event) {
             is TurnStarted -> { turn = event.turn; turnsPlayed++ }
             is CardPlaced -> onPlaced(event)

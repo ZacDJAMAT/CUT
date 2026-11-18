@@ -13,6 +13,10 @@ data class SeatedCard(
     val flopped: Boolean = false,
     /** Tour de la pose (0 pour une carte posée hors partie, par exemple dans l'interface). */
     val placedTurn: Int = 0,
+    /** Bonus ou malus d'ATK posé par une capacité mythique (Satire...), persistant. */
+    val atkMod: Int = 0,
+    /** Bonus ou malus de PV posé par une capacité mythique (Salaire égal, Soprano, Jurassic Park...), persistant. */
+    val pvMod: Int = 0,
 )
 
 data class RoomState(
@@ -31,7 +35,18 @@ data class RoomState(
         if (side == Side.A) copy(seatsA = seats) else copy(seatsB = seats)
 }
 
-data class PlayerState(val deck: List<CardInstance>, val hand: List<CardInstance>, val energy: Int)
+/**
+ * [bonusEnergy] : énergie en plus au prochain tour (Recette du jour). [globalAtkBonus] : ATK ajoutée à tous vos films
+ * (Vague 3D). [seenOpponentCard] : instanceId de la carte adverse révélée par Premiers mots.
+ */
+data class PlayerState(
+    val deck: List<CardInstance>,
+    val hand: List<CardInstance>,
+    val energy: Int,
+    val bonusEnergy: Int = 0,
+    val globalAtkBonus: Int = 0,
+    val seenOpponentCard: Int? = null,
+)
 
 enum class TurnPhase {
     /** Avant l'ouverture du tour suivant (après newGame ou une résolution). */
@@ -48,6 +63,8 @@ data class BattleState(
     val playerB: PlayerState,
     val rooms: List<RoomState>,
     val outcome: GameOutcome?,
+    /** Prochain identifiant d'instance d'un jeton créé par une capacité. */
+    val nextTokenId: Int = CardInstance.TOKEN_ID_START,
 ) {
     fun player(side: Side): PlayerState = if (side == Side.A) playerA else playerB
 

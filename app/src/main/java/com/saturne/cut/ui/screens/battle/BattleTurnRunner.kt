@@ -74,5 +74,6 @@ internal object BattleTurnRunner {
         is PlanError.CardNotInHand -> "Carte indisponible"
         is PlanError.DuplicateCard -> "Déjà posée"
         is PlanError.InvalidRoom -> "Salle invalide"
+        is PlanError.RoomLocked -> "Salle fermée (Psychose)"
     }
 }

@@ -2,11 +2,21 @@ package com.saturne.cut.domain.battle.engine
 
 import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.domain.battle.model.Side
 import com.saturne.cut.domain.battle.model.TurnPlan
 
-/** Légalité d'un plan. CineClap/02-regles/regles-combat.md section 4 (énergie, sièges, pose à l'aveugle). */
+/** Légalité d'un plan. CineClap/02-regles/regles-combat.md section 4 (énergie, sièges, pose à l'aveugle) et Porte fermée. */
 object MoveValidator {
+    /**
+     * Porte fermée : [side] ne peut plus poser en [roomIndex] si l'adversaire y a une Psychose vivante
+     * posée un tour précédent.
+     */
+    fun isRoomLocked(state: BattleState, side: Side, roomIndex: Int): Boolean {
+        val room = state.rooms.getOrNull(roomIndex) ?: return false
+        return room.seats(side.opponent).any { AuraCalculator.isActive(it, MythicAbility.PORTE_FERMEE) && it.placedTurn < state.turn }
+    }
+
     /** Renvoie la première erreur du plan, ou null s'il est légal. Les poses sont évaluées dans l'ordre. */
     fun validate(state: BattleState, side: Side, plan: TurnPlan, config: BattleConfig): PlanError? {
         val hand = state.player(side).hand
@@ -21,6 +31,7 @@ object MoveValidator {
             val card = hand.firstOrNull { it.instanceId == p.instanceId } ?: return PlanError.CardNotInHand(p.instanceId)
             spent += card.def.cost
             if (spent > energy) return PlanError.NotEnoughEnergy(spent, energy)
+            if (isRoomLocked(state, side, p.roomIndex)) return PlanError.RoomLocked(p.roomIndex)
             if (seatsUsed[p.roomIndex] >= config.seatsPerSide) return PlanError.RoomFull(p.roomIndex)
             seatsUsed[p.roomIndex]++
         }

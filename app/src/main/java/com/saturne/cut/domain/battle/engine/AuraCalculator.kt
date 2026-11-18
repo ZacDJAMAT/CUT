@@ -5,8 +5,10 @@ import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 
 /**
- * Auras des personnes, bonus de saga, bonus de salle et capacités mythiques de palier 1 (mythiques.md).
+ * Auras des personnes, bonus de saga, bonus de salle et capacités mythiques permanentes (mythiques.md).
  * CineClap/02-regles/regles-combat.md section 5, salles.md et mythiques.md.
+ * Ordre de calcul d'une carte : base, salle, saga, personnes, capacités, ATK globale, modificateurs persistants,
+ * Cap du milliard, Cliffhanger, puis bornes à 0.
  */
 object AuraCalculator {
     private val PRIME_TIME_TURNS = 5..6
@@ -19,12 +21,21 @@ object AuraCalculator {
     private const val PUBLIC_EN_DIRECT_MAX_CARDS = 3
     private const val CAP_DU_MILLIARD_ATK = 6
     private const val CAP_DU_MILLIARD_PV = 20
+    private const val IMAGE_PAR_IMAGE_PV_PER_TURN = 3
+    private const val ILS_GRANDISSENT_PER_TURN = 3
+    private const val RATTRAPAGE_PER_TURN = 3
+    private const val TROIS_DIMENSIONS_PER_ROOM = 4
+    private const val SAISON_EVENEMENT_PV_PER_SERIES = 4
+    private const val SCENE_POST_GENERIQUE_ATK_PER_SAGA = 3
+    private const val CLIFFHANGER_MULTIPLIER = 3
 
     /**
      * Calcule, siège par siège, l'ATK effective et les PV maximum effectifs (sans retrancher les dégâts).
-     * Les personnes, les flops et les sièges vides valent 0. Tampons fournis par l'appelant (sans allocation).
+     * Les personnes, les flops et les sièges vides valent 0 (sauf l'ATK de The Room flop, « Flop culte »). Tampons fournis
+     * par l'appelant (sans allocation).
      * [outDirectorPv], s'il est fourni, reçoit la part de PV venant des réalisateurs.
      * [opponents] : sièges adverses de la même salle (utiles à « +1 PV par carte adverse présente »).
+     * [roomIndex] et [camp] : salle courante et vue du camp sur tout le plateau (capacités « toutes salles »).
      */
     fun compute(
         seats: List<SeatedCard>,
@@ -35,12 +46,15 @@ object AuraCalculator {
         outPv: IntArray,
         outDirectorPv: IntArray? = null,
         opponents: List<SeatedCard> = emptyList(),
+        roomIndex: Int = -1,
+        camp: CampContext = CampContext.NONE,
     ) {
         val values = config.roomValues
-        val personsActive = effect != RoomEffect.SILENT_FILM
         val actorsGivePv = seats.any { isActive(it, MythicAbility.DEUX_ACTEURS_UN_ROLE) }
         val directorsGiveAtk = seats.any { isActive(it, MythicAbility.VISION_DAUTEUR) }
         val directorsBoosted = seats.any { isActive(it, MythicAbility.SACRE) }
+        var growth = 0
+        for (s in seats) if (isActive(s, MythicAbility.ILS_GRANDISSENT)) growth += ILS_GRANDISSENT_PER_TURN * elapsed(s, turn)
         val opponentsAlive = opponents.count { !it.flopped }
         for (i in seats.indices) {
             val seat = seats[i]
@@ -48,12 +62,16 @@ object AuraCalculator {
             outAtk[i] = 0
             outPv[i] = 0
             if (outDirectorPv != null) outDirectorPv[i] = 0
-            if (def !is FilmDef || seat.flopped) continue
+            if (def !is FilmDef) continue
             val ability = def.ability
+            if (seat.flopped && ability != MythicAbility.FLOP_CULTE) continue
+            // Sans pellicule : la carte ignore les effets de la salle.
+            val eff = if (ability == MythicAbility.SANS_PELLICULE) RoomEffect.NEUTRAL else effect
+            val personsActive = eff != RoomEffect.SILENT_FILM
             var atk = def.atk
             var pv = def.pv
-            if (effect == RoomEffect.IMAX) atk += values.imaxAtkBonus
-            if (effect == RoomEffect.ART_HOUSE && def.rarity <= CardRarity.RARE) pv += values.artHousePvBonus
+            if (eff == RoomEffect.IMAX) atk += values.imaxAtkBonus
+            if (eff == RoomEffect.ART_HOUSE && def.rarity <= CardRarity.RARE) pv += values.artHousePvBonus
             val partners = sagaPartners(seats, i, def, config.sagaValues.maxPartners)
             if (partners > 0) {
                 atk += sagaAtk(def, partners, config)
@@ -62,11 +80,11 @@ object AuraCalculator {
             if (personsActive && ability != MythicAbility.SANS_TRUCAGE) {
                 for (j in seats.indices) {
                     val person = seats[j].card.def as? PersonDef ?: continue
-                    var m = multiplier(person, def, effect, turn, config)
+                    var m = multiplier(person, def, eff, turn, config)
                     if (directorsBoosted && person.kind == CardKind.DIRECTOR) {
                         m = minOf(config.maxPersonMultiplier, m + 1)
                     }
-                    val bonus = person.bonus * m
+                    val bonus = (person.bonus + if (person.kind == CardKind.ACTOR) growth else 0) * m
                     if (person.kind == CardKind.ACTOR) {
                         atk += bonus
                         if (actorsGivePv) pv += bonus
@@ -83,10 +101,35 @@ object AuraCalculator {
                 MythicAbility.SEPT_NAINS -> atk += SEPT_NAINS_ATK_PER_ALLY * minOf(SEPT_NAINS_MAX_ALLIES, alliesAlive(seats, i, null))
                 MythicAbility.PETIT_BUDGET -> atk += PETIT_BUDGET_ATK * alliesAlive(seats, i, CardRarity.RARE)
                 MythicAbility.PUBLIC_EN_DIRECT -> pv += PUBLIC_EN_DIRECT_PV_PER_CARD * minOf(PUBLIC_EN_DIRECT_MAX_CARDS, opponentsAlive)
+                MythicAbility.IMAGE_PAR_IMAGE -> pv += IMAGE_PAR_IMAGE_PV_PER_TURN * elapsed(seat, turn)
+                MythicAbility.RATTRAPAGE -> {
+                    val before = if (seat.placedTurn > 0) seat.placedTurn - 1 else 0
+                    atk += RATTRAPAGE_PER_TURN * before
+                    pv += RATTRAPAGE_PER_TURN * before
+                }
+                MythicAbility.TROIS_DIMENSIONS -> {
+                    val rooms = camp.occupiedOtherRooms(roomIndex)
+                    atk += TROIS_DIMENSIONS_PER_ROOM * rooms
+                    pv += TROIS_DIMENSIONS_PER_ROOM * rooms
+                }
+                MythicAbility.SAISON_EVENEMENT -> {
+                    val others = camp.seriesAlive - if (def.kind == CardKind.SERIES && !seat.flopped) 1 else 0
+                    pv += SAISON_EVENEMENT_PV_PER_SERIES * others.coerceAtLeast(0)
+                }
+                MythicAbility.SCENE_POST_GENERIQUE -> {
+                    val others = camp.sagaFilmsAlive - if (def.sagaId != null && !seat.flopped) 1 else 0
+                    atk += SCENE_POST_GENERIQUE_ATK_PER_SAGA * others.coerceAtLeast(0)
+                }
                 else -> Unit
             }
-            outAtk[i] = atk
-            outPv[i] = pv
+            atk += camp.globalAtkBonus + seat.atkMod
+            pv += seat.pvMod
+            if (ability == MythicAbility.CLIFFHANGER) {
+                if (seat.placedTurn > 0 && turn == seat.placedTurn) atk = 0
+                else if (seat.placedTurn > 0 && turn == seat.placedTurn + 1) atk *= CLIFFHANGER_MULTIPLIER
+            }
+            outAtk[i] = atk.coerceAtLeast(0)
+            outPv[i] = if (seat.flopped) 0 else pv.coerceAtLeast(0)
         }
         if (seats.any { isActive(it, MythicAbility.CAP_DU_MILLIARD) } && campPvAlive(seats, outPv) > CAP_DU_MILLIARD_PV) {
             for (i in seats.indices) if (isActive(seats[i], MythicAbility.CAP_DU_MILLIARD)) outAtk[i] += CAP_DU_MILLIARD_ATK
@@ -94,8 +137,12 @@ object AuraCalculator {
     }
 
     /** Vrai si la carte est vivante et porte la capacité [ability]. Une carte flop ne donne plus sa capacité. */
-    private fun isActive(seat: SeatedCard, ability: MythicAbility): Boolean =
+    internal fun isActive(seat: SeatedCard, ability: MythicAbility): Boolean =
         !seat.flopped && (seat.card.def as? FilmDef)?.ability == ability
+
+    /** Tours écoulés depuis la pose (0 le tour de la pose, ou si le tour de pose est inconnu). */
+    private fun elapsed(seat: SeatedCard, turn: Int): Int =
+        if (seat.placedTurn > 0) (turn - seat.placedTurn).coerceAtLeast(0) else 0
 
     /** Autres cartes vivantes du camp dans [seats], au plus de rareté [maxRarity] si fournie. */
     private fun alliesAlive(seats: List<SeatedCard>, index: Int, maxRarity: CardRarity?): Int {

@@ -1,19 +1,27 @@
 package com.saturne.cut.domain.battle.ai
 
+import com.saturne.cut.domain.battle.engine.MoveValidator
 import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.model.CardKind
+import com.saturne.cut.domain.model.CardRarity
 
-/** Vue d'une salle pour un joueur. [effect] vaut NEUTRAL tant que la salle n'est pas révélée. */
+/**
+ * Vue d'une salle pour un joueur. [effect] vaut NEUTRAL tant que la salle n'est pas révélée.
+ * [locked] : l'adversaire y a une Psychose qui interdit toute pose (Porte fermée).
+ */
 data class RoomView(
     val index: Int,
     val revealed: Boolean,
     val effect: RoomEffect,
     val mine: List<SeatedCard>,
     val theirs: List<SeatedCard>,
+    val locked: Boolean = false,
 )
 
 /**
  * Ce qu'un joueur a le droit de savoir : sa main et son énergie, le plateau (public) et les effets
- * des salles révélées. Ni la main ni le deck adverses.
+ * des salles révélées. Ni la main ni le deck adverses, sauf la carte révélée par Premiers mots ([knownOpponentCards]).
+ * Les Blair Witch adverses sont masquées jusqu'à la fin du tour 5 (Cassette retrouvée).
  */
 data class PlayerView(
     val side: Side,
@@ -22,17 +30,46 @@ data class PlayerView(
     val hand: List<CardInstance>,
     val rooms: List<RoomView>,
     val config: BattleConfig,
+    val globalAtkMine: Int = 0,
+    val globalAtkTheirs: Int = 0,
+    val knownOpponentCards: List<CardInstance> = emptyList(),
 ) {
     companion object {
-        fun of(state: BattleState, side: Side, config: BattleConfig): PlayerView = PlayerView(
-            side = side,
-            turn = state.turn,
-            energy = state.player(side).energy,
-            hand = state.player(side).hand,
-            rooms = state.rooms.map {
-                RoomView(it.index, it.revealed, it.activeEffect, it.seats(side), it.seats(side.opponent))
-            },
-            config = config,
+        /** Dernier tour où une Cassette retrouvée reste cachée. */
+        const val CASSETTE_HIDDEN_UNTIL_TURN = 5
+        private const val HIDDEN_ATK_PER_COST = 4
+        private const val HIDDEN_PV_PER_COST = 5
+
+        /** Estimation moyenne d'une carte cachée, d'après son coût seul. */
+        fun hiddenDef(cost: Int) = FilmDef(
+            "hidden", "Carte cachée", CardRarity.COMMON, cost, CardKind.MOVIE,
+            HIDDEN_ATK_PER_COST * cost, HIDDEN_PV_PER_COST * cost,
         )
+
+        /** Vrai si [seat] adverse est une Cassette retrouvée encore cachée à ce stade de la partie. */
+        fun isHiddenFor(state: BattleState, seat: SeatedCard): Boolean =
+            state.outcome == null && state.turn <= CASSETTE_HIDDEN_UNTIL_TURN &&
+                (seat.card.def as? FilmDef)?.ability == MythicAbility.CASSETTE_RETROUVEE
+
+        fun of(state: BattleState, side: Side, config: BattleConfig): PlayerView {
+            val opponent = state.player(side.opponent)
+            val seen = state.player(side).seenOpponentCard
+            return PlayerView(
+                side = side,
+                turn = state.turn,
+                energy = state.player(side).energy,
+                hand = state.player(side).hand,
+                rooms = state.rooms.map {
+                    val theirs = it.seats(side.opponent).map { s ->
+                        if (isHiddenFor(state, s)) s.copy(card = CardInstance(s.card.instanceId, hiddenDef(s.card.def.cost))) else s
+                    }
+                    RoomView(it.index, it.revealed, it.activeEffect, it.seats(side), theirs, MoveValidator.isRoomLocked(state, side, it.index))
+                },
+                config = config,
+                globalAtkMine = state.player(side).globalAtkBonus,
+                globalAtkTheirs = opponent.globalAtkBonus,
+                knownOpponentCards = listOfNotNull(seen?.let { id -> opponent.hand.firstOrNull { it.instanceId == id } }),
+            )
+        }
     }
 }

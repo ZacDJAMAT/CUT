@@ -24,7 +24,8 @@ class GreedyAi(private val config: GreedyAiConfig = GreedyAiConfig()) : BattleAi
 
         val chosen = eligible.filterIndexed { i, _ -> mask and (1 shl i) != 0 }
         val rooms = view.rooms.size
-        val seats = IntArray(rooms) { view.rooms[it].mine.size }
+        // Une salle fermée (Porte fermée) compte comme pleine
+        val seats = IntArray(rooms) { if (view.rooms[it].locked) view.config.seatsPerSide else view.rooms[it].mine.size }
         val margin = IntArray(rooms) { livePv(view.rooms[it].mine) - livePv(view.rooms[it].theirs) }
         val films = IntArray(rooms) { r -> view.rooms[r].mine.count { it.alive() } }
         val placements = ArrayList<PlaceCard>()

@@ -4,7 +4,7 @@ package com.saturne.cut.domain.battle.model
 sealed interface BattleEvent
 
 enum class DrawSkipReason { HAND_FULL, DECK_EMPTY }
-enum class CombatSkipReason { ACT_ONE, DRIVE_IN }
+enum class CombatSkipReason { ACT_ONE, DRIVE_IN, TEMPS_FIGE }
 
 data class TurnStarted(val turn: Int) : BattleEvent
 data class EnergySet(val side: Side, val energy: Int) : BattleEvent
@@ -24,9 +24,36 @@ data class CombatSkipped(val roomIndex: Int, val reason: CombatSkipReason) : Bat
 /** [amount] = dégâts réellement infligés ; [lost] = part perdue (surplus ou plafond de salle). */
 data class DamageDealt(
     val roomIndex: Int, val attacker: Side, val targetInstanceId: Int, val amount: Int, val lost: Int,
+    /** Instance de la carte dont la capacité a infligé ces dégâts ; null pour un combat. */
+    val source: Int? = null,
 ) : BattleEvent
 
 data class CardFlopped(val side: Side, val instanceId: Int, val roomIndex: Int) : BattleEvent
+
+/** Une capacité mythique « à la révélation » se déclenche (précède ses effets). */
+data class AbilityTriggered(
+    val side: Side, val instanceId: Int, val roomIndex: Int, val ability: MythicAbility,
+) : BattleEvent
+
+/** Modificateurs persistants d'un siège après une capacité (valeurs absolues). */
+data class SeatModified(
+    val roomIndex: Int, val side: Side, val instanceId: Int, val atkMod: Int, val pvMod: Int,
+) : BattleEvent
+
+/** Une carte change de salle (Trucage, Raccord invisible) ; elle prend le dernier siège de la salle d'arrivée. */
+data class CardMoved(val side: Side, val instanceId: Int, val fromRoom: Int, val toRoom: Int) : BattleEvent
+
+/** Jeton créé sur le plateau ([flopped] pour un Navet). */
+data class TokenCreated(val side: Side, val roomIndex: Int, val card: CardInstance, val flopped: Boolean) : BattleEvent
+
+/** Nouveau total d'ATK globale du camp (Vague 3D). */
+data class GlobalAtkChanged(val side: Side, val total: Int) : BattleEvent
+
+/** Énergie supplémentaire accordée au prochain tour (Recette du jour). */
+data class BonusEnergyGained(val side: Side, val amount: Int) : BattleEvent
+
+/** [viewer] voit la carte adverse [instanceId] (Premiers mots). */
+data class OpponentCardSeen(val viewer: Side, val instanceId: Int) : BattleEvent
 
 /**
  * [bonusPvA]/[bonusPvB] : part des PV de capture venant des réalisateurs (plafonnée aux PV effectifs de chaque carte).

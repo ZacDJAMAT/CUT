@@ -2,6 +2,7 @@ package com.saturne.cut.domain.battle.ai
 
 import com.saturne.cut.domain.battle.engine.AuraCalculator
 import com.saturne.cut.domain.battle.engine.BattleEngine
+import com.saturne.cut.domain.battle.engine.CampContext
 import com.saturne.cut.domain.battle.engine.TurnResolution
 import com.saturne.cut.domain.battle.model.*
 import kotlin.math.exp
@@ -49,7 +50,17 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
                 }
             }
         }
-        return best
+        return withChoices(best, view)
+    }
+
+    /** Bandersnatch : des PV au dernier tour (pour la capture), de l'ATK avant. */
+    private fun withChoices(plan: TurnPlan, view: PlayerView): TurnPlan {
+        val choice = if (view.config.isLastTurn(view.turn)) StatChoice.PV else StatChoice.ATK
+        val choices = plan.placements.mapNotNull { p ->
+            val def = view.hand.firstOrNull { it.instanceId == p.instanceId }?.def as? FilmDef
+            if (def?.ability == MythicAbility.CHOISIS_TON_HISTOIRE) p.instanceId to choice else null
+        }.toMap()
+        return if (choices.isEmpty()) plan else plan.copy(choices = choices)
     }
 
     /** Sous-ensembles légaux par énergie, triés par énergie dépensée puis somme des carrés des coûts. */
@@ -71,7 +82,8 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
     /** Répartitions légales (sièges libres) des cartes dans les salles : toutes, ou un échantillon si elles sont trop nombreuses. */
     private fun assignments(cards: List<CardInstance>, view: PlayerView, random: Random): List<TurnPlan> {
         val rooms = view.rooms.size
-        val free = IntArray(rooms) { view.config.seatsPerSide - view.rooms[it].mine.size }
+        // Une salle fermée par Porte fermée n'a aucun siège utilisable
+        val free = IntArray(rooms) { if (view.rooms[it].locked) 0 else view.config.seatsPerSide - view.rooms[it].mine.size }
         if (free.sum() < cards.size) return emptyList()
         val out = ArrayList<TurnPlan>()
         if (cards.size <= config.maxEnumeratedCards) {
@@ -110,12 +122,19 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
             is TurnResolution.Resolved -> r.state
             is TurnResolution.Rejected -> return Double.NEGATIVE_INFINITY
         }
-        return evaluate(resolved.rooms, side, view.turn, view.config)
+        return evaluate(
+            resolved.rooms, side, view.turn, view.config,
+            resolved.player(side).globalAtkBonus, resolved.player(side.opponent).globalAtkBonus,
+        )
     }
 
     /** Probabilité estimée de gagner au moins 2 salles sur 3, plus un léger départage par les marges. */
-    internal fun evaluate(rooms: List<RoomState>, side: Side, turn: Int, cfg: BattleConfig): Double {
+    internal fun evaluate(
+        rooms: List<RoomState>, side: Side, turn: Int, cfg: BattleConfig, globalAtkMine: Int = 0, globalAtkTheirs: Int = 0,
+    ): Double {
         val n = cfg.seatsPerSide
+        val campMine = CampContext.of(rooms, side, globalAtkMine)
+        val campTheirs = CampContext.of(rooms, side.opponent, globalAtkTheirs)
         val atk = IntArray(n)
         val pv = IntArray(n)
         val remainingCombats = (turn + 1..cfg.turns).count { it >= cfg.combatStartTurn }
@@ -126,10 +145,10 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
             val mine = room.seats(side)
             val theirs = room.seats(side.opponent)
             val effect = room.activeEffect
-            val myAtk = liveAtk(mine, theirs, effect, turn, cfg, atk, pv)
-            val theirAtk = liveAtk(theirs, mine, effect, turn, cfg, atk, pv)
-            val myPv = finalPv(mine, theirs, effect, cfg, atk, pv)
-            val theirPv = finalPv(theirs, mine, effect, cfg, atk, pv)
+            val myAtk = liveAtk(mine, theirs, effect, turn, cfg, atk, pv, room.index, campMine)
+            val theirAtk = liveAtk(theirs, mine, effect, turn, cfg, atk, pv, room.index, campTheirs)
+            val myPv = finalPv(mine, theirs, effect, cfg, atk, pv, room.index, campMine)
+            val theirPv = finalPv(theirs, mine, effect, cfg, atk, pv, room.index, campTheirs)
             val fight = if (effect == RoomEffect.DRIVE_IN) 0.0 else remainingCombats * config.damageEfficiency
             val myEnd = (myPv - fight * theirAtk).coerceAtLeast(0.0)
             val theirEnd = (theirPv - fight * myAtk).coerceAtLeast(0.0)
@@ -148,18 +167,25 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
     /** ATK totale des films vivants au tour [turn]. */
     private fun liveAtk(
         seats: List<SeatedCard>, opponents: List<SeatedCard>, effect: RoomEffect, turn: Int, cfg: BattleConfig, atk: IntArray, pv: IntArray,
+        roomIndex: Int, camp: CampContext,
     ): Double {
-        AuraCalculator.compute(seats, effect, turn, cfg, atk, pv, opponents = opponents)
+        AuraCalculator.compute(seats, effect, turn, cfg, atk, pv, opponents = opponents, roomIndex = roomIndex, camp = camp)
         var total = 0
-        for (i in seats.indices) if (!seats[i].flopped && pv[i] - seats[i].damage > 0) total += atk[i]
+        for (i in seats.indices) {
+            val s = seats[i]
+            // The Room flop (Flop culte) attaque encore
+            val culte = s.flopped && (s.card.def as? FilmDef)?.ability == MythicAbility.FLOP_CULTE
+            if (culte || (!s.flopped && pv[i] - s.damage > 0)) total += atk[i]
+        }
         return total.toDouble()
     }
 
     /** PV restants des films vivants avec les auras du dernier tour (celles qui comptent pour la capture). */
     private fun finalPv(
         seats: List<SeatedCard>, opponents: List<SeatedCard>, effect: RoomEffect, cfg: BattleConfig, atk: IntArray, pv: IntArray,
+        roomIndex: Int, camp: CampContext,
     ): Double {
-        AuraCalculator.compute(seats, effect, cfg.turns, cfg, atk, pv, opponents = opponents)
+        AuraCalculator.compute(seats, effect, cfg.turns, cfg, atk, pv, opponents = opponents, roomIndex = roomIndex, camp = camp)
         var total = 0
         for (i in seats.indices) if (!seats[i].flopped) total += (pv[i] - seats[i].damage).coerceAtLeast(0)
         return total.toDouble()
@@ -172,8 +198,8 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
                 .withSeats(view.side, r.mine)
                 .withSeats(view.side.opponent, r.theirs)
         }
-        val me = PlayerState(emptyList(), view.hand, view.energy)
-        val them = PlayerState(emptyList(), emptyList(), 0)
+        val me = PlayerState(emptyList(), view.hand, view.energy, globalAtkBonus = view.globalAtkMine)
+        val them = PlayerState(emptyList(), emptyList(), 0, globalAtkBonus = view.globalAtkTheirs)
         return BattleState(view.turn, TurnPhase.PLANNING, me, them, rooms, null)
             .withPlayer(view.side, me)
             .withPlayer(view.side.opponent, them)

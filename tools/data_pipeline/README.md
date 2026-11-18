@@ -39,7 +39,25 @@ python3 tools/data_pipeline/apply_card_stats.py
 
 Peut s'appliquer à une base déjà générée (ajoute les colonnes manquantes), sans relancer l'hydratation TMDB. À refaire
 après tout changement de formule ou de réglage (incrémenter `FormulaConfig.statsVersion`) : `StoredStatsTest` échoue si la
-base et la formule divergent. Les mythiques n'ont pas de stats (règles non fixées).
+base et la formule divergent. Les mythiques ont leurs stats depuis la version 3 (coût de leur équivalent + 1).
+
+## Saga et liens de casting (après la génération, Room version 4)
+
+Les colonnes `saga_id`, `saga_name`, `person_role` et la table `card_links` sont laissées vides par ce pipeline. Un script
+les remplit depuis le cache d'hydratation (`.cache/media`), sans réseau :
+
+```bash
+sh ./gradlew :app:kspDebugKotlin                           # exporte le schéma Room
+python3 tools/data_pipeline/apply_card_links.py --dry-run  # rapport seul : sagas, spécialités, liens
+python3 tools/data_pipeline/apply_card_links.py            # écrit dans la base, vérifie le schéma Room (idempotent)
+```
+
+- **Saga** : collection TMDB d'un film, gardée si au moins un autre film de la base en fait partie. Pas de saga pour les séries.
+- **Lien de casting** : la personne est dans les 10 premiers rôles (`order` de 0 à 9), a réalisé le film ou créé la série. Un lien par couple.
+- **Spécialité** (`person_role`, 0 acteur / 1 réalisateur) : `known_for_department` de TMDB, sinon la nature majoritaire de ses crédits.
+
+Ordre complet après une base neuve : `build_cut_database.py`, `apply_card_links.py`, puis les stats (`apply_card_stats.py`). Chacun
+vérifie la base contre le dernier schéma Room et échoue s'il manque une colonne : relancer l'autre script si c'est le cas.
 
 L'hydratation (~50 000 appels API à 30 req/s ≈ 30 min) est mise en cache dans `.cache/` : une
 relance est quasi instantanée et un arrêt en cours de route est reprenable.

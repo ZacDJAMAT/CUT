@@ -12,6 +12,12 @@ object MediaTypeCode {
     const val PERSON = 2
 }
 
+/** Valeurs de `cards.person_role` : le rôle joué par défaut par une personne en combat (bonus d'ATK ou de PV). */
+object PersonRoleCode {
+    const val ACTOR = 0
+    const val DIRECTOR = 1
+}
+
 @Entity(
     tableName = "cards",
     foreignKeys = [
@@ -59,4 +65,12 @@ data class CardEntity(
     /** Part d'ATK du budget (curseur) d'un film : < 0,4 tank, > 0,6 canon de verre. */
     @ColumnInfo(name = "atk_share") val atkShare: Double? = null,
     @ColumnInfo(name = "stats_version") val statsVersion: Int? = null,
+    /**
+     * Saga (collection TMDB) d'un film, seulement si au moins un autre film de la base en fait partie ; nuls sinon, et pour
+     * les séries (TMDB n'a pas de collection de séries). Ajouté par `tools/data_pipeline/apply_card_links.py`.
+     */
+    @ColumnInfo(name = "saga_id") val sagaId: Int? = null,
+    @ColumnInfo(name = "saga_name") val sagaName: String? = null,
+    /** Spécialité d'une personne (voir [PersonRoleCode]) ; nul pour un film ou une série. */
+    @ColumnInfo(name = "person_role") val personRole: Int? = null,
 )

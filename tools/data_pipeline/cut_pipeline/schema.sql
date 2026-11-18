@@ -31,12 +31,27 @@ CREATE TABLE cards (
     director_bonus INTEGER,
     atk_share REAL,
     stats_version INTEGER,
+    -- Saga, spécialité d'une personne (0 acteur, 1 réalisateur) : laissés à NULL ici, écrits par apply_card_links.py.
+    saga_id INTEGER,
+    saga_name TEXT,
+    person_role INTEGER,
     FOREIGN KEY (rarity_id) REFERENCES rarities (id) ON UPDATE NO ACTION ON DELETE NO ACTION
 );
 
 CREATE INDEX idx_cards_rarity ON cards (rarity_id);
 CREATE INDEX idx_cards_rarity_media ON cards (rarity_id, media_type);
 CREATE INDEX idx_cards_year_rarity ON cards (release_year, rarity_id);
+
+-- Liens de casting réels personne <-> œuvre (remplis par apply_card_links.py).
+CREATE TABLE card_links (
+    person_card_id INTEGER NOT NULL,
+    work_card_id INTEGER NOT NULL,
+    PRIMARY KEY (person_card_id, work_card_id),
+    FOREIGN KEY (person_card_id) REFERENCES cards (id) ON UPDATE NO ACTION ON DELETE NO ACTION,
+    FOREIGN KEY (work_card_id) REFERENCES cards (id) ON UPDATE NO ACTION ON DELETE NO ACTION
+);
+
+CREATE INDEX idx_card_links_work ON card_links (work_card_id);
 
 -- Table interne Room : sans elle (ou avec un hash différent), createFromAsset lève
 -- "IllegalStateException: Room cannot verify the data integrity".

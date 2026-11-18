@@ -15,8 +15,9 @@ import androidx.room.RoomDatabase
  * depuis l'asset au lieu de migrer.
  * Version 3 : stats des mythiques (le schéma ne change pas, la version monte pour que les installations existantes
  * recopient l'asset).
+ * Version 4 : saga (`saga_id`, `saga_name`), spécialité des personnes (`person_role`) et table des liens de casting `card_links`.
  */
-@Database(entities = [CardEntity::class, RarityEntity::class], version = 3, exportSchema = true)
+@Database(entities = [CardEntity::class, RarityEntity::class, CardLinkEntity::class], version = 4, exportSchema = true)
 abstract class CutDatabase : RoomDatabase() {
     abstract fun cardDao(): CardDao
 

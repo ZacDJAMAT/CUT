@@ -1,0 +1,276 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 4,
+    "identityHash": "1b7ff3b353510514a2907e54e294b76b",
+    "entities": [
+      {
+        "tableName": "cards",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `tmdb_id` INTEGER NOT NULL, `media_type` INTEGER NOT NULL, `title` TEXT NOT NULL, `release_year` INTEGER, `image_path` TEXT NOT NULL, `rarity_id` INTEGER NOT NULL, `notoriety_score` REAL NOT NULL, `vote_average` REAL, `vote_count` INTEGER, `mythic_title` TEXT, `mythic_description` TEXT, `cost` INTEGER, `atk` INTEGER, `pv` INTEGER, `actor_bonus` INTEGER, `director_bonus` INTEGER, `atk_share` REAL, `stats_version` INTEGER, `saga_id` INTEGER, `saga_name` TEXT, `person_role` INTEGER, FOREIGN KEY(`rarity_id`) REFERENCES `rarities`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "tmdbId",
+            "columnName": "tmdb_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mediaType",
+            "columnName": "media_type",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "releaseYear",
+            "columnName": "release_year",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "imagePath",
+            "columnName": "image_path",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rarityId",
+            "columnName": "rarity_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "notorietyScore",
+            "columnName": "notoriety_score",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "voteAverage",
+            "columnName": "vote_average",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "voteCount",
+            "columnName": "vote_count",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "mythicTitle",
+            "columnName": "mythic_title",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "mythicDescription",
+            "columnName": "mythic_description",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cost",
+            "columnName": "cost",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "atk",
+            "columnName": "atk",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "pv",
+            "columnName": "pv",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "actorBonus",
+            "columnName": "actor_bonus",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "directorBonus",
+            "columnName": "director_bonus",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "atkShare",
+            "columnName": "atk_share",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "statsVersion",
+            "columnName": "stats_version",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sagaId",
+            "columnName": "saga_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sagaName",
+            "columnName": "saga_name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "personRole",
+            "columnName": "person_role",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_cards_rarity",
+            "unique": false,
+            "columnNames": [
+              "rarity_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_cards_rarity` ON `${TABLE_NAME}` (`rarity_id`)"
+          },
+          {
+            "name": "idx_cards_rarity_media",
+            "unique": false,
+            "columnNames": [
+              "rarity_id",
+              "media_type"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_cards_rarity_media` ON `${TABLE_NAME}` (`rarity_id`, `media_type`)"
+          },
+          {
+            "name": "idx_cards_year_rarity",
+            "unique": false,
+            "columnNames": [
+              "release_year",
+              "rarity_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_cards_year_rarity` ON `${TABLE_NAME}` (`release_year`, `rarity_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "rarities",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "rarity_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "rarities",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `code` TEXT NOT NULL, `drop_weight` REAL NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "code",
+            "columnName": "code",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "dropWeight",
+            "columnName": "drop_weight",
+            "affinity": "REAL",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "card_links",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`person_card_id` INTEGER NOT NULL, `work_card_id` INTEGER NOT NULL, PRIMARY KEY(`person_card_id`, `work_card_id`), FOREIGN KEY(`person_card_id`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION , FOREIGN KEY(`work_card_id`) REFERENCES `cards`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "fields": [
+          {
+            "fieldPath": "personCardId",
+            "columnName": "person_card_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "workCardId",
+            "columnName": "work_card_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "person_card_id",
+            "work_card_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "idx_card_links_work",
+            "unique": false,
+            "columnNames": [
+              "work_card_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `idx_card_links_work` ON `${TABLE_NAME}` (`work_card_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "cards",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "person_card_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          },
+          {
+            "table": "cards",
+            "onDelete": "NO ACTION",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "work_card_id"
+            ],
+            "referencedColumns": [
+              "id"
+            ]
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '1b7ff3b353510514a2907e54e294b76b')"
+    ]
+  }
+}

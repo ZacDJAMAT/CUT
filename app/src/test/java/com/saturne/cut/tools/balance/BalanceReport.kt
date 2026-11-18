@@ -39,6 +39,26 @@ object BalanceReport {
         results.forEach { appendLine(row(it)) }
     }
 
+    /**
+     * Synergies : taux de victoire du deck avec synergies (concurrent 1) et, par partie, les films de saga et les films avec une
+     * personne liée qui sont réellement ensemble dans une salle en fin de partie, pour chaque deck (avec / sans synergies).
+     */
+    fun synergyTable(results: List<MatchupResult>): String = buildString {
+        fun avg(v: Long, games: Long) = String.format(Locale.ROOT, "%.2f", v.toDouble() / games.coerceAtLeast(1))
+        appendLine(
+            "| Confrontation | Victoires du deck avec synergies | Films de saga actifs par partie (avec / sans) | " +
+                "Idéalement, partenaire vivant dans n'importe quelle salle | Films avec personne liée par partie (avec / sans) |",
+        )
+        appendLine("|---|---|---|---|---|")
+        for (r in results) {
+            appendLine(
+                "| ${r.matchup.name} | ${pct(r.winRate1)} ${ci95(r.winRate1, r.games)} | " +
+                    "${avg(r.sagaFilms[0], r.games)} / ${avg(r.sagaFilms[1], r.games)} | ${avg(r.sagaFilmsAnyRoom[0], r.games)} | " +
+                    "${avg(r.linkedFilms[0], r.games)} / ${avg(r.linkedFilms[1], r.games)} |",
+            )
+        }
+    }
+
     /** Taux de victoire des decks qui contiennent la carte, taux de pose et de flop, par coût et catégorie. */
     fun categories(r: MatchupResult): String = buildString {
         appendLine("**Films par coût et profil** (victoire du deck qui contient la carte / posée / flop une fois posée)")

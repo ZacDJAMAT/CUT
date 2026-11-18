@@ -15,7 +15,11 @@ sealed interface CardDef {
     val kind: CardKind
 }
 
-/** Film ou série : seules cartes qui attaquent, sont ciblées et peuvent flop. */
+/**
+ * Film ou série : seules cartes qui attaquent, sont ciblées et peuvent flop.
+ * [sagaId] : saga du film (null sans saga, et pour les séries) ; deux films de même saga se donnent un bonus
+ * (regles-combat.md section 5, [SagaValues]).
+ */
 data class FilmDef(
     override val id: String,
     override val name: String,
@@ -24,6 +28,7 @@ data class FilmDef(
     override val kind: CardKind,
     val atk: Int,
     val pv: Int,
+    val sagaId: Int? = null,
 ) : CardDef {
     init {
         require(!kind.isPerson) { "FilmDef doit être un film ou une série : $kind" }

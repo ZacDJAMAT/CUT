@@ -14,8 +14,8 @@ internal object Kit {
 
     fun film(
         id: String, atk: Int, pv: Int, cost: Int = 1,
-        rarity: CardRarity = CardRarity.COMMON, kind: CardKind = CardKind.MOVIE,
-    ) = FilmDef(id, id, rarity, cost, kind, atk, pv)
+        rarity: CardRarity = CardRarity.COMMON, kind: CardKind = CardKind.MOVIE, sagaId: Int? = null,
+    ) = FilmDef(id, id, rarity, cost, kind, atk, pv, sagaId)
 
     fun actor(id: String, bonus: Int, cost: Int = 1, links: Set<String> = emptySet()) =
         PersonDef(id, id, CardRarity.COMMON, cost, CardKind.ACTOR, bonus, links)

@@ -5,6 +5,7 @@ import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.domain.battle.model.BattleState
 import com.saturne.cut.domain.battle.model.CardDef
 import com.saturne.cut.domain.battle.model.CardInstance
+import com.saturne.cut.domain.battle.model.FilmDef
 import com.saturne.cut.domain.battle.model.GameOutcome
 import com.saturne.cut.domain.battle.model.PersonDef
 import com.saturne.cut.domain.battle.model.Side
@@ -31,6 +32,8 @@ class Matchup(
     /** Gabarits des concurrents à partir du gabarit tiré (par défaut le même pour les deux). */
     val template1: (DeckTemplate, Random) -> DeckTemplate = { t, _ -> t },
     val template2: (DeckTemplate, Random) -> DeckTemplate = { t, _ -> t },
+    /** Si fourni, construit lui-même les decks (concurrent 1, concurrent 2) à partir du gabarit tiré : les styles et gabarits ci-dessus sont ignorés. */
+    val decks: ((DeckTemplate, Random) -> Pair<List<CardDef>, List<CardDef>>)? = null,
 )
 
 /** Compteurs par catégorie de carte (coût x profil, etc.) : présence dans un deck, victoires, poses et flops. */
@@ -70,6 +73,13 @@ class MatchupResult(val matchup: Matchup) {
     var fallbacks = 0L
     var elapsedMs = 0L
 
+    /** Par concurrent (0 et 1), en fin de partie : films bénéficiant d'un bonus de saga, et films dont une personne liée est dans la salle. */
+    val sagaFilms = LongArray(2)
+    val linkedFilms = LongArray(2)
+
+    /** Films de saga ayant un partenaire vivant dans n'importe quelle salle du même camp (portée que le bonus aurait sans la contrainte de salle). */
+    val sagaFilmsAnyRoom = LongArray(2)
+
     /** Films : coût x profil (tank, équilibré, canon). */
     val filmShape = CategoryStats(BINS_COST_X3)
     /** Films : coût x tiers de bande (bas, milieu, haut). */
@@ -85,6 +95,7 @@ class MatchupResult(val matchup: Matchup) {
         pairRates += o.pairRates
         games += o.games; score1 += o.score1; draws += o.draws
         roomsTotal += o.roomsTotal; roomsTied += o.roomsTied; fallbacks += o.fallbacks
+        for (i in 0..1) { sagaFilms[i] += o.sagaFilms[i]; linkedFilms[i] += o.linkedFilms[i]; sagaFilmsAnyRoom[i] += o.sagaFilmsAnyRoom[i] }
         filmShape.merge(o.filmShape); filmBand.merge(o.filmBand); personKind.merge(o.personKind); personBand.merge(o.personBand)
     }
 
@@ -116,18 +127,25 @@ class BalanceRunner(private val pool: BalancePool, threads: Int = Runtime.getRun
         val res = MatchupResult(m)
         val rng = Random(m.baseSeed * 1_000_003L + pair)
         val drawn = m.templates.draw(pool, rng)
-        val t1 = m.template1(drawn, rng)
-        val t2 = m.template2(drawn, rng)
-        val f1 = filler.fill(t1, m.style1, rng)
-        val f2 = filler.fill(t2, m.style2, rng)
-        res.fallbacks += f1.fallbacks + f2.fallbacks
+        val custom = m.decks
+        val deck1: List<CardDef>
+        val deck2: List<CardDef>
+        if (custom != null) {
+            custom(drawn, rng).let { deck1 = it.first; deck2 = it.second }
+        } else {
+            val f1 = filler.fill(m.template1(drawn, rng), m.style1, rng)
+            val f2 = filler.fill(m.template2(drawn, rng), m.style2, rng)
+            res.fallbacks += f1.fallbacks + f2.fallbacks
+            deck1 = f1.deck
+            deck2 = f2.deck
+        }
         var pairScore = 0.0
         var pairGames = 0
         for (s in 0 until m.seedsPerPair) {
             val seed = m.baseSeed * 7_919L + pair * 1_000L + s
             for (c1IsA in booleanArrayOf(true, false)) {
-                val da = if (c1IsA) f1.deck else f2.deck
-                val db = if (c1IsA) f2.deck else f1.deck
+                val da = if (c1IsA) deck1 else deck2
+                val db = if (c1IsA) deck2 else deck1
                 val end = GameRunner.play(da, db, if (c1IsA) m.ai1 else m.ai2, if (c1IsA) m.ai2 else m.ai1, m.config, seed)
                 val outcome = end.outcome ?: error("partie sans résultat (graine $seed)")
                 val scoreA = when (outcome) {
@@ -140,11 +158,31 @@ class BalanceRunner(private val pool: BalancePool, threads: Int = Runtime.getRun
                 res.roomsTotal += outcome.captures.byRoom.size
                 res.roomsTied += outcome.captures.byRoom.count { it == null }
                 collectCards(res, end, da, db, scoreA)
+                collectSynergies(res, end, c1IsA)
                 pairScore += score1; pairGames++
             }
         }
         res.pairRates += pairScore / pairGames
         return res
+    }
+
+    /** Synergies actives en fin de partie, par concurrent : films de même saga vivants dans une même salle, films avec une personne liée présente. */
+    private fun collectSynergies(res: MatchupResult, end: BattleState, c1IsA: Boolean) {
+        for (side in Side.entries) {
+            val concurrent = if ((side == Side.A) == c1IsA) 0 else 1
+            val sidesFilms = ArrayList<FilmDef>()
+            for (room in end.rooms) {
+                val seats = room.seats(side)
+                val films = seats.filter { !it.flopped }.mapNotNull { it.card.def as? FilmDef }
+                sidesFilms += films
+                res.sagaFilms[concurrent] += films.mapNotNull { it.sagaId }.groupingBy { it }.eachCount().values.filter { it >= 2 }.sum()
+                for (seat in seats) {
+                    val person = seat.card.def as? PersonDef ?: continue
+                    res.linkedFilms[concurrent] += films.count { it.id in person.castingLinks }
+                }
+            }
+            res.sagaFilmsAnyRoom[concurrent] += sidesFilms.mapNotNull { it.sagaId }.groupingBy { it }.eachCount().values.filter { it >= 2 }.sum()
+        }
     }
 
     /** Attribue à chaque carte des deux decks le score de son camp, et note si elle a été posée et si elle a flop. */

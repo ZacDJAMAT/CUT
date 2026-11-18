@@ -4,7 +4,7 @@ import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 
-/** Auras des personnes et bonus de salle. CineClap/02-regles/regles-combat.md section 5 et salles.md. */
+/** Auras des personnes, bonus de saga et bonus de salle. CineClap/02-regles/regles-combat.md section 5 et salles.md. */
 object AuraCalculator {
     /**
      * Calcule, siège par siège, l'ATK effective et les PV maximum effectifs (sans retrancher les dégâts).
@@ -33,6 +33,11 @@ object AuraCalculator {
             var pv = def.pv
             if (effect == RoomEffect.IMAX) atk += values.imaxAtkBonus
             if (effect == RoomEffect.ART_HOUSE && def.rarity <= CardRarity.RARE) pv += values.artHousePvBonus
+            val partners = sagaPartners(seats, i, def, config.sagaValues.maxPartners)
+            if (partners > 0) {
+                atk += partners * config.sagaValues.atkFor(def.cost)
+                pv += partners * config.sagaValues.pvFor(def.cost)
+            }
             if (personsActive) {
                 for (j in seats.indices) {
                     val person = seats[j].card.def as? PersonDef ?: continue
@@ -48,6 +53,20 @@ object AuraCalculator {
             outAtk[i] = atk
             outPv[i] = pv
         }
+    }
+
+    /**
+     * Autres films vivants de la même saga que [film] dans [seats] (même salle, même camp), au plus [max].
+     * Un film flop ne compte plus : son bonus disparaît.
+     */
+    private fun sagaPartners(seats: List<SeatedCard>, index: Int, film: FilmDef, max: Int): Int {
+        val saga = film.sagaId ?: return 0
+        var n = 0
+        for (j in seats.indices) {
+            if (j == index || seats[j].flopped) continue
+            if ((seats[j].card.def as? FilmDef)?.sagaId == saga) n++
+        }
+        return minOf(n, max)
     }
 
     /** min(plafond, 1 + lien de casting + dernier tour + Casting Ouvert). */

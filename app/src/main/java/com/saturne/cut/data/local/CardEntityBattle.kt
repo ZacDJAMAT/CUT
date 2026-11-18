@@ -28,6 +28,6 @@ fun CardEntity.toBattleDef(personRole: CardKind? = null, castingWorkIds: Collect
         PersonDef(defId, title, rarity, cardCost, role, bonus, castingWorkIds.mapTo(HashSet()) { battleId(it) })
     } else {
         val kind = if (mediaType == MediaTypeCode.MOVIE) CardKind.MOVIE else CardKind.SERIES
-        FilmDef(defId, title, rarity, cardCost, kind, atk ?: return null, pv ?: return null)
+        FilmDef(defId, title, rarity, cardCost, kind, atk ?: return null, pv ?: return null, sagaId)
     }
 }

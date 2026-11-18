@@ -40,8 +40,17 @@ class PoolCard(
     val bandTercile: Int get() = if (u < 1.0 / 3) 0 else if (u < 2.0 / 3) 1 else 2
 }
 
-/** Les cartes de la base, avec les stats d'une [FormulaConfig]. */
-class BalancePool(val rows: List<BalanceRow>, val formula: FormulaConfig) {
+/**
+ * Synergies de la base (CineClap/02-regles/regles-combat.md section 5), par id de carte de la base : saga d'un film et liens de
+ * casting d'une personne (ids des films et séries liés).
+ */
+class SynergyData(val sagaOf: Map<Int, Int>, val linksOf: Map<Int, Set<Int>>)
+
+/**
+ * Les cartes de la base, avec les stats d'une [FormulaConfig]. Sans [synergy], aucun film n'a de saga et aucune personne de lien
+ * de casting : les mesures de référence de la formule restent inchangées.
+ */
+class BalancePool(val rows: List<BalanceRow>, val formula: FormulaConfig, val synergy: SynergyData? = null) {
     val cards: List<PoolCard>
 
     init {
@@ -52,16 +61,17 @@ class BalancePool(val rows: List<BalanceRow>, val formula: FormulaConfig) {
             val rarity = CardRarity.entries[r.rarityId - 1]
             val decade = row.releaseYear?.let { it / 10 * 10 }
             if (r.isPerson) {
+                val links = synergy?.linksOf?.get(r.dbId).orEmpty().mapTo(HashSet()) { "f$it" }
                 PoolCard(
                     i, r.dbId, rarity, s.cost, s.position, 0.5, decade, null,
-                    PersonDef("a${r.dbId}", "a${r.dbId}", rarity, s.cost, CardKind.ACTOR, s.actorBonus),
-                    PersonDef("d${r.dbId}", "d${r.dbId}", rarity, s.cost, CardKind.DIRECTOR, s.directorBonus),
+                    PersonDef("a${r.dbId}", "a${r.dbId}", rarity, s.cost, CardKind.ACTOR, s.actorBonus, links),
+                    PersonDef("d${r.dbId}", "d${r.dbId}", rarity, s.cost, CardKind.DIRECTOR, s.directorBonus, links),
                 )
             } else {
                 val kind = if (r.mediaType == 0) CardKind.MOVIE else CardKind.SERIES
                 PoolCard(
                     i, r.dbId, rarity, s.cost, s.position, s.share, decade,
-                    FilmDef("f${r.dbId}", "f${r.dbId}", rarity, s.cost, kind, s.atk, s.pv), null, null,
+                    FilmDef("f${r.dbId}", "f${r.dbId}", rarity, s.cost, kind, s.atk, s.pv, synergy?.sagaOf?.get(r.dbId)), null, null,
                 )
             }
         }
@@ -71,6 +81,9 @@ class BalancePool(val rows: List<BalanceRow>, val formula: FormulaConfig) {
     private val byDbId: Map<Int, Int> = cards.associate { it.dbId to it.index }
 
     fun indexOf(defId: String): Int = byDbId.getValue(defId.substring(1).toInt())
+
+    /** Comme [indexOf], null si la carte n'est pas dans le pool (mythique, par exemple). */
+    fun indexOfOrNull(defId: String): Int? = byDbId[defId.substring(1).toInt()]
 
     private val costCache = java.util.concurrent.ConcurrentHashMap<Pair<Boolean, Int>, IntArray>()
 
@@ -103,6 +116,16 @@ class BalancePool(val rows: List<BalanceRow>, val formula: FormulaConfig) {
                 "SELECT id, media_type, rarity_id, notoriety_score, vote_average, vote_count, release_year " +
                     "FROM cards ORDER BY id",
             ).map { parse(it) }
+
+        /** Saga des films et liens de casting des personnes écrits dans la base (colonnes et table de la version 4). */
+        fun loadSynergyData(): SynergyData {
+            val sagas = queryCsv("balance-sagas.csv", "SELECT id, saga_id FROM cards WHERE saga_id IS NOT NULL ORDER BY id")
+                .associate { line -> line.split(',').let { it[0].toInt() to it[1].toInt() } }
+            val links = HashMap<Int, MutableSet<Int>>()
+            queryCsv("balance-links.csv", "SELECT person_card_id, work_card_id FROM card_links ORDER BY person_card_id, work_card_id")
+                .forEach { line -> line.split(',').let { links.getOrPut(it[0].toInt()) { HashSet() } += it[1].toInt() } }
+            return SynergyData(sagas, links)
+        }
 
         /** Stats de combat écrites dans la base (colonnes de la version 2), par id de carte ; vides pour les mythiques. */
         class StoredStats(

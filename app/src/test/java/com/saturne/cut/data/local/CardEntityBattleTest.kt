@@ -13,12 +13,14 @@ import org.junit.Test
  * (CineClap/02-regles/regles-combat.md section 5).
  */
 class CardEntityBattleTest {
-    private fun entity(mediaType: Int, rarityId: Int = 2, withStats: Boolean = true, personRole: Int? = null) = CardEntity(
+    private fun entity(
+        mediaType: Int, rarityId: Int = 2, withStats: Boolean = true, personRole: Int? = null, sagaId: Int? = null,
+    ) = CardEntity(
         id = 7, tmdbId = 70, mediaType = mediaType, title = "Titre", releaseYear = 1999, imagePath = "/x.jpg",
         rarityId = rarityId, notorietyScore = 60.0, voteAverage = null, voteCount = null, mythicTitle = null, mythicDescription = null,
         cost = if (withStats) 2 else null, atk = if (mediaType == MediaTypeCode.PERSON) null else 5, pv = if (mediaType == MediaTypeCode.PERSON) null else 11,
         actorBonus = if (mediaType == MediaTypeCode.PERSON) 6 else null, directorBonus = if (mediaType == MediaTypeCode.PERSON) 8 else null,
-        atkShare = 0.5, statsVersion = 1, personRole = personRole,
+        atkShare = 0.5, statsVersion = 1, personRole = personRole, sagaId = sagaId,
     )
 
     @Test fun movieBecomesFilmWithStoredStats() {
@@ -56,6 +58,11 @@ class CardEntityBattleTest {
         assertEquals(emptySet<String>(), (entity(MediaTypeCode.PERSON).toBattleDef() as PersonDef).castingLinks)
         // Sans effet pour un film ou une série.
         assertEquals(FilmDef("c7", "Titre", CardRarity.RARE, 2, CardKind.MOVIE, 5, 11), entity(MediaTypeCode.MOVIE).toBattleDef(castingWorkIds = listOf(3)))
+    }
+
+    @Test fun filmKeepsItsSagaId() {
+        assertEquals(119, (entity(MediaTypeCode.MOVIE, sagaId = 119).toBattleDef() as FilmDef).sagaId)
+        assertNull((entity(MediaTypeCode.MOVIE).toBattleDef() as FilmDef).sagaId)
     }
 
     @Test fun cardWithoutStatsHasNoBattleDefinition() {

@@ -78,6 +78,18 @@ fun personBonusText(bonus: PersonBonusUi, onBoard: Boolean): String {
 /** Pastille de bonus sur une carte du plateau : le multiplicateur seul (le « +n » est dans la pastille de stat). */
 fun personMultiplierText(bonus: PersonBonusUi): String = if (bonus.active) "×${bonus.multiplier}" else "×0"
 
+/** Phrase d'accessibilité des autocollants d'une carte : saga et liens de casting qui s'appliquent. */
+fun stickersText(stickers: List<StickerKind>): String {
+    val saga = stickers.count { it == StickerKind.POPCORN }
+    val actors = stickers.count { it == StickerKind.STAR }
+    val directors = stickers.count { it == StickerKind.MEGAPHONE }
+    return listOfNotNull(
+        if (saga > 0) "saga, $saga partenaire${if (saga > 1) "s" else ""} actif${if (saga > 1) "s" else ""}" else null,
+        if (actors > 0) "lien de casting avec ${if (actors > 1) "$actors acteurs" else "un acteur"}" else null,
+        if (directors > 0) "lien de casting avec ${if (directors > 1) "$directors réalisateurs" else "un réalisateur"}" else null,
+    ).joinToString(", ")
+}
+
 fun cardDescription(card: CardFaceUi): String = buildString {
     append(card.title).append(", ").append(card.kind.label).append(", ").append(card.rarity.label)
     append(", coût ").append(card.cost)
@@ -86,6 +98,7 @@ fun cardDescription(card: CardFaceUi): String = buildString {
     } else {
         append(", attaque ").append(card.atk)
         append(", vie ").append(card.pv).append(" sur ").append(card.pvMax)
+        if (card.stickers.isNotEmpty()) append(", ").append(stickersText(card.stickers))
     }
     when (card.status) {
         CardStatus.FLOP -> append(", flop")

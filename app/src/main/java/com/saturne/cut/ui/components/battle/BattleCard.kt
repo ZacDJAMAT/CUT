@@ -80,20 +80,26 @@ private class CardMetrics(
     val smallSp: Float,
     val stampSp: Float,
     val inset: Dp,
+    /** Autocollants de bonus : taille de chacun et hauteur au-dessus du bas de la carte (au-dessus du bandeau de titre). */
+    val stickerSize: Dp,
+    val stickerBottom: Dp,
 )
 
 private fun metricsFor(size: CardSize) = when (size) {
     CardSize.HAND -> CardMetrics(
         corner = 8.dp, border = 2.dp, costBadge = 24.dp, atkBadge = 24.dp, pvBadge = 24.dp,
         popoutOffset = 4.dp, titleSp = 9.5f, smallSp = 8f, stampSp = 17f, inset = 3.dp,
+        stickerSize = 30.dp, stickerBottom = 31.dp,
     )
     CardSize.BOARD -> CardMetrics(
         corner = 5.dp, border = 1.5.dp, costBadge = 16.dp, atkBadge = 16.dp, pvBadge = 16.dp,
         popoutOffset = 2.5.dp, titleSp = 7f, smallSp = 6f, stampSp = 11f, inset = 2.dp,
+        stickerSize = 22.dp, stickerBottom = 20.dp,
     )
     CardSize.DETAIL -> CardMetrics(
         corner = 12.dp, border = 3.dp, costBadge = 38.dp, atkBadge = 38.dp, pvBadge = 38.dp,
         popoutOffset = 6.dp, titleSp = 15f, smallSp = 11f, stampSp = 30f, inset = 6.dp,
+        stickerSize = 46.dp, stickerBottom = 46.dp,
     )
 }
 
@@ -314,6 +320,8 @@ fun BattleCard(
                 }
             }
 
+            StickerStack(card.stickers, card.id, m.stickerSize, m.stickerBottom, m.inset)
+
             // Tampon FLOP animé
             if (flop) {
                 val stamp = remember { Animatable(0f) }
@@ -517,8 +525,8 @@ private fun BoxScope.HitNumber(amount: Int, motion: Boolean, sp: Float) {
 internal fun previewFace(
     id: String = "p", title: String = "Inception", kind: CardKind = CardKind.MOVIE, rarity: CardRarity = CardRarity.RARE,
     cost: Int = 3, atk: Int = 4, pv: Int = 5, pvMax: Int = 5, status: CardStatus = CardStatus.ALIVE, bonus: PersonBonusUi? = null,
-    atkBase: Int = atk, costBase: Int = cost,
-) = CardFaceUi(id, title, null, cost, kind, rarity, atk, pv, pvMax, status, bonus, atkBase = atkBase, costBase = costBase)
+    atkBase: Int = atk, costBase: Int = cost, pvBase: Int = pvMax, stickers: List<StickerKind> = emptyList(),
+) = CardFaceUi(id, title, null, cost, kind, rarity, atk, pv, pvMax, status, bonus, atkBase = atkBase, costBase = costBase, pvBase = pvBase, stickers = stickers)
 
 @Composable
 internal fun BattlePreviewSurface(content: @Composable () -> Unit) {
@@ -551,6 +559,52 @@ private fun CardStates(size: CardSize) {
             BattleCard(previewFace(kind = CardKind.DIRECTOR, title = "Christopher Nolan", rarity = CardRarity.LEGENDARY, bonus = PersonBonusUi(3, 2)), size)
             BattleCard(previewFace(kind = CardKind.DIRECTOR, title = "Denis Villeneuve", rarity = CardRarity.RARE, pv = 2), size)
         }
+    }
+}
+
+/**
+ * Piles d'autocollants : aucun, un seul de chaque, deux popcorns, trois, quatre (le quatrième n'est pas affiché), carte en attente de pose,
+ * flop (aucun), carte blessée, personne (aucun : les autocollants ne vont que sur le film ou la série qui prend le bonus).
+ */
+@Composable
+private fun StickerStates(size: CardSize) {
+    val g = Arrangement.spacedBy(10.dp)
+    val popcorn = StickerKind.POPCORN
+    val star = StickerKind.STAR
+    val mega = StickerKind.MEGAPHONE
+    Column(verticalArrangement = g) {
+        Row(horizontalArrangement = g) {
+            BattleCard(previewFace(title = "Inception"), size)
+            BattleCard(previewFace(title = "Batman Forever", atk = 7, atkBase = 4, pv = 14, pvMax = 14, pvBase = 5, stickers = listOf(popcorn)), size)
+            BattleCard(previewFace(title = "Batman Forever", atk = 10, atkBase = 4, pv = 23, pvMax = 23, pvBase = 5, stickers = listOf(popcorn, popcorn)), size)
+            BattleCard(previewFace(title = "Inception", atk = 10, atkBase = 4, stickers = listOf(star)), size)
+        }
+        Row(horizontalArrangement = g) {
+            BattleCard(previewFace(title = "Inception", pv = 11, pvMax = 11, pvBase = 5, stickers = listOf(mega)), size)
+            BattleCard(previewFace(title = "Inception", atk = 10, atkBase = 4, pv = 11, pvMax = 11, pvBase = 5, stickers = listOf(star, mega)), size)
+            BattleCard(previewFace(title = "Le Seigneur des anneaux : Le Retour du roi", rarity = CardRarity.LEGENDARY, stickers = listOf(popcorn, star, mega)), size)
+            BattleCard(previewFace(title = "Inception", stickers = listOf(popcorn, popcorn, star, mega)), size)
+        }
+        Row(horizontalArrangement = g) {
+            BattleCard(previewFace(status = CardStatus.PENDING, title = "Batman Forever", atk = 7, atkBase = 4, pv = 14, pvMax = 14, pvBase = 5, stickers = listOf(popcorn)), size)
+            BattleCard(previewFace(status = CardStatus.FLOP, pv = 0, rarity = CardRarity.COMMON, title = "Batman Forever"), size)
+            BattleCard(previewFace(title = "Batman Forever", atk = 7, atkBase = 4, pv = 6, pvMax = 14, pvBase = 5, stickers = listOf(popcorn)), size)
+            BattleCard(previewFace(kind = CardKind.ACTOR, title = "Marion Cotillard", rarity = CardRarity.EPIC, bonus = PersonBonusUi(3, 2, StatKind.ATK, true)), size)
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 380, name = "Autocollants : cartes BOARD")
+@Composable private fun StickerBoardPreview() = BattlePreviewSurface { StickerStates(CardSize.BOARD) }
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 380, fontScale = 1.3f, name = "Autocollants : cartes BOARD, police x1,3")
+@Composable private fun StickerBoardBigFontPreview() = BattlePreviewSurface { StickerStates(CardSize.BOARD) }
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 380, name = "Autocollants : cartes DETAIL")
+@Composable private fun StickerDetailPreview() = BattlePreviewSurface {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        BattleCard(previewFace(title = "Batman Forever", atk = 10, atkBase = 4, pv = 14, pvMax = 14, pvBase = 5, stickers = listOf(StickerKind.POPCORN, StickerKind.STAR)), CardSize.DETAIL)
+        BattleCard(previewFace(title = "Inception", pv = 11, pvMax = 11, pvBase = 5, stickers = listOf(StickerKind.MEGAPHONE)), CardSize.DETAIL)
     }
 }
 

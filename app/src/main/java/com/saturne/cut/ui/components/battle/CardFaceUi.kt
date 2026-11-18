@@ -11,7 +11,18 @@ enum class CardStatus { ALIVE, FLOP, PENDING }
  * de chaque film et série de la salle, multiplié par [multiplier] (×1, ×2, ×3). [active] faux : bonus désactivé (Film Muet).
  */
 @Immutable
-data class PersonBonusUi(val amount: Int, val multiplier: Int = 1, val stat: StatKind = StatKind.PV, val active: Boolean = true)
+data class PersonBonusUi(
+    val amount: Int,
+    val multiplier: Int = 1,
+    val stat: StatKind = StatKind.PV,
+    val active: Boolean = true,
+)
+
+/**
+ * Autocollant posé sur un film ou une série quand un bonus s'applique : [POPCORN] pour chaque partenaire de saga compté, [STAR] pour chaque
+ * acteur lié (lien de casting), [MEGAPHONE] pour chaque réalisateur lié.
+ */
+enum class StickerKind { POPCORN, STAR, MEGAPHONE }
 
 /** Modèle d'affichage d'une carte (rempli par le mapper de la phase 2, jamais par un composable). */
 @Immutable
@@ -33,6 +44,8 @@ data class CardFaceUi(
     val costBase: Int = cost,
     /** PV d'origine de la carte, sans bonus de salle ni aura : référence du chiffre de PV (vert au-dessus, rouge en dessous). */
     val pvBase: Int = pvMax,
+    /** Autocollants des bonus de saga et de casting appliqués à ce film ou cette série (en salle ou en attente de pose) ; vide en main et pour un flop. */
+    val stickers: List<StickerKind> = emptyList(),
 ) {
     val damage: Int get() = (pvMax - pv).coerceAtLeast(0)
     val isPerson: Boolean get() = kind.isPerson
@@ -42,9 +55,37 @@ data class CardFaceUi(
     val showsPv: Boolean get() = !kind.isPerson
 }
 
-/** Lien de casting affiché avec l'affiche de l'œuvre ou de la personne liée (texte formaté par le mapper). */
+/**
+ * Carte liée (lien de casting ou autre film de la saga), affichée avec son affiche. [detail] : type (Film, Acteur...).
+ * [location] : où elle se trouve dans la partie (« MAIN », « SALLE 1 »...). [badges] : bonus qu'elle apporte, affichés avec les octogones ATK / PV.
+ */
 @Immutable
-data class CastingLinkUi(val title: String, val posterPath: String?, val detail: String)
+data class CastingLinkUi(
+    val title: String,
+    val posterPath: String?,
+    val detail: String,
+    val location: String? = null,
+    val badges: List<LinkBadgeUi> = emptyList(),
+)
+
+/** Bonus d'un lien : [value] d'ATK ou de PV (le signe « + » est ajouté à l'affichage). */
+@Immutable
+data class LinkBadgeUi(val kind: StatKind, val value: Int)
+
+/**
+ * Section Saga de la fiche. [atkPerPartner], [pvPerPartner] et [maxPartners] : la règle pour cette carte ; [bonusAtk] et [bonusPv] :
+ * ce que les partenaires comptés donnent. [partners] : les autres films de la saga dans la partie (vide en main).
+ */
+@Immutable
+data class SagaDetailUi(
+    val name: String?,
+    val atkPerPartner: Int,
+    val pvPerPartner: Int,
+    val maxPartners: Int,
+    val bonusAtk: Int = 0,
+    val bonusPv: Int = 0,
+    val partners: List<CastingLinkUi> = emptyList(),
+)
 
 /** Contenu de la fiche détaillée (textes déjà formatés par le mapper : aucune règle ici). */
 @Immutable
@@ -58,6 +99,10 @@ data class CardDetailUi(
     /** Ex. « Multiplicateur ×2 (dernier jour) », « Lien de casting : Nolan → Inception ». */
     val bonusLines: List<String> = emptyList(),
     val castingLinks: List<CastingLinkUi> = emptyList(),
+    /** Non nul pour un film de saga. */
+    val saga: SagaDetailUi? = null,
+    /** Emplacement de la carte fiche : « MAIN » ou « SALLE n » ; nul si elle n'est pas en jeu. */
+    val location: String? = null,
     /** Carte de base, sans dégâts ni bonus ni malus de salle : affichée quand on demande la carte initiale. */
     val baseFace: CardFaceUi = face,
 )

@@ -35,8 +35,8 @@ object AuraCalculator {
             if (effect == RoomEffect.ART_HOUSE && def.rarity <= CardRarity.RARE) pv += values.artHousePvBonus
             val partners = sagaPartners(seats, i, def, config.sagaValues.maxPartners)
             if (partners > 0) {
-                atk += partners * config.sagaValues.atkFor(def.cost)
-                pv += partners * config.sagaValues.pvFor(def.cost)
+                atk += sagaAtk(def, partners, config)
+                pv += sagaPv(def, partners, config)
             }
             if (personsActive) {
                 for (j in seats.indices) {
@@ -59,7 +59,7 @@ object AuraCalculator {
      * Autres films vivants de la même saga que [film] dans [seats] (même salle, même camp), au plus [max].
      * Un film flop ne compte plus : son bonus disparaît.
      */
-    private fun sagaPartners(seats: List<SeatedCard>, index: Int, film: FilmDef, max: Int): Int {
+    fun sagaPartners(seats: List<SeatedCard>, index: Int, film: FilmDef, max: Int): Int {
         val saga = film.sagaId ?: return 0
         var n = 0
         for (j in seats.indices) {
@@ -68,6 +68,11 @@ object AuraCalculator {
         }
         return minOf(n, max)
     }
+
+    /** ATK et PV que donnent [partners] partenaires de saga à [film] (additif, selon son coût). */
+    fun sagaAtk(film: FilmDef, partners: Int, config: BattleConfig): Int = partners * config.sagaValues.atkFor(film.cost)
+
+    fun sagaPv(film: FilmDef, partners: Int, config: BattleConfig): Int = partners * config.sagaValues.pvFor(film.cost)
 
     /** min(plafond, 1 + lien de casting + dernier tour + Casting Ouvert). */
     fun multiplier(person: PersonDef, film: FilmDef, effect: RoomEffect, turn: Int, config: BattleConfig): Int {

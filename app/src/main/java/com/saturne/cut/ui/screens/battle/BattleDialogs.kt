@@ -151,7 +151,8 @@ internal fun RoomInfoDialog(room: RoomUi, onClose: () -> Unit) {
             RoomRuleBox(
                 if (room.revealed) room.effectText.replaceFirstChar { it.uppercase() } else "Révélée au tour ${room.revealTurn}",
             )
-            if (room.revealed && room.handBonuses.isNotEmpty()) HandBonusBox(room.handBonuses)
+            if (room.revealed && room.handBonuses.isNotEmpty()) HandBonusBox("VOS CARTES CONCERNÉES PAR CET EFFET :", room.handBonuses)
+            if (room.synergyHints.isNotEmpty()) HandBonusBox("VOS CARTES QUI S'ACTIVENT ICI :", room.synergyHints)
         }
     }
 }
@@ -208,9 +209,9 @@ private fun RoomRuleBox(rule: String) {
     }
 }
 
-/** Cartes de la main concernées par l'effet de la salle, avec le bonus (ou malus) qu'elles reçoivent. */
+/** Cartes de la main concernées (par l'effet de la salle ou par une synergie avec vos cartes déjà posées), avec le bonus (ou malus) qu'elles reçoivent. */
 @Composable
-private fun HandBonusBox(bonuses: List<HandBonusUi>) {
+private fun HandBonusBox(title: String, bonuses: List<HandBonusUi>) {
     val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier
@@ -222,7 +223,7 @@ private fun HandBonusBox(bonuses: List<HandBonusUi>) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "VOS CARTES CONCERNÉES PAR CET EFFET :",
+            title,
             color = BattleColors.Gold,
             fontSize = 12.sp,
             fontWeight = FontWeight.Black,

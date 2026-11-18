@@ -182,6 +182,18 @@ class BattleUiLogicTest {
         assertTrue(d.contains("attaque 4"))
         assertTrue(d.contains("flop"))
     }
+
+    @Test fun card_description_says_saga_and_casting_stickers() {
+        val one = cardDescription(sampleFace().copy(stickers = listOf(StickerKind.POPCORN)))
+        assertTrue(one, one.contains("saga, 1 partenaire actif"))
+        val two = cardDescription(sampleFace().copy(stickers = listOf(StickerKind.POPCORN, StickerKind.POPCORN)))
+        assertTrue(two, two.contains("2 partenaires actifs"))
+        val casting = cardDescription(sampleFace().copy(stickers = listOf(StickerKind.STAR, StickerKind.MEGAPHONE)))
+        assertTrue(casting, casting.contains("lien de casting avec un acteur") && casting.contains("lien de casting avec un réalisateur"))
+        assertTrue(cardDescription(sampleFace().copy(stickers = listOf(StickerKind.STAR, StickerKind.STAR))).contains("2 acteurs"))
+        assertFalse(cardDescription(sampleFace()).contains("saga"))
+        assertFalse(cardDescription(sampleFace()).contains("lien de casting"))
+    }
 }
 
 internal fun sampleFace(status: CardStatus = CardStatus.ALIVE, pv: Int = 5) = CardFaceUi(

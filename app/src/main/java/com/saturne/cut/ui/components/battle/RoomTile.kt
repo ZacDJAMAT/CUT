@@ -108,6 +108,8 @@ data class RoomUi(
     val shortEffect: String = "",
     /** Cartes de la main que l'effet de la salle touche si elles sont posées ici (vide si aucun effet sur les cartes). */
     val handBonuses: List<HandBonusUi> = emptyList(),
+    /** Cartes de la main qui activent une saga ou un lien de casting avec les cartes que vous avez déjà dans cette salle (même cachée : ce sont vos cartes). */
+    val synergyHints: List<HandBonusUi> = emptyList(),
 ) {
     val lead: RoomLead get() = roomLead(myPv, theirPv)
     val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= SEATS_PER_SIDE

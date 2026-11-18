@@ -71,12 +71,13 @@ fun CardDetailContent(detail: CardDetailUi, modifier: Modifier = Modifier) {
                 BattleCard(detail.displayFace(showBase), CardSize.DETAIL, width = 128.dp)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                Text(c.title, fontSize = 20.sp, fontWeight = FontWeight.Black, lineHeight = 24.sp)
                 Text(listOfNotNull(c.kind.label, detail.year?.toString()).joinToString(" · "), color = BattleColors.OnDarkMuted, fontSize = 14.sp)
+                Text(c.title, fontSize = 20.sp, fontWeight = FontWeight.Black, lineHeight = 24.sp)
                 RarityPill(c.rarity)
             }
         }
         Spacer(Modifier.height(14.dp))
+        detail.saga?.let { saga -> Section("Saga") { SagaPanel(saga, c.rarity, c.kind) } }
         if (detail.castingLinks.isNotEmpty()) Section("Casting") {
             detail.castingLinks.forEach { CastingRow(it, c.rarity, c.kind) }
         }
@@ -106,7 +107,19 @@ private fun RarityPill(rarity: CardRarity) {
     )
 }
 
-/** Lien de casting : affiche (ou son remplacement si elle ne charge pas), titre et détail en texte. */
+/** Saga d'un film : son nom, puis les autres films de la saga présents dans la partie (leur état se voit sur leur badge). */
+@Composable
+private fun SagaPanel(saga: SagaDetailUi, rarity: CardRarity, kind: CardKind) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        saga.name?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = BattleColors.OnDark) }
+        saga.partners.forEach { CastingRow(it, rarity, kind) }
+    }
+}
+
+/**
+ * Lien (saga ou casting) : affiche, titre, type et emplacement (MAIN, SALLE n), et à droite les bonus donnés
+ * sous forme de pastilles « +n ATK » ou « +n PV ».
+ */
 @Composable
 private fun CastingRow(link: CastingLinkUi, rarity: CardRarity, kind: CardKind) {
     Row(
@@ -119,11 +132,39 @@ private fun CastingRow(link: CastingLinkUi, rarity: CardRarity, kind: CardKind) 
             displayWidth = 34.dp, displayHeight = 50.dp, tmdbSize = TmdbImageSize.W342,
             modifier = Modifier.size(34.dp, 50.dp).clip(RoundedCornerShape(4.dp)),
         )
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(link.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BattleColors.OnDark)
             Text(link.detail, fontSize = 12.sp, color = BattleColors.OnDarkMuted)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // PV d'abord, puis ATK, à l'horizontale
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    link.badges.sortedBy { it.kind == StatKind.ATK }.forEach { StatBadge(it.kind, it.value, plus = true, size = 26.dp) }
+                }
+                link.location?.let { LocationPill(it) }
+            }
         }
     }
+}
+
+/** Emplacement d'une carte liée (« MAIN », « SALLE n ») : pastille dorée. */
+@Composable
+private fun LocationPill(text: String) {
+    val shape = RoundedCornerShape(50)
+    Text(
+        text,
+        color = BattleColors.Gold,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Black,
+        maxLines = 1,
+        modifier = Modifier
+            .background(BattleColors.Ink, shape)
+            .border(1.5.dp, BattleColors.Gold, shape)
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+    )
 }
 
 @Composable
@@ -142,9 +183,10 @@ private fun CardDetailPreview() {
             face = previewFace(title = "Christopher Nolan", kind = CardKind.DIRECTOR, rarity = CardRarity.LEGENDARY, atk = 0, pv = 6, pvMax = 6, bonus = PersonBonusUi(3, 2)),
             year = null, atkBase = 3, atkBonus = 0,
             castingLinks = listOf(
-                CastingLinkUi("Inception", null, "Film"),
-                CastingLinkUi("Interstellar", null, "Film"),
+                CastingLinkUi("Inception", null, "Film", "SALLE 1", listOf(LinkBadgeUi(StatKind.PV, 6))),
+                CastingLinkUi("Interstellar", null, "Film", "MAIN", listOf(LinkBadgeUi(StatKind.PV, 6))),
             ),
+            location = "SALLE 1",
         ),
     )
 }
@@ -162,7 +204,8 @@ private fun CardDetailMythicPreview() {
         CardDetailUi(
             face = previewFace(title = "Le Parrain", kind = CardKind.MOVIE, rarity = CardRarity.MYTHIC, cost = 6, costBase = 4, atk = 7, atkBase = 4, pv = 8, pvMax = 9),
             year = 1972, atkBase = 4, atkBonus = 3, pvBase = 6,
-            castingLinks = listOf(CastingLinkUi("Francis Ford Coppola", null, "Réalisateur")),
+            castingLinks = listOf(CastingLinkUi("Francis Ford Coppola", null, "Réalisateur", "SALLE 2", listOf(LinkBadgeUi(StatKind.PV, 6)))),
+            location = "SALLE 2",
         ),
     )
 }
@@ -175,9 +218,117 @@ private fun CardDetailSagaPreview() {
             face = previewFace(title = "Avatar : La Voie de l'eau", kind = CardKind.MOVIE, rarity = CardRarity.EPIC, cost = 5, costBase = 4, atk = 6, atkBase = 4, pv = 7, pvMax = 9),
             year = 2022, atkBase = 4, atkBonus = 2, pvBase = 7,
             castingLinks = listOf(
-                CastingLinkUi("James Cameron", null, "Réalisateur"),
-                CastingLinkUi("Sam Worthington", null, "Acteur"),
+                CastingLinkUi("James Cameron", null, "Réalisateur", "SALLE 1", listOf(LinkBadgeUi(StatKind.PV, 4))),
+                CastingLinkUi("Sam Worthington", null, "Acteur", "SALLE 1", listOf(LinkBadgeUi(StatKind.ATK, 4))),
             ),
+            location = "SALLE 1",
+        ),
+    )
+}
+
+private val SagaBatmanPartner = CastingLinkUi(
+    "Batman Forever", null, "Film", "SALLE 1", listOf(LinkBadgeUi(StatKind.ATK, 3), LinkBadgeUi(StatKind.PV, 9)),
+)
+
+/** Film de saga posé avec 1 partenaire : nom de la saga, partenaire avec ses bonus, puis le casting. */
+@Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 760, name = "Fiche saga : 1 partenaire")
+@Composable
+private fun CardDetailSagaActivePreview() {
+    CardDetailContent(
+        CardDetailUi(
+            face = previewFace(title = "Batman & Robin", rarity = CardRarity.RARE, atk = 10, atkBase = 4, pv = 14, pvMax = 14, pvBase = 5, stickers = listOf(StickerKind.POPCORN, StickerKind.STAR)),
+            year = 1997, atkBase = 4, atkBonus = 3,
+            saga = SagaDetailUi("Saga Batman (1989-1997)", 3, 9, 2, bonusAtk = 3, bonusPv = 9, partners = listOf(SagaBatmanPartner)),
+            castingLinks = listOf(CastingLinkUi("Val Kilmer", null, "Acteur", "SALLE 1", listOf(LinkBadgeUi(StatKind.ATK, 4)))),
+            location = "SALLE 1",
+        ),
+    )
+}
+
+/** Deux partenaires comptés plus un troisième au-delà du maximum : celui-ci n'a pas de badge. */
+@Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 860, name = "Fiche saga : maximum dépassé")
+@Composable
+private fun CardDetailSagaCapPreview() {
+    CardDetailContent(
+        CardDetailUi(
+            face = previewFace(title = "Batman Forever", rarity = CardRarity.RARE, atk = 10, atkBase = 4, pv = 23, pvMax = 23, pvBase = 5, stickers = listOf(StickerKind.POPCORN, StickerKind.POPCORN)),
+            year = 1995, atkBase = 4, atkBonus = 6,
+            saga = SagaDetailUi(
+                "Saga Batman (1989-1997)", 3, 9, 2, bonusAtk = 6, bonusPv = 18,
+                partners = listOf(
+                    SagaBatmanPartner,
+                    CastingLinkUi("Batman & Robin", null, "Film", "SALLE 1", listOf(LinkBadgeUi(StatKind.ATK, 3), LinkBadgeUi(StatKind.PV, 9))),
+                    CastingLinkUi("Batman : Le défi", null, "Film", "SALLE 1"),
+                ),
+            ),
+            location = "SALLE 1",
+        ),
+    )
+}
+
+/** Film de saga sans partenaire dans la salle : seul le nom de la saga apparaît. */
+@Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 560, name = "Fiche saga : seul dans la salle")
+@Composable
+private fun CardDetailSagaInactivePreview() {
+    CardDetailContent(
+        CardDetailUi(
+            face = previewFace(title = "Batman Forever", rarity = CardRarity.RARE, atk = 4, pv = 5, pvMax = 5),
+            year = 1995, atkBase = 4, atkBonus = 0,
+            saga = SagaDetailUi("Saga Batman (1989-1997)", 3, 9, 2),
+            location = "SALLE 2",
+        ),
+    )
+}
+
+/** Film de saga encore en main : son nom de saga, sans partenaire ni badge. */
+@Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 560, name = "Fiche saga : en main")
+@Composable
+private fun CardDetailSagaHandPreview() {
+    CardDetailContent(
+        CardDetailUi(
+            face = previewFace(title = "Batman Forever", rarity = CardRarity.RARE, atk = 4, pv = 5, pvMax = 5),
+            year = 1995, atkBase = 4, atkBonus = 0,
+            saga = SagaDetailUi("Saga Batman (1989-1997)", 3, 9, 2),
+            location = "MAIN",
+        ),
+    )
+}
+
+/** Saga sans nom connu, police agrandie x1,3 : pas de titre de saga, le partenaire et ses badges restent lisibles. */
+@Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 760, fontScale = 1.3f, name = "Fiche saga : sans nom, police x1,3")
+@Composable
+private fun CardDetailSagaNoNameBigFontPreview() {
+    CardDetailContent(
+        CardDetailUi(
+            face = previewFace(title = "Le Seigneur des anneaux : Le Retour du roi", rarity = CardRarity.LEGENDARY, cost = 5, atk = 15, atkBase = 6, pv = 14, pvMax = 14, pvBase = 2, stickers = listOf(StickerKind.POPCORN)),
+            year = 2003, atkBase = 6, atkBonus = 9,
+            saga = SagaDetailUi(
+                null, 9, 12, 2, bonusAtk = 9, bonusPv = 12,
+                partners = listOf(
+                    CastingLinkUi(
+                        "Le Seigneur des anneaux : La Communauté de l'anneau", null, "Film", "SALLE 3",
+                        listOf(LinkBadgeUi(StatKind.ATK, 9), LinkBadgeUi(StatKind.PV, 12)),
+                    ),
+                ),
+            ),
+            location = "SALLE 3",
+        ),
+    )
+}
+
+/** Personne dont le film lié est dans la partie : le film est listé avec son emplacement et le bonus du lien, en pastille. */
+@Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 640, name = "Fiche casting : lien en salle")
+@Composable
+private fun CardDetailCastingActivePreview() {
+    CardDetailContent(
+        CardDetailUi(
+            face = previewFace(title = "Marion Cotillard", kind = CardKind.ACTOR, rarity = CardRarity.EPIC, atk = 6, pv = 0, pvMax = 0, bonus = PersonBonusUi(3, 2, StatKind.ATK, true)),
+            year = null, atkBase = 3, atkBonus = 0,
+            castingLinks = listOf(
+                CastingLinkUi("Inception", null, "Film", "SALLE 1", listOf(LinkBadgeUi(StatKind.ATK, 6))),
+                CastingLinkUi("Les Enfants du marais", null, "Film", "MAIN", listOf(LinkBadgeUi(StatKind.ATK, 6))),
+            ),
+            location = "SALLE 2",
         ),
     )
 }

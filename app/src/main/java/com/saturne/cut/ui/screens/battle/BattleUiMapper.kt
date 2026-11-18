@@ -298,24 +298,36 @@ private fun statLabel(kind: CardKind) = if (kind == CardKind.ACTOR) "ATK" else "
 private fun linkTitle(id: String): String = CardVisuals.find(id)?.title ?: id
 
 /** Carte liée (lien de casting ou film de saga) : titre, affiche, type, emplacement et bonus en pastilles. */
-private fun castingLink(id: String, location: String? = null, badges: List<LinkBadgeUi> = emptyList()) = CastingLinkUi(
-    linkTitle(id), CardVisuals.find(id)?.imagePath, CardVisuals.find(id)?.kind?.label.orEmpty(), location, badges,
+private fun castingLink(id: String, location: String? = null, badges: List<LinkBadgeUi> = emptyList(), inDeck: Boolean = false) = CastingLinkUi(
+    linkTitle(id), CardVisuals.find(id)?.imagePath, CardVisuals.find(id)?.kind?.label.orEmpty(), location, badges, inDeck,
 )
+
+/** Ligne de lien pour la carte [defId] : son emplacement (« DECK » si elle est en pioche, alors grisée) et ses [badges]. */
+private fun linkRow(state: BattleState, plan: TurnPlan, defId: String, badges: List<LinkBadgeUi>): CastingLinkUi {
+    val room = whereIs(state, plan, defId)
+    return castingLink(defId, locationLabel(room), badges, inDeck = room == DECK)
+}
 
 /** Emplacement de la main, valeur de [locationLabel] ; les salles ont leur index. */
 private const val HAND = -1
 
-/** Index de salle où se trouve la carte [defId] (vos poses en attente comprises), [HAND] si elle est en main, null si absente ou flop. */
+/** Valeur de [whereIs] pour une carte encore dans votre pioche. */
+private const val DECK = -2
+private const val DECK_LABEL = "DECK"
+
+/** Index de salle où se trouve la carte [defId] (vos poses en attente comprises), [HAND] si en main, [DECK] si en pioche, null si absente ou flop. */
 private fun whereIs(state: BattleState, plan: TurnPlan, defId: String): Int? {
     plan.placements.firstOrNull { p -> state.playerA.hand.any { it.instanceId == p.instanceId && it.def.id == defId } }?.let { return it.roomIndex }
     if (state.playerA.hand.any { it.def.id == defId }) return HAND
-    return state.rooms.firstOrNull { r -> Side.entries.any { s -> r.seats(s).any { it.card.def.id == defId && !it.flopped } } }?.index
+    state.rooms.firstOrNull { r -> Side.entries.any { s -> r.seats(s).any { it.card.def.id == defId && !it.flopped } } }?.let { return it.index }
+    return if (state.playerA.deck.any { it.def.id == defId }) DECK else null
 }
 
-/** « MAIN » ou « SALLE n » ; null si la carte n'est pas en jeu. */
+/** « MAIN », « SALLE n » ou « DECK » ; null si la carte n'est pas dans la partie. */
 private fun locationLabel(room: Int?): String? = when (room) {
     null -> null
     HAND -> "MAIN"
+    DECK -> DECK_LABEL
     else -> "SALLE ${room + 1}"
 }
 
@@ -341,40 +353,52 @@ private fun linkBadges(person: PersonDef, film: FilmDef, effect: RoomEffect, tur
     return listOf(LinkBadgeUi(if (person.kind == CardKind.ACTOR) StatKind.ATK else StatKind.PV, gain))
 }
 
-/** Personnes de la partie liées à [film] par un lien de casting réel, avec leur emplacement et le bonus du lien pour ce film. */
-private fun linkedPersonsInGame(state: BattleState, plan: TurnPlan, film: FilmDef, config: BattleConfig): List<CastingLinkUi> {
-    val effect = effectAt(state, whereIs(state, plan, film.id))
-    return inGame(state).filterIsInstance<PersonDef>().filter { film.id in it.castingLinks }.distinctBy { it.id }.map { p ->
-        castingLink(p.id, locationLabel(whereIs(state, plan, p.id)), linkBadges(p, film, effect, state.turn, config))
-    }
+/** Cartes de la partie et de votre pioche : celles en jeu d'abord, la pioche ensuite (voir [linkRow]). */
+private fun linkable(state: BattleState): List<CardDef> = inGame(state) + state.playerA.deck.map { it.def }
+
+/** Films de votre pioche de la saga de [def] (hors ceux déjà comptés [inPlay]) : partenaires grisés, sans effet tant qu'ils ne sont pas en salle. */
+private fun deckPartnersOf(state: BattleState, def: FilmDef, inPlay: List<FilmDef>): List<FilmDef> {
+    val sagaId = def.sagaId ?: return emptyList()
+    return state.playerA.deck.mapNotNull { it.def as? FilmDef }
+        .filter { it.sagaId == sagaId && it.id != def.id && inPlay.none { p -> p.id == it.id } }
+        .distinctBy { it.id }
 }
 
-/** Films et séries de la partie liés à [person] par un lien de casting réel, avec leur emplacement et le bonus du lien. */
+/** Personnes de la partie et de la pioche liées à [film] par un lien de casting réel, avec leur emplacement et le bonus du lien pour ce film. */
+private fun linkedPersonsInGame(state: BattleState, plan: TurnPlan, film: FilmDef, config: BattleConfig): List<CastingLinkUi> {
+    val effect = effectAt(state, whereIs(state, plan, film.id))
+    return linkable(state).filterIsInstance<PersonDef>().filter { film.id in it.castingLinks }.distinctBy { it.id }
+        .map { p -> linkRow(state, plan, p.id, linkBadges(p, film, effect, state.turn, config)) }
+        .sortedBy { it.inDeck }
+}
+
+/** Films et séries de la partie et de la pioche liés à [person] par un lien de casting réel, avec leur emplacement et le bonus du lien. */
 private fun linkedFilmsInGame(state: BattleState, plan: TurnPlan, person: PersonDef, config: BattleConfig): List<CastingLinkUi> =
-    inGame(state).filterIsInstance<FilmDef>().filter { it.id in person.castingLinks }.distinctBy { it.id }.map { film ->
-        val room = whereIs(state, plan, film.id)
-        castingLink(film.id, locationLabel(room), linkBadges(person, film, effectAt(state, room), state.turn, config))
-    }
+    linkable(state).filterIsInstance<FilmDef>().filter { it.id in person.castingLinks }.distinctBy { it.id }
+        .map { film -> linkRow(state, plan, film.id, linkBadges(person, film, effectAt(state, whereIs(state, plan, film.id)), state.turn, config)) }
+        .sortedBy { it.inDeck }
 
 /**
  * Section Saga de la fiche d'un film de saga ; null sans saga. [partners] : les autres films de la saga dans la salle, [location] : leur salle
- * (nul en main). Les pastilles de bonus ne sont données qu'aux partenaires comptés (au plus [maxPartners]).
+ * (nul en main). [deckPartners] : ceux de votre pioche, listés après et grisés. Seuls les partenaires en salle comptent pour le bonus ;
+ * les pastilles suivent le même rang (au plus [maxPartners]).
  */
-private fun sagaDetail(def: FilmDef, partners: List<FilmDef>, location: String?, config: BattleConfig): SagaDetailUi? {
+private fun sagaDetail(def: FilmDef, partners: List<FilmDef>, deckPartners: List<FilmDef>, location: String?, config: BattleConfig): SagaDetailUi? {
     if (def.sagaId == null) return null
     val values = config.sagaValues
     val counted = minOf(partners.size, values.maxPartners)
+    val rows = partners.map { it to location } + deckPartners.map { it to DECK_LABEL }
     return SagaDetailUi(
         name = def.sagaName,
         atkPerPartner = values.atkFor(def.cost), pvPerPartner = values.pvFor(def.cost), maxPartners = values.maxPartners,
         bonusAtk = AuraCalculator.sagaAtk(def, counted, config), bonusPv = AuraCalculator.sagaPv(def, counted, config),
-        partners = partners.mapIndexed { i, f ->
+        partners = rows.mapIndexed { i, (f, where) ->
             val badges = if (i < values.maxPartners) {
                 listOf(LinkBadgeUi(StatKind.ATK, values.atkFor(def.cost)), LinkBadgeUi(StatKind.PV, values.pvFor(def.cost)))
             } else {
                 emptyList()
             }
-            CastingLinkUi(displayName(f), CardVisuals.find(f.id)?.imagePath, f.kind.label, location, badges)
+            CastingLinkUi(displayName(f), CardVisuals.find(f.id)?.imagePath, f.kind.label, where, badges, inDeck = where == DECK_LABEL)
         },
     )
 }
@@ -408,7 +432,8 @@ private fun handDetail(card: CardInstance, state: BattleState, plan: TurnPlan, c
         is FilmDef -> CardDetailUi(
             face, visual?.releaseYear, atkBase = def.atk, atkBonus = 0,
             bonusLines = listOf("Posée dans une salle, elle peut recevoir des bonus : personnes de sa salle et effet de salle."),
-            saga = sagaDetail(def, emptyList(), location = null, config = config),
+            castingLinks = linkedPersonsInGame(state, plan, def, config),
+            saga = sagaDetail(def, emptyList(), deckPartnersOf(state, def, emptyList()), location = null, config = config),
         )
         is PersonDef -> CardDetailUi(
             face, visual?.releaseYear, atkBase = def.bonus, atkBonus = 0,
@@ -466,7 +491,7 @@ private fun seatedDetail(
                 lines += "${displayName(p)} (${roleLabel(p.kind)}) : +${p.bonus} ${statLabel(p.kind)} ${explain(p, def)} = +$gain ${statLabel(p.kind)}"
             }
             val partnerFilms = seats.filterIndexed { j, s -> j != idx && !s.flopped }.mapNotNull { it.card.def as? FilmDef }.filter { it.sagaId == def.sagaId }
-            val saga = sagaDetail(def, partnerFilms, location = "SALLE ${room.index + 1}", config = config)
+            val saga = sagaDetail(def, partnerFilms, deckPartnersOf(state, def, partnerFilms), location = "SALLE ${room.index + 1}", config = config)
             val atkBonus = atk[idx] - def.atk
             val pvBonus = pv[idx] - def.pv
             val sagaAtkGain = saga?.bonusAtk ?: 0

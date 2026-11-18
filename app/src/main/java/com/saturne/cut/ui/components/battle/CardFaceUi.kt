@@ -57,7 +57,8 @@ data class CardFaceUi(
 
 /**
  * Carte liée (lien de casting ou autre film de la saga), affichée avec son affiche. [detail] : type (Film, Acteur...).
- * [location] : où elle se trouve dans la partie (« MAIN », « SALLE 1 »...). [badges] : bonus qu'elle apporte, affichés avec les octogones ATK / PV.
+ * [location] : où elle se trouve dans la partie (« MAIN », « SALLE 1 », « DECK »...). [badges] : bonus qu'elle apporte, affichés avec les octogones ATK / PV.
+ * [inDeck] : carte encore dans la pioche, affichée grisée et sans action.
  */
 @Immutable
 data class CastingLinkUi(
@@ -66,6 +67,7 @@ data class CastingLinkUi(
     val detail: String,
     val location: String? = null,
     val badges: List<LinkBadgeUi> = emptyList(),
+    val inDeck: Boolean = false,
 )
 
 /** Bonus d'un lien : [value] d'ATK ou de PV (le signe « + » est ajouté à l'affichage). */

@@ -6,8 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
@@ -28,6 +30,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
@@ -117,13 +120,14 @@ private fun SagaPanel(saga: SagaDetailUi, rarity: CardRarity, kind: CardKind) {
 }
 
 /**
- * Lien (saga ou casting) : affiche, titre, type et emplacement (MAIN, SALLE n), et à droite les bonus donnés
- * sous forme de pastilles « +n ATK » ou « +n PV ».
+ * Lien (saga ou casting) : affiche, titre et type à gauche ; à droite, en colonne, l'emplacement (MAIN, SALLE n, DECK) puis les bonus
+ * sous forme de pastilles « +n ATK » ou « +n PV ». Une carte en pioche est grisée et sans action.
  */
 @Composable
 private fun CastingRow(link: CastingLinkUi, rarity: CardRarity, kind: CardKind) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(BattleColors.CinemaPetrolLight).padding(8.dp),
+        Modifier.fillMaxWidth().height(IntrinsicSize.Min).alpha(if (link.inDeck) DeckLinkAlpha else 1f)
+            .clip(RoundedCornerShape(10.dp)).background(BattleColors.CinemaPetrolLight).padding(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -135,20 +139,21 @@ private fun CastingRow(link: CastingLinkUi, rarity: CardRarity, kind: CardKind) 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(link.title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = BattleColors.OnDark)
             Text(link.detail, fontSize = 12.sp, color = BattleColors.OnDarkMuted)
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                // PV d'abord, puis ATK, à l'horizontale
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    link.badges.sortedBy { it.kind == StatKind.ATK }.forEach { StatBadge(it.kind, it.value, plus = true, size = 26.dp) }
-                }
-                link.location?.let { LocationPill(it) }
+        }
+        // Emplacement tout en haut, bonus tout en bas ; 4 dp minimum entre les deux
+        Column(Modifier.fillMaxHeight(), horizontalAlignment = Alignment.End) {
+            link.location?.let { LocationPill(it) }
+            Spacer(Modifier.weight(1f))
+            // PV à gauche, ATK à droite
+            Row(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                link.badges.sortedBy { it.kind == StatKind.ATK }.forEach { StatBadge(it.kind, it.value, plus = true, size = 26.dp) }
             }
         }
     }
 }
+
+/** Opacité d'une carte liée encore dans la pioche : grisée, sans action. */
+private const val DeckLinkAlpha = 0.5f
 
 /** Emplacement d'une carte liée (« MAIN », « SALLE n ») : pastille dorée. */
 @Composable
@@ -329,6 +334,23 @@ private fun CardDetailCastingActivePreview() {
                 CastingLinkUi("Les Enfants du marais", null, "Film", "MAIN", listOf(LinkBadgeUi(StatKind.ATK, 6))),
             ),
             location = "SALLE 2",
+        ),
+    )
+}
+
+/** Lien encore dans la pioche : ligne grise, emplacement « DECK », sans action. */
+@Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 640, name = "Fiche casting : lien en pioche")
+@Composable
+private fun CardDetailCastingDeckPreview() {
+    CardDetailContent(
+        CardDetailUi(
+            face = previewFace(title = "Marion Cotillard", kind = CardKind.ACTOR, rarity = CardRarity.EPIC, atk = 6, pv = 0, pvMax = 0, bonus = PersonBonusUi(3, 2, StatKind.ATK, true)),
+            year = null, atkBase = 3, atkBonus = 0,
+            castingLinks = listOf(
+                CastingLinkUi("Inception", null, "Film", "SALLE 1", listOf(LinkBadgeUi(StatKind.ATK, 6))),
+                CastingLinkUi("Les Enfants du marais", null, "Film", "DECK", listOf(LinkBadgeUi(StatKind.ATK, 6)), inDeck = true),
+            ),
+            location = "MAIN",
         ),
     )
 }

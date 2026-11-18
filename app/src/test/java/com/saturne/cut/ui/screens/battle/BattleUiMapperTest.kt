@@ -36,11 +36,11 @@ class BattleUiMapperTest {
         RoomState(i, effect, revealed, a, b)
 
     private fun state(
-        turn: Int = 3, energy: Int = 3, hand: List<CardInstance> = emptyList(),
+        turn: Int = 3, energy: Int = 3, hand: List<CardInstance> = emptyList(), deck: List<CardInstance> = emptyList(),
         rooms: List<RoomState> = listOf(room(0), room(1), room(2)), outcome: GameOutcome? = null,
     ) = BattleState(
         turn, if (outcome == null) TurnPhase.PLANNING else TurnPhase.FINISHED,
-        PlayerState(emptyList(), hand, energy), PlayerState(emptyList(), emptyList(), energy), rooms, outcome,
+        PlayerState(deck, hand, energy), PlayerState(emptyList(), emptyList(), energy), rooms, outcome,
     )
 
     private fun ui(s: BattleState, plan: TurnPlan = TurnPlan.EMPTY, selected: Int? = null) = toUiState(s, plan, config, emptyList(), selected)
@@ -520,6 +520,44 @@ class BattleUiMapperTest {
         assertEquals(listOf(LinkBadgeUi(StatKind.ATK, 4)), detail(inHand, id = 0)!!.castingLinks.single().badges)
         val silent = state(rooms = listOf(room(0, listOf(seat(0, film("f", 2, 5)), seat(1, actor("A", 2, 1, "f"))), effect = RoomEffect.SILENT_FILM), room(1), room(2)))
         assertTrue(detail(silent, id = 1)!!.castingLinks.single().badges.isEmpty())
+    }
+
+    @Test
+    fun pioche_filmEnSalle_listeLaPersonneDeLaPiocheGrisee_apresLesEnJeu() {
+        val s = state(
+            deck = listOf(CardInstance(8, actor("Pioche", 2, 1, "f"))),
+            hand = listOf(CardInstance(7, actor("Main", 2, 1, "f"))),
+            rooms = listOf(room(0, listOf(seat(0, film("f", 2, 5)), seat(1, actor("Salle", 2, 1, "f")))), room(1), room(2)),
+        )
+        val links = detail(s, id = 0)!!.castingLinks
+        assertEquals(listOf("Main", "Salle", "Pioche"), links.map { it.title })
+        assertEquals(listOf(false, false, true), links.map { it.inDeck })
+        assertEquals("DECK", links.last().location)
+    }
+
+    @Test
+    fun pioche_filmEnMain_listeLesPersonnesLiees() {
+        val s = state(
+            deck = listOf(CardInstance(8, actor("Pioche", 2, 1, "f"))),
+            hand = listOf(CardInstance(0, film("f", 2, 5))),
+            rooms = listOf(room(0, listOf(seat(1, actor("Salle", 2, 1, "f")))), room(1), room(2)),
+        )
+        val links = detail(s, id = 0)!!.castingLinks
+        assertEquals(2, links.size)
+        assertEquals(listOf(false, true), links.map { it.inDeck })
+        assertEquals("DECK", links.last().location)
+    }
+
+    @Test
+    fun pioche_personneEnMain_listeLesFilmsDeLaPioche() {
+        val s = state(
+            deck = listOf(CardInstance(8, film("f", 2, 5))),
+            hand = listOf(CardInstance(0, actor("P", 2, 1, "f"))),
+        )
+        val links = detail(s, id = 0)!!.castingLinks
+        assertEquals(1, links.size)
+        assertTrue(links.single().inDeck)
+        assertEquals("DECK", links.single().location)
     }
 
     @Test

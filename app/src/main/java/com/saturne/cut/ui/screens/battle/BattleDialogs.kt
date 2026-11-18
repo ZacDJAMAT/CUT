@@ -107,7 +107,8 @@ internal fun DecksDialog(state: BattleTestUiState, actions: BattleActions, onClo
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Changer de deck relance la partie.", fontSize = 13.sp)
                 DeckGroup("Votre deck", state.decks, state.playerDeckId, actions.onSelectPlayerDeck)
-                DeckGroup("Deck de l'adversaire", state.decks, state.opponentDeckId, actions.onSelectOpponentDeck)
+                // L'adversaire n'est jamais le deck du joueur
+                DeckGroup("Deck de l'adversaire", state.decks.filter { it.id != state.playerDeckId }, state.opponentDeckId, actions.onSelectOpponentDeck)
             }
         },
         confirmButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("Fermer") } },

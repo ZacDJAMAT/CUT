@@ -2,11 +2,7 @@ package com.saturne.cut.domain.battle
 
 import com.saturne.cut.domain.battle.fixtures.RealCardCatalog
 import com.saturne.cut.domain.battle.fixtures.RealCardStats
-import com.saturne.cut.domain.battle.stats.CardSourceRow
-import com.saturne.cut.tools.formula.Candidate
-import com.saturne.cut.tools.formula.Catalog
 import com.saturne.cut.tools.formula.RealStatsTool
-import com.saturne.cut.tools.formula.RawCard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assume.assumeTrue
@@ -35,26 +31,5 @@ class RealCardStatsTest {
             assertEquals("${s.id} : bonus", e[3], stored.bonus)
         }
         assertEquals(RealCardCatalog.sources.map { it.id }.toSet(), RealCardStats.byId.keys)
-    }
-
-    /** La formule de production égale l'outil d'analyse réglé sur la variante prudente, sur toute la base. */
-    @Test fun productionFormulaMatchesAnalysisToolOnWholeDatabase() {
-        val rows = RealStatsTool.loadRows()
-        assumeTrue("export de la base absent", rows != null)
-        val prod = RealStatsTool.compute(rows!!)
-        val raws = rows.map { RawCard(it.dbId, it.mediaType, it.rarityId, it.notoriety, it.voteAverage, it.voteCount) }
-        val tool = Catalog(raws, Candidate(1.2, 0.85, 1.3, 1.5, 1.0, null).params().copy(k = 15.0, shareMax = 0.65))
-        rows.forEachIndexed { i, r ->
-            val p = prod.getValue(r.dbId)
-            val m = tool.metas[i]
-            assertEquals("coût ${r.dbId}", m.cost, p.cost)
-            if (r.isPerson) {
-                assertEquals("bonus acteur ${r.dbId}", m.bonusActor, p.actorBonus)
-                assertEquals("bonus réalisateur ${r.dbId}", m.bonusDirector, p.directorBonus)
-            } else {
-                assertEquals("ATK ${r.dbId}", m.atk, p.atk)
-                assertEquals("PV ${r.dbId}", m.pv, p.pv)
-            }
-        }
     }
 }

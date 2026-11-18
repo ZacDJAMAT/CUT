@@ -2,6 +2,7 @@ package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.PlayerView
+import com.saturne.cut.domain.battle.fixtures.CardVisuals
 import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
 import com.saturne.cut.domain.battle.fixtures.RealDecks
 import com.saturne.cut.domain.battle.model.*
@@ -25,9 +26,51 @@ class BattleTestViewModelTest {
         assertEquals(1, ui.turn)
         assertEquals(3, ui.rooms.size)
         assertTrue(ui.hand.isNotEmpty())
-        assertEquals("Batman", ui.playerName)
+        assertEquals(RealDecks.all.first().name, ui.playerName)
         assertEquals(RealDecks.all.map { it.name }, ui.decks.map { it.name })
         assertTrue(ui.hand.all { it.title.isNotBlank() && !it.title.startsWith("Carte") })
+    }
+
+    /** Le sélecteur de deck montre pour chaque deck sa description, ses totaux et ses 12 cartes. */
+    @Test
+    fun lesDecksProposesDecriventLeurStyleEtLeursDouzeCartes() {
+        val ui = BattleTestViewModel().uiState.value
+        assertEquals(5, ui.decks.size)
+        for (deck in ui.decks) {
+            assertTrue(deck.name, deck.description.isNotBlank())
+            assertTrue(deck.name, deck.summary.startsWith("Films : "))
+            assertEquals(deck.name, 12, deck.cards.size)
+        }
+    }
+
+    /** L'IA ne joue jamais le deck du joueur, quel que soit le deck choisi, et elle les tire tous les autres au hasard. */
+    @Test
+    fun l_adversaireEstUnDeckAuHasardJamaisCeluiDuJoueur() {
+        val vm = BattleTestViewModel()
+        val all = RealDecks.all.map { it.id }
+        for (player in all) {
+            vm.onSelectPlayerDeck(player)
+            assertEquals(player, vm.uiState.value.playerDeckId)
+            assertTrue(vm.uiState.value.opponentDeckId != player)
+            val seen = HashSet<String>()
+            repeat(200) { game ->
+                vm.onNewGame(game + 1L)
+                val s = vm.uiState.value
+                assertEquals(player, s.playerDeckId)
+                assertTrue("adversaire = deck du joueur ($player)", s.opponentDeckId != player)
+                seen += s.opponentDeckId
+            }
+            assertEquals("l'IA doit tirer les 4 autres decks", (all - player).toSet(), seen)
+        }
+    }
+
+    @Test
+    fun imposerLeMemeDeckALIaEstRefuse() {
+        val vm = BattleTestViewModel()
+        val player = vm.uiState.value.playerDeckId
+        val opponent = vm.uiState.value.opponentDeckId
+        vm.onSelectOpponentDeck(player)
+        assertEquals(opponent, vm.uiState.value.opponentDeckId)
     }
 
     @Test
@@ -105,11 +148,11 @@ class BattleTestViewModelTest {
         vm.onNewGame(11)
         vm.onTurnAnnounced()
         vm.onDropCard(vm.affordable().id, 0)
-        vm.onSelectPlayerDeck("batman")
+        vm.onSelectPlayerDeck(RealDecks.all.first().id)
         assertEquals(1, vm.uiState.value.pendingCount)         // inchangé
-        vm.onSelectPlayerDeck("series")
+        vm.onSelectPlayerDeck("blockbusters")
         assertEquals(0, vm.uiState.value.pendingCount)         // vraie relance
-        assertEquals("Petit écran", vm.uiState.value.playerName)
+        assertEquals("Blockbusters", vm.uiState.value.playerName)
     }
 
     @Test
@@ -258,7 +301,8 @@ class BattleTestViewModelTest {
         val paths = vm.uiState.value.posterPaths
         assertTrue(paths.isNotEmpty())
         assertEquals(paths.distinct(), paths)
-        vm.onSelectPlayerDeck("series")
-        assertTrue(vm.uiState.value.posterPaths.any { it == "/poWy1hDzaIFv6UaYtFDNcNfiM2C.jpg" })
+        vm.onSelectPlayerDeck("blockbusters")
+        val filmPoster = RealDecks.all.first { it.id == "blockbusters" }.cards.first { !it.kind.isPerson }.let { CardVisuals.of(it.id).imagePath }
+        assertTrue(vm.uiState.value.posterPaths.any { it == filmPoster })
     }
 }

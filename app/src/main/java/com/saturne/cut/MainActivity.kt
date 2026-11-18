@@ -22,9 +22,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.ui.screens.PackOpeningScreen
 import com.saturne.cut.ui.screens.battle.BattleScreen
+import com.saturne.cut.ui.screens.battle.BattleTestViewModel
 import com.saturne.cut.ui.screens.battle.CombatMenuScreen
+import com.saturne.cut.ui.screens.battle.DeckPickerDialog
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.simulator.GachaSimulatorScreen
 import com.saturne.cut.ui.theme.CUTTheme
@@ -117,10 +120,28 @@ class MainActivity : ComponentActivity() {
                             )
                             1 -> CardGalleryScreen()
                             2 -> GachaSimulatorScreen() // <-- Votre nouvel écran de simulation
-                            3 -> if (inBattle) {
-                                BattleScreen(onExit = { inBattle = false })
-                            } else {
-                                CombatMenuScreen(onPlay = { inBattle = true }, onDeck = { /* Deck : pas encore branché */ })
+                            3 -> {
+                                // Le même ViewModel sert au menu (choix du deck) et à la partie : le deck choisi y reste
+                                val battleViewModel: BattleTestViewModel = viewModel()
+                                var deckPickerOpen by rememberSaveable { mutableStateOf(false) }
+                                if (inBattle) {
+                                    BattleScreen(onExit = { inBattle = false }, viewModel = battleViewModel)
+                                } else {
+                                    val battleState by battleViewModel.uiState.collectAsState()
+                                    CombatMenuScreen(
+                                        onPlay = { inBattle = true },
+                                        onDeck = { deckPickerOpen = true },
+                                        deckName = battleState.playerName,
+                                    )
+                                    if (deckPickerOpen) {
+                                        DeckPickerDialog(
+                                            decks = battleState.decks,
+                                            selectedId = battleState.playerDeckId,
+                                            onSelect = battleViewModel::onSelectPlayerDeck,
+                                            onClose = { deckPickerOpen = false },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

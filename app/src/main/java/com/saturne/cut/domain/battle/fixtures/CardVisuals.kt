@@ -64,7 +64,7 @@ object CardVisuals {
         "dean-norris" to CardVisual("Dean Norris", "/mKRrEbsxAX3ro700HsViFArRM7l.jpg", null, CardKind.ACTOR, 14329),
         "mike-vogel" to CardVisual("Mike Vogel", "/s85Qt8oUJZ3QnUeAmQjh5amq6R6.jpg", null, CardKind.ACTOR, 6858),
         "melissa-benoist" to CardVisual("Melissa Benoist", "/1F0fCPNhb5W0WyFe8Tszfbx1DEp.jpg", null, CardKind.ACTOR, 129104),
-    )
+    ) + RealBalanceDeckData.visuals // cartes des 5 decks d'équilibrage (fichier généré)
 
     fun find(defId: String): CardVisual? = all[defId]
 

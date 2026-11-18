@@ -44,7 +44,8 @@ object RealCardCatalog {
     private val E = CardRarity.EPIC
     private val L = CardRarity.LEGENDARY
 
-    internal val sources: List<RealCardSource> = listOf(
+    /** Cartes saisies à la main (avec leurs liens de casting réels) ; les cartes des decks d'équilibrage s'y ajoutent dans [sources]. */
+    internal val baseSources: List<RealCardSource> = listOf(
         // Films
         film("batman-robin", 6532, "Batman & Robin", C),
         film("catwoman", 6103, "Catwoman", C),
@@ -73,6 +74,7 @@ object RealCardCatalog {
         series("obi-wan-kenobi", 15625, "Obi-Wan Kenobi", R),
         series("supergirl", 19342, "Supergirl", E),
         series("big-bang-theory", 20248, "The Big Bang Theory", L),
+        // Les films et séries des 5 decks d'équilibrage sont dans [RealBalanceDeckData] (fichier généré).
         // Réalisateurs
         director("joel-schumacher", 9352, "Joel Schumacher", C, "batman-forever", "batman-robin"), // réalisateur des deux Batman
         director("ang-lee", 17261, "Ang Lee", R, "hulk"), // réalisateur de Hulk (2003)
@@ -92,6 +94,9 @@ object RealCardCatalog {
         actor("mike-vogel", 10675, "Mike Vogel", C, "under-the-dome"), // Dale Barbara dans Under the Dome
         actor("melissa-benoist", 10393, "Melissa Benoist", C, "supergirl"), // rôle-titre de Supergirl
     )
+
+    /** Toutes les sources : les cartes saisies à la main, puis celles des decks d'équilibrage (fichier généré). */
+    internal val sources: List<RealCardSource> by lazy { baseSources + RealBalanceDeckData.sources }
 
     private fun build(s: RealCardSource): CardDef {
         val st = requireNotNull(RealCardStats.byId[s.id]) { "stats absentes pour ${s.id} : relancer RealCardStatsGeneratorTest" }

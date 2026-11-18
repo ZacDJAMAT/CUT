@@ -27,7 +27,7 @@ private fun room(i: Int, e: RoomEffect, a: List<SeatedCard> = emptyList(), b: Li
 
 private fun decorate(ui: BattleTestUiState) = ui.copy(
     seed = 42, decks = RealDecks.all.map { DeckOption(it.id, it.name) },
-    playerDeckId = "batman", opponentDeckId = "series", playerName = "Batman", opponentName = "Petit écran",
+    playerDeckId = "muraille", opponentDeckId = "blockbusters", playerName = "Muraille", opponentName = "Blockbusters",
 )
 
 private fun battle(

@@ -9,6 +9,7 @@ import com.saturne.cut.domain.battle.fixtures.NamedDeck
 import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
 import com.saturne.cut.domain.battle.fixtures.RealDecks
 import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.ui.components.battle.CardDetailUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -42,8 +43,9 @@ class BattleTestViewModel(
     private var isResolving = false
     private var motionEnabled = true
     private var playerDeckId = decks.first().id
-    /** L'IA tire au hasard un de ces decks à chaque nouvelle partie (voir [onNewGame]). */
-    private var opponentDeckId = decks.random().id
+    /** L'IA tire au hasard un des decks autres que celui du joueur à chaque nouvelle partie (voir [onNewGame]). */
+    private var opponentDeckId = pickOpponentDeck(playerDeckId)
+    private val deckOptions: List<DeckOption> = decks.map(::toDeckOption)
     /** Résolution en cours : annulée si on relance une partie, pour ne jamais appliquer un tour périmé. */
     private var resolveJob: Job? = null
     private var engineState: BattleState
@@ -81,6 +83,9 @@ class BattleTestViewModel(
     }
 
     private fun deck(id: String): NamedDeck = decks.first { it.id == id }
+
+    /** Un deck au hasard parmi tous sauf [playerId] (le seul deck disponible s'il n'y en a pas d'autre). */
+    private fun pickOpponentDeck(playerId: String): String = (decks.filter { it.id != playerId }.ifEmpty { decks }).random().id
 
     private fun startGame(): BattleTurnRunner.Started =
         BattleTurnRunner.start(deck(playerDeckId).cards, deck(opponentDeckId).cards, config, seed)
@@ -249,9 +254,9 @@ class BattleTestViewModel(
 
     // --- Parties et decks ------------------------------------------------------------------
 
-    /** Nouvelle partie : l'IA tire au hasard son deck, puis la partie repart de zéro. */
+    /** Nouvelle partie : l'IA tire au hasard son deck (jamais celui du joueur), puis la partie repart de zéro. */
     fun onNewGame(newSeed: Long = Random.nextLong(1, 1_000_000)) {
-        opponentDeckId = decks.random().id
+        opponentDeckId = pickOpponentDeck(playerDeckId)
         restart(newSeed)
     }
 
@@ -279,15 +284,17 @@ class BattleTestViewModel(
     /** « Rejouer » : même graine, donc mêmes salles, mêmes pioches et même IA. */
     fun onReplaySameSeed() = restart(seed)
 
-    /** Changer de deck relance la partie ; choisir le deck déjà actif ne fait rien. */
+    /** Changer de deck relance la partie, avec un nouvel adversaire tiré au hasard ; choisir le deck déjà actif ne fait rien. */
     fun onSelectPlayerDeck(id: String) {
         if (id == playerDeckId || decks.none { it.id == id }) return
         playerDeckId = id
+        opponentDeckId = pickOpponentDeck(playerDeckId)
         restart(Random.nextLong(1, 1_000_000))
     }
 
+    /** Outil de test : impose le deck de l'IA (jamais le même que celui du joueur). */
     fun onSelectOpponentDeck(id: String) {
-        if (id == opponentDeckId || decks.none { it.id == id }) return
+        if (id == opponentDeckId || id == playerDeckId || decks.none { it.id == id }) return
         opponentDeckId = id
         restart(Random.nextLong(1, 1_000_000))
     }
@@ -305,7 +312,7 @@ class BattleTestViewModel(
             endGameVisible = endGameVisible && shown == null,
             detail = detail,
             seed = seed,
-            decks = decks.map { DeckOption(it.id, it.name) },
+            decks = deckOptions,
             playerDeckId = playerDeckId,
             opponentDeckId = opponentDeckId,
             playerName = deck(playerDeckId).name,
@@ -318,6 +325,19 @@ class BattleTestViewModel(
     private fun displayedState(): BattleState {
         val held = heldStart ?: return engineState
         return engineState.copy(playerA = held.playerA, playerB = held.playerB)
+    }
+
+    /** Fiche d'un deck pour le sélecteur : totaux des films et une ligne par carte (films puis personnes, par coût). */
+    private fun toDeckOption(deck: NamedDeck): DeckOption {
+        val films = deck.cards.filterIsInstance<FilmDef>().sortedBy { it.cost }
+        val persons = deck.cards.filterIsInstance<PersonDef>().sortedBy { it.cost }
+        val lines = films.map { "${it.cost} · ${it.name} · ${it.atk} ATK / ${it.pv} PV" } +
+            persons.map { "${it.cost} · ${it.name} · " + if (it.kind == CardKind.ACTOR) "+${it.bonus} ATK" else "+${it.bonus} PV" }
+        return DeckOption(
+            id = deck.id, name = deck.name, description = deck.description,
+            summary = "Films : ${films.sumOf { it.atk }} ATK / ${films.sumOf { it.pv }} PV · coût total ${deck.cards.sumOf { it.cost }}",
+            cards = lines,
+        )
     }
 
     private companion object { const val CACHE_SIZE = 64 }

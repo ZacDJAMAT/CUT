@@ -8,9 +8,18 @@ import com.saturne.cut.ui.components.battle.RoomArt
 import com.saturne.cut.ui.components.battle.RoomUi
 import com.saturne.cut.ui.components.battle.TurnAct
 
-/** Deck proposé dans le menu (les decks réels viennent de `RealDecks.all`). */
+/**
+ * Deck proposé dans le menu (les decks réels viennent de `RealDecks.all`). [summary] : totaux ATK et PV des films ;
+ * [cards] : une ligne par carte (coût, nom, stats), films puis personnes, par coût croissant.
+ */
 @Immutable
-data class DeckOption(val id: String, val name: String)
+data class DeckOption(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val summary: String = "",
+    val cards: List<String> = emptyList(),
+)
 
 /**
  * Image fixe du déroulé d'un tour : le plateau tel qu'il est à cet instant. [focusRoom] : la salle en train de se battre

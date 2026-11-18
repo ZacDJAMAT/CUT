@@ -86,7 +86,7 @@ fun PackOpeningScreen(
         val pack = state.currentPack ?: return@LaunchedEffect
         val imageLoader = ImageLoader(context)
         pack.slots.forEach { slot ->
-            if (slot.card.rarity == CardRarity.LEGENDARY) {
+            if (slot.card.rarity == CardRarity.LEGENDARY || slot.card.rarity == CardRarity.MYTHIC) {
                 // Détails (pays, dates, durée) chargés d'avance pour la révélation légendaire
                 launch { LegendaryInfoRepository.load(slot.card) }
             }

@@ -35,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import android.os.SystemClock
@@ -73,6 +74,8 @@ import com.saturne.cut.ui.screens.packopening.components.animations.epicRevealRo
 import com.saturne.cut.ui.screens.packopening.components.animations.epicRevealScale
 import com.saturne.cut.ui.screens.packopening.components.animations.epicRevealShowsBack
 import com.saturne.cut.ui.screens.packopening.components.animations.RareCardShineAnimation
+import com.saturne.cut.ui.screens.packopening.components.animations.HiddenRarityGlow
+import com.saturne.cut.ui.screens.packopening.components.animations.glowSmoothstep
 import com.saturne.cut.ui.theme.toPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -152,6 +155,9 @@ private fun smoothRampVibration(durationMs: Int, from: Int, to: Int): VibrationE
     return VibrationEffect.createWaveform(LongArray(steps) { stepMs.toLong() }, amplitudes, -1)
 }
 
+/** Les raretés mythique et légendaire sont masquées par la lumière et indiscernables avant la révélation. */
+internal fun CardRarity.isHiddenRarity() = this == CardRarity.LEGENDARY || this == CardRarity.MYTHIC
+
 /** Délai maximal entre deux appuis pour qu'ils comptent comme une rafale de trois. */
 private const val SKIP_TAP_WINDOW_MS = 700L
 
@@ -178,7 +184,8 @@ fun CardStackRevealView(
     var isPointerDown by remember { mutableStateOf(false) }
     val currentCardIsEpic = pack.slots.getOrNull(currentIndex)?.card?.rarity == CardRarity.EPIC
     val currentCardIsRare = pack.slots.getOrNull(currentIndex)?.card?.rarity == CardRarity.RARE
-    val currentCardIsLegendary = pack.slots.getOrNull(currentIndex)?.card?.rarity == CardRarity.LEGENDARY
+    // Les mythiques jouent pour l'instant exactement la même séquence que les légendaires
+    val currentCardIsLegendary = pack.slots.getOrNull(currentIndex)?.card?.rarity?.isHiddenRarity() == true
     val isSpecialCard = currentCardIsEpic || currentCardIsRare || currentCardIsLegendary
     // La carte légendaire démarre vide dès la première frame, pour ne rien dévoiler avant la séquence
     var legendaryState by remember(currentIndex, currentCardIsLegendary) {
@@ -189,6 +196,8 @@ fun CardStackRevealView(
     // Zoom de la caméra sur la pellicule : 0 = carte entière, 1 = la bobine remplit la largeur de l'écran
     val filmProgress = remember(currentIndex, currentCardIsLegendary) { Animatable(0f) }
     val reelScroller = remember(currentIndex) { ReelScroller() }
+    // 0 = carte masquée par la lumière, 1 = dévoilée : la lumière s'efface au début du dézoom de la pellicule
+    val glowReveal = remember(currentIndex) { Animatable(0f) }
     var filmActive by remember(currentIndex, currentCardIsLegendary) { mutableStateOf(currentCardIsLegendary) }
     // Trois appuis rapides pendant la pellicule : on saute directement à la séquence épique
     val skipFilm = remember(currentIndex) { CompletableDeferred<Unit>() }
@@ -221,6 +230,9 @@ fun CardStackRevealView(
                 skip = skipFilm,
                 filmIn = { filmProgress.animateTo(1f, tween(800, easing = FastOutSlowInEasing)) },
                 filmOut = { fast ->
+                    coroutineScope.launch {
+                        glowReveal.animateTo(1f, tween(if (fast) 350 else 800, easing = FastOutSlowInEasing))
+                    }
                     filmProgress.animateTo(0f, tween(if (fast) 350 else 900, easing = FastOutSlowInEasing))
                     filmActive = false
                 },
@@ -460,7 +472,7 @@ fun CardStackRevealView(
                             cameraDistance = 25f * density
                         }
                 ) {
-                    // 1. La tranche de la carte (simulée avec une surépaisseur de la couleur d'accent de la rareté)
+                    // 1. La tranche de la carte (surépaisseur de la couleur d'accent de la rareté ; noire pour mythique/légendaire)
                     if (abs(dragRotationY.value) > 2f) {
                         // On fait déborder le fond coloré du côté où l'on regarde
                         val edgeProtrusion = if (dragRotationY.value < 0) 3.dp else (-3).dp
@@ -470,7 +482,7 @@ fun CardStackRevealView(
                                 .aspectRatio(240f / 436f)
                                 .offset(x = edgeProtrusion * abs(rotationFraction))
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(palette.accent)
+                                .background(if (slot.card.rarity.isHiddenRarity()) Color.Black else palette.accent)
                         )
                     }
 
@@ -504,8 +516,28 @@ fun CardStackRevealView(
                             legendary = when {
                                 isCurrentPage -> legendaryState
                                 // Les légendaires encore dans la pile restent vides, sans lecteur vidéo
-                                slot.card.rarity == CardRarity.LEGENDARY -> LegendaryRevealState(playVideo = false)
+                                slot.card.rarity.isHiddenRarity() -> LegendaryRevealState(playVideo = false)
                                 else -> null
+                            }
+                        )
+                    }
+
+                    // Lumière qui émane de la carte mythique/légendaire et la rend illisible, jusqu'au début du dézoom
+                    if (slot.card.rarity.isHiddenRarity()) {
+                        HiddenRarityGlow(
+                            seedKey = i,
+                            tilt = { dragRotationY.value / 65f },
+                            // Cartes de la pile : aura plus discrète pour que leur somme ne fasse pas un fond blanc
+                            spillScale = if (isCurrentPage) 1f else 0.6f,
+                            alpha = {
+                                when {
+                                    !isCurrentPage -> 1f
+                                    !isCardRevealAnimating -> 0f
+                                    // Elle s'ouvre sur la pellicule quand la caméra plonge
+                                    filmActive -> (1f - glowSmoothstep(0f, 0.25f, filmProgress.value)) * (1f - glowReveal.value)
+                                    // Dévoilée dès le début du dézoom, avant la séquence épique
+                                    else -> 1f - glowReveal.value
+                                }
                             }
                         )
                     }

@@ -44,4 +44,19 @@ data class CardEntity(
     @ColumnInfo(name = "vote_count") val voteCount: Int?,
     @ColumnInfo(name = "mythic_title") val mythicTitle: String?,
     @ColumnInfo(name = "mythic_description") val mythicDescription: String?,
+    /**
+     * Stats de combat précalculées (CineClap/03-stats/calcul-stats.md), écrites par `tools/data_pipeline/apply_card_stats.py`
+     * depuis la formule Kotlin (`CardStatsPool`). Toutes nulles pour les mythiques (leurs stats ne sont pas encore fixées)
+     * ou si la base n'a pas été traitée. [statsVersion] vaut `FormulaConfig.statsVersion` au moment du calcul.
+     */
+    val cost: Int? = null,
+    /** ATK et PV d'un film ou d'une série ; nuls pour une personne. */
+    val atk: Int? = null,
+    val pv: Int? = null,
+    /** Bonus d'ATK si la personne joue un acteur, de PV si elle joue un réalisateur (la base ne distingue pas encore les deux) ; nuls pour un film. */
+    @ColumnInfo(name = "actor_bonus") val actorBonus: Int? = null,
+    @ColumnInfo(name = "director_bonus") val directorBonus: Int? = null,
+    /** Part d'ATK du budget (curseur) d'un film : < 0,4 tank, > 0,6 canon de verre. */
+    @ColumnInfo(name = "atk_share") val atkShare: Double? = null,
+    @ColumnInfo(name = "stats_version") val statsVersion: Int? = null,
 )

@@ -53,7 +53,7 @@ object CardStatsFormula {
 
     /** Bonus de PV d'un réalisateur. */
     fun directorBonus(cost: Int, u: Double, c: FormulaConfig = FormulaConfig()): Int =
-        personBonus(c.directorBonusByCost, cost, u, 1.0, c)
+        personBonus(c.directorBonusByCost, cost, u, c.directorMultiplier, c)
 
     /** Part d'ATK (0,2 à 0,8) : populaire mais mal noté tend vers l'ATK, discret mais bien noté vers les PV. */
     fun shareOf(popPercentile: Double, qualPercentile: Double, c: FormulaConfig = FormulaConfig()): Double =

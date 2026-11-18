@@ -6,13 +6,13 @@ Génère hors-ligne la base SQLite pré-packagée (cartes + raretés) lue par Ro
 ## Utilisation
 
 ```bash
-# 1. Faire exporter son schéma à Room (produit app/schemas/.../1.json, contient l'identityHash)
+# 1. Faire exporter son schéma à Room (produit app/schemas/.../N.json, contient l'identityHash)
 sh ./gradlew :app:kspDebugKotlin
 
 # 2. Générer la base (clé TMDB : variable TMDB_API_KEY ou local.properties)
 cd tools/data_pipeline
 python3 build_cut_database.py \
-  --room-schema ../../app/schemas/com.saturne.cut.data.local.CutDatabase/1.json
+  --room-schema ../../app/schemas/com.saturne.cut.data.local.CutDatabase/2.json
 
 # Tests (sans réseau)
 PYTHONPATH=.:tests python3 -m unittest discover -s tests
@@ -22,6 +22,24 @@ Le script écrit `app/src/main/assets/databases/cut_database.db`, puis compare l
 Room (colonnes, types, nullabilité, PK, index, `user_version`, `identity_hash`) et échoue au moindre
 écart. **À relancer dès qu'une entité Room change** : le hash change, et un hash périmé fait lever
 `IllegalStateException: Room cannot verify the data integrity` au démarrage.
+
+## Stats de combat (après la génération)
+
+Les colonnes `cost`, `atk`, `pv`, `actor_bonus`, `director_bonus`, `atk_share`, `stats_version` (Room version 2) sont
+laissées à NULL par ce pipeline. La formule de stats vit en Kotlin (`FormulaConfig`, `CardStatsPool`) et n'est pas recopiée
+en Python : un test Kotlin l'exporte, un script Python l'applique.
+
+```bash
+# 1. Calculer les stats de toute la base (écrit app/build/reports/card-stats.csv)
+CINECLAP_GENERATE_STATS=1 sh ./gradlew :app:cleanTestDebugUnitTest :app:testDebugUnitTest --tests '*CardStatsExportTest*'
+
+# 2. Les écrire dans la base, aligner user_version et le hash sur le dernier schéma Room, vérifier (idempotent)
+python3 tools/data_pipeline/apply_card_stats.py
+```
+
+Peut s'appliquer à une base déjà générée (ajoute les colonnes manquantes), sans relancer l'hydratation TMDB. À refaire
+après tout changement de formule ou de réglage (incrémenter `FormulaConfig.statsVersion`) : `StoredStatsTest` échoue si la
+base et la formule divergent. Les mythiques n'ont pas de stats (règles non fixées).
 
 L'hydratation (~50 000 appels API à 30 req/s ≈ 30 min) est mise en cache dans `.cache/` : une
 relance est quasi instantanée et un arrêt en cours de route est reprenable.

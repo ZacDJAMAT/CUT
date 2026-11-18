@@ -9,8 +9,12 @@ import androidx.room.RoomDatabase
  * Base pré-packagée générée par `tools/data_pipeline/build_cut_database.py`.
  * `version` doit être égal à `PRAGMA user_version` du fichier asset (le pipeline le lit dans le
  * schéma exporté par Room, `app/schemas/`).
+ *
+ * Version 2 : colonnes de stats de combat (`cost`, `atk`, `pv`, ...). La base ne contient que du catalogue
+ * en lecture seule (la collection du joueur est dans `UserDatabase`) : à la montée de version, Room la recopie
+ * depuis l'asset au lieu de migrer.
  */
-@Database(entities = [CardEntity::class, RarityEntity::class], version = 1, exportSchema = true)
+@Database(entities = [CardEntity::class, RarityEntity::class], version = 2, exportSchema = true)
 abstract class CutDatabase : RoomDatabase() {
     abstract fun cardDao(): CardDao
 
@@ -20,6 +24,7 @@ abstract class CutDatabase : RoomDatabase() {
         fun create(context: Context): CutDatabase =
             Room.databaseBuilder(context.applicationContext, CutDatabase::class.java, "cut_database.db")
                 .createFromAsset(ASSET_PATH)
+                .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }
 }

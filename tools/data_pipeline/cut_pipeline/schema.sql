@@ -23,6 +23,14 @@ CREATE TABLE cards (
     vote_count INTEGER,
     mythic_title TEXT,
     mythic_description TEXT,
+    -- Stats de combat : laissées à NULL par ce pipeline, écrites ensuite par apply_card_stats.py (formule Kotlin).
+    cost INTEGER,
+    atk INTEGER,
+    pv INTEGER,
+    actor_bonus INTEGER,
+    director_bonus INTEGER,
+    atk_share REAL,
+    stats_version INTEGER,
     FOREIGN KEY (rarity_id) REFERENCES rarities (id) ON UPDATE NO ACTION ON DELETE NO ACTION
 );
 

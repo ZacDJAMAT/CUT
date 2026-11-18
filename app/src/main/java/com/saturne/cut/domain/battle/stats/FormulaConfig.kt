@@ -2,22 +2,23 @@ package com.saturne.cut.domain.battle.stats
 
 /**
  * Paramètres de la formule de stats. CineClap/03-stats/calcul-stats.md.
- * Les défauts sont la « variante prudente » figée sur ordre de l'utilisateur ([PROVISOIRE]) : elle s'écarte de la bible
- * sur [efficiency] (0,6 [VALIDÉ] dans la bible), [costValueScale] (coûts 1 et 5) et [actorMultiplier].
+ * Les défauts sont le réglage issu de la simulation d'équilibrage du 2026-11-18 (calcul-stats.md v0.4, [PROVISOIRE]) :
+ * tank et canon de verre à égalité, deck du haut de bande sous 65 % contre le bas de bande, acteurs et réalisateurs à égalité.
+ * Source unique de la formule : les outils d'équilibrage et le générateur de stats l'utilisent directement.
  * Les listes indexées par coût ont l'index 0 inutilisé, pour que `liste[coût]` se lise directement.
  */
 data class FormulaConfig(
     /** Échelle de la valeur d'une carte (valeur = échelle x coût x variation). 15 au lieu de 10 : plus de résolution sur les petits coûts, donc moins de cartes identiques. */
     val statScale: Double = 15.0,
-    /** Part des dégâts réellement infligés par point d'ATK (0,6 dans la bible, 1,2 ici : moins d'ATK, plus de PV). */
-    val efficiency: Double = 1.2,
-    /** Variation de +-15 % de la valeur selon la position dans la bande de notoriété. */
-    val variation: Double = 0.15,
+    /** Part des dégâts réellement infligés par point d'ATK. 0,4 : un point d'ATK coûte moins de valeur, ce qui équilibre tanks et canons de verre (1,2 avant le 2026-11-18). */
+    val efficiency: Double = 0.4,
+    /** Variation de +-6 % de la valeur selon la position dans la bande de notoriété (15 % avant le 2026-11-18). */
+    val variation: Double = 0.06,
     /** Bornes de notoriété des coûts 1 à 5 (section 1). */
     val bandBounds: List<Double> = listOf(0.0, 28.75, 72.5, 92.5, 98.75, 100.0),
     /** Combats subis P selon le coût (section 2). */
     val combatsByCost: List<Int> = listOf(0, 4, 4, 4, 3, 2),
-    /** Pente, plancher et plafond de la part d'ATK (section 3). Plafond 0,65 (0,8 dans la bible) : plus de canons de verre extrêmes. */
+    /** Pente, plancher et plafond de la part d'ATK (section 3). Plafond 0,65 (0,8 à l'origine) : plus de canons de verre extrêmes. */
     val shareSlope: Double = 0.3,
     val shareMin: Double = 0.2,
     val shareMax: Double = 0.65,
@@ -27,10 +28,14 @@ data class FormulaConfig(
     /** Bonus de base des acteurs (ATK) et des réalisateurs (PV) par coût 1 à 5, à partir de l'index 1. */
     val actorBonusByCost: List<Int> = listOf(0, 1, 2, 2, 3, 4),
     val directorBonusByCost: List<Int> = listOf(0, 2, 3, 4, 6, 8),
-    /** Multiplicateur des bonus d'acteur (1,0 dans la bible). */
-    val actorMultiplier: Double = 1.5,
-    /** Multiplicateur de valeur par coût : coût 1 x1,3 et coût 5 x0,85 (1,0 dans la bible). */
+    /** Multiplicateur des bonus d'acteur (1,0 à l'origine, 1,5 avant le 2026-11-18). */
+    val actorMultiplier: Double = 2.0,
+    /** Multiplicateur des bonus de réalisateur (1,0 avant le 2026-11-18). */
+    val directorMultiplier: Double = 1.25,
+    /** Multiplicateur de valeur par coût : coût 1 x1,3 et coût 5 x0,85 (1,0 à l'origine). */
     val costValueScale: List<Double> = listOf(1.0, 1.3, 1.0, 1.0, 1.0, 0.85),
+    /** Version écrite en base avec les stats (`stats_version`) : à incrémenter à chaque changement de formule ou de réglage. */
+    val statsVersion: Int = 1,
 ) {
     val maxCost: Int get() = bandBounds.size - 1
 }

@@ -4,8 +4,7 @@ import com.saturne.cut.domain.battle.model.*
 
 /**
  * Capture des salles et victoire. CineClap/02-regles/regles-combat.md section 7.
- * La victoire à la majorité de salles (1 salle contre 0 suffit) est une décision utilisateur
- * qui diffère de la lettre de la section 7 ("capturer 2 salles").
+ * Victoire à la majorité de salles (1 salle contre 0 suffit), confirmée par l'utilisateur le 2026-11-17 (section 7).
  */
 object CaptureResolver {
     fun capture(state: BattleState, config: BattleConfig, sink: EventSink = NoOpSink): RoomCaptures {

@@ -48,8 +48,11 @@ data class PlayerView(
 
         /** Vrai si [seat] adverse est une Cassette retrouvée encore cachée à ce stade de la partie. */
         fun isHiddenFor(state: BattleState, seat: SeatedCard): Boolean =
-            state.outcome == null && state.turn <= CASSETTE_HIDDEN_UNTIL_TURN &&
-                (seat.card.def as? FilmDef)?.ability == MythicAbility.CASSETTE_RETROUVEE
+            state.outcome == null && isCassetteHidden(state.turn, seat)
+
+        /** Vrai si [seat] est une Cassette retrouvée dont l'identité reste cachée au tour [turn]. */
+        fun isCassetteHidden(turn: Int, seat: SeatedCard): Boolean =
+            turn <= CASSETTE_HIDDEN_UNTIL_TURN && (seat.card.def as? FilmDef)?.ability == MythicAbility.CASSETTE_RETROUVEE
 
         fun of(state: BattleState, side: Side, config: BattleConfig): PlayerView {
             val opponent = state.player(side.opponent)

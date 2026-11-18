@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.domain.battle.model.StatChoice
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.HandBonusUi
 import com.saturne.cut.ui.components.battle.RoomUi
@@ -53,6 +54,18 @@ internal fun AbandonDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         text = { Text("La partie en cours sera perdue et vous reviendrez au menu.") },
         confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text("Abandonner") } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Continuer à jouer") } },
+    )
+}
+
+/** Choisis ton histoire (Bandersnatch) : +8 ATK ou +8 PV. Refermer le dialogue choisit l'ATK. */
+@Composable
+internal fun ChooseStatDialog(title: String, onChoose: (StatChoice) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onChoose(StatChoice.ATK) },
+        title = { Text("Choisis ton histoire") },
+        text = { Text("$title : quel bonus pour cette carte ?") },
+        confirmButton = { TextButton(onClick = { onChoose(StatChoice.ATK) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("+8 ATK") } },
+        dismissButton = { TextButton(onClick = { onChoose(StatChoice.PV) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("+8 PV") } },
     )
 }
 

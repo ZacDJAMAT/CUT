@@ -32,6 +32,8 @@ data class CombatFrame(
     val focusRoom: Int? = null,
     val attack: RoomAttack = RoomAttack.NONE,
     val damage: Int = 0,
+    /** Légende d'une capacité mythique qui se déclenche (« Titre : Capacité ») ; null pour un combat. */
+    val caption: String? = null,
 )
 
 /** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
@@ -43,6 +45,7 @@ data class CombatUi(
     val focusRoom: Int? = null,
     val attack: RoomAttack = RoomAttack.NONE,
     val damage: Int = 0,
+    val caption: String? = null,
 )
 
 enum class GameResult { VICTORY, DEFEAT, DRAW }
@@ -120,6 +123,10 @@ data class BattleTestUiState(
     /** Faux après « Voir le plateau » : l'écran de fin est refermé mais la partie reste terminée. */
     val endGameVisible: Boolean = false,
     val detail: CardDetailUi? = null,
+    /** Carte de la main adverse révélée par Premiers mots (null sans effet). */
+    val seenOpponentCard: CardFaceUi? = null,
+    /** Titre de la carte posée qui attend un choix (Choisis ton histoire) ; null sans choix en attente. */
+    val choicePrompt: String? = null,
     val log: List<String> = emptyList(),
     val seed: Long = 0L,
     val decks: List<DeckOption> = emptyList(),

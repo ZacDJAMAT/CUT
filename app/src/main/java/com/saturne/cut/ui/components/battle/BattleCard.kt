@@ -230,7 +230,8 @@ fun BattleCard(
     val pending = card.status == CardStatus.PENDING
     val tooExpensive = energyAvailable != null && size != CardSize.BOARD && card.costsMoreThan(energyAvailable)
     val description = remember(card, tooExpensive) {
-        cardDescription(card) + if (tooExpensive) ", coût supérieur à l'énergie disponible" else ""
+        if (card.hidden) "Carte adverse cachée"
+        else cardDescription(card) + if (tooExpensive) ", coût supérieur à l'énergie disponible" else ""
     }
     val borderColor = when {
         selected || dragging -> Color.White
@@ -396,7 +397,9 @@ fun BattleCard(
             // - Réalisateur : bonus PV en vert (DIRECTOR_BONUS)
             // - Acteur : bonus ATK en ambre (ATK avec isPerson = true)
             // - Film / Série : ATK en ambre
-            if (card.kind == CardKind.DIRECTOR) {
+            if (card.hidden) {
+                // Carte cachée : aucune statistique
+            } else if (card.kind == CardKind.DIRECTOR) {
                 // Bonus total (base × multiplicateur) : il double au dernier jour et la pastille le montre, en vert au-dessus de la base
                 val bonus = card.personBonus?.let { if (it.active) it.amount * it.multiplier else 0 } ?: card.atk
                 StatBadge(
@@ -425,7 +428,7 @@ fun BattleCard(
             }
 
             // Pastille POINTS DE VIE pour les Films et Séries : Haut-Centre, Haut-Gauche sur le plateau (BOARD)
-            if (card.showsPv && !flop) {
+            if (card.showsPv && !flop && !card.hidden) {
                 StatBadge(
                     kind = StatKind.PV,
                     value = card.pv,

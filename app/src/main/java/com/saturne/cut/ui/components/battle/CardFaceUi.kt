@@ -46,6 +46,8 @@ data class CardFaceUi(
     val pvBase: Int = pvMax,
     /** Autocollants des bonus de saga et de casting appliqués à ce film ou cette série (en salle ou en attente de pose) ; vide en main et pour un flop. */
     val stickers: List<StickerKind> = emptyList(),
+    /** Carte adverse cachée (Cassette retrouvée) : ni titre, ni stats, ni affiche. */
+    val hidden: Boolean = false,
 ) {
     val damage: Int get() = (pvMax - pv).coerceAtLeast(0)
     val isPerson: Boolean get() = kind.isPerson

@@ -87,7 +87,7 @@ fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewM
             onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() }, onReplaySameSeed = viewModel::onReplaySameSeed,
-            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onExit = exit,
+            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onChooseStat = viewModel::onChooseStat, onExit = exit,
         )
     }
     PreloadPosters(state.posterPaths)
@@ -239,7 +239,11 @@ fun BattleContent(
                     Modifier.fillMaxWidth().height(if (tight) BattleLayout.bannerTightReserveHeight else BattleLayout.bannerReserveHeight),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (combat?.focusRoom != null) CombatProgress(combat.focusRoom, state.rooms.size) else StatusBanners(state)
+                    when {
+                        combat?.caption != null -> AbilityCaption(combat.caption)
+                        combat?.focusRoom != null -> CombatProgress(combat.focusRoom, state.rooms.size)
+                        else -> StatusBanners(state)
+                    }
                 }
 
                 val interactive = !state.isResolving && !state.isFinished
@@ -292,6 +296,7 @@ fun BattleContent(
     }
 
     CardDetailSheet(state.detail, onDismiss = actions.onDismissDetail)
+    state.choicePrompt?.let { title -> ChooseStatDialog(title, onChoose = actions.onChooseStat) }
 
     if (confirmAbandon) AbandonDialog(onConfirm = { confirmAbandon = false; actions.onExit() }, onDismiss = { confirmAbandon = false })
     if (confirmNewGame) NewGameDialog(onConfirm = { confirmNewGame = false; actions.onNewGame() }, onDismiss = { confirmNewGame = false })
@@ -305,7 +310,8 @@ fun BattleContent(
 @Composable
 private fun StatusBanners(state: BattleTestUiState) {
     val error = state.errorText
+    val seen = state.seenOpponentCard
     Box(Modifier.fillMaxWidth().heightIn(max = BattleLayout.bannerHeight).fillMaxHeight(), contentAlignment = Alignment.Center) {
-        if (error != null) ErrorBanner(error)
+        if (error != null) ErrorBanner(error) else if (seen != null) SeenCardBanner(seen.title, seen.cost)
     }
 }

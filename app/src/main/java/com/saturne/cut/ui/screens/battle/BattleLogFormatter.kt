@@ -20,6 +20,13 @@ internal object BattleLogFormatter {
                 is CardPlaced -> "${side(e.side)} : ${n(e.instanceId)} en ${room(e.roomIndex)}"
                 is DamageDealt -> "${side(e.attacker)} inflige ${e.amount} à ${n(e.targetInstanceId)} (${room(e.roomIndex)})"
                 is CardFlopped -> "Flop : ${n(e.instanceId)} (${room(e.roomIndex)})"
+                is AbilityTriggered -> "${side(e.side)} : ${n(e.instanceId)}, ${e.ability.label}"
+                is CardMoved -> "${n(e.instanceId)} passe de la ${room(e.fromRoom)} à la ${room(e.toRoom)}"
+                is TokenCreated -> "${side(e.side)} : jeton ${e.card.def.name} en ${room(e.roomIndex)}"
+                is GlobalAtkChanged -> "${side(e.side)} : tous les films ont +${e.total} ATK"
+                is BonusEnergyGained -> if (e.side == Side.A) "Vous gagnez +${e.amount} énergie au tour suivant" else null
+                // Information cachée : seul le joueur voit la carte révélée par Premiers mots
+                is OpponentCardSeen -> if (e.viewer == Side.A) "Vous voyez ${n(e.instanceId)} dans la main adverse" else null
                 is RoomCaptured -> "${room(e.roomIndex).replaceFirstChar { it.uppercase() }} : " + when (e.winner) {
                     Side.A -> "à vous (${e.pvA} contre ${e.pvB})"
                     Side.B -> "à l'adversaire (${e.pvB} contre ${e.pvA})"

@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.battle
 
 import androidx.compose.runtime.Stable
+import com.saturne.cut.domain.battle.model.StatChoice
 
 /** Actions de l'écran : l'interface ne contient aucune règle, elle transmet des intentions au ViewModel. */
 @Stable
@@ -22,5 +23,6 @@ class BattleActions(
     val onReplaySameSeed: () -> Unit = {},
     val onSelectPlayerDeck: (String) -> Unit = {},
     val onSelectOpponentDeck: (String) -> Unit = {},
+    val onChooseStat: (StatChoice) -> Unit = {},
     val onExit: () -> Unit = {},
 )

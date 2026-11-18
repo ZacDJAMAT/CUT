@@ -39,6 +39,10 @@ class BattleTestViewModel(
     private var seed: Long = Random.nextLong(1, 1_000_000)
     private var aiRandom: Random = Random(seed * 31 + 2)
     private var pending: List<PlaceCard> = emptyList()
+    /** Choix des cartes posées qui en demandent un (Choisis ton histoire), par instanceId. */
+    private var choices: Map<Int, StatChoice> = emptyMap()
+    /** Carte posée dont le choix est en attente : le dialogue est ouvert tant qu'elle n'est pas nulle. */
+    private var choiceFor: Int? = null
     private var selectedId: Int? = null
     private var errorText: String? = null
     private var isResolving = false
@@ -91,7 +95,7 @@ class BattleTestViewModel(
     private fun startGame(): BattleTurnRunner.Started =
         BattleTurnRunner.start(deck(playerDeckId).cards, deck(opponentDeckId).cards, config, seed)
 
-    private val canAct: Boolean get() = !isResolving && heldStart == null && engineState.phase == TurnPhase.PLANNING
+    private val canAct: Boolean get() = !isResolving && heldStart == null && engineState.phase == TurnPhase.PLANNING && choiceFor == null
 
     // --- Pose des cartes -------------------------------------------------------------------
 
@@ -124,6 +128,17 @@ class BattleTestViewModel(
         if (MoveValidator.validate(engineState, Side.A, TurnPlan(candidate), config) != null) return
         pending = candidate
         selectedId = null
+        // Une carte à choix (Bandersnatch) ouvre son dialogue tout de suite
+        val placed = engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def as? FilmDef
+        if (placed?.ability == MythicAbility.CHOISIS_TON_HISTOIRE) choiceFor = id
+        publish()
+    }
+
+    /** Réponse au dialogue « Choisis ton histoire » ; sans réponse (dialogue refermé), l'ATK est choisie. */
+    fun onChooseStat(choice: StatChoice) {
+        val id = choiceFor ?: return
+        choices = choices + (id to choice)
+        choiceFor = null
         publish()
     }
 
@@ -148,15 +163,23 @@ class BattleTestViewModel(
 
     fun onUndo() {
         if (!canAct || pending.isEmpty()) return
+        dropChoicesOf(pending.last().instanceId)
         pending = pending.dropLast(1)
         selectedId = null
         errorText = null
         publish()
     }
 
+    /** La pose de [id] est annulée : son choix l'est aussi. */
+    private fun dropChoicesOf(id: Int) {
+        choices = choices - id
+        if (choiceFor == id) choiceFor = null
+    }
+
     fun onUndoCard(cardId: String) {
         if (!canAct || pending.isEmpty()) return
         val id = cardId.toIntOrNull()
+        dropChoicesOf(id ?: pending.last().instanceId)
         pending = if (id != null) pending.filterNot { it.instanceId == id } else pending.dropLast(1)
         selectedId = null
         errorText = null
@@ -172,7 +195,7 @@ class BattleTestViewModel(
         selectedId = null
         publish()
         val before = engineState
-        val planA = TurnPlan(pending)
+        val planA = TurnPlan(pending, choices.filterKeys { id -> pending.any { it.instanceId == id } })
         val rnd = aiRandom
         val motion = motionEnabled
         resolveJob = viewModelScope.launch {
@@ -199,6 +222,8 @@ class BattleTestViewModel(
         // La pioche et l'énergie du nouveau tour n'apparaissent qu'après son annonce (sans animation : tout de suite)
         heldStart = if (motionEnabled && engineState.phase == TurnPhase.PLANNING) p.outcome.beforeTurnStart else null
         pending = emptyList()
+        choices = emptyMap()
+        choiceFor = null
         fullLog = fullLog + p.outcome.log
         if (p.frames.isNotEmpty()) {
             frames = p.frames
@@ -272,6 +297,8 @@ class BattleTestViewModel(
         fullLog = started.log
         heldStart = if (motionEnabled) started.opening else null
         pending = emptyList()
+        choices = emptyMap()
+        choiceFor = null
         selectedId = null
         errorText = null
         isResolving = false
@@ -309,7 +336,8 @@ class BattleTestViewModel(
             rooms = frame?.rooms ?: base.rooms,
             errorText = errorText,
             isResolving = isResolving,
-            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage) },
+            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.caption) },
+            choicePrompt = choiceFor?.let { id -> engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def?.let(::displayName) },
             endGameVisible = endGameVisible && shown == null,
             detail = detail,
             seed = seed,

@@ -1,7 +1,9 @@
 package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.engine.AuraCalculator
+import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.CampContext
+import com.saturne.cut.domain.battle.engine.MoveValidator
 import com.saturne.cut.domain.battle.fixtures.CardVisuals
 import com.saturne.cut.domain.battle.fixtures.RoomInfo
 import com.saturne.cut.domain.battle.model.*
@@ -77,6 +79,7 @@ fun toUiState(
         pendingCount = pendingInstances.size,
         log = log,
         endGame = state.outcome?.let { buildEndGame(it, rooms) },
+        seenOpponentCard = me.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } }?.let(::handFace),
     )
 }
 
@@ -129,7 +132,10 @@ internal fun roomsUi(
     val hand = state.playerA.hand.filter { card -> pending.none { it.first.instanceId == card.instanceId } }
     val camps = Camps(CampContext.of(state, Side.A), CampContext.of(state, Side.B), campWithPending(state, pending))
     return state.rooms.map {
-        roomUi(it, state.turn, config, pending.filter { p -> p.second == it.index }.map { p -> p.first }, hits, hand, camps)
+        roomUi(
+            it, state.turn, config, pending.filter { p -> p.second == it.index }.map { p -> p.first }, hits, hand, camps,
+            locked = MoveValidator.isRoomLocked(state, Side.A, it.index),
+        )
     }
 }
 
@@ -148,7 +154,7 @@ private fun campWithPending(state: BattleState, pending: List<Pair<CardInstance,
 
 private fun roomUi(
     room: RoomState, turn: Int, config: BattleConfig, pending: List<CardInstance>, hits: Map<Int, Int>, hand: List<CardInstance>,
-    camps: Camps,
+    camps: Camps, locked: Boolean,
 ): RoomUi {
     val info = RoomInfo.of(room.effect, config.roomValues)
     val mine = sideView(room, Side.A, turn, config, emptyList(), hits, camps.mine)
@@ -170,6 +176,7 @@ private fun roomUi(
         previewPv = preview?.pv, previewAtk = preview?.atk,
         handBonuses = if (room.revealed) handBonuses(room.effect, hand, config) else emptyList(),
         synergyHints = synergyHints(room, turn, config, pending, hand),
+        locked = locked,
     )
 }
 
@@ -240,7 +247,10 @@ private fun sideView(
                 val active = effect != RoomEffect.SILENT_FILM
                 personFace(s.card, status, multiplier, active)
             }
-            is FilmDef -> {
+            is FilmDef -> if (side == Side.B && PlayerView.isCassetteHidden(turn, s)) {
+                // Cassette retrouvée adverse : ni identité ni stats, et elle ne compte pas dans les totaux affichés
+                hiddenFace(s.card, status)
+            } else {
                 val remaining = if (s.flopped) 0 else (pv[i] - s.damage).coerceAtLeast(0)
                 totalAtk += atk[i]
                 totalPv += remaining
@@ -257,6 +267,12 @@ private fun sideView(
     }
     return SideView(faces, totalAtk, totalPv)
 }
+
+/** Face d'une carte adverse cachée : seul le coût est connu. */
+private fun hiddenFace(card: CardInstance, status: CardStatus): CardFaceUi = CardFaceUi(
+    id = card.instanceId.toString(), title = "Carte cachée", posterPath = null, cost = card.def.cost, kind = CardKind.MOVIE,
+    rarity = CardRarity.COMMON, atk = 0, pv = 0, pvMax = 0, status = status, hidden = true,
+)
 
 /**
  * Autocollants d'un film ou d'une série du plateau : un popcorn par partenaire de saga compté par le moteur, puis une étoile par acteur
@@ -426,7 +442,19 @@ private fun sagaDetail(def: FilmDef, partners: List<FilmDef>, deckPartners: List
  * Fiche d'une carte : en main, posée (en attente ou résolue), de l'un ou l'autre camp. null si la carte est inconnue.
  * ATK = base + bonus, PV = max − dégâts, multiplicateurs détaillés personne par personne.
  */
-fun cardDetail(state: BattleState, config: BattleConfig, plan: TurnPlan, instanceId: Int): CardDetailUi? =
+fun cardDetail(state: BattleState, config: BattleConfig, plan: TurnPlan, instanceId: Int): CardDetailUi? {
+    // Cassette retrouvée adverse : la fiche ne révèle rien
+    val hidden = state.rooms.flatMap { it.seatsB }.firstOrNull { it.card.instanceId == instanceId && PlayerView.isCassetteHidden(state.turn, it) }
+    if (hidden != null) {
+        return CardDetailUi(
+            hiddenFace(hidden.card, if (hidden.flopped) CardStatus.FLOP else CardStatus.ALIVE), null, atkBase = 0, atkBonus = 0,
+            bonusLines = listOf("Carte cachée : son identité et ses stats se révèlent à la fin du tour ${PlayerView.CASSETTE_HIDDEN_UNTIL_TURN}."),
+        )
+    }
+    return cardDetailVisible(state, config, plan, instanceId)
+}
+
+private fun cardDetailVisible(state: BattleState, config: BattleConfig, plan: TurnPlan, instanceId: Int): CardDetailUi? =
     detailOf(state, config, plan, instanceId)?.copy(
         location = selfLocation(state, plan, instanceId),
         mythic = mythicDetail(state, instanceId),
@@ -452,7 +480,9 @@ private fun detailOf(state: BattleState, config: BattleConfig, plan: TurnPlan, i
     for (room in state.rooms) for (side in Side.entries) {
         if (room.seats(side).any { it.card.instanceId == instanceId }) return seatedDetail(state, config, plan, room, side, emptyList(), instanceId)
     }
-    val inHand = state.playerA.hand.firstOrNull { it.instanceId == instanceId } ?: return null
+    // Carte de la main adverse révélée par Premiers mots
+    val seen = state.playerA.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } }
+    val inHand = state.playerA.hand.firstOrNull { it.instanceId == instanceId } ?: seen?.takeIf { it.instanceId == instanceId } ?: return null
     return handDetail(inHand, state, plan, config)
 }
 

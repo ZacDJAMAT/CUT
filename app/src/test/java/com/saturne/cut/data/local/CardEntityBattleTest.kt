@@ -25,7 +25,7 @@ class CardEntityBattleTest {
 
     @Test fun movieBecomesFilmWithStoredStats() {
         val def = entity(MediaTypeCode.MOVIE).toBattleDef() as FilmDef
-        assertEquals(FilmDef("c7", "Titre", CardRarity.RARE, 2, CardKind.MOVIE, 5, 11), def)
+        assertEquals(FilmDef("c7", "Titre", CardRarity.RARE, 2, CardKind.MOVIE, 5, 11, releaseYear = 1999), def)
     }
 
     @Test fun tvBecomesSeries() {
@@ -57,7 +57,10 @@ class CardEntityBattleTest {
         assertEquals(setOf("c3", "c12"), person.castingLinks)
         assertEquals(emptySet<String>(), (entity(MediaTypeCode.PERSON).toBattleDef() as PersonDef).castingLinks)
         // Sans effet pour un film ou une série.
-        assertEquals(FilmDef("c7", "Titre", CardRarity.RARE, 2, CardKind.MOVIE, 5, 11), entity(MediaTypeCode.MOVIE).toBattleDef(castingWorkIds = listOf(3)))
+        assertEquals(
+            FilmDef("c7", "Titre", CardRarity.RARE, 2, CardKind.MOVIE, 5, 11, releaseYear = 1999),
+            entity(MediaTypeCode.MOVIE).toBattleDef(castingWorkIds = listOf(3)),
+        )
     }
 
     @Test fun filmKeepsItsSagaId() {

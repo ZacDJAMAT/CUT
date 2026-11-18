@@ -70,6 +70,27 @@ class MythicUiTest {
         assertEquals(listOf(12), after.rooms[1].seatsB.map { it.card.instanceId })
     }
 
+    /** Le rejeu applique les faits du moteur (poses, jetons, déplacements, modificateurs, dégâts, flops) et retombe sur son état final. */
+    @Test fun replayMatchesTheEngineOnGamesBetweenAllMythicDecks() {
+        val cfg = com.saturne.cut.domain.battle.fixtures.RealBattleConfig.WITH_ROOMS
+        val ai = com.saturne.cut.domain.battle.ai.GreedyAi()
+        fun seats(s: BattleState) = s.rooms.map { r ->
+            listOf(r.seatsA, r.seatsB).map { l -> l.map { listOf(it.card.instanceId, it.damage, it.flopped, it.atkMod, it.pvMod) } }
+        }
+        val decks = com.saturne.cut.domain.battle.fixtures.MythicTestDecks.all
+        for (a in decks) for (b in decks) for (seed in 1L..3L) {
+            var state = BattleTurnRunner.start(a.cards, b.cards, cfg, seed).state
+            val rnd = kotlin.random.Random(seed)
+            while (state.phase == TurnPhase.PLANNING) {
+                val planA = ai.plan(com.saturne.cut.domain.battle.ai.PlayerView.of(state, Side.A, cfg), rnd)
+                val done = BattleTurnRunner.resolve(state, planA, ai, rnd, cfg) as BattleTurnRunner.TurnOutcome.Done
+                assertEquals("${a.id}/${b.id} graine $seed tour ${state.turn}", seats(done.state), seats(CombatSequenceBuilder.apply(state, done.events)))
+                CombatSequenceBuilder.build(state, done.events, cfg)
+                state = done.state
+            }
+        }
+    }
+
     // --- Salles fermées, cartes cachées --------------------------------------------------------
 
     @Test fun lockedRoom_isFlaggedForThePlayerOnly() {

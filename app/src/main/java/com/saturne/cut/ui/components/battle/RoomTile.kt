@@ -720,7 +720,7 @@ private fun DrawScope.drawCarpetRoll(left: Float, width: Float, centerY: Float, 
 }
 
 /** Secousse d'une stèle refusée : légère rotation qui s'amortit, en degrés. */
-private val RejectShakeDegrees = floatArrayOf(-1.5f, 1.5f, -1f, 1f, -0.5f, 0.5f, 0f)
+internal val RejectShakeDegrees = floatArrayOf(-1.5f, 1.5f, -1f, 1f, -0.5f, 0.5f, 0f)
 
 /** Tons de la dorure : reflet clair et creux sombre, déclinés de l'or de la salle. */
 private val GildLight = Color(0xFFF3DB94)

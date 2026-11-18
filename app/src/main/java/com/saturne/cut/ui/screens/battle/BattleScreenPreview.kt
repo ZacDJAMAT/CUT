@@ -120,6 +120,12 @@ private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : erreur de pose")
 @Composable private fun ErrorPreview() = Screen(previewAct1().copy(errorText = "Salle pleine"))
 
+/** Aucune carte jouable (énergie à zéro) : le bouton ACTION ! secoue et envoie son onde bleue. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : aucune carte jouable (ACTION ! attire l'œil)")
+@Composable private fun NoPlayableCardPreview() = Screen(
+    battle(turn = 3, rooms = listOf(room(0, RoomEffect.NEUTRAL), room(1, RoomEffect.NEUTRAL), room(2, RoomEffect.NEUTRAL)), hand = hand(6 to "hulk", 7 to "batman-robin"), energy = 0),
+)
+
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 640, uiMode = NIGHT, name = "Écran : combat TIGHT 360×640")
 @Composable private fun TightPreview() = Screen(previewCombat())
 

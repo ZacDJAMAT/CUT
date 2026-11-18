@@ -44,8 +44,10 @@ object CardStatsFormula {
         return FilmStats(atk, pv)
     }
 
-    private fun personBonus(table: List<Int>, cost: Int, u: Double, extra: Double, c: FormulaConfig): Int =
-        (table[cost] * (c.statScale / 10.0) * extra * variationFactor(u, c)).roundToInt().coerceAtLeast(1)
+    private fun personBonus(table: List<Int>, cost: Int, u: Double, extra: Double, c: FormulaConfig): Int {
+        val factor = (1 - c.personVariation) + 2 * c.personVariation * u
+        return (table[cost] * (c.statScale / 10.0) * extra * factor).roundToInt().coerceAtLeast(1)
+    }
 
     /** Bonus d'ATK d'un acteur. */
     fun actorBonus(cost: Int, u: Double, c: FormulaConfig = FormulaConfig()): Int =

@@ -9,7 +9,7 @@ import kotlin.random.Random
 /**
  * Recherche en grille des réglages de la formule (étape 3 du plan d'équilibrage, journal du 2026-11-17).
  * Objectifs (calcul-stats.md, « Objectifs mesurables ») : tank contre canon de verre à 50 %, haut contre bas de bande
- * entre 55 et 65 % (65 % maximum, décision du 2026-11-17), acteurs contre réalisateurs à 50 %, 4 contre 6 personnes proche de 50 %.
+ * entre 55 et 70 % (70 % maximum, révisé de 65 % le 2026-11-18 pour des bonus de personnes plus variés), acteurs contre réalisateurs à 50 %, 4 contre 6 personnes proche de 50 %.
  */
 class BalanceTuning(private val rows: List<BalanceRow>, private val ai: BattleAi, private val pairs: Int, private val seeds: Int) {
     /** Mesures d'un réglage, en taux de victoire du premier deck nommé. */
@@ -101,7 +101,7 @@ class BalanceTuning(private val rows: List<BalanceRow>, private val ai: BattleAi
     }
 
     companion object {
-        const val BAND_MAX = 0.65
+        const val BAND_MAX = 0.70
         const val BAND_MIN = 0.55
         const val MAX_NUMBER = 99
     }

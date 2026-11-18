@@ -3,7 +3,7 @@ package com.saturne.cut.domain.battle.stats
 /**
  * Paramètres de la formule de stats. CineClap/03-stats/calcul-stats.md.
  * Les défauts sont le réglage issu de la simulation d'équilibrage du 2026-11-18 (calcul-stats.md v0.4, [PROVISOIRE]) :
- * tank et canon de verre à égalité, deck du haut de bande sous 65 % contre le bas de bande, acteurs et réalisateurs à égalité.
+ * tank et canon de verre à égalité, deck du haut de bande sous 70 % contre le bas de bande (65 % avant la v0.5), acteurs et réalisateurs à égalité.
  * Source unique de la formule : les outils d'équilibrage et le générateur de stats l'utilisent directement.
  * Les listes indexées par coût ont l'index 0 inutilisé, pour que `liste[coût]` se lise directement.
  */
@@ -14,6 +14,8 @@ data class FormulaConfig(
     val efficiency: Double = 0.4,
     /** Variation de +-6 % de la valeur selon la position dans la bande de notoriété (15 % avant le 2026-11-18). */
     val variation: Double = 0.06,
+    /** Variation des bonus de personne selon la position dans la bande (+-20 % : à 6 % les acteurs d'un même coût sortaient tous identiques). */
+    val personVariation: Double = 0.20,
     /** Bornes de notoriété des coûts 1 à 5 (section 1). */
     val bandBounds: List<Double> = listOf(0.0, 28.75, 72.5, 92.5, 98.75, 100.0),
     /** Combats subis P selon le coût (section 2). */
@@ -35,7 +37,7 @@ data class FormulaConfig(
     /** Multiplicateur de valeur par coût : coût 1 x1,3 et coût 5 x0,85 (1,0 à l'origine). */
     val costValueScale: List<Double> = listOf(1.0, 1.3, 1.0, 1.0, 1.0, 0.85),
     /** Version écrite en base avec les stats (`stats_version`) : à incrémenter à chaque changement de formule ou de réglage. 2 : stats des mythiques (2026-11-18). */
-    val statsVersion: Int = 2,
+    val statsVersion: Int = 3,
     /**
      * Surcoût d'une mythique : elle coûte le coût de son équivalent non mythique + 1 (décision du 2026-11-18, calcul-stats.md section 6),
      * mais garde les stats de cet équivalent ; sa capacité paiera le +1 (pas encore implémentée).

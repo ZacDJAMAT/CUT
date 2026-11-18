@@ -7,7 +7,13 @@ enum class Side {
 }
 
 /** Carte posée sur un siège. Les dégâts sont persistants ; [flopped] est définitif. */
-data class SeatedCard(val card: CardInstance, val damage: Int = 0, val flopped: Boolean = false)
+data class SeatedCard(
+    val card: CardInstance,
+    val damage: Int = 0,
+    val flopped: Boolean = false,
+    /** Tour de la pose (0 pour une carte posée hors partie, par exemple dans l'interface). */
+    val placedTurn: Int = 0,
+)
 
 data class RoomState(
     val index: Int,

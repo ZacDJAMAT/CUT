@@ -94,7 +94,7 @@ object BattleEngine {
             spent += card.def.cost
             val room = rooms[p.roomIndex]
             val seat = room.seats(side).size
-            rooms = rooms.toMutableList().also { it[p.roomIndex] = room.withSeats(side, room.seats(side) + SeatedCard(card)) }
+            rooms = rooms.toMutableList().also { it[p.roomIndex] = room.withSeats(side, room.seats(side) + SeatedCard(card, placedTurn = state.turn)) }
             sink.emitLazy { CardPlaced(side, card.instanceId, p.roomIndex, seat) }
         }
         val placed = plan.placements.mapTo(HashSet()) { it.instanceId }

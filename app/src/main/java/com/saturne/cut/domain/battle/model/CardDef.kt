@@ -30,6 +30,8 @@ data class FilmDef(
     val pv: Int,
     val sagaId: Int? = null,
     val sagaName: String? = null,
+    /** Capacité d'une carte mythique ; nulle pour les autres. */
+    val ability: MythicAbility? = null,
 ) : CardDef {
     init {
         require(!kind.isPerson) { "FilmDef doit être un film ou une série : $kind" }

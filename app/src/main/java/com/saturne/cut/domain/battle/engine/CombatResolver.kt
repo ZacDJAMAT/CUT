@@ -58,9 +58,10 @@ internal object CombatResolver {
         return total
     }
 
-    private fun attack(
+    /** Répartit [totalAtk] sur les cibles vivantes de [defenders] ; [source] : carte dont la capacité inflige les dégâts (null : combat). */
+    fun attack(
         roomIndex: Int, attacker: Side, totalAtk: Int, defenders: List<SeatedCard>, defPv: IntArray,
-        cap: Int, share: IntArray, sink: EventSink,
+        cap: Int, share: IntArray, sink: EventSink, source: Int? = null,
     ): List<SeatedCard> {
         if (totalAtk <= 0) return defenders
         var targets = 0
@@ -79,7 +80,7 @@ internal object CombatResolver {
             val remaining = (defPv[i] - s.damage).coerceAtLeast(0)
             val applied = minOf(incoming, cap, remaining)
             if (incoming > 0) {
-                sink.emitLazy { DamageDealt(roomIndex, attacker, s.card.instanceId, applied, incoming - applied) }
+                sink.emitLazy { DamageDealt(roomIndex, attacker, s.card.instanceId, applied, incoming - applied, source) }
             }
             result += s.copy(damage = s.damage + applied)
         }

@@ -22,7 +22,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun creation_ouvreLeTour1_avecDesDecksReels_unePartieUnique() {
-        val ui = BattleTestViewModel().uiState.value
+        val ui = BattleTestViewModel(decks = RealDecks.all).uiState.value
         assertEquals(1, ui.turn)
         assertEquals(3, ui.rooms.size)
         assertTrue(ui.hand.isNotEmpty())
@@ -34,7 +34,7 @@ class BattleTestViewModelTest {
     /** Le sélecteur de deck montre pour chaque deck sa description, ses totaux et ses 12 cartes. */
     @Test
     fun lesDecksProposesDecriventLeurStyleEtLeursDouzeCartes() {
-        val ui = BattleTestViewModel().uiState.value
+        val ui = BattleTestViewModel(decks = RealDecks.all).uiState.value
         assertEquals(5, ui.decks.size)
         for (deck in ui.decks) {
             assertTrue(deck.name, deck.description.isNotBlank())
@@ -46,7 +46,7 @@ class BattleTestViewModelTest {
     /** L'IA ne joue jamais le deck du joueur, quel que soit le deck choisi, et elle les tire tous les autres au hasard. */
     @Test
     fun l_adversaireEstUnDeckAuHasardJamaisCeluiDuJoueur() {
-        val vm = BattleTestViewModel()
+        val vm = BattleTestViewModel(decks = RealDecks.all)
         val all = RealDecks.all.map { it.id }
         for (player in all) {
             vm.onSelectPlayerDeck(player)

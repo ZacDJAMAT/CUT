@@ -108,8 +108,8 @@ object BattleEngine {
         val share = IntArray(n)
         val rooms = state.rooms.map { room0 ->
             val effect = room0.activeEffect
-            AuraCalculator.compute(room0.seatsA, effect, state.turn, config, atkA, pvA)
-            AuraCalculator.compute(room0.seatsB, effect, state.turn, config, atkB, pvB)
+            AuraCalculator.compute(room0.seatsA, effect, state.turn, config, atkA, pvA, opponents = room0.seatsB)
+            AuraCalculator.compute(room0.seatsB, effect, state.turn, config, atkB, pvB, opponents = room0.seatsA)
             // Contrôle de flop après recalcul des auras ; les flops sortent du combat.
             val a = FlopControl.apply(room0.index, Side.A, room0.seatsA, pvA, sink)
             val b = FlopControl.apply(room0.index, Side.B, room0.seatsB, pvB, sink)

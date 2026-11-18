@@ -19,7 +19,7 @@ object CaptureResolver {
             var pvA = 0; var pvB = 0; var bonusA = 0; var bonusB = 0
             for (side in Side.entries) {
                 val seats = room.seats(side)
-                AuraCalculator.compute(seats, room.activeEffect, state.turn, config, atk, pv, dir)
+                AuraCalculator.compute(seats, room.activeEffect, state.turn, config, atk, pv, dir, room.seats(side.opponent))
                 var total = 0
                 var bonus = 0
                 for (i in seats.indices) {

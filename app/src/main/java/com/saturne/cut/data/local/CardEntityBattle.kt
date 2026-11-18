@@ -2,12 +2,56 @@ package com.saturne.cut.data.local
 
 import com.saturne.cut.domain.battle.model.CardDef
 import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.domain.battle.model.PersonDef
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 
 /** Identifiant de combat d'une carte de la base : `c<id de la base>`. */
 fun battleId(cardId: Int): String = "c$cardId"
+
+/** Capacité de chaque mythique, par id de la base (CineClap/02-regles/mythiques.md). */
+private val MYTHIC_ABILITIES: Map<Int, MythicAbility> = mapOf(
+    20402 to MythicAbility.PORTE_FERMEE,
+    20403 to MythicAbility.PETIT_BUDGET,
+    20404 to MythicAbility.INFILTRATION,
+    20405 to MythicAbility.PERFORMANCE_CAPTUREE,
+    20406 to MythicAbility.DEUX_ACTEURS_UN_ROLE,
+    20407 to MythicAbility.PRODUITS_DERIVES,
+    20408 to MythicAbility.TEMPS_FIGE,
+    20409 to MythicAbility.VAGUE_3D,
+    20410 to MythicAbility.CAP_DU_MILLIARD,
+    20411 to MythicAbility.SCENE_POST_GENERIQUE,
+    20412 to MythicAbility.TROIS_DIMENSIONS,
+    20413 to MythicAbility.FIN_DU_STOP_MOTION,
+    20414 to MythicAbility.SORTIE_ESTIVALE,
+    20415 to MythicAbility.RACCORD_INVISIBLE,
+    20416 to MythicAbility.ILS_GRANDISSENT,
+    20417 to MythicAbility.SACRE,
+    20418 to MythicAbility.SEPT_NAINS,
+    20419 to MythicAbility.TRUCAGE,
+    20420 to MythicAbility.SANS_PELLICULE,
+    20421 to MythicAbility.CHOISIS_TON_HISTOIRE,
+    20422 to MythicAbility.CASSETTE_RETROUVEE,
+    20423 to MythicAbility.SANS_TRUCAGE,
+    20424 to MythicAbility.RECETTE_DU_JOUR,
+    20425 to MythicAbility.IMAGE_PAR_IMAGE,
+    20426 to MythicAbility.FLOP_CULTE,
+    20427 to MythicAbility.PREMIERS_MOTS,
+    20428 to MythicAbility.RATTRAPAGE,
+    20429 to MythicAbility.DIRECT_PLANETAIRE,
+    20430 to MythicAbility.JEU_MORTEL,
+    20431 to MythicAbility.SATIRE,
+    20432 to MythicAbility.SALAIRE_EGAL,
+    20433 to MythicAbility.DETRONER_LES_RESEAUX,
+    20434 to MythicAbility.VISION_DAUTEUR,
+    20435 to MythicAbility.TOUT_D_UN_COUP,
+    20436 to MythicAbility.CHAQUE_SECONDE_COMPTE,
+    20437 to MythicAbility.PRIME_TIME,
+    20438 to MythicAbility.PUBLIC_EN_DIRECT,
+    20439 to MythicAbility.SAISON_EVENEMENT,
+    20440 to MythicAbility.CLIFFHANGER,
+)
 
 /**
  * Définition de combat d'une carte de la base, lue dans les stats précalculées (CineClap/03-stats/calcul-stats.md).
@@ -28,6 +72,9 @@ fun CardEntity.toBattleDef(personRole: CardKind? = null, castingWorkIds: Collect
         PersonDef(defId, title, rarity, cardCost, role, bonus, castingWorkIds.mapTo(HashSet()) { battleId(it) })
     } else {
         val kind = if (mediaType == MediaTypeCode.MOVIE) CardKind.MOVIE else CardKind.SERIES
-        FilmDef(defId, title, rarity, cardCost, kind, atk ?: return null, pv ?: return null, sagaId, sagaName)
+        FilmDef(
+            defId, title, rarity, cardCost, kind, atk ?: return null, pv ?: return null, sagaId, sagaName,
+            MYTHIC_ABILITIES[id], mythicTitle, mythicDescription,
+        )
     }
 }

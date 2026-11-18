@@ -8,6 +8,8 @@ import com.saturne.cut.domain.battle.Kit.seat
 import com.saturne.cut.domain.battle.engine.AuraCalculator
 import com.saturne.cut.domain.battle.engine.ListSink
 import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.model.CardKind
+import com.saturne.cut.domain.model.CardRarity
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -75,5 +77,94 @@ class AuraCalculatorTest {
         Kit.resolve(s, planA = Kit.plan(1 to 0), sink = sink)
         val a = sink.events.filterIsInstance<AuraComputed>().single { it.instanceId == 0 }
         assertEquals(2 + 2 * 2, a.atk)
+    }
+
+    // Capacités mythiques de palier 1 (CineClap/02-regles/mythiques.md)
+
+    private fun myth(id: String, atk: Int, pv: Int, ability: MythicAbility, rarity: CardRarity = CardRarity.COMMON) =
+        FilmDef(id, id, rarity, 1, CardKind.MOVIE, atk, pv, null, null, ability)
+
+    private fun ally(id: String, rarity: CardRarity = CardRarity.COMMON) = film(id, 1, 1, rarity = rarity)
+
+    @Test fun primeTime_onlyOnTurnsFiveAndSix() {
+        val s = listOf(seat(0, myth("P", 2, 10, MythicAbility.PRIME_TIME)))
+        aura(s, turn = 4); assertEquals(2, atk[0])
+        aura(s, turn = 5); assertEquals(8, atk[0])
+        aura(s, turn = 6); assertEquals(8, atk[0])
+    }
+
+    @Test fun performanceCapturee_doublesActorBonusCappedAtThree() {
+        val a = actor("A2", 2, 2)
+        aura(listOf(seat(0, myth("D", 4, 10, MythicAbility.PERFORMANCE_CAPTUREE)), seat(1, a)), turn = 3)
+        assertEquals(4 + 2 * 2, atk[0])
+        aura(listOf(seat(0, myth("D", 4, 10, MythicAbility.PERFORMANCE_CAPTUREE)), seat(1, actor("A3", 2, 2, setOf("D")))), turn = 3)
+        assertEquals(4 + 2 * 3, atk[0])
+    }
+
+    @Test fun sacre_addsOneToDirectorMultiplier() {
+        val r = director("R", 3)
+        aura(listOf(seat(0, myth("D", 4, 10, MythicAbility.SACRE)), seat(1, r)), turn = 3)
+        assertEquals(10 + 3 * 2, pv[0])
+        aura(listOf(seat(0, film("F", 4, 10)), seat(1, r)), turn = 3)
+        assertEquals(10 + 3, pv[0])
+    }
+
+    @Test fun deuxActeursUnRole_actorsAlsoGivePv() {
+        aura(listOf(seat(0, myth("P", 4, 10, MythicAbility.DEUX_ACTEURS_UN_ROLE)), seat(1, actor("A", 2))), turn = 3)
+        assertEquals(10 + 2, pv[0]); assertEquals(4 + 2, atk[0])
+        aura(listOf(seat(0, film("F", 4, 10)), seat(1, actor("A", 2))), turn = 3)
+        assertEquals(10, pv[0])
+    }
+
+    @Test fun visionDauteur_directorsAlsoGiveAtk() {
+        aura(listOf(seat(0, myth("T", 4, 10, MythicAbility.VISION_DAUTEUR)), seat(1, director("R", 2))), turn = 3)
+        assertEquals(4 + 2, atk[0])
+        aura(listOf(seat(0, film("F", 4, 10)), seat(1, director("R", 2))), turn = 3)
+        assertEquals(4, atk[0])
+    }
+
+    @Test fun visionDauteur_flopSourceGivesNothing() {
+        aura(listOf(seat(0, film("F", 4, 10)), seat(1, director("R", 2)), seat(2, myth("T", 4, 10, MythicAbility.VISION_DAUTEUR), flopped = true)), turn = 3)
+        assertEquals(4, atk[0])
+    }
+
+    @Test fun saltonSea_plusThreePvAndNoPersonBonus() {
+        aura(listOf(seat(0, myth("S", 4, 10, MythicAbility.SANS_TRUCAGE)), seat(1, actor("A", 2)), seat(2, director("R", 2))), turn = 3)
+        assertEquals(4, atk[0]); assertEquals(10 + 6, pv[0])
+    }
+
+    @Test fun septNains_oneAtkPerOtherAllyCappedAtThree() {
+        val big = IntArray(6); val bigPv = IntArray(6)
+        val seats = listOf(seat(0, myth("B", 4, 10, MythicAbility.SEPT_NAINS))) + (1..4).map { seat(it, ally("X$it")) }
+        AuraCalculator.compute(seats, RoomEffect.NEUTRAL, 3, Kit.config, big, bigPv)
+        assertEquals(4 + 2 * 3, big[0])
+        aura(listOf(seat(0, myth("B", 4, 10, MythicAbility.SEPT_NAINS)), seat(1, ally("X"))), turn = 3)
+        assertEquals(4 + 2, atk[0])
+    }
+
+    @Test fun petitBudget_twoAtkPerAllyCommonOrRareOnly() {
+        val seats = listOf(
+            seat(0, myth("P", 4, 10, MythicAbility.PETIT_BUDGET)),
+            seat(1, ally("C", CardRarity.COMMON)),
+            seat(2, ally("R", CardRarity.RARE)),
+            seat(3, ally("E", CardRarity.EPIC)),
+        )
+        aura(seats, turn = 3)
+        assertEquals(4 + 3 * 2, atk[0])
+    }
+
+    @Test fun publicEnDirect_onePvPerOpposingCardCappedAtThree() {
+        val opp = listOf(seat(0, film("o1", 1, 1)), seat(1, film("o2", 1, 1)), seat(2, film("o3", 1, 1), flopped = true), seat(3, film("o4", 1, 1)))
+        AuraCalculator.compute(listOf(seat(0, myth("L", 4, 10, MythicAbility.PUBLIC_EN_DIRECT))), RoomEffect.NEUTRAL, 3, Kit.config, atk, pv, opponents = opp)
+        assertEquals(10 + 2 * 3, pv[0])
+        AuraCalculator.compute(listOf(seat(0, myth("L", 4, 10, MythicAbility.PUBLIC_EN_DIRECT))), RoomEffect.NEUTRAL, 3, Kit.config, atk, pv, opponents = opp.take(2))
+        assertEquals(10 + 2 * 2, pv[0])
+    }
+
+    @Test fun capDuMilliard_threeAtkWhileCampPvAbove20() {
+        aura(listOf(seat(0, myth("T", 4, 10, MythicAbility.CAP_DU_MILLIARD)), seat(1, film("F", 2, 15))), turn = 3)
+        assertEquals(4 + 6, atk[0])
+        aura(listOf(seat(0, myth("T", 4, 10, MythicAbility.CAP_DU_MILLIARD)), seat(1, film("F", 2, 15), damage = 6)), turn = 3)
+        assertEquals(4, atk[0])
     }
 }

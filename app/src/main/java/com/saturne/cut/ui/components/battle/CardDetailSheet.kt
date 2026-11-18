@@ -80,6 +80,7 @@ fun CardDetailContent(detail: CardDetailUi, modifier: Modifier = Modifier) {
             }
         }
         Spacer(Modifier.height(14.dp))
+        detail.mythic?.let { m -> Section("Mythe") { MythicPanel(m) } }
         detail.saga?.let { saga -> Section("Saga") { SagaPanel(saga, c.rarity, c.kind) } }
         if (detail.castingLinks.isNotEmpty()) Section("Casting") {
             detail.castingLinks.forEach { CastingRow(it, c.rarity, c.kind) }
@@ -108,6 +109,18 @@ private fun RarityPill(rarity: CardRarity) {
             .border(1.dp, palette.background, RoundedCornerShape(50))
             .padding(horizontal = 10.dp, vertical = 4.dp),
     )
+}
+
+/** Mythe (titre et description historique) puis capacité, en deux blocs lisibles. */
+@Composable
+private fun MythicPanel(m: MythicDetailUi) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        m.title?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = BattleColors.OnDark) }
+        m.description?.let { Text(it, fontSize = 14.sp, color = BattleColors.OnDarkMuted) }
+        Spacer(Modifier.height(4.dp))
+        Text("Capacité : ${m.abilityName}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = BattleColors.OnDark)
+        Text(m.abilityText, fontSize = 14.sp, color = BattleColors.OnDark)
+    }
 }
 
 /** Saga d'un film : son nom, puis les autres films de la saga présents dans la partie (leur état se voit sur leur badge). */

@@ -7,6 +7,7 @@ import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardDetailUi
+import com.saturne.cut.ui.components.battle.MythicDetailUi
 import com.saturne.cut.ui.components.battle.CastingLinkUi
 import com.saturne.cut.ui.components.battle.LinkBadgeUi
 import com.saturne.cut.ui.components.battle.CardFaceUi
@@ -203,7 +204,7 @@ private fun sideView(
     val atk = IntArray(seats.size)
     val pv = IntArray(seats.size)
     val effect = room.activeEffect
-    AuraCalculator.compute(seats, effect, turn, config, atk, pv)
+    AuraCalculator.compute(seats, effect, turn, config, atk, pv, opponents = room.seats(side.opponent))
     val livingFilms = seats.mapNotNull { s -> (s.card.def as? FilmDef)?.takeIf { !s.flopped } }
     var totalAtk = 0
     var totalPv = 0
@@ -408,7 +409,19 @@ private fun sagaDetail(def: FilmDef, partners: List<FilmDef>, deckPartners: List
  * ATK = base + bonus, PV = max − dégâts, multiplicateurs détaillés personne par personne.
  */
 fun cardDetail(state: BattleState, config: BattleConfig, plan: TurnPlan, instanceId: Int): CardDetailUi? =
-    detailOf(state, config, plan, instanceId)?.copy(location = selfLocation(state, plan, instanceId))
+    detailOf(state, config, plan, instanceId)?.copy(
+        location = selfLocation(state, plan, instanceId),
+        mythic = mythicDetail(state, instanceId),
+    )
+
+/** Mythe et capacité d'une carte mythique (sur le plateau, en main ou en attente de pose) ; nul pour les autres. */
+private fun mythicDetail(state: BattleState, instanceId: Int): MythicDetailUi? {
+    val card = state.rooms.flatMap { it.seatsA + it.seatsB }.map { it.card }.firstOrNull { it.instanceId == instanceId }
+        ?: (state.playerA.hand + state.playerB.hand).firstOrNull { it.instanceId == instanceId }
+    val def = card?.def as? FilmDef ?: return null
+    val ability = def.ability ?: return null
+    return MythicDetailUi(def.mythicTitle, def.mythicDescription, ability.label, ability.text)
+}
 
 private fun detailOf(state: BattleState, config: BattleConfig, plan: TurnPlan, instanceId: Int): CardDetailUi? {
     val pendingRoom = plan.placements.firstOrNull { it.instanceId == instanceId }?.roomIndex
@@ -458,7 +471,7 @@ private fun seatedDetail(
     val face = sideView(room, side, turn, config, extra, emptyMap()).faces[idx]
     val atk = IntArray(seats.size)
     val pv = IntArray(seats.size)
-    AuraCalculator.compute(seats, effect, turn, config, atk, pv)
+    AuraCalculator.compute(seats, effect, turn, config, atk, pv, opponents = room.seats(side.opponent))
     val info = RoomInfo.of(room.effect, config.roomValues)
     val year = CardVisuals.find(def.id)?.releaseYear
     val silent = effect == RoomEffect.SILENT_FILM

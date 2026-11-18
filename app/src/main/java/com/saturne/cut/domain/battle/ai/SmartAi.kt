@@ -126,10 +126,10 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
             val mine = room.seats(side)
             val theirs = room.seats(side.opponent)
             val effect = room.activeEffect
-            val myAtk = liveAtk(mine, effect, turn, cfg, atk, pv)
-            val theirAtk = liveAtk(theirs, effect, turn, cfg, atk, pv)
-            val myPv = finalPv(mine, effect, cfg, atk, pv)
-            val theirPv = finalPv(theirs, effect, cfg, atk, pv)
+            val myAtk = liveAtk(mine, theirs, effect, turn, cfg, atk, pv)
+            val theirAtk = liveAtk(theirs, mine, effect, turn, cfg, atk, pv)
+            val myPv = finalPv(mine, theirs, effect, cfg, atk, pv)
+            val theirPv = finalPv(theirs, mine, effect, cfg, atk, pv)
             val fight = if (effect == RoomEffect.DRIVE_IN) 0.0 else remainingCombats * config.damageEfficiency
             val myEnd = (myPv - fight * theirAtk).coerceAtLeast(0.0)
             val theirEnd = (theirPv - fight * myAtk).coerceAtLeast(0.0)
@@ -146,16 +146,20 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
     }
 
     /** ATK totale des films vivants au tour [turn]. */
-    private fun liveAtk(seats: List<SeatedCard>, effect: RoomEffect, turn: Int, cfg: BattleConfig, atk: IntArray, pv: IntArray): Double {
-        AuraCalculator.compute(seats, effect, turn, cfg, atk, pv)
+    private fun liveAtk(
+        seats: List<SeatedCard>, opponents: List<SeatedCard>, effect: RoomEffect, turn: Int, cfg: BattleConfig, atk: IntArray, pv: IntArray,
+    ): Double {
+        AuraCalculator.compute(seats, effect, turn, cfg, atk, pv, opponents = opponents)
         var total = 0
         for (i in seats.indices) if (!seats[i].flopped && pv[i] - seats[i].damage > 0) total += atk[i]
         return total.toDouble()
     }
 
     /** PV restants des films vivants avec les auras du dernier tour (celles qui comptent pour la capture). */
-    private fun finalPv(seats: List<SeatedCard>, effect: RoomEffect, cfg: BattleConfig, atk: IntArray, pv: IntArray): Double {
-        AuraCalculator.compute(seats, effect, cfg.turns, cfg, atk, pv)
+    private fun finalPv(
+        seats: List<SeatedCard>, opponents: List<SeatedCard>, effect: RoomEffect, cfg: BattleConfig, atk: IntArray, pv: IntArray,
+    ): Double {
+        AuraCalculator.compute(seats, effect, cfg.turns, cfg, atk, pv, opponents = opponents)
         var total = 0
         for (i in seats.indices) if (!seats[i].flopped) total += (pv[i] - seats[i].damage).coerceAtLeast(0)
         return total.toDouble()

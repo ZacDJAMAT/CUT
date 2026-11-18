@@ -7,6 +7,7 @@ import com.saturne.cut.domain.battle.engine.MoveValidator
 import com.saturne.cut.domain.battle.fixtures.CardVisuals
 import com.saturne.cut.domain.battle.fixtures.NamedDeck
 import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
+import com.saturne.cut.domain.battle.fixtures.MythicTestDecks
 import com.saturne.cut.domain.battle.fixtures.RealDecks
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
@@ -28,7 +29,7 @@ import kotlin.random.Random
  */
 class BattleTestViewModel(
     private val config: BattleConfig = RealBattleConfig.WITH_ROOMS,
-    private val decks: List<NamedDeck> = RealDecks.all,
+    private val decks: List<NamedDeck> = RealDecks.all + MythicTestDecks.all,
 ) : ViewModel() {
     private val ai = GreedyAi()
 

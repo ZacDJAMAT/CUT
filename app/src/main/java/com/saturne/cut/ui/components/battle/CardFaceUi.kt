@@ -107,6 +107,17 @@ data class CardDetailUi(
     val location: String? = null,
     /** Carte de base, sans dégâts ni bonus ni malus de salle : affichée quand on demande la carte initiale. */
     val baseFace: CardFaceUi = face,
+    /** Non nul pour une carte mythique : son mythe et sa capacité. */
+    val mythic: MythicDetailUi? = null,
+)
+
+/** Mythe (titre et description historique) et capacité d'une carte mythique, déjà formatés. */
+@Immutable
+data class MythicDetailUi(
+    val title: String?,
+    val description: String?,
+    val abilityName: String,
+    val abilityText: String,
 )
 
 enum class CardSize(val widthDp: Float, val heightDp: Float) {

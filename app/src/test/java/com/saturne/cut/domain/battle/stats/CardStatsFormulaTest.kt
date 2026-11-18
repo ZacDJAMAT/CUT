@@ -69,6 +69,47 @@ class CardStatsFormulaTest {
         assertTrue(CardStatsFormula.percentiles(doubleArrayOf(3.0)).single() == 0.5)
     }
 
+    /** calcul-stats.md section 6 (décision du 2026-11-18) : coût = coût de l'équivalent non mythique + 1, stats de cet équivalent. */
+    @Test fun mythicCostsOneMoreThanItsEquivalentAndKeepsItsStats() {
+        val regular = CardSourceRow(1, 0, 1, 14.375, 6.0, 1000.0)
+        val mythic = CardSourceRow(2, 0, CardSourceRow.MYTHIC_RARITY_ID, 14.375, 6.0, 1000.0)
+        val out = CardStatsPool.compute(listOf(regular, mythic), c)
+        assertEquals(1, out.getValue(1).cost)
+        assertEquals(2, out.getValue(2).cost)
+        assertEquals(6 to 10, out.getValue(2).let { it.atk to it.pv })
+        assertEquals(out.getValue(1).position, out.getValue(2).position, 0.0)
+    }
+
+    @Test fun mythicCostFollowsNotorietyBandPlusOne() {
+        val rows = listOf(10.0, 50.0, 80.0, 95.0, 99.5).mapIndexed { i, n ->
+            CardSourceRow(i, 0, CardSourceRow.MYTHIC_RARITY_ID, n, 6.0, 1000.0)
+        }
+        val out = CardStatsPool.compute(rows, c)
+        assertEquals(listOf(2, 3, 4, 5, 6), rows.map { out.getValue(it.dbId).cost })
+    }
+
+    @Test fun mythicsDoNotChangeTheStatsOfOtherCards() {
+        val regular = listOf(
+            CardSourceRow(1, 0, 1, 14.0, 7.0, 5000.0),
+            CardSourceRow(2, 0, 1, 15.0, 5.0, 100.0),
+            CardSourceRow(3, 0, 1, 16.0, 6.0, 800.0),
+        )
+        val mythic = CardSourceRow(4, 0, CardSourceRow.MYTHIC_RARITY_ID, 12.0, 8.0, 90000.0)
+        val without = CardStatsPool.compute(regular, c)
+        val with = CardStatsPool.compute(regular + mythic, c)
+        for (r in regular) assertEquals(without.getValue(r.dbId), with.getValue(r.dbId))
+    }
+
+    @Test fun mythicIsRankedAmongNonMythicsOfItsEquivalentCost() {
+        val regular = (1..9).map { CardSourceRow(it, 0, 1, 14.0, 6.0 + it / 10.0, it * 100.0) }
+        // Plus populaire que tous et moins bien noté : plafond d'ATK.
+        val mythic = CardSourceRow(10, 0, CardSourceRow.MYTHIC_RARITY_ID, 14.0, 1.0, 1_000_000.0)
+        val out = CardStatsPool.compute(regular + mythic, c)
+        assertEquals(c.shareMax, out.getValue(10).share, 1e-9)
+        assertEquals(0.5, CardStatsFormula.percentileAmong(doubleArrayOf(1.0, 3.0), 2.0), 1e-9)
+        assertEquals(0.5, CardStatsFormula.percentileAmong(doubleArrayOf(), 2.0), 1e-9)
+    }
+
     @Test fun poolComputesFilmAndPersonStatsFromRows() {
         val rows = listOf(
             CardSourceRow(1, 0, 1, 14.375, 6.0, 1000.0),

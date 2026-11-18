@@ -13,8 +13,10 @@ import androidx.room.RoomDatabase
  * Version 2 : colonnes de stats de combat (`cost`, `atk`, `pv`, ...). La base ne contient que du catalogue
  * en lecture seule (la collection du joueur est dans `UserDatabase`) : à la montée de version, Room la recopie
  * depuis l'asset au lieu de migrer.
+ * Version 3 : stats des mythiques (le schéma ne change pas, la version monte pour que les installations existantes
+ * recopient l'asset).
  */
-@Database(entities = [CardEntity::class, RarityEntity::class], version = 2, exportSchema = true)
+@Database(entities = [CardEntity::class, RarityEntity::class], version = 3, exportSchema = true)
 abstract class CutDatabase : RoomDatabase() {
     abstract fun cardDao(): CardDao
 

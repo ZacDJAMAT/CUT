@@ -34,8 +34,13 @@ data class FormulaConfig(
     val directorMultiplier: Double = 1.25,
     /** Multiplicateur de valeur par coût : coût 1 x1,3 et coût 5 x0,85 (1,0 à l'origine). */
     val costValueScale: List<Double> = listOf(1.0, 1.3, 1.0, 1.0, 1.0, 0.85),
-    /** Version écrite en base avec les stats (`stats_version`) : à incrémenter à chaque changement de formule ou de réglage. */
-    val statsVersion: Int = 1,
+    /** Version écrite en base avec les stats (`stats_version`) : à incrémenter à chaque changement de formule ou de réglage. 2 : stats des mythiques (2026-11-18). */
+    val statsVersion: Int = 2,
+    /**
+     * Surcoût d'une mythique : elle coûte le coût de son équivalent non mythique + 1 (décision du 2026-11-18, calcul-stats.md section 6),
+     * mais garde les stats de cet équivalent ; sa capacité paiera le +1 (pas encore implémentée).
+     */
+    val mythicCostBonus: Int = 1,
 ) {
     val maxCost: Int get() = bandBounds.size - 1
 }

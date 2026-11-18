@@ -56,7 +56,7 @@ def apply(db_path: Path, csv_path: Path, room: dict) -> int:
             ]
         sets = ", ".join(f"{name} = ?" for name, _ in STATS_COLUMNS)
         conn.execute("BEGIN")
-        # Mythiques (absentes du CSV) : stats à NULL, leurs règles ne sont pas encore fixées.
+        # Remise à NULL avant l'application : une carte absente du CSV n'a pas de stats périmées.
         conn.execute(f"UPDATE cards SET {', '.join(f'{name} = NULL' for name, _ in STATS_COLUMNS)}")
         conn.executemany(f"UPDATE cards SET {sets} WHERE id = ?", rows)
         conn.execute("UPDATE room_master_table SET identity_hash = ? WHERE id = 42", (room["identityHash"],))

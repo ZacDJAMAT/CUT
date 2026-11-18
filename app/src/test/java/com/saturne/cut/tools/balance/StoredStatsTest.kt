@@ -2,6 +2,7 @@ package com.saturne.cut.tools.balance
 
 import com.saturne.cut.domain.battle.fixtures.RealCardCatalog
 import com.saturne.cut.domain.battle.fixtures.RealCardStats
+import com.saturne.cut.domain.battle.stats.CardStatsFormula
 import com.saturne.cut.domain.battle.stats.CardStatsPool
 import com.saturne.cut.domain.battle.stats.FormulaConfig
 import com.saturne.cut.domain.model.CardKind
@@ -21,7 +22,7 @@ import org.junit.Test
 class StoredStatsTest {
     private val formula = FormulaConfig()
 
-    private fun load() = runCatching { BalancePool.loadRows() to BalancePool.loadStoredStats() }.getOrNull()
+    private fun load() = runCatching { BalancePool.loadAllRows() to BalancePool.loadStoredStats() }.getOrNull()
 
     @Test fun storedStatsMatchTheFormulaForEveryCard() {
         val loaded = load()
@@ -48,14 +49,22 @@ class StoredStatsTest {
         }
     }
 
-    @Test fun mythicCardsHaveNoStoredStatsYet() {
+    /** calcul-stats.md section 6 : 39 mythiques, coût de 2 à 6 (coût de l'équivalent + 1), stats complètes. */
+    @Test fun mythicCardsHaveStoredStatsAtEquivalentCostPlusOne() {
         val loaded = load()
         assumeTrue("base inaccessible (sqlite3 absent ?)", loaded != null)
         val (rows, stored) = loaded!!
-        val regular = rows.map { it.source.dbId }.toSet()
-        val mythics = stored.filterKeys { it !in regular }.values
-        assertEquals(39, mythics.size) // mythiques.md : leurs stats ne sont pas fixées (calcul-stats.md section 6)
-        assertTrue(mythics.all { it.cost == null && it.atk == null && it.pv == null && it.version == null })
+        val mythics = rows.filter { it.source.isMythic }
+        assertEquals(39, mythics.size) // mythiques.md
+        for (row in mythics) {
+            val s = stored.getValue(row.source.dbId)
+            val equivalent = CardStatsFormula.costOf(row.source.notoriety, formula)
+            assertEquals("mythique ${row.source.dbId} : coût", equivalent + 1, s.cost)
+            assertNotNull("mythique ${row.source.dbId} : ATK", s.atk)
+            assertNotNull("mythique ${row.source.dbId} : PV", s.pv)
+            assertEquals(formula.statsVersion, s.version)
+        }
+        assertTrue(mythics.all { stored.getValue(it.source.dbId).cost in 2..6 })
     }
 
     @Test fun realCardFixturesEqualTheDatabase() {

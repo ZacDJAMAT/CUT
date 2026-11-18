@@ -12,7 +12,7 @@ import com.saturne.cut.domain.model.CardRarity
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** Ligne de la base utile à l'équilibrage (mythiques exclus : leur capacité n'est pas modélisée). */
+/** Ligne de la base utile à l'équilibrage (la simulation exclut les mythiques : leur capacité n'est pas modélisée). */
 data class BalanceRow(val source: CardSourceRow, val releaseYear: Int?)
 
 /**
@@ -94,6 +94,14 @@ class BalancePool(val rows: List<BalanceRow>, val formula: FormulaConfig) {
                 "balance-cards.csv",
                 "SELECT id, media_type, rarity_id, notoriety_score, vote_average, vote_count, release_year " +
                     "FROM cards WHERE rarity_id < 5 ORDER BY id",
+            ).map { parse(it) }
+
+        /** Comme [loadRows], mythiques comprises : pour l'export des stats et leur vérification, pas pour la simulation. */
+        fun loadAllRows(): List<BalanceRow> =
+            queryCsv(
+                "balance-all-cards.csv",
+                "SELECT id, media_type, rarity_id, notoriety_score, vote_average, vote_count, release_year " +
+                    "FROM cards ORDER BY id",
             ).map { parse(it) }
 
         /** Stats de combat écrites dans la base (colonnes de la version 2), par id de carte ; vides pour les mythiques. */

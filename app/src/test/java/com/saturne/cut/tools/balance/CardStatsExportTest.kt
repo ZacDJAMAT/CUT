@@ -17,7 +17,7 @@ class CardStatsExportTest {
     @Test fun exportCardStats() {
         assumeTrue("export désactivé (CINECLAP_GENERATE_STATS)", System.getenv("CINECLAP_GENERATE_STATS") == "1")
         val formula = FormulaConfig()
-        val rows = BalancePool.loadRows().map { it.source }
+        val rows = BalancePool.loadAllRows().map { it.source }
         val stats = CardStatsPool.compute(rows, formula)
         val out = File(BalancePool.reportsDir(), "card-stats.csv")
         out.printWriter().use { w ->

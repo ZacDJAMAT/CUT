@@ -69,6 +69,17 @@ object CardStatsFormula {
     fun bayesQuality(voteAverage: Double, voteCount: Double, c: FormulaConfig = FormulaConfig()): Double =
         voteCount / (voteCount + c.bayesWeight) * voteAverage + c.bayesWeight / (voteCount + c.bayesWeight) * c.bayesMean
 
+    /**
+     * Rang (0 à 1) de [x] parmi [values] sans en faire partie : part des valeurs plus petites, ex aequo pour moitié.
+     * Sert à classer une mythique parmi les cartes non mythiques de son coût d'équivalent. Rang médian si [values] est vide.
+     */
+    fun percentileAmong(values: DoubleArray, x: Double): Double {
+        if (values.isEmpty()) return DEFAULT_SHARE
+        var below = 0.0
+        for (v in values) if (v < x) below += 1.0 else if (v == x) below += 0.5
+        return below / values.size
+    }
+
     /** Percentiles (0 à 1) des valeurs ; les ex aequo prennent le rang moyen. */
     fun percentiles(values: DoubleArray): DoubleArray {
         val n = values.size

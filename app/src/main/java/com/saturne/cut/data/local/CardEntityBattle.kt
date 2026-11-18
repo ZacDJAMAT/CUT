@@ -8,7 +8,8 @@ import com.saturne.cut.domain.model.CardRarity
 
 /**
  * Définition de combat d'une carte de la base, lue dans les stats précalculées (CineClap/03-stats/calcul-stats.md).
- * Renvoie null sans stats : mythique (stats non fixées) ou base non traitée par `apply_card_stats.py`.
+ * Renvoie null sans stats : base non traitée par `apply_card_stats.py`. Une mythique a ses stats (coût de son équivalent + 1) mais
+ * pas encore sa capacité (CineClap/02-regles/mythiques.md).
  * La base ne distingue pas encore acteur et réalisateur : [personRole] dit lequel jouer pour une personne.
  * L'identifiant de combat est `c<id de la base>`.
  */

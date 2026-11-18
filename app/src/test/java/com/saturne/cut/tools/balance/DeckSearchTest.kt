@@ -23,7 +23,7 @@ import kotlin.random.Random
 /**
  * Cherche 5 decks d'équilibrage de profils différents et de même niveau (calcul-stats.md « Objectifs mesurables »),
  * au palier 3 du « pack de base » (composition-decks.md) : 8 films et séries dont 1 légendaire et 2 épiques, plus 4 personnes.
- * Même courbe pour tous (films de coût 1, 1, 2, 2, 3, 3, 4, 4), chaque deck a son profil de films (tank, équilibré, canon de
+ * Même courbe pour tous (films de coût 1, 1, 2, 2, 3, 4, 4, 5 : communes 1, rares 2-3, épiques 4, légendaire 5), chaque deck a son profil de films (tank, équilibré, canon de
  * verre, ou une cadence mixte) ; les personnes sont fixes. Recherche par montée de colline, mêmes graines à chaque évaluation,
  * sur la partie à salles neutres ET sur celle à salles à effet de l'app (qui pèse plus).
  * Désactivé par défaut : `CINECLAP_DECK_SEARCH=1` (CINECLAP_SEARCH_STEPS, 400 par défaut ; CINECLAP_SEARCH_GAMES, 250 graines par couple).
@@ -39,12 +39,14 @@ class DeckSearchTest {
 
     private class Archetype(val id: String, val slots: List<Slot>, val persons: List<String>)
 
-    private val commonOrRare = setOf(CardRarity.COMMON, CardRarity.RARE)
-
-    /** Films du « pack de base » : coût et raretés de chaque emplacement (1 légendaire, 2 épiques, 5 communes ou rares). */
+    /**
+     * Films du « pack de base » : coût et rareté de chaque emplacement. Coût fixé par rareté : commune 1, rare 2 ou 3,
+     * épique 4, légendaire 5. Donc 1 légendaire, 2 épiques, 3 rares et 2 communes.
+     */
     private val filmSlots: List<Pair<Int, Set<CardRarity>>> = listOf(
-        1 to commonOrRare, 1 to commonOrRare, 2 to commonOrRare, 2 to commonOrRare, 3 to commonOrRare,
-        3 to setOf(CardRarity.EPIC), 4 to setOf(CardRarity.EPIC), 4 to setOf(CardRarity.LEGENDARY),
+        1 to setOf(CardRarity.COMMON), 1 to setOf(CardRarity.COMMON),
+        2 to setOf(CardRarity.RARE), 2 to setOf(CardRarity.RARE), 3 to setOf(CardRarity.RARE),
+        4 to setOf(CardRarity.EPIC), 4 to setOf(CardRarity.EPIC), 5 to setOf(CardRarity.LEGENDARY),
     )
 
     private fun archetype(id: String, persons: List<String>, range: (Int) -> Pair<Double, Double>) =
@@ -65,17 +67,28 @@ class DeckSearchTest {
         val steps = System.getenv("CINECLAP_SEARCH_STEPS")?.toInt() ?: 400
         val seedsPerPair = System.getenv("CINECLAP_SEARCH_GAMES")?.toInt() ?: 250
         val pool = BalancePool(BalancePool.loadRows(), FormulaConfig())
-        val excluded = linkedFilmDbIds()
         val buckets = HashMap<List<Any>, List<Int>>()
         fun bucket(s: Slot): List<Int> = buckets.getOrPut(listOf(s.cost, s.rarities, s.lo, s.hi)) {
             pool.cards.filter {
-                !it.isPerson && it.rarity in s.rarities && it.cost == s.cost && it.share >= s.lo && it.share < s.hi && it.dbId !in excluded
+                !it.isPerson && it.rarity in s.rarities && it.cost == s.cost && it.share >= s.lo && it.share < s.hi
             }.sortedByDescending { pool.rows[it.index].source.voteCount }.take(TOP_VOTED).map { it.index }
         }
+        // Films liés à une personne du deck (liens du catalogue de base), hors du top des votes : candidats en plus des buckets.
+        val linked = archetypes.map { linkedPoolIndexes(pool, it) }
         val rng = Random(2026)
         val used = HashSet<Int>()
-        // films[deck][slot] = index de pool
-        val films = archetypes.map { a -> a.slots.map { s -> bucket(s).filter { it !in used }.random(rng).also { used += it } }.toMutableList() }
+        // films[deck][slot] = index de pool : d'abord 2 films liés, placés dans un emplacement qui leur convient, puis le reste au hasard
+        val films = archetypes.mapIndexed { d, a ->
+            val chosen = arrayOfNulls<Int>(a.slots.size)
+            val slotOrder = a.slots.indices.shuffled(rng)
+            var placed = 0
+            for (l in linked[d].shuffled(rng)) {
+                if (placed == MIN_LINKS) break
+                val s = slotOrder.firstOrNull { chosen[it] == null && fits(a.slots[it], pool.cards[l]) } ?: continue
+                chosen[s] = l; used += l; placed++
+            }
+            a.slots.indices.map { s -> chosen[s] ?: bucket(a.slots[s]).filter { it !in used }.random(rng).also { used += it } }.toMutableList()
+        }
         val persons = archetypes.map { a -> a.persons.map { personDef(pool, it) } }
 
         val executor = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
@@ -97,6 +110,7 @@ class DeckSearchTest {
             val configWeight = doubleArrayOf(1.0, 3.0)
             fun objective(): Double {
                 var total = 0.0
+                for (d in archetypes.indices) total += LINK_PENALTY * (MIN_LINKS - films[d].count { it in linked[d] }).coerceAtLeast(0)
                 for (c in configs.indices) {
                     for (i in archetypes.indices) {
                         val avg = archetypes.indices.filter { it != i }.map { rates[c][i][it] }.average()
@@ -113,7 +127,8 @@ class DeckSearchTest {
             repeat(steps) {
                 val d = rng.nextInt(archetypes.size)
                 val s = rng.nextInt(archetypes[d].slots.size)
-                val candidates = bucket(archetypes[d].slots[s]).filter { it !in used }
+                val slot = archetypes[d].slots[s]
+                val candidates = (bucket(slot) + linked[d].filter { fits(slot, pool.cards[it]) }).distinct().filter { it !in used }
                 if (candidates.isEmpty()) return@repeat
                 val old = films[d][s]
                 val new = candidates.random(rng)
@@ -137,17 +152,35 @@ class DeckSearchTest {
 
     /** Personne du catalogue de base, sous la forme de combat voulue (réalisateur ou acteur d'après son rôle), sans dépendre des stats figées. */
     private fun personDef(pool: BalancePool, id: String): CardDef {
-        val source = RealCardCatalog.baseSources.first { it.id == id }
+        val source = baseSource(id)
         val card = pool.cards.first { it.dbId == source.dbId }
-        return if (source.kind == CardKind.DIRECTOR) card.director!! else card.actor!!
+        // Liens de casting de la base pour cette personne (ids "f<dbId>" comme les films du pool).
+        val links = dbLinks(listOf(source.dbId))[source.dbId].orEmpty().mapTo(HashSet()) { "f$it" }
+        return if (source.kind == CardKind.DIRECTOR) card.director!!.copy(castingLinks = links) else card.actor!!.copy(castingLinks = links)
     }
 
-    /** dbId des films cités par un lien de casting du catalogue de base : exclus, pour qu'aucun bonus de casting ne joue. */
-    private fun linkedFilmDbIds(): Set<Int> {
-        val base = RealCardCatalog.baseSources
-        val linkedIds = base.filter { it.kind.isPerson }.flatMap { it.links }.toSet()
-        return base.filter { it.id in linkedIds }.map { it.dbId }.toSet()
+    private fun baseSource(id: String) = RealCardCatalog.baseSources.first { it.id == id }
+
+    /** Index de pool des films liés à une personne de [a] par les liens de casting de la base. */
+    private fun linkedPoolIndexes(pool: BalancePool, a: Archetype): List<Int> {
+        val works = dbLinks(a.persons.map { baseSource(it).dbId }).values.flatten().toSet()
+        return pool.cards.filter { !it.isPerson && it.dbId in works }.map { it.index }
     }
+
+    /** Liens de casting de la table `card_links` : dbId de personne -> dbIds des films et séries liés. */
+    private fun dbLinks(personDbIds: List<Int>): Map<Int, Set<Int>> {
+        val sqlite = System.getenv("CINECLAP_SQLITE") ?: "sqlite3"
+        val db = File(System.getProperty("user.dir"), "src/main/assets/databases/cut_database.db")
+        val query = "SELECT person_card_id, work_card_id FROM card_links WHERE person_card_id IN (${personDbIds.joinToString(",")})"
+        val process = ProcessBuilder(sqlite, "-readonly", "-separator", "\t", db.absolutePath, query).start()
+        val text = process.inputStream.bufferedReader().readText()
+        check(process.waitFor(2, TimeUnit.MINUTES) && process.exitValue() == 0) { "sqlite3 : ${process.errorStream.bufferedReader().readText()}" }
+        return text.lines().filter { it.isNotBlank() }
+            .map { l -> l.split('\t').let { it[0].toInt() to it[1].toInt() } }
+            .groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
+    }
+
+    private fun fits(s: Slot, c: PoolCard) = !c.isPerson && c.cost == s.cost && c.rarity in s.rarities && c.share >= s.lo && c.share < s.hi
 
     private class Detail(val dbId: Int, val title: String, val year: Int?, val mediaType: Int, val rarityId: Int, val tmdbId: Int, val image: String)
 
@@ -262,5 +295,11 @@ class DeckSearchTest {
     private companion object {
         /** Seules les cartes les plus votées de chaque case sont candidates : des titres que le joueur connaît. */
         const val TOP_VOTED = 60
+
+        /** Chaque deck doit avoir au moins ce nombre de films liés à une de ses personnes (liens de casting actifs). */
+        const val MIN_LINKS = 2
+
+        /** Poids de la pénalité par lien manquant, bien au-dessus des écarts de taux de victoire. */
+        const val LINK_PENALTY = 1.0
     }
 }

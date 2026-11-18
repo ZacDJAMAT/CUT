@@ -77,17 +77,17 @@ object RealCardCatalog {
         // Les films et séries des 5 decks d'équilibrage sont dans [RealBalanceDeckData] (fichier généré).
         // Réalisateurs
         director("joel-schumacher", 9352, "Joel Schumacher", C, "batman-forever", "batman-robin"), // réalisateur des deux Batman
-        director("ang-lee", 17261, "Ang Lee", R, "hulk"), // réalisateur de Hulk (2003)
-        director("roland-emmerich", 9310, "Roland Emmerich", C, "independence-day", "independence-day-resurgence"), // réalisateur des deux Independence Day
-        director("david-ayer", 17650, "David Ayer", R, "suicide-squad"), // réalisateur de Suicide Squad
+        director("ang-lee", 17261, "Ang Lee", R, "hulk", "gemini-man-13626"), // réalisateur de Hulk (2003) et de Gemini Man
+        director("roland-emmerich", 9310, "Roland Emmerich", C, "independence-day", "independence-day-resurgence", "white-house-down-13034", "universal-soldier-14845", "2012-13314"), // réalisateur des deux Independence Day, de White House Down, Universal Soldier et 2012
+        director("david-ayer", 17650, "David Ayer", R, "suicide-squad", "fury-17885", "bright-13764"), // réalisateur de Suicide Squad, Fury et Bright
         director("zack-snyder", 16522, "Zack Snyder", R, "man-of-steel"), // réalisateur de Man of Steel
         director("lana-wachowski", 16861, "Lana Wachowski", R, "matrix-revolutions"), // co-réalisatrice de Matrix Revolutions
         // Acteurs
-        actor("george-clooney", 16579, "George Clooney", R, "batman-robin"), // Batman dans Batman & Robin
-        actor("halle-berry", 16976, "Halle Berry", R, "catwoman"), // rôle-titre de Catwoman
-        actor("sandra-bullock", 16554, "Sandra Bullock", R, "speed-2"), // Annie dans Speed 2
+        actor("george-clooney", 16579, "George Clooney", R, "batman-robin", "bienvenue-a-collinwood-5948"), // Batman dans Batman & Robin, et Collinwood
+        actor("halle-berry", 16976, "Halle Berry", R, "catwoman", "bulworth-5056", "kings-7615"), // rôle-titre de Catwoman, et Bulworth, Kings
+        actor("sandra-bullock", 16554, "Sandra Bullock", R, "speed-2", "que-le-meilleur-gagne-5171", "all-about-steve-6502", "bullet-train-17918"), // Annie dans Speed 2, et trois autres rôles
         actor("bryce-dallas-howard", 16940, "Bryce Dallas Howard", R, "jurassic-world-fallen-kingdom"), // Claire dans Fallen Kingdom
-        actor("val-kilmer", 16844, "Val Kilmer", R, "batman-forever"), // Batman dans Batman Forever
+        actor("val-kilmer", 16844, "Val Kilmer", R, "batman-forever", "l-affaire-karen-mccoy-6739", "top-secret-12389", "l-ile-du-dr-moreau-7496"), // Batman dans Batman Forever, et trois autres rôles
         actor("arnold-schwarzenegger", 19704, "Arnold Schwarzenegger", E, "terminator", "terminator-genisys", "batman-robin"), // Terminator x2, Mr. Freeze
         actor("david-ramsey", 9952, "David Ramsey", C, "arrow"), // John Diggle dans Arrow
         actor("dean-norris", 9300, "Dean Norris", C, "under-the-dome"), // Big Jim dans Under the Dome

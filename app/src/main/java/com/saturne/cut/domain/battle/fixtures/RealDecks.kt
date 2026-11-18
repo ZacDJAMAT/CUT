@@ -45,8 +45,8 @@ object RealDecks {
      * coût total 30), donc ils diffèrent par le **profil** de leurs films (curseur ATK/PV de `calcul-stats.md` section 3) et non
      * par leur puissance. Les films viennent de la base : choisis par `DeckSearchTest`, qui rapproche les taux de victoire
      * de 50 % (salles neutres et salles à effet), et écrits dans [RealBalanceDeckData] (fichier généré : relancer la recherche
-     * plutôt que d'éditer à la main). Aucune personne n'est liée à un film de son deck : la couche casting n'est pas encore
-     * équilibrée (ordre de l'équilibrage, calcul-stats.md), donc seuls les stats de base et les bonus de base jouent.
+     * plutôt que d'éditer à la main). Chaque deck a au moins 2 films liés à une de ses personnes (liens de casting réels de
+     * la base), donc le casting joue : la recherche tient ces liens compte (`DeckSearchTest`, `MIN_LINKS`).
      * Niveau mesuré par `RealDecksMatrixTest`, garanti par `RealDecksBalanceTest`.
      */
     val all: List<NamedDeck> by lazy {

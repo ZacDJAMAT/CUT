@@ -79,24 +79,30 @@ class RealDecksTest {
         assertTrue(RealDecks.all.all { it.tier == 3 })
         val curves = RealDecks.all.map { d -> d.cards.groupingBy { it.cost }.eachCount() }
         assertEquals(1, curves.toSet().size)
-        // films 1-1-2-2-3-3-4-4, réalisateurs de coût 2, acteurs de coût 3
-        assertEquals(mapOf(1 to 2, 2 to 4, 3 to 4, 4 to 2), curves.first())
+        // films 1-1-2-2-3-4-4-5 (communes 1, rares 2-3, épiques 4, légendaire 5), réalisateurs de coût 2, acteurs de coût 3
+        assertEquals(mapOf(1 to 2, 2 to 4, 3 to 3, 4 to 2, 5 to 1), curves.first())
         for (d in RealDecks.all) {
             assertEquals("${d.name} : légendaires", 1, d.cards.count { it.rarity == CardRarity.LEGENDARY })
             assertEquals("${d.name} : épiques", 2, d.cards.count { it.rarity == CardRarity.EPIC })
+            assertTrue("${d.name} : coûts par rareté", d.cards.filterIsInstance<FilmDef>().all { c ->
+                when (c.rarity) {
+                    CardRarity.COMMON -> c.cost == 1
+                    CardRarity.RARE -> c.cost in 2..3
+                    CardRarity.EPIC -> c.cost == 4
+                    CardRarity.LEGENDARY -> c.cost == 5
+                    else -> false
+                }
+            })
             assertTrue("${d.name} : seuls les films et séries sont épiques ou légendaires", d.cards.filter { it.rarity >= CardRarity.EPIC }.all { it is FilmDef })
         }
     }
 
-    /**
-     * La couche casting n'est pas encore équilibrée (calcul-stats.md, « Ordre de l'équilibrage ») : aucune personne des 5 decks
-     * d'équilibrage n'est liée à un film de son deck, pour que seuls les stats de base et les bonus de base jouent.
-     */
-    @Test fun balanceDecksHaveNoActiveCastingLink() {
+    /** Chacun des 5 decks d'équilibrage a au moins 2 films liés à une de ses personnes : le casting joue dans leurs parties. */
+    @Test fun balanceDecksHaveActiveCastingLinks() {
         for (d in RealDecks.all) {
-            val filmIds = d.cards.filterIsInstance<FilmDef>().map { it.id }.toSet()
-            val linked = d.cards.filterIsInstance<PersonDef>().filter { p -> p.castingLinks.any { it in filmIds } }
-            assertTrue("${d.name} : personnes liées ${linked.map { it.id }}", linked.isEmpty())
+            val persons = d.cards.filterIsInstance<PersonDef>()
+            val linkedFilms = d.cards.filterIsInstance<FilmDef>().filter { f -> persons.any { f.id in it.castingLinks } }
+            assertTrue("${d.name} : films liés ${linkedFilms.map { it.id }}", linkedFilms.size >= 2)
         }
     }
 

@@ -105,7 +105,8 @@ half4 main(float2 fc) {
     float bottom = smoothstep(-0.1, 0.5, p.y / h);
     heat += bottom * 0.25 * (1.0 - clamp(fall, 0.0, 1.0));
     float flicker = 0.9 + 0.1 * sin(time * 9.0 + seed * 13.0) + 0.05 * sin(time * 23.0 + seed);
-    heat *= flicker * strength;
+    // Mask : la flamme et sa lueur s'éteignent avant les bords du rectangle dessiné, sinon il apparaît en carré rouge
+    heat *= (1.0 - smoothstep(reach * 0.6, reach, outside)) * flicker * strength;
 
     float3 deep = float3(0.30, 0.01, 0.02);
     float3 red = float3(0.93, 0.09, 0.05);
@@ -117,7 +118,7 @@ half4 main(float2 fc) {
     float alpha = smoothstep(0.04, 0.55, heat);
 
     // Lueur diffuse autour de la carte
-    float glow = exp(-outside * outside / 0.02) * 0.30 * strength;
+    float glow = exp(-outside * outside / 0.02) * 0.30 * strength * (1.0 - smoothstep(0.1, 0.115, outside));
     col = col * alpha + float3(0.85, 0.07, 0.04) * glow;
     float a = clamp(alpha + glow, 0.0, 1.0);
     return half4(half3(col), half(a));
@@ -154,8 +155,8 @@ half4 main(float2 fc) {
     float accA = 0.0;
 
     float aboveBottom = (card.w - fc.y) / h;
-    float life = 1.0 - smoothstep(0.1, 0.8, aboveBottom);
-    float below = smoothstep(-0.35, 0.0, aboveBottom);
+    float life = 1.0 - smoothstep(0.4, 1.2, aboveBottom);
+    float below = smoothstep(0.3, 0.6, aboveBottom);
     float dx = max(abs(fc.x - c.x) - hs.x, 0.0) / h;
     float nearCard = 1.0 - smoothstep(0.05, 0.4, dx);
     float visible = life * below * nearCard * strength;
@@ -163,7 +164,7 @@ half4 main(float2 fc) {
     for (int L = 0; L < 3; L++) {
         float fl = float(L);
         float cell = h * (0.17 - 0.035 * fl);
-        float speed = h * (0.40 + 0.17 * fl);
+        float speed = h * (0.14 + 0.06 * fl);
         float2 uv = float2(fc.x + seed * 91.0 + fl * 37.0, fc.y + time * speed) / cell;
         float2 id = floor(uv);
         float2 f = fract(uv);

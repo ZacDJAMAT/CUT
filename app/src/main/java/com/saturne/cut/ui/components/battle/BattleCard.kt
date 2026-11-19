@@ -430,8 +430,6 @@ fun BattleCard(
         }
         // Braises de l'aura, devant la carte
         if (aura && motion) MythicEmbers(auraSeed, emberCount(size), auraTime, Modifier.matchParentSize())
-        // Quelques bouffées de flamme passent devant la carte
-        if (aura && motion) MythicFlames(auraSeed, m.corner, auraTime, Modifier.matchParentSize(), front = true)
         // Embrasement de la révélation : flash, ondes de choc et braises, dessinés bien au-delà de la carte
         if (igniting) Box(Modifier.matchParentSize().drawBehind { if (igniteT.value < 1f) drawIgnite(igniteT.value, m.corner, full = !shaderBlast) })
         // Anneau rouge qui s'élargit autour d'un jeton qui surgit ou d'une carte qui arrive (dessiné hors du clip de la carte)

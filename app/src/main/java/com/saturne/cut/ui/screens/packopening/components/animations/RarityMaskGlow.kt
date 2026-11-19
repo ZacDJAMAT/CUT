@@ -177,6 +177,14 @@ private object BoosterArt {
     }
 }
 
+/**
+ * Décode d'avance le dessin du chrome. Sans ça, la première carte légendaire/mythique affichée après le lancement de l'app
+ * montre une plaque unie pendant le décodage (~0,5 s) avant que le chrome n'apparaisse.
+ */
+suspend fun preloadHiddenRarityArt(context: android.content.Context) {
+    BoosterArt.load(context.applicationContext)
+}
+
 @RequiresApi(33)
 private fun createShader(art: Bitmap): RuntimeShader? = runCatching {
     RuntimeShader(HIDDEN_RARITY_AGSL).also {

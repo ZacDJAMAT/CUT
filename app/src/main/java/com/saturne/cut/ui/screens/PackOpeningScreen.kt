@@ -42,6 +42,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.ImageLoader
 import coil.request.ImageRequest
 import com.saturne.cut.data.repository.LegendaryInfoRepository
+import com.saturne.cut.ui.screens.packopening.components.animations.preloadHiddenRarityArt
 import com.saturne.cut.domain.model.CardRarity
 import kotlinx.coroutines.launch
 import com.saturne.cut.ui.screens.packopening.PackOpeningViewModel
@@ -74,6 +75,9 @@ fun PackOpeningScreen(
     DisposableEffect(Unit) {
         onDispose { onImmersiveChange(false) }
     }
+
+    // Chrome des cartes cachées décodé dès l'ouverture de l'écran, bien avant l'arrivée de la première carte
+    LaunchedEffect(Unit) { preloadHiddenRarityArt(context) }
 
     LaunchedEffect(state.phase) {
         if (state.phase == PackPhase.SEALED_PACK) {

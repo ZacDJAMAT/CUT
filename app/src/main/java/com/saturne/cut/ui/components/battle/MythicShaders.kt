@@ -117,10 +117,8 @@ half4 main(float2 fc) {
     col = mix(col, hot, smoothstep(1.0, 1.35, heat));
     float alpha = smoothstep(0.04, 0.55, heat);
 
-    // Lueur diffuse autour de la carte
-    float glow = exp(-outside * outside / 0.02) * 0.30 * strength * (1.0 - smoothstep(0.1, 0.115, outside));
-    col = col * alpha + float3(0.85, 0.07, 0.04) * glow;
-    float a = clamp(alpha + glow, 0.0, 1.0);
+    float a = clamp(alpha, 0.0, 1.0);
+    col = col * alpha;
     return half4(half3(col), half(a));
 }
 """
@@ -155,8 +153,8 @@ half4 main(float2 fc) {
     float accA = 0.0;
 
     float aboveBottom = (card.w - fc.y) / h;
-    float life = 1.0 - smoothstep(0.4, 1.2, aboveBottom);
-    float below = smoothstep(0.3, 0.6, aboveBottom);
+    float life = 1.0 - smoothstep(0.85, 1.25, aboveBottom);
+    float below = smoothstep(-0.1, 0.1, aboveBottom);
     float dx = max(abs(fc.x - c.x) - hs.x, 0.0) / h;
     float nearCard = 1.0 - smoothstep(0.05, 0.4, dx);
     float visible = life * below * nearCard * strength;
@@ -164,13 +162,13 @@ half4 main(float2 fc) {
     for (int L = 0; L < 3; L++) {
         float fl = float(L);
         float cell = h * (0.17 - 0.035 * fl);
-        float speed = h * (0.14 + 0.06 * fl);
+        float speed = h * (0.07 + 0.03 * fl);
         float2 uv = float2(fc.x + seed * 91.0 + fl * 37.0, fc.y + time * speed) / cell;
         float2 id = floor(uv);
         float2 f = fract(uv);
         float2 r = hash22(id + float2(fl * 11.3, seed));
         float2 r2 = hash22(id * 1.7 + float2(9.1, fl * 4.3));
-        float present = step(0.78, r.x);
+        float present = step(0.9, r.x);
         float2 pos = float2(0.2 + 0.6 * r2.x, 0.2 + 0.6 * r2.y);
         pos.x += 0.16 * sin(time * (1.4 + 2.0 * r2.y) + r2.x * 6.283);
         float dist = length(f - pos);

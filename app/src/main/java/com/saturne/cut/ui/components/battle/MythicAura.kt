@@ -215,7 +215,7 @@ internal fun DrawScope.drawIgnite(t: Float, corner: Dp, full: Boolean) {
 
 /** Nombre de braises du repli Canvas selon la taille de la carte. */
 internal fun emberCount(size: CardSize): Int = when (size) {
-    CardSize.BOARD -> 6
-    CardSize.HAND -> 9
-    CardSize.DETAIL -> 12
+    CardSize.BOARD -> 4
+    CardSize.HAND -> 6
+    CardSize.DETAIL -> 8
 }

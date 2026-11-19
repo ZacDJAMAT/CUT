@@ -111,7 +111,8 @@ class BattleTestViewModelTest {
 
     @Test
     fun glisserDeposer_poseDirectement_etCanPlaceRefuseLEnergieInsuffisante() {
-        val vm = BattleTestViewModel()
+        // Énergie réelle du jeu (1 au tour 1) : l'écran de test a 60 énergie, donc on prend la config de jeu
+        val vm = BattleTestViewModel(config = RealBattleConfig.WITH_ROOMS)
         vm.onNewGame(7)
         vm.onTurnAnnounced()
         val ui = vm.uiState.value
@@ -280,7 +281,7 @@ class BattleTestViewModelTest {
     // P1 : le cache de légalité ne doit jamais servir une réponse périmée
     @Test
     fun canPlace_cacheInvalideApresUnePose() {
-        val vm = BattleTestViewModel()
+        val vm = BattleTestViewModel(config = RealBattleConfig.WITH_ROOMS)
         vm.onNewGame(7)
         vm.onTurnAnnounced()
         val cheap = vm.affordable()

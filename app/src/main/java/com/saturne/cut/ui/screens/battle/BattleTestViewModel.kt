@@ -28,7 +28,8 @@ import kotlin.random.Random
  * Le déroulé d'un tour (révélation, puis une salle après l'autre) est piloté par l'écran, qui appelle [onCombatAdvance] après chaque pause.
  */
 class BattleTestViewModel(
-    private val config: BattleConfig = RealBattleConfig.WITH_ROOMS,
+    /** Écran de test : 60 énergie à chaque tour pour essayer les capacités sans attendre. Config de jeu inchangée. */
+    private val config: BattleConfig = RealBattleConfig.WITH_ROOMS.copy(energyByTurn = IntArray(6) { TEST_ENERGY }),
     private val decks: List<NamedDeck> = RealDecks.all + MythicTestDecks.all,
 ) : ViewModel() {
     private val ai = GreedyAi()
@@ -369,5 +370,8 @@ class BattleTestViewModel(
         )
     }
 
-    private companion object { const val CACHE_SIZE = 64 }
+    private companion object {
+        const val CACHE_SIZE = 64
+        const val TEST_ENERGY = 60
+    }
 }

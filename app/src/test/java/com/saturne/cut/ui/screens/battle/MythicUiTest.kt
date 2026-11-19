@@ -84,6 +84,14 @@ class MythicUiTest {
         assertTrue(frames.indexOf(draw) > announce)
     }
 
+    @Test fun permanentAbilities_getABadge_revealOnesDoNot() {
+        val rooms = listOf(
+            Kit.room(0, a = listOf(seatAt(1, myth("Aura", MythicAbility.SEPT_NAINS)), seatAt(2, myth("Once", MythicAbility.VAGUE_3D)), seatAt(3, Kit.film("Plain", 1, 5)))),
+        )
+        val slots = toUiState(Kit.state(3, rooms), TurnPlan.EMPTY, config, emptyList()).rooms[0].mySlots.filterNotNull()
+        assertEquals(listOf(true, false, false), slots.map { it.permanent })
+    }
+
     @Test fun movedCard_slidesFromItsOriginRoom() {
         val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, Kit.film("Strong", 30, 9)))))
         val before = Kit.state(2, rooms, handA = listOf(Kit.card(0, myth("VL", MythicAbility.TRUCAGE))), energyA = 6)

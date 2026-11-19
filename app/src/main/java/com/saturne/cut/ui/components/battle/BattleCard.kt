@@ -407,6 +407,8 @@ fun BattleCard(
             },
         )
 
+        if (card.permanent) PermanentBadge(m.atkBadge * 0.8f, motion, Modifier.align(Alignment.TopCenter).offset(y = -m.popoutOffset))
+
         // --- COUCHE 2 : Pastilles 3D Pop-out (non rognées, débordant de la carte) ---
         if (!statsOverlay) {
             // Pastille COÛT EN ÉNERGIE (Haut-Gauche), absente sur le plateau (BOARD)
@@ -555,6 +557,26 @@ private fun BoxScope.HitNumber(amount: Int, motion: Boolean, sp: Float) {
         contentAlignment = Alignment.Center,
     ) {
         Text("−$amount", color = Color.White, fontSize = (sp * 1.1f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
+    }
+}
+
+/** Capacité mythique permanente en jeu : pastille rouge « ∞ » dont le halo respire doucement, pour la distinguer d'un effet déjà joué. */
+@Composable
+private fun PermanentBadge(size: Dp, motion: Boolean, modifier: Modifier) {
+    val glow = if (motion) {
+        rememberInfiniteTransition(label = "permanent").animateFloat(
+            initialValue = 0.25f, targetValue = 0.8f,
+            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse), label = "permanentGlow",
+        ).value
+    } else 0.5f
+    Box(
+        modifier.size(size)
+            .drawBehind { drawCircle(BattleColors.MythicGlow.copy(alpha = glow), radius = this.size.minDimension * 0.75f) }
+            .background(Brush.radialGradient(listOf(BattleColors.Mythic, BattleColors.MythicDeep)), CircleShape)
+            .border(1.dp, BattleColors.MythicPale, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("∞", color = Color.White, fontSize = (size.value * 0.75f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
     }
 }
 

@@ -88,7 +88,7 @@ half4 main(float2 fc) {
     float2 nearest = clamp(p, -hs + float2(corner), hs - float2(corner));
     float2 dir = normalize(p - nearest + float2(0.0001, 0.0001));
     float up = clamp(0.5 - 0.5 * dir.y, 0.0, 1.0);
-    float reach = mix(0.12, 0.38, up);
+    float reach = mix(0.06, 0.2, up);
 
     // Bruit qui défile vers le haut, cisaillé : les langues ondulent au lieu de monter droit
     float2 q = float2(p.x / h * 3.2 + seed * 7.0, p.y / h * 2.6 + time * 1.55);

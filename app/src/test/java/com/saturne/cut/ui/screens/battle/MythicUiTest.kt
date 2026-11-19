@@ -61,14 +61,27 @@ class MythicUiTest {
         val theirs = frame.rooms[0].theirSlots.filterNotNull()
         assertEquals(2, theirs.size)
         assertTrue(theirs.all { it.status == CardStatus.FLOP && it.title == "Navet" })
+        // Les jetons surgissent à l'image d'effets, pas avant
+        assertTrue(theirs.all { it.spawned })
+        assertTrue(frames[frames.indexOf(frame) - 1].rooms[0].theirSlots.filterNotNull().isEmpty())
+    }
+
+    @Test fun movedCard_slidesFromItsOriginRoom() {
+        val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, Kit.film("Strong", 30, 9)))))
+        val before = Kit.state(2, rooms, handA = listOf(Kit.card(0, myth("VL", MythicAbility.TRUCAGE))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val effects = frames[frames.indexOfFirst { it.cue != null } + 1]
+        // Partie de la salle 0 vers la salle 1 : origine moins arrivée = -1 (elle arrive de la gauche)
+        assertEquals(-1, effects.rooms[1].theirSlots.filterNotNull().single().movedFrom)
     }
 
     @Test fun actOne_alsoShowsAbilityFrames() {
         val before = Kit.state(2, handA = listOf(Kit.card(0, myth("RJ", MythicAbility.RECETTE_DU_JOUR))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 1))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        // Révélation, annonce de la capacité, puis ses effets
-        assertEquals(listOf(null, 1, 1), frames.map { it.focusRoom })
+        // Révélation, puis annonce de la capacité : l'énergie ne change rien au plateau, pas d'image d'effets
+        assertEquals(listOf(null, 1), frames.map { it.focusRoom })
         val cue = frames.single { it.cue != null }.cue!!
         assertEquals("Recette du jour", cue.abilityName)
         assertEquals(listOf("+2 énergie au tour suivant"), cue.chips.map { it.text })

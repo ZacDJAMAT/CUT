@@ -53,6 +53,10 @@ data class CardFaceUi(
     val boostPv: Int = 0,
     /** Carte dont la capacité mythique s'active à cet instant (rejeu du tour uniquement) : halo rouge qui pulse. */
     val spotlight: Boolean = false,
+    /** Jeton qui vient d'être créé par une capacité (rejeu du tour uniquement) : il surgit avec un anneau rouge. */
+    val spawned: Boolean = false,
+    /** Carte déplacée par une capacité (rejeu uniquement) : salle d'origine moins salle d'arrivée, la carte glisse depuis son côté. 0 = pas déplacée. */
+    val movedFrom: Int = 0,
 ) {
     val damage: Int get() = (pvMax - pv).coerceAtLeast(0)
     val isPerson: Boolean get() = kind.isPerson

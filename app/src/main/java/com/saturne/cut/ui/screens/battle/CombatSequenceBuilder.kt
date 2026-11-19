@@ -66,6 +66,10 @@ object CombatSequenceBuilder {
     private fun update(rooms: List<RoomState>, index: Int, side: Side, f: (List<SeatedCard>) -> List<SeatedCard>): List<RoomState> =
         rooms.map { if (it.index == index) it.withSeats(side, f(it.seats(side))) else it }
 
+    /** Vrai si l'événement change ce qu'on voit sur le plateau (énergie, pioche et information n'y changent rien : l'annonce suffit). */
+    private fun changesBoard(e: BattleEvent) =
+        e is SeatModified || e is DamageDealt || e is CardFlopped || e is TokenCreated || e is CardMoved || e is GlobalAtkChanged
+
     /**
      * Bonus à faire flotter sur chaque carte après une capacité : écart entre les modificateurs avant ([previous]) et après ([current]) le groupe [g],
      * plus le bonus d'ATK globale (Vague 3D) pour toutes les cartes vivantes du camp.
@@ -169,12 +173,17 @@ object CombatSequenceBuilder {
             val hits = HashMap<Int, Int>()
             g.filterIsInstance<DamageDealt>().forEach { if (it.amount > 0) hits[it.targetInstanceId] = (hits[it.targetInstanceId] ?: 0) + it.amount }
             val boosts = boostsOf(previous, current, g)
-            val rooms = roomsUi(current, config, hits = hits, boosts = boosts, spotlight = trigger.instanceId)
-            // Image 1 : le panneau d'annonce sur le plateau d'avant ; image 2 (s'il y a des effets) : le plateau après, avec leurs chiffres
-            val announce = roomsUi(previous, config, spotlight = trigger.instanceId)
+            val fx = CardFx(
+                boosts = boosts, spotlight = trigger.instanceId,
+                spawned = g.filterIsInstance<TokenCreated>().mapTo(HashSet()) { it.card.instanceId },
+                moved = g.filterIsInstance<CardMoved>().associate { it.instanceId to it.fromRoom - it.toRoom },
+            )
+            val rooms = roomsUi(current, config, hits = hits, fx = fx)
+            // Image 1 : le panneau d'annonce sur le plateau d'avant ; image 2 : le plateau après, avec ses effets (seulement s'il y en a à voir)
+            val announce = roomsUi(previous, config, fx = CardFx(spotlight = trigger.instanceId))
             val cue = cueOf(trigger, g, previous, rooms)
             frames.add(CombatFrame(announce, ABILITY_CUE_MILLIS, focusRoom = trigger.roomIndex, cue = cue))
-            if (g.size > 1) frames.add(CombatFrame(rooms, ABILITY_EFFECT_MILLIS, focusRoom = trigger.roomIndex, damage = hits.values.sum()))
+            if (g.any(::changesBoard)) frames.add(CombatFrame(rooms, ABILITY_EFFECT_MILLIS, focusRoom = trigger.roomIndex, damage = hits.values.sum()))
         }
         if (noCombat) return frames
 

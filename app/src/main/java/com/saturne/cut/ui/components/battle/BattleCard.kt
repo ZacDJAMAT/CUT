@@ -244,11 +244,25 @@ fun BattleCard(
         else -> palette.background
     }
     val borderWidth = if (selected || dragging) m.border * 1.8f else m.border
+    // Arrivée par capacité : un jeton surgit, une carte déplacée glisse depuis la salle d'où elle vient
+    val arriving = card.spawned || card.movedFrom != 0
+    val entry = remember(card.spawned, card.movedFrom) { Animatable(if (motion && arriving) 0f else 1f) }
+    LaunchedEffect(card.spawned, card.movedFrom) {
+        if (motion && arriving) entry.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
+    }
+    val slideDp = ENTRY_SLIDE_DP_PER_ROOM
 
     // Conteneur racine sans clip pour permettre l'effet Pop-out 3D des badges
     Box(
         modifier = modifier
             .size(width, height)
+            .graphicsLayer {
+                val t = entry.value
+                if (t < 1f) {
+                    if (card.spawned) { scaleX = 0.2f + 0.8f * t; scaleY = scaleX; alpha = (t * 3f).coerceIn(0f, 1f) }
+                    translationX = (1f - t) * card.movedFrom * slideDp.dp.toPx()
+                }
+            }
             .then(if (tooExpensive) Modifier.greyscale() else Modifier)
             .clearAndSetSemantics { contentDescription = description },
     ) {
@@ -349,7 +363,10 @@ fun BattleCard(
                 )
             }
 
-            if (card.hitAmount > 0) HitNumber(card.hitAmount, motion, m.stampSp)
+            if (card.hitAmount > 0) {
+                HitFlash(card.hitAmount, motion)
+                HitNumber(card.hitAmount, motion, m.stampSp)
+            }
             if (card.boostAtk != 0 || card.boostPv != 0) BoostNumbers(card.boostAtk, card.boostPv, motion, m.stampSp)
 
             // Voile sombre subtil opaque si non jouable (sans découpe ni texte parasite)
@@ -379,6 +396,16 @@ fun BattleCard(
             )
             if (card.spotlight) SpotlightHalo(motion, m.corner, m.border)
         }
+        // Anneau rouge qui s'élargit autour d'un jeton qui surgit ou d'une carte qui arrive (dessiné hors du clip de la carte)
+        if (arriving && motion) Box(
+            Modifier.matchParentSize().drawBehind {
+                val t = entry.value
+                if (t < 1f) drawCircle(
+                    BattleColors.MythicGlow.copy(alpha = (1f - t) * 0.9f), radius = this.size.maxDimension * (0.35f + 0.85f * t),
+                    style = Stroke(3.dp.toPx() * (1f - t) + 1.dp.toPx()),
+                )
+            },
+        )
 
         // --- COUCHE 2 : Pastilles 3D Pop-out (non rognées, débordant de la carte) ---
         if (!statsOverlay) {
@@ -529,6 +556,23 @@ private fun BoxScope.HitNumber(amount: Int, motion: Boolean, sp: Float) {
     ) {
         Text("−$amount", color = Color.White, fontSize = (sp * 1.1f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
     }
+}
+
+/** Distance (dp) dont une carte déplacée glisse par salle franchie. */
+private const val ENTRY_SLIDE_DP_PER_ROOM = 110
+
+/** Éclair rouge sur une carte qui encaisse des dégâts, juste avant son chiffre « −n ». */
+@Composable
+private fun HitFlash(amount: Int, motion: Boolean) {
+    val flash = remember(amount) { Animatable(0f) }
+    LaunchedEffect(amount) {
+        if (motion) {
+            delay(IMPACT_DELAY_MILLIS)
+            flash.snapTo(0.6f)
+            flash.animateTo(0f, tween(450))
+        }
+    }
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(BattleColors.Mythic.copy(alpha = flash.value)) })
 }
 
 /** Capacité mythique qui s'active sur cette carte : double cadre rouge qui pulse, pour que l'œil sache où regarder. */

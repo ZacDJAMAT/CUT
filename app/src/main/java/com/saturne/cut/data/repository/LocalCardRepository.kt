@@ -185,5 +185,10 @@ private fun CardEntity.toModel() = CutCardModel(
     subtitle = releaseYear?.toString(),
     mythRecord = mythicTitle,
     notorietyScore = notorietyScore,
-    tmdbId = tmdbId
+    tmdbId = tmdbId,
+    releaseDate = releaseDate,
+    genres = genres?.split('|')?.filter { it.isNotBlank() }.orEmpty(),
+    birthDate = birthDate,
+    deathDate = deathDate,
+    birthPlace = birthPlace
 )

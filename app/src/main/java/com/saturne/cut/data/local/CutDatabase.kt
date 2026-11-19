@@ -10,7 +10,7 @@ import androidx.room.RoomDatabase
  * `version` doit être égal à `PRAGMA user_version` du fichier asset (le pipeline le lit dans le
  * schéma exporté par Room, `app/schemas/`).
  */
-@Database(entities = [CardEntity::class, RarityEntity::class], version = 1, exportSchema = true)
+@Database(entities = [CardEntity::class, RarityEntity::class], version = 2, exportSchema = true)
 abstract class CutDatabase : RoomDatabase() {
     abstract fun cardDao(): CardDao
 
@@ -20,6 +20,9 @@ abstract class CutDatabase : RoomDatabase() {
         fun create(context: Context): CutDatabase =
             Room.databaseBuilder(context.applicationContext, CutDatabase::class.java, "cut_database.db")
                 .createFromAsset(ASSET_PATH)
+                // Catalogue en lecture seule (les collections sont dans UserDatabase) : si la version de l'asset change,
+                // Room recopie simplement l'asset au lieu de migrer.
+                .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }
 }

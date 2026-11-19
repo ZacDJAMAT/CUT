@@ -139,6 +139,8 @@ internal class CardFx(
     val spawned: Set<Int> = emptySet(),
     val moved: Map<Int, Int> = emptyMap(),
     val ignited: Set<Int> = emptySet(),
+    /** Cartes de la salle figée par Temps figé. */
+    val frozen: Set<Int> = emptySet(),
 ) {
     companion object { val NONE = CardFx() }
 }
@@ -322,7 +324,9 @@ private fun sideView(
             }
         }
     }
-    return SideView(faces, totalAtk, totalPv, totalAtkBefore, totalPvBefore, statsDelay)
+    // Temps figé : toutes les cartes de la salle concernée, quel que soit leur type
+    val marked = if (fx.frozen.isEmpty()) faces else faces.map { if (it.id.toIntOrNull() in fx.frozen) it.copy(frozen = true) else it }
+    return SideView(marked, totalAtk, totalPv, totalAtkBefore, totalPvBefore, statsDelay)
 }
 
 /** Face d'une carte adverse cachée : seul le coût est connu. */

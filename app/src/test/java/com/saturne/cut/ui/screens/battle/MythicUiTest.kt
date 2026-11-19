@@ -160,6 +160,26 @@ class MythicUiTest {
         assertEquals(effects.rooms[0].theirPv + target.hitAmount, effects.rooms[0].totalsBefore!!.theirPv)
     }
 
+    @Test fun tempsFige_replacesTheRoomIntroWithTheFreezeScene_andFreezesEveryCardOfThatRoom() {
+        val rooms = listOf(
+            Kit.room(0, b = listOf(seatAt(12, Kit.film("Far", 1, 30)))),
+            Kit.room(1, b = listOf(seatAt(13, Kit.film("Near", 1, 30)))),
+        )
+        val before = Kit.state(3, rooms, handA = listOf(Kit.card(0, myth("MX", MythicAbility.TEMPS_FIGE))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 1))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val scene = frames.single { it.scene?.ability == MythicAbility.TEMPS_FIGE }
+        assertEquals(AbilityScene(MythicAbility.TEMPS_FIGE, mine = true, room = 1, roomCount = before.rooms.size), scene.scene)
+        assertEquals(1, scene.focusRoom)
+        assertEquals(CombatSequenceBuilder.FREEZE_SCENE_MILLIS, scene.holdMillis)
+        // Toutes les cartes de la salle figée (les deux camps) portent le verre ; celles des autres salles non
+        assertTrue(scene.rooms[1].mySlots.filterNotNull().all { it.frozen })
+        assertTrue(scene.rooms[1].theirSlots.filterNotNull().all { it.frozen })
+        assertTrue(scene.rooms[0].theirSlots.filterNotNull().none { it.frozen })
+        // La salle figée n'a pas d'autre image d'introduction : l'animation la remplace
+        assertEquals(1, frames.count { it.focusRoom == 1 && it.attack == com.saturne.cut.ui.components.battle.RoomAttack.NONE })
+    }
+
     @Test fun actOne_alsoShowsAbilityFrames() {
         val before = Kit.state(2, handA = listOf(Kit.card(0, myth("RJ", MythicAbility.RECETTE_DU_JOUR))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 1))

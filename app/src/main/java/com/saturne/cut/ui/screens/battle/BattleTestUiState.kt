@@ -39,9 +39,12 @@ data class AbilityCueUi(
     val chips: List<AbilityChip>,
 )
 
-/** Animation sur mesure d'une capacité mythique, jouée sur tout l'écran pendant l'image de ses effets. [mine] : la capacité est de votre camp. */
+/**
+ * Animation sur mesure d'une capacité mythique, jouée sur tout l'écran pendant l'image de ses effets. [mine] : la capacité est de votre camp.
+ * [room] et [roomCount] : la salle concernée et le nombre de salles, pour les animations qui se jouent sur une salle précise (Temps figé).
+ */
 @Immutable
-data class AbilityScene(val ability: MythicAbility, val mine: Boolean)
+data class AbilityScene(val ability: MythicAbility, val mine: Boolean, val room: Int = 0, val roomCount: Int = 3)
 
 /**
  * Image fixe du déroulé d'un tour : le plateau tel qu'il est à cet instant. [focusRoom] : la salle en train de se battre

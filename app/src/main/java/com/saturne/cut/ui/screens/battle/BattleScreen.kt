@@ -67,6 +67,7 @@ import com.saturne.cut.ui.components.battle.IgniteBlastState
 import com.saturne.cut.ui.components.battle.LocalIgniteBlast
 import com.saturne.cut.ui.components.battle.PandoraWaveOverlay
 import com.saturne.cut.ui.components.battle.SummerHeatOverlay
+import com.saturne.cut.ui.components.battle.TimeFreezeOverlay
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.ui.components.battle.heatRefraction
 import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
@@ -293,6 +294,9 @@ fun BattleContent(
             when (scene.ability) {
                 MythicAbility.SORTIE_ESTIVALE -> SummerHeatOverlay(fromTop = scene.mine, key = combat.index, modifier = Modifier.fillMaxSize())
                 MythicAbility.VAGUE_3D -> PandoraWaveOverlay(lower = scene.mine, key = combat.index, modifier = Modifier.fillMaxSize())
+                MythicAbility.TEMPS_FIGE -> TimeFreezeOverlay(
+                    centerX = (scene.room + 0.5f) / scene.roomCount, halfWidth = 0.5f / scene.roomCount, key = combat.index, modifier = Modifier.fillMaxSize(),
+                )
                 else -> Unit
             }
         }

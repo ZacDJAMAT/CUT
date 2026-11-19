@@ -30,6 +30,8 @@ object CombatSequenceBuilder {
     const val ABILITY_EFFECT_MILLIS = 1600L
     /** Effets d'une capacité qui a son animation sur mesure (voir [sceneOf]) : le temps de la voir en entier. */
     const val ABILITY_SCENE_MILLIS = 2600L
+    /** Temps figé : la pluie de code, puis l'onde qui fige la salle, puis la légende. */
+    const val FREEZE_SCENE_MILLIS = 4600L
     /** Pioche par capacité : un temps d'arrivée par carte, pour voir chacune entrer dans la main. */
     const val DRAW_BASE_MILLIS = 800L
     const val DRAW_PER_CARD_MILLIS = 450L
@@ -129,6 +131,10 @@ object CombatSequenceBuilder {
         val room = state.rooms.firstOrNull { r -> Side.entries.any { s -> r.seats(s).any { it.card.instanceId == id } } }
         if (room == null) 0 else pandoraArrivalMillis((room.index + 0.5f) / state.rooms.size)
     }
+
+    /** Matrix posée ce tour-ci et encore en vie : c'est elle qui fige sa salle. */
+    private fun isFreezer(seat: SeatedCard, turn: Int) =
+        (seat.card.def as? FilmDef)?.ability == MythicAbility.TEMPS_FIGE && seat.placedTurn == turn && !seat.flopped
 
     private fun signed(n: Int) = if (n > 0) "+$n" else "−${-n}"
 
@@ -255,8 +261,21 @@ object CombatSequenceBuilder {
                 if (hits) events.filterIsInstance<DamageDealt>().forEach { if (it.amount > 0) hitMap[it.targetInstanceId] = (hitMap[it.targetInstanceId] ?: 0) + it.amount }
                 frames.add(CombatFrame(roomsUi(current, config, hits = hitMap), hold, focusRoom = room, attack = attack, damage = hitMap.values.sum()))
             }
-            // Annonce de la salle, même sans rien à y voir : on montre l'ordre 1, 2, 3
-            step(emptyList(), ROOM_INTRO_MILLIS, RoomAttack.NONE, hits = false)
+            // Annonce de la salle, même sans rien à y voir : on montre l'ordre 1, 2, 3.
+            // Une salle figée par Temps figé n'a pas de combat : son annonce devient l'animation du gel.
+            val frozenRoom = current.rooms.first { it.index == room }.takeIf {
+                resolution.any { e -> e is CombatSkipped && e.roomIndex == room && e.reason == CombatSkipReason.TEMPS_FIGE }
+            }
+            if (frozenRoom != null) {
+                val freezerSide = if (frozenRoom.seatsA.any { isFreezer(it, before.turn) }) Side.A else Side.B
+                val ids = (frozenRoom.seatsA + frozenRoom.seatsB).mapTo(HashSet()) { it.card.instanceId }
+                frames.add(
+                    CombatFrame(
+                        roomsUi(current, config, fx = CardFx(frozen = ids)), FREEZE_SCENE_MILLIS, focusRoom = room,
+                        scene = AbilityScene(MythicAbility.TEMPS_FIGE, freezerSide == Side.A, room, before.rooms.size),
+                    ),
+                )
+            } else step(emptyList(), ROOM_INTRO_MILLIS, RoomAttack.NONE, hits = false)
             val damage = resolution.filterIsInstance<DamageDealt>().filter { it.roomIndex == room && it.source == null }
             val theirs = damage.filter { it.attacker == Side.B }
             val mine = damage.filter { it.attacker == Side.A }

@@ -411,6 +411,7 @@ fun BattleCard(
                 HitFlash(card.hitAmount, motion)
                 HitNumber(card.hitAmount, motion, m.stampSp)
             }
+            if (card.frozen) FrostOverlay(motion, m.corner, card.id.hashCode())
             if (card.boostAtk != 0 || card.boostPv != 0) BoostNumbers(card.boostAtk, card.boostPv, card.boostDelayMillis, motion, m.stampSp)
 
             // Voile sombre subtil opaque si non jouable (sans découpe ni texte parasite)
@@ -621,6 +622,22 @@ private fun HitFlash(amount: Int, motion: Boolean) {
         }
     }
     Box(Modifier.fillMaxSize().drawBehind { drawRect(BattleColors.Mythic.copy(alpha = flash.value)) })
+}
+
+/**
+ * Temps figé : le bouclier de givre ([FrostShield]) apparaît quand l'onde de gel atteint la carte ([TIME_FREEZE_CARD_MILLIS]),
+ * tient, puis se brise en éclats quand le temps reprend. Sans animations : le verre reste intact.
+ */
+@Composable
+private fun FrostOverlay(motion: Boolean, corner: Dp, seed: Int) {
+    val elapsed = remember { Animatable(if (motion) 0f else FROST_APPEAR_MS) }
+    LaunchedEffect(Unit) {
+        if (motion) {
+            delay(TIME_FREEZE_CARD_MILLIS.toLong())
+            elapsed.animateTo(FROST_TOTAL_MS, tween(FROST_TOTAL_MS.toInt(), easing = LinearEasing))
+        }
+    }
+    FrostShield({ elapsed.value }, corner, seed)
 }
 
 /** Capacité mythique qui s'active sur cette carte : double cadre rouge qui pulse, pour que l'œil sache où regarder. */

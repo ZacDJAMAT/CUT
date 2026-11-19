@@ -53,6 +53,8 @@ data class CardFaceUi(
     val boostPv: Int = 0,
     /** Délai (ms) avant que ces bonus jaillissent : une vague qui traverse le plateau les fait apparaître carte après carte. */
     val boostDelayMillis: Int = 0,
+    /** Temps figé (rejeu du tour uniquement) : la carte se couvre d'un verre vert et d'une pause quand l'onde de gel l'atteint. */
+    val frozen: Boolean = false,
     /**
      * Stats avant la capacité ou l'attaque qui vient de les changer (rejeu du tour uniquement) : la carte les garde affichées pendant
      * [statsDelayMillis], puis passe à [atk] et [pv] à l'instant où l'effet la touche. Null : la stat n'a pas bougé.

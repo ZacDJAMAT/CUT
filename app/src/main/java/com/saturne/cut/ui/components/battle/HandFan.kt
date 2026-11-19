@@ -45,7 +45,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * État partagé du glisser-déposer entre la main et les salles. Les salles s'enregistrent via
@@ -105,7 +107,9 @@ fun Modifier.roomDropTarget(state: BattleDropState, roomIndex: Int): Modifier =
     }
 
 @Stable
-private class FanCardState {
+private class FanCardState(enterFrom: Float = 1f) {
+    /** Arrivée dans la main (pioche par capacité) : 0 = hors de la main, 1 = à sa place. */
+    val enter = Animatable(enterFrom)
     var drag by mutableStateOf(Offset.Zero)
     var dragging by mutableStateOf(false)
     val lift = Animatable(0f)
@@ -114,6 +118,11 @@ private class FanCardState {
 }
 
 private const val LIFT_DP = 18f
+/** Délai entre l'arrivée de deux cartes piochées. */
+private const val DRAW_STAGGER_MILLIS = 450L
+/** Distance (dp) d'où une carte piochée arrive : du coin haut droit, côté pioche. */
+private const val DRAW_FROM_X_DP = 150f
+private const val DRAW_FROM_Y_DP = -70f
 private const val FAN_SIDE_MARGIN_DP = 12f
 
 /**
@@ -144,6 +153,8 @@ fun HandFan(
     modifier: Modifier = Modifier,
     density: BattleDensity = BattleDensity.COMFORTABLE,
     onLongPress: (CardFaceUi) -> Unit = {},
+    /** Cartes qui viennent d'être piochées (capacité) : elles entrent dans la main l'une après l'autre. */
+    drawn: Set<String> = emptySet(),
 ) {
     val motion = rememberMotionEnabled()
     val scope = rememberCoroutineScope()
@@ -167,7 +178,15 @@ fun HandFan(
 
         cards.forEachIndexed { i, card ->
             key(card.id) {
-                val st = remember { FanCardState() }
+                val arriving = motion && card.id in drawn
+                val st = remember { FanCardState(if (arriving) 0f else 1f) }
+                val rank = if (arriving) cards.filter { it.id in drawn }.indexOfFirst { it.id == card.id } else 0
+                LaunchedEffect(arriving) {
+                    if (arriving) {
+                        delay((DRAW_STAGGER_MILLIS * rank).milliseconds)
+                        st.enter.animateTo(1f, spring(Spring.DampingRatioLowBouncy, Spring.StiffnessLow))
+                    } else if (st.enter.value < 1f) st.enter.snapTo(1f) // l'image de pioche est passée : la carte est à sa place
+                }
                 val slot = fan.slots[i]
                 val selected = card.id == selectedCardId
                 // Coût supérieur à l'énergie : carte grisée et non glissable (le toucher reste possible)
@@ -232,11 +251,13 @@ private fun Modifier.fanPlacement(slot: FanSlot, topPad: Float): Modifier = this
 
 private fun Modifier.fanLayer(slot: FanSlot, st: FanCardState): Modifier = this
     .graphicsLayer {
-        translationX = st.drag.x
-        translationY = st.drag.y + st.lift.value.dp.toPx()
+        val away = 1f - st.enter.value
+        alpha = (st.enter.value * 3f).coerceIn(0f, 1f)
+        translationX = st.drag.x + away * DRAW_FROM_X_DP.dp.toPx()
+        translationY = st.drag.y + st.lift.value.dp.toPx() + away * DRAW_FROM_Y_DP.dp.toPx()
         rotationZ = slot.rotationDeg * (1f - st.straighten.value)
         transformOrigin = TransformOrigin(0.5f, 1f) // pivot en bas : les stats bougent à peine
-        val s = 1f + 0.08f * st.straighten.value
+        val s = (1f + 0.08f * st.straighten.value) * (0.6f + 0.4f * st.enter.value.coerceAtMost(1f))
         scaleX = s; scaleY = s
     }
 

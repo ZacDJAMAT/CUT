@@ -9,6 +9,22 @@ data class RoomValues(
 )
 
 /**
+ * Bonus de saga. CineClap/02-regles/regles-combat.md section 5 : table x3 et portée « même salle » choisies par l'utilisateur le 2026-11-18
+ * après simulation (la table x1 initiale ne donnait que +0,6 point pour une paire).
+ * Une carte reçoit, par autre film de sa saga vivant dans la même salle et le même camp (au plus [maxPartners]),
+ * [atkByCost] d'ATK et [pvByCost] de PV selon son coût. Additif, jamais multiplié. `maxPartners = 0` le désactive.
+ * Les listes sont indexées par coût (index 0 inutilisé) ; un coût au-delà (mythique à 6) prend la dernière valeur.
+ */
+data class SagaValues(
+    val atkByCost: List<Int> = listOf(0, 3, 3, 3, 6, 9),
+    val pvByCost: List<Int> = listOf(0, 3, 6, 9, 9, 12),
+    val maxPartners: Int = 2,
+) {
+    fun atkFor(cost: Int): Int = atkByCost[cost.coerceIn(1, atkByCost.lastIndex)]
+    fun pvFor(cost: Int): Int = pvByCost[cost.coerceIn(1, pvByCost.lastIndex)]
+}
+
+/**
  * Paramètres de partie. Hypothèses v1 [PROVISOIRE] sauf mention (CineClap/02-regles/regles-combat.md section 4).
  * [energyByTurn] et [roomRevealTurns] sont indexés par tour - 1 / par salle.
  */
@@ -28,6 +44,7 @@ data class BattleConfig(
     /** Effets tirables pour les salles. {NEUTRAL} : 3 salles neutres. */
     val enabledRoomEffects: Set<RoomEffect> = setOf(RoomEffect.NEUTRAL),
     val roomValues: RoomValues = RoomValues(),
+    val sagaValues: SagaValues = SagaValues(),
 ) {
     fun energyAt(turn: Int): Int = energyByTurn[turn - 1]
     fun isLastTurn(turn: Int): Boolean = turn == turns

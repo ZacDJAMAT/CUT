@@ -12,6 +12,12 @@ object MediaTypeCode {
     const val PERSON = 2
 }
 
+/** Valeurs de `cards.person_role` : le rôle joué par défaut par une personne en combat (bonus d'ATK ou de PV). */
+object PersonRoleCode {
+    const val ACTOR = 0
+    const val DIRECTOR = 1
+}
+
 @Entity(
     tableName = "cards",
     foreignKeys = [
@@ -44,6 +50,29 @@ data class CardEntity(
     @ColumnInfo(name = "vote_count") val voteCount: Int?,
     @ColumnInfo(name = "mythic_title") val mythicTitle: String?,
     @ColumnInfo(name = "mythic_description") val mythicDescription: String?,
+    /**
+     * Stats de combat précalculées (CineClap/03-stats/calcul-stats.md), écrites par `tools/data_pipeline/apply_card_stats.py`
+     * depuis la formule Kotlin (`CardStatsPool`). Une mythique a le coût de son équivalent non mythique + 1 et les stats de
+     * cet équivalent. Toutes nulles si la base n'a pas été traitée. [statsVersion] vaut `FormulaConfig.statsVersion` au moment du calcul.
+     */
+    val cost: Int? = null,
+    /** ATK et PV d'un film ou d'une série ; nuls pour une personne. */
+    val atk: Int? = null,
+    val pv: Int? = null,
+    /** Bonus d'ATK si la personne joue un acteur, de PV si elle joue un réalisateur (la base ne distingue pas encore les deux) ; nuls pour un film. */
+    @ColumnInfo(name = "actor_bonus") val actorBonus: Int? = null,
+    @ColumnInfo(name = "director_bonus") val directorBonus: Int? = null,
+    /** Part d'ATK du budget (curseur) d'un film : < 0,4 tank, > 0,6 canon de verre. */
+    @ColumnInfo(name = "atk_share") val atkShare: Double? = null,
+    @ColumnInfo(name = "stats_version") val statsVersion: Int? = null,
+    /**
+     * Saga (collection TMDB) d'un film, seulement si au moins un autre film de la base en fait partie ; nuls sinon, et pour
+     * les séries (TMDB n'a pas de collection de séries). Ajouté par `tools/data_pipeline/apply_card_links.py`.
+     */
+    @ColumnInfo(name = "saga_id") val sagaId: Int? = null,
+    @ColumnInfo(name = "saga_name") val sagaName: String? = null,
+    /** Spécialité d'une personne (voir [PersonRoleCode]) ; nul pour un film ou une série. */
+    @ColumnInfo(name = "person_role") val personRole: Int? = null,
     // Détails affichés à l'ouverture d'un pack (légendaires et mythiques), remplis par tools/data_pipeline/enrich_card_details.py.
     /** Film / série : date ISO `yyyy-MM-dd` de sortie. */
     @ColumnInfo(name = "release_date") val releaseDate: String? = null,

@@ -7,8 +7,10 @@ import com.saturne.cut.domain.battle.engine.MoveValidator
 import com.saturne.cut.domain.battle.fixtures.CardVisuals
 import com.saturne.cut.domain.battle.fixtures.NamedDeck
 import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
+import com.saturne.cut.domain.battle.fixtures.MythicTestDecks
 import com.saturne.cut.domain.battle.fixtures.RealDecks
 import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.ui.components.battle.CardDetailUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -26,8 +28,9 @@ import kotlin.random.Random
  * Le déroulé d'un tour (révélation, puis une salle après l'autre) est piloté par l'écran, qui appelle [onCombatAdvance] après chaque pause.
  */
 class BattleTestViewModel(
-    private val config: BattleConfig = RealBattleConfig.WITH_ROOMS,
-    private val decks: List<NamedDeck> = RealDecks.all,
+    /** Écran de test : 60 énergie à chaque tour pour essayer les capacités sans attendre. Config de jeu inchangée. */
+    private val config: BattleConfig = RealBattleConfig.WITH_ROOMS.copy(energyByTurn = IntArray(6) { TEST_ENERGY }),
+    private val decks: List<NamedDeck> = RealDecks.all + MythicTestDecks.all,
 ) : ViewModel() {
     private val ai = GreedyAi()
 
@@ -37,13 +40,18 @@ class BattleTestViewModel(
     private var seed: Long = Random.nextLong(1, 1_000_000)
     private var aiRandom: Random = Random(seed * 31 + 2)
     private var pending: List<PlaceCard> = emptyList()
+    /** Choix des cartes posées qui en demandent un (Choisis ton histoire), par instanceId. */
+    private var choices: Map<Int, StatChoice> = emptyMap()
+    /** Carte posée dont le choix est en attente : le dialogue est ouvert tant qu'elle n'est pas nulle. */
+    private var choiceFor: Int? = null
     private var selectedId: Int? = null
     private var errorText: String? = null
     private var isResolving = false
     private var motionEnabled = true
     private var playerDeckId = decks.first().id
-    /** L'IA tire au hasard un de ces decks à chaque nouvelle partie (voir [onNewGame]). */
-    private var opponentDeckId = decks.random().id
+    /** L'IA tire au hasard un des decks autres que celui du joueur à chaque nouvelle partie (voir [onNewGame]). */
+    private var opponentDeckId = pickOpponentDeck(playerDeckId)
+    private val deckOptions: List<DeckOption> = decks.map(::toDeckOption)
     /** Résolution en cours : annulée si on relance une partie, pour ne jamais appliquer un tour périmé. */
     private var resolveJob: Job? = null
     private var engineState: BattleState
@@ -82,10 +90,13 @@ class BattleTestViewModel(
 
     private fun deck(id: String): NamedDeck = decks.first { it.id == id }
 
+    /** Un deck au hasard parmi tous sauf [playerId] (le seul deck disponible s'il n'y en a pas d'autre). */
+    private fun pickOpponentDeck(playerId: String): String = (decks.filter { it.id != playerId }.ifEmpty { decks }).random().id
+
     private fun startGame(): BattleTurnRunner.Started =
         BattleTurnRunner.start(deck(playerDeckId).cards, deck(opponentDeckId).cards, config, seed)
 
-    private val canAct: Boolean get() = !isResolving && heldStart == null && engineState.phase == TurnPhase.PLANNING
+    private val canAct: Boolean get() = !isResolving && heldStart == null && engineState.phase == TurnPhase.PLANNING && choiceFor == null
 
     // --- Pose des cartes -------------------------------------------------------------------
 
@@ -118,6 +129,17 @@ class BattleTestViewModel(
         if (MoveValidator.validate(engineState, Side.A, TurnPlan(candidate), config) != null) return
         pending = candidate
         selectedId = null
+        // Une carte à choix (Bandersnatch) ouvre son dialogue tout de suite
+        val placed = engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def as? FilmDef
+        if (placed?.ability == MythicAbility.CHOISIS_TON_HISTOIRE) choiceFor = id
+        publish()
+    }
+
+    /** Réponse au dialogue « Choisis ton histoire » ; sans réponse (dialogue refermé), l'ATK est choisie. */
+    fun onChooseStat(choice: StatChoice) {
+        val id = choiceFor ?: return
+        choices = choices + (id to choice)
+        choiceFor = null
         publish()
     }
 
@@ -142,15 +164,23 @@ class BattleTestViewModel(
 
     fun onUndo() {
         if (!canAct || pending.isEmpty()) return
+        dropChoicesOf(pending.last().instanceId)
         pending = pending.dropLast(1)
         selectedId = null
         errorText = null
         publish()
     }
 
+    /** La pose de [id] est annulée : son choix l'est aussi. */
+    private fun dropChoicesOf(id: Int) {
+        choices = choices - id
+        if (choiceFor == id) choiceFor = null
+    }
+
     fun onUndoCard(cardId: String) {
         if (!canAct || pending.isEmpty()) return
         val id = cardId.toIntOrNull()
+        dropChoicesOf(id ?: pending.last().instanceId)
         pending = if (id != null) pending.filterNot { it.instanceId == id } else pending.dropLast(1)
         selectedId = null
         errorText = null
@@ -166,7 +196,7 @@ class BattleTestViewModel(
         selectedId = null
         publish()
         val before = engineState
-        val planA = TurnPlan(pending)
+        val planA = TurnPlan(pending, choices.filterKeys { id -> pending.any { it.instanceId == id } })
         val rnd = aiRandom
         val motion = motionEnabled
         resolveJob = viewModelScope.launch {
@@ -193,6 +223,8 @@ class BattleTestViewModel(
         // La pioche et l'énergie du nouveau tour n'apparaissent qu'après son annonce (sans animation : tout de suite)
         heldStart = if (motionEnabled && engineState.phase == TurnPhase.PLANNING) p.outcome.beforeTurnStart else null
         pending = emptyList()
+        choices = emptyMap()
+        choiceFor = null
         fullLog = fullLog + p.outcome.log
         if (p.frames.isNotEmpty()) {
             frames = p.frames
@@ -249,9 +281,9 @@ class BattleTestViewModel(
 
     // --- Parties et decks ------------------------------------------------------------------
 
-    /** Nouvelle partie : l'IA tire au hasard son deck, puis la partie repart de zéro. */
+    /** Nouvelle partie : l'IA tire au hasard son deck (jamais celui du joueur), puis la partie repart de zéro. */
     fun onNewGame(newSeed: Long = Random.nextLong(1, 1_000_000)) {
-        opponentDeckId = decks.random().id
+        opponentDeckId = pickOpponentDeck(playerDeckId)
         restart(newSeed)
     }
 
@@ -266,6 +298,8 @@ class BattleTestViewModel(
         fullLog = started.log
         heldStart = if (motionEnabled) started.opening else null
         pending = emptyList()
+        choices = emptyMap()
+        choiceFor = null
         selectedId = null
         errorText = null
         isResolving = false
@@ -279,15 +313,17 @@ class BattleTestViewModel(
     /** « Rejouer » : même graine, donc mêmes salles, mêmes pioches et même IA. */
     fun onReplaySameSeed() = restart(seed)
 
-    /** Changer de deck relance la partie ; choisir le deck déjà actif ne fait rien. */
+    /** Changer de deck relance la partie, avec un nouvel adversaire tiré au hasard ; choisir le deck déjà actif ne fait rien. */
     fun onSelectPlayerDeck(id: String) {
         if (id == playerDeckId || decks.none { it.id == id }) return
         playerDeckId = id
+        opponentDeckId = pickOpponentDeck(playerDeckId)
         restart(Random.nextLong(1, 1_000_000))
     }
 
+    /** Outil de test : impose le deck de l'IA (jamais le même que celui du joueur). */
     fun onSelectOpponentDeck(id: String) {
-        if (id == opponentDeckId || decks.none { it.id == id }) return
+        if (id == opponentDeckId || id == playerDeckId || decks.none { it.id == id }) return
         opponentDeckId = id
         restart(Random.nextLong(1, 1_000_000))
     }
@@ -299,13 +335,16 @@ class BattleTestViewModel(
         val frame = shown?.getOrNull(frameIndex)
         _uiState.value = base.copy(
             rooms = frame?.rooms ?: base.rooms,
+            hand = frame?.hand ?: base.hand,
+            drawnIds = frame?.drawn ?: emptySet(),
             errorText = errorText,
             isResolving = isResolving,
-            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage) },
+            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.cue, it.ignite) },
+            choicePrompt = choiceFor?.let { id -> engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def?.let(::displayName) },
             endGameVisible = endGameVisible && shown == null,
             detail = detail,
             seed = seed,
-            decks = decks.map { DeckOption(it.id, it.name) },
+            decks = deckOptions,
             playerDeckId = playerDeckId,
             opponentDeckId = opponentDeckId,
             playerName = deck(playerDeckId).name,
@@ -320,5 +359,21 @@ class BattleTestViewModel(
         return engineState.copy(playerA = held.playerA, playerB = held.playerB)
     }
 
-    private companion object { const val CACHE_SIZE = 64 }
+    /** Fiche d'un deck pour le sélecteur : totaux des films et une ligne par carte (films puis personnes, par coût). */
+    private fun toDeckOption(deck: NamedDeck): DeckOption {
+        val films = deck.cards.filterIsInstance<FilmDef>().sortedBy { it.cost }
+        val persons = deck.cards.filterIsInstance<PersonDef>().sortedBy { it.cost }
+        val lines = films.map { "${it.cost} · ${it.name} · ${it.atk} ATK / ${it.pv} PV" } +
+            persons.map { "${it.cost} · ${it.name} · " + if (it.kind == CardKind.ACTOR) "+${it.bonus} ATK" else "+${it.bonus} PV" }
+        return DeckOption(
+            id = deck.id, name = deck.name, description = deck.description,
+            summary = "Films : ${films.sumOf { it.atk }} ATK / ${films.sumOf { it.pv }} PV · coût total ${deck.cards.sumOf { it.cost }}",
+            cards = lines,
+        )
+    }
+
+    private companion object {
+        const val CACHE_SIZE = 64
+        const val TEST_ENERGY = 60
+    }
 }

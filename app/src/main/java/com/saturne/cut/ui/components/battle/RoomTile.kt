@@ -34,6 +34,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -108,6 +110,10 @@ data class RoomUi(
     val shortEffect: String = "",
     /** Cartes de la main que l'effet de la salle touche si elles sont posées ici (vide si aucun effet sur les cartes). */
     val handBonuses: List<HandBonusUi> = emptyList(),
+    /** Cartes de la main qui activent une saga ou un lien de casting avec les cartes que vous avez déjà dans cette salle (même cachée : ce sont vos cartes). */
+    val synergyHints: List<HandBonusUi> = emptyList(),
+    /** Porte fermée (Psychose adverse) : vous ne pouvez plus poser de carte dans cette salle. */
+    val locked: Boolean = false,
 ) {
     val lead: RoomLead get() = roomLead(myPv, theirPv)
     val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= SEATS_PER_SIDE
@@ -163,7 +169,8 @@ fun RoomTile(
     val status = roomStatusText(room.revealed, room.revealTurn, room.mySlots.count { it != null })
     val compact = density != BattleDensity.COMFORTABLE
     val description = "${if (room.revealed) room.name else "Salle non révélée"}. ${if (room.revealed) room.effectText else ""} $status. " +
-        "Vous : ${room.myPv} PV, ${room.myAtk} ATK. Adversaire : ${room.theirPv} PV, ${room.theirAtk} ATK."
+        "Vous : ${room.myPv} PV, ${room.myAtk} ATK. Adversaire : ${room.theirPv} PV, ${room.theirAtk} ATK." +
+        if (room.locked) " Salle fermée : vous ne pouvez plus y poser de carte." else ""
 
     BoxWithConstraints(
         modifier = modifier
@@ -293,6 +300,12 @@ fun RoomTile(
             )
         }
 
+        if (room.locked) {
+            Icon(
+                Icons.Filled.Lock, contentDescription = null, tint = BattleColors.Danger,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(20.dp).zIndex(2f),
+            )
+        }
         if (focus == RoomFocus.ACTIVE) ShockwaveOverlay(attack, Modifier.matchParentSize().zIndex(2f))
     }
 }
@@ -718,7 +731,7 @@ private fun DrawScope.drawCarpetRoll(left: Float, width: Float, centerY: Float, 
 }
 
 /** Secousse d'une stèle refusée : légère rotation qui s'amortit, en degrés. */
-private val RejectShakeDegrees = floatArrayOf(-1.5f, 1.5f, -1f, 1f, -0.5f, 0.5f, 0f)
+internal val RejectShakeDegrees = floatArrayOf(-1.5f, 1.5f, -1f, 1f, -0.5f, 0.5f, 0f)
 
 /** Tons de la dorure : reflet clair et creux sombre, déclinés de l'or de la salle. */
 private val GildLight = Color(0xFFF3DB94)

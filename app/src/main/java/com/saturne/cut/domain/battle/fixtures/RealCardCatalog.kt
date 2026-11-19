@@ -44,7 +44,8 @@ object RealCardCatalog {
     private val E = CardRarity.EPIC
     private val L = CardRarity.LEGENDARY
 
-    internal val sources: List<RealCardSource> = listOf(
+    /** Cartes saisies à la main (avec leurs liens de casting réels) ; les cartes des decks d'équilibrage s'y ajoutent dans [sources]. */
+    internal val baseSources: List<RealCardSource> = listOf(
         // Films
         film("batman-robin", 6532, "Batman & Robin", C),
         film("catwoman", 6103, "Catwoman", C),
@@ -73,25 +74,29 @@ object RealCardCatalog {
         series("obi-wan-kenobi", 15625, "Obi-Wan Kenobi", R),
         series("supergirl", 19342, "Supergirl", E),
         series("big-bang-theory", 20248, "The Big Bang Theory", L),
+        // Les films et séries des 5 decks d'équilibrage sont dans [RealBalanceDeckData] (fichier généré).
         // Réalisateurs
         director("joel-schumacher", 9352, "Joel Schumacher", C, "batman-forever", "batman-robin"), // réalisateur des deux Batman
-        director("ang-lee", 17261, "Ang Lee", R, "hulk"), // réalisateur de Hulk (2003)
-        director("roland-emmerich", 9310, "Roland Emmerich", C, "independence-day", "independence-day-resurgence"), // réalisateur des deux Independence Day
-        director("david-ayer", 17650, "David Ayer", R, "suicide-squad"), // réalisateur de Suicide Squad
+        director("ang-lee", 17261, "Ang Lee", R, "hulk", "gemini-man-13626"), // réalisateur de Hulk (2003) et de Gemini Man
+        director("roland-emmerich", 9310, "Roland Emmerich", C, "independence-day", "independence-day-resurgence", "white-house-down-13034", "universal-soldier-14845", "2012-13314"), // réalisateur des deux Independence Day, de White House Down, Universal Soldier et 2012
+        director("david-ayer", 17650, "David Ayer", R, "suicide-squad", "fury-17885", "bright-13764"), // réalisateur de Suicide Squad, Fury et Bright
         director("zack-snyder", 16522, "Zack Snyder", R, "man-of-steel"), // réalisateur de Man of Steel
         director("lana-wachowski", 16861, "Lana Wachowski", R, "matrix-revolutions"), // co-réalisatrice de Matrix Revolutions
         // Acteurs
-        actor("george-clooney", 16579, "George Clooney", R, "batman-robin"), // Batman dans Batman & Robin
-        actor("halle-berry", 16976, "Halle Berry", R, "catwoman"), // rôle-titre de Catwoman
-        actor("sandra-bullock", 16554, "Sandra Bullock", R, "speed-2"), // Annie dans Speed 2
+        actor("george-clooney", 16579, "George Clooney", R, "batman-robin", "bienvenue-a-collinwood-5948"), // Batman dans Batman & Robin, et Collinwood
+        actor("halle-berry", 16976, "Halle Berry", R, "catwoman", "bulworth-5056", "kings-7615"), // rôle-titre de Catwoman, et Bulworth, Kings
+        actor("sandra-bullock", 16554, "Sandra Bullock", R, "speed-2", "que-le-meilleur-gagne-5171", "all-about-steve-6502", "bullet-train-17918"), // Annie dans Speed 2, et trois autres rôles
         actor("bryce-dallas-howard", 16940, "Bryce Dallas Howard", R, "jurassic-world-fallen-kingdom"), // Claire dans Fallen Kingdom
-        actor("val-kilmer", 16844, "Val Kilmer", R, "batman-forever"), // Batman dans Batman Forever
+        actor("val-kilmer", 16844, "Val Kilmer", R, "batman-forever", "l-affaire-karen-mccoy-6739", "top-secret-12389", "l-ile-du-dr-moreau-7496"), // Batman dans Batman Forever, et trois autres rôles
         actor("arnold-schwarzenegger", 19704, "Arnold Schwarzenegger", E, "terminator", "terminator-genisys", "batman-robin"), // Terminator x2, Mr. Freeze
         actor("david-ramsey", 9952, "David Ramsey", C, "arrow"), // John Diggle dans Arrow
         actor("dean-norris", 9300, "Dean Norris", C, "under-the-dome"), // Big Jim dans Under the Dome
         actor("mike-vogel", 10675, "Mike Vogel", C, "under-the-dome"), // Dale Barbara dans Under the Dome
         actor("melissa-benoist", 10393, "Melissa Benoist", C, "supergirl"), // rôle-titre de Supergirl
     )
+
+    /** Toutes les sources : les cartes saisies à la main, puis celles des decks d'équilibrage (fichier généré). */
+    internal val sources: List<RealCardSource> by lazy { baseSources + RealBalanceDeckData.sources }
 
     private fun build(s: RealCardSource): CardDef {
         val st = requireNotNull(RealCardStats.byId[s.id]) { "stats absentes pour ${s.id} : relancer RealCardStatsGeneratorTest" }

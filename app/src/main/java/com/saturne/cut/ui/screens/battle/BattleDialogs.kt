@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.domain.battle.model.StatChoice
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.HandBonusUi
 import com.saturne.cut.ui.components.battle.RoomUi
@@ -53,6 +54,18 @@ internal fun AbandonDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         text = { Text("La partie en cours sera perdue et vous reviendrez au menu.") },
         confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text("Abandonner") } },
         dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Continuer à jouer") } },
+    )
+}
+
+/** Choisis ton histoire (Bandersnatch) : +8 ATK ou +8 PV. Refermer le dialogue choisit l'ATK. */
+@Composable
+internal fun ChooseStatDialog(title: String, onChoose: (StatChoice) -> Unit) {
+    AlertDialog(
+        onDismissRequest = { onChoose(StatChoice.ATK) },
+        title = { Text("Choisis ton histoire") },
+        text = { Text("$title : quel bonus pour cette carte ?") },
+        confirmButton = { TextButton(onClick = { onChoose(StatChoice.ATK) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("+8 ATK") } },
+        dismissButton = { TextButton(onClick = { onChoose(StatChoice.PV) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("+8 PV") } },
     )
 }
 
@@ -107,7 +120,8 @@ internal fun DecksDialog(state: BattleTestUiState, actions: BattleActions, onClo
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Changer de deck relance la partie.", fontSize = 13.sp)
                 DeckGroup("Votre deck", state.decks, state.playerDeckId, actions.onSelectPlayerDeck)
-                DeckGroup("Deck de l'adversaire", state.decks, state.opponentDeckId, actions.onSelectOpponentDeck)
+                // L'adversaire n'est jamais le deck du joueur
+                DeckGroup("Deck de l'adversaire", state.decks.filter { it.id != state.playerDeckId }, state.opponentDeckId, actions.onSelectOpponentDeck)
             }
         },
         confirmButton = { TextButton(onClick = onClose, modifier = Modifier.heightIn(min = 48.dp)) { Text("Fermer") } },
@@ -150,7 +164,8 @@ internal fun RoomInfoDialog(room: RoomUi, onClose: () -> Unit) {
             RoomRuleBox(
                 if (room.revealed) room.effectText.replaceFirstChar { it.uppercase() } else "Révélée au tour ${room.revealTurn}",
             )
-            if (room.revealed && room.handBonuses.isNotEmpty()) HandBonusBox(room.handBonuses)
+            if (room.revealed && room.handBonuses.isNotEmpty()) HandBonusBox("VOS CARTES CONCERNÉES PAR CET EFFET :", room.handBonuses)
+            if (room.synergyHints.isNotEmpty()) HandBonusBox("VOS CARTES QUI S'ACTIVENT ICI :", room.synergyHints)
         }
     }
 }
@@ -207,9 +222,9 @@ private fun RoomRuleBox(rule: String) {
     }
 }
 
-/** Cartes de la main concernées par l'effet de la salle, avec le bonus (ou malus) qu'elles reçoivent. */
+/** Cartes de la main concernées (par l'effet de la salle ou par une synergie avec vos cartes déjà posées), avec le bonus (ou malus) qu'elles reçoivent. */
 @Composable
-private fun HandBonusBox(bonuses: List<HandBonusUi>) {
+private fun HandBonusBox(title: String, bonuses: List<HandBonusUi>) {
     val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier
@@ -221,7 +236,7 @@ private fun HandBonusBox(bonuses: List<HandBonusUi>) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            "VOS CARTES CONCERNÉES PAR CET EFFET :",
+            title,
             color = BattleColors.Gold,
             fontSize = 12.sp,
             fontWeight = FontWeight.Black,

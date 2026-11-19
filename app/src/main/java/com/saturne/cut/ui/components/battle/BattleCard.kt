@@ -1,7 +1,12 @@
 package com.saturne.cut.ui.components.battle
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -24,18 +29,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -46,6 +58,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -80,20 +94,26 @@ private class CardMetrics(
     val smallSp: Float,
     val stampSp: Float,
     val inset: Dp,
+    /** Autocollants de bonus : taille de chacun et hauteur au-dessus du bas de la carte (au-dessus du bandeau de titre). */
+    val stickerSize: Dp,
+    val stickerBottom: Dp,
 )
 
 private fun metricsFor(size: CardSize) = when (size) {
     CardSize.HAND -> CardMetrics(
         corner = 8.dp, border = 2.dp, costBadge = 24.dp, atkBadge = 24.dp, pvBadge = 24.dp,
         popoutOffset = 4.dp, titleSp = 9.5f, smallSp = 8f, stampSp = 17f, inset = 3.dp,
+        stickerSize = 30.dp, stickerBottom = 31.dp,
     )
     CardSize.BOARD -> CardMetrics(
         corner = 5.dp, border = 1.5.dp, costBadge = 16.dp, atkBadge = 16.dp, pvBadge = 16.dp,
         popoutOffset = 2.5.dp, titleSp = 7f, smallSp = 6f, stampSp = 11f, inset = 2.dp,
+        stickerSize = 22.dp, stickerBottom = 20.dp,
     )
     CardSize.DETAIL -> CardMetrics(
         corner = 12.dp, border = 3.dp, costBadge = 38.dp, atkBadge = 38.dp, pvBadge = 38.dp,
         popoutOffset = 6.dp, titleSp = 15f, smallSp = 11f, stampSp = 30f, inset = 6.dp,
+        stickerSize = 46.dp, stickerBottom = 46.dp,
     )
 }
 
@@ -224,21 +244,60 @@ fun BattleCard(
     val pending = card.status == CardStatus.PENDING
     val tooExpensive = energyAvailable != null && size != CardSize.BOARD && card.costsMoreThan(energyAvailable)
     val description = remember(card, tooExpensive) {
-        cardDescription(card) + if (tooExpensive) ", coût supérieur à l'énergie disponible" else ""
+        if (card.hidden) "Carte adverse cachée"
+        else cardDescription(card) + if (tooExpensive) ", coût supérieur à l'énergie disponible" else ""
     }
     val borderColor = when {
         selected || dragging -> Color.White
         else -> palette.background
     }
     val borderWidth = if (selected || dragging) m.border * 1.8f else m.border
+    // Arrivée par capacité : un jeton surgit, une carte déplacée glisse depuis la salle d'où elle vient
+    val arriving = card.spawned || card.movedFrom != 0
+    val entry = remember(card.spawned, card.movedFrom) { Animatable(if (motion && arriving) 0f else 1f) }
+    LaunchedEffect(card.spawned, card.movedFrom) {
+        if (motion && arriving) entry.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
+    }
+    val slideDp = ENTRY_SLIDE_DP_PER_ROOM
+    // Mythique en vie (main ou plateau, jamais cachée) : aura rouge permanente, flammes et braises
+    val aura = card.rarity == CardRarity.MYTHIC && card.status == CardStatus.ALIVE && !card.hidden && size != CardSize.DETAIL
+    val auraTime = rememberMythicTime(aura, motion)
+    // Chaque carte a ses propres flammes : la graine décale le bruit d'une carte à l'autre
+    val auraSeed = remember(card.id) { (card.id.hashCode() and 0xFFFF) / 65535f }
+    // Révélation d'une mythique : embrasement (la carte gonfle brièvement), et onde de choc plein écran quand l'écran en fournit une
+    val igniting = card.igniting && motion
+    val igniteT = remember(card.id, igniting) { Animatable(if (igniting) 0f else 1f) }
+    LaunchedEffect(card.id, igniting) { if (igniting) igniteT.animateTo(1f, tween(IGNITE_MILLIS, easing = LinearEasing)) }
+    val blast = LocalIgniteBlast.current
+    val shaderBlast = blast?.shaderOk == true
+    var blastCenter by remember { mutableStateOf(Offset.Unspecified) }
+    LaunchedEffect(card.id, igniting) {
+        if (igniting && blast != null && shaderBlast) {
+            snapshotFlow { blastCenter }.first { it.isSpecified }
+            blast.fire(blastCenter)
+        }
+    }
 
     // Conteneur racine sans clip pour permettre l'effet Pop-out 3D des badges
     Box(
         modifier = modifier
             .size(width, height)
+            .onGloballyPositioned { if (igniting) blastCenter = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }
+            .graphicsLayer {
+                val t = entry.value
+                if (t < 1f) {
+                    if (card.spawned) { scaleX = 0.2f + 0.8f * t; scaleY = scaleX; alpha = (t * 3f).coerceIn(0f, 1f) }
+                    translationX = (1f - t) * card.movedFrom * slideDp.dp.toPx()
+                }
+                val punch = if (igniteT.value < 1f) ignitePunch(igniteT.value) else 1f
+                if (punch != 1f) { scaleX *= punch; scaleY *= punch }
+            }
             .then(if (tooExpensive) Modifier.greyscale() else Modifier)
             .clearAndSetSemantics { contentDescription = description },
     ) {
+        // Flammes de l'aura : derrière la carte, elles débordent autour d'elle (surtout vers le haut)
+        if (aura) MythicFlames(auraSeed, m.corner, auraTime, Modifier.matchParentSize())
+
         // --- COUCHE 1 : Corps de la carte (découpé avec coins arrondis) ---
         Box(
             modifier = Modifier
@@ -314,6 +373,8 @@ fun BattleCard(
                 }
             }
 
+            StickerStack(card.stickers, card.id, m.stickerSize, m.stickerBottom, m.inset)
+
             // Tampon FLOP animé
             if (flop) {
                 val stamp = remember { Animatable(0f) }
@@ -334,7 +395,11 @@ fun BattleCard(
                 )
             }
 
-            if (card.hitAmount > 0) HitNumber(card.hitAmount, motion, m.stampSp)
+            if (card.hitAmount > 0) {
+                HitFlash(card.hitAmount, motion)
+                HitNumber(card.hitAmount, motion, m.stampSp)
+            }
+            if (card.boostAtk != 0 || card.boostPv != 0) BoostNumbers(card.boostAtk, card.boostPv, motion, m.stampSp)
 
             // Voile sombre subtil opaque si non jouable (sans découpe ni texte parasite)
             if (tooExpensive) {
@@ -361,7 +426,22 @@ fun BattleCard(
                     }
                 },
             )
+            if (card.spotlight) SpotlightHalo(motion, m.corner, m.border)
         }
+        // Braises de l'aura, devant la carte
+        if (aura && motion) MythicEmbers(auraSeed, emberCount(size), auraTime, Modifier.matchParentSize())
+        // Embrasement de la révélation : flash, ondes de choc et braises, dessinés bien au-delà de la carte
+        if (igniting) Box(Modifier.matchParentSize().drawBehind { if (igniteT.value < 1f) drawIgnite(igniteT.value, m.corner, full = !shaderBlast) })
+        // Anneau rouge qui s'élargit autour d'un jeton qui surgit ou d'une carte qui arrive (dessiné hors du clip de la carte)
+        if (arriving && motion) Box(
+            Modifier.matchParentSize().drawBehind {
+                val t = entry.value
+                if (t < 1f) drawCircle(
+                    BattleColors.MythicGlow.copy(alpha = (1f - t) * 0.9f), radius = this.size.maxDimension * (0.35f + 0.85f * t),
+                    style = Stroke(3.dp.toPx() * (1f - t) + 1.dp.toPx()),
+                )
+            },
+        )
 
         // --- COUCHE 2 : Pastilles 3D Pop-out (non rognées, débordant de la carte) ---
         if (!statsOverlay) {
@@ -388,7 +468,9 @@ fun BattleCard(
             // - Réalisateur : bonus PV en vert (DIRECTOR_BONUS)
             // - Acteur : bonus ATK en ambre (ATK avec isPerson = true)
             // - Film / Série : ATK en ambre
-            if (card.kind == CardKind.DIRECTOR) {
+            if (card.hidden) {
+                // Carte cachée : aucune statistique
+            } else if (card.kind == CardKind.DIRECTOR) {
                 // Bonus total (base × multiplicateur) : il double au dernier jour et la pastille le montre, en vert au-dessus de la base
                 val bonus = card.personBonus?.let { if (it.active) it.amount * it.multiplier else 0 } ?: card.atk
                 StatBadge(
@@ -417,7 +499,7 @@ fun BattleCard(
             }
 
             // Pastille POINTS DE VIE pour les Films et Séries : Haut-Centre, Haut-Gauche sur le plateau (BOARD)
-            if (card.showsPv && !flop) {
+            if (card.showsPv && !flop && !card.hidden) {
                 StatBadge(
                     kind = StatKind.PV,
                     value = card.pv,
@@ -512,13 +594,92 @@ private fun BoxScope.HitNumber(amount: Int, motion: Boolean, sp: Float) {
     }
 }
 
+/** Distance (dp) dont une carte déplacée glisse par salle franchie. */
+private const val ENTRY_SLIDE_DP_PER_ROOM = 110
+
+/** Éclair rouge sur une carte qui encaisse des dégâts, juste avant son chiffre « −n ». */
+@Composable
+private fun HitFlash(amount: Int, motion: Boolean) {
+    val flash = remember(amount) { Animatable(0f) }
+    LaunchedEffect(amount) {
+        if (motion) {
+            delay(IMPACT_DELAY_MILLIS)
+            flash.snapTo(0.6f)
+            flash.animateTo(0f, tween(450))
+        }
+    }
+    Box(Modifier.fillMaxSize().drawBehind { drawRect(BattleColors.Mythic.copy(alpha = flash.value)) })
+}
+
+/** Capacité mythique qui s'active sur cette carte : double cadre rouge qui pulse, pour que l'œil sache où regarder. */
+@Composable
+private fun SpotlightHalo(motion: Boolean, corner: Dp, border: Dp) {
+    val pulse = if (motion) {
+        rememberInfiniteTransition(label = "spotlight").animateFloat(
+            initialValue = 0.35f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse), label = "spotlightPulse",
+        ).value
+    } else 1f
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            val outer = border.toPx() * 3f
+            drawRoundRect(
+                color = BattleColors.MythicGlow.copy(alpha = 0.35f * pulse), style = Stroke(outer * 2f),
+                cornerRadius = CornerRadius(corner.toPx()),
+            )
+            drawRoundRect(
+                color = BattleColors.Mythic.copy(alpha = pulse), style = Stroke(outer),
+                topLeft = Offset(outer / 2f, outer / 2f), size = Size(size.width - outer, size.height - outer),
+                cornerRadius = CornerRadius((corner.toPx() - outer / 2f).coerceAtLeast(0f)),
+            )
+        },
+    )
+}
+
+/** Bonus donnés par une capacité : pastilles « +n ATK » / « +n PV » qui jaillissent puis montent en s'effaçant. */
+@Composable
+private fun BoxScope.BoostNumbers(atk: Int, pv: Int, motion: Boolean, sp: Float) {
+    val rise = remember(atk, pv) { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(atk, pv) { if (motion) rise.animateTo(1f, tween(BOOST_RISE_MILLIS, easing = LinearEasing)) }
+    Column(
+        Modifier.align(Alignment.Center).graphicsLayer {
+            val t = rise.value
+            // Jaillit en rebondissant sur le premier quart, puis monte et s'efface sur la fin
+            val pop = (t / 0.25f).coerceIn(0f, 1f)
+            scaleX = 0.6f + 0.4f * pop; scaleY = scaleX
+            translationY = -t * 18.dp.toPx()
+            alpha = if (t < 0.7f) pop else (1f - (t - 0.7f) / 0.3f).coerceIn(0f, 1f)
+        },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (atk != 0) BoostPill("${signed(atk)} ATK", sp)
+        if (pv != 0) BoostPill("${signed(pv)} PV", sp)
+    }
+}
+
+private const val BOOST_RISE_MILLIS = 1100
+
+private fun signed(n: Int) = if (n > 0) "+$n" else "−${-n}"
+
+@Composable
+private fun BoostPill(text: String, sp: Float) {
+    Text(
+        text, color = Color.White, fontSize = (sp * 0.85f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+        modifier = Modifier
+            .shadow(3.dp, RoundedCornerShape(50))
+            .background(Brush.horizontalGradient(listOf(BattleColors.MythicDeep, BattleColors.Mythic)), RoundedCornerShape(50))
+            .border(1.dp, BattleColors.MythicPale, RoundedCornerShape(50))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
+}
+
 // --- Aperçus ------------------------------------------------------------------------------------
 
 internal fun previewFace(
     id: String = "p", title: String = "Inception", kind: CardKind = CardKind.MOVIE, rarity: CardRarity = CardRarity.RARE,
     cost: Int = 3, atk: Int = 4, pv: Int = 5, pvMax: Int = 5, status: CardStatus = CardStatus.ALIVE, bonus: PersonBonusUi? = null,
-    atkBase: Int = atk, costBase: Int = cost,
-) = CardFaceUi(id, title, null, cost, kind, rarity, atk, pv, pvMax, status, bonus, atkBase = atkBase, costBase = costBase)
+    atkBase: Int = atk, costBase: Int = cost, pvBase: Int = pvMax, stickers: List<StickerKind> = emptyList(),
+) = CardFaceUi(id, title, null, cost, kind, rarity, atk, pv, pvMax, status, bonus, atkBase = atkBase, costBase = costBase, pvBase = pvBase, stickers = stickers)
 
 @Composable
 internal fun BattlePreviewSurface(content: @Composable () -> Unit) {
@@ -551,6 +712,52 @@ private fun CardStates(size: CardSize) {
             BattleCard(previewFace(kind = CardKind.DIRECTOR, title = "Christopher Nolan", rarity = CardRarity.LEGENDARY, bonus = PersonBonusUi(3, 2)), size)
             BattleCard(previewFace(kind = CardKind.DIRECTOR, title = "Denis Villeneuve", rarity = CardRarity.RARE, pv = 2), size)
         }
+    }
+}
+
+/**
+ * Piles d'autocollants : aucun, un seul de chaque, deux popcorns, trois, quatre (le quatrième n'est pas affiché), carte en attente de pose,
+ * flop (aucun), carte blessée, personne (aucun : les autocollants ne vont que sur le film ou la série qui prend le bonus).
+ */
+@Composable
+private fun StickerStates(size: CardSize) {
+    val g = Arrangement.spacedBy(10.dp)
+    val popcorn = StickerKind.POPCORN
+    val star = StickerKind.STAR
+    val mega = StickerKind.MEGAPHONE
+    Column(verticalArrangement = g) {
+        Row(horizontalArrangement = g) {
+            BattleCard(previewFace(title = "Inception"), size)
+            BattleCard(previewFace(title = "Batman Forever", atk = 7, atkBase = 4, pv = 14, pvMax = 14, pvBase = 5, stickers = listOf(popcorn)), size)
+            BattleCard(previewFace(title = "Batman Forever", atk = 10, atkBase = 4, pv = 23, pvMax = 23, pvBase = 5, stickers = listOf(popcorn, popcorn)), size)
+            BattleCard(previewFace(title = "Inception", atk = 10, atkBase = 4, stickers = listOf(star)), size)
+        }
+        Row(horizontalArrangement = g) {
+            BattleCard(previewFace(title = "Inception", pv = 11, pvMax = 11, pvBase = 5, stickers = listOf(mega)), size)
+            BattleCard(previewFace(title = "Inception", atk = 10, atkBase = 4, pv = 11, pvMax = 11, pvBase = 5, stickers = listOf(star, mega)), size)
+            BattleCard(previewFace(title = "Le Seigneur des anneaux : Le Retour du roi", rarity = CardRarity.LEGENDARY, stickers = listOf(popcorn, star, mega)), size)
+            BattleCard(previewFace(title = "Inception", stickers = listOf(popcorn, popcorn, star, mega)), size)
+        }
+        Row(horizontalArrangement = g) {
+            BattleCard(previewFace(status = CardStatus.PENDING, title = "Batman Forever", atk = 7, atkBase = 4, pv = 14, pvMax = 14, pvBase = 5, stickers = listOf(popcorn)), size)
+            BattleCard(previewFace(status = CardStatus.FLOP, pv = 0, rarity = CardRarity.COMMON, title = "Batman Forever"), size)
+            BattleCard(previewFace(title = "Batman Forever", atk = 7, atkBase = 4, pv = 6, pvMax = 14, pvBase = 5, stickers = listOf(popcorn)), size)
+            BattleCard(previewFace(kind = CardKind.ACTOR, title = "Marion Cotillard", rarity = CardRarity.EPIC, bonus = PersonBonusUi(3, 2, StatKind.ATK, true)), size)
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 380, name = "Autocollants : cartes BOARD")
+@Composable private fun StickerBoardPreview() = BattlePreviewSurface { StickerStates(CardSize.BOARD) }
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 380, fontScale = 1.3f, name = "Autocollants : cartes BOARD, police x1,3")
+@Composable private fun StickerBoardBigFontPreview() = BattlePreviewSurface { StickerStates(CardSize.BOARD) }
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 380, name = "Autocollants : cartes DETAIL")
+@Composable private fun StickerDetailPreview() = BattlePreviewSurface {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        BattleCard(previewFace(title = "Batman Forever", atk = 10, atkBase = 4, pv = 14, pvMax = 14, pvBase = 5, stickers = listOf(StickerKind.POPCORN, StickerKind.STAR)), CardSize.DETAIL)
+        BattleCard(previewFace(title = "Inception", pv = 11, pvMax = 11, pvBase = 5, stickers = listOf(StickerKind.MEGAPHONE)), CardSize.DETAIL)
     }
 }
 

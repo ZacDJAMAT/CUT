@@ -9,8 +9,17 @@ import androidx.room.RoomDatabase
  * Base pré-packagée générée par `tools/data_pipeline/build_cut_database.py`.
  * `version` doit être égal à `PRAGMA user_version` du fichier asset (le pipeline le lit dans le
  * schéma exporté par Room, `app/schemas/`).
+ *
+ * Version 2 : colonnes de stats de combat (`cost`, `atk`, `pv`, ...). La base ne contient que du catalogue
+ * en lecture seule (la collection du joueur est dans `UserDatabase`) : à la montée de version, Room la recopie
+ * depuis l'asset au lieu de migrer.
+ * Version 3 : stats des mythiques (le schéma ne change pas, la version monte pour que les installations existantes
+ * recopient l'asset).
+ * Version 4 : saga (`saga_id`, `saga_name`), spécialité des personnes (`person_role`) et table des liens de casting `card_links`.
+ * Version 5 : détails d'ouverture de pack lus en local (`release_date`, `genres`, `birth_date`, `death_date`, `birth_place`),
+ * remplis par `tools/data_pipeline/enrich_card_details.py`.
  */
-@Database(entities = [CardEntity::class, RarityEntity::class], version = 2, exportSchema = true)
+@Database(entities = [CardEntity::class, RarityEntity::class, CardLinkEntity::class], version = 5, exportSchema = true)
 abstract class CutDatabase : RoomDatabase() {
     abstract fun cardDao(): CardDao
 
@@ -20,8 +29,6 @@ abstract class CutDatabase : RoomDatabase() {
         fun create(context: Context): CutDatabase =
             Room.databaseBuilder(context.applicationContext, CutDatabase::class.java, "cut_database.db")
                 .createFromAsset(ASSET_PATH)
-                // Catalogue en lecture seule (les collections sont dans UserDatabase) : si la version de l'asset change,
-                // Room recopie simplement l'asset au lieu de migrer.
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

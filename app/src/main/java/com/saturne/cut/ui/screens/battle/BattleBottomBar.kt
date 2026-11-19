@@ -31,6 +31,8 @@ internal fun BottomBar(
     actions: BattleActions,
 ) {
     val clock = rememberTurnClock(key = state.seed to state.turn, running = turnClockRunning, onExpire = actions.onEndTurn)
+    // Aucune carte jouable (énergie de départ trop basse ou épuisée par les poses) : le bouton ACTION ! appelle à appuyer
+    val noPlayableCard = !state.isResolving && !state.isFinished && state.hand.none { it.cost <= state.energyLeft }
     Row(
         Modifier
             .fillMaxWidth()
@@ -61,6 +63,7 @@ internal fun BottomBar(
             progress = clock.fraction,
             urgent = clock.urgent.value,
             pulse = clock.pulsing.value,
+            attention = noPlayableCard,
             modifier = Modifier.weight(1f),
         )
     }

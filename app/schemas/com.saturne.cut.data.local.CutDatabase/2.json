@@ -2,11 +2,11 @@
   "formatVersion": 1,
   "database": {
     "version": 2,
-    "identityHash": "4607b21276c913f7c9ec5c1cd487a6dd",
+    "identityHash": "98c8d614510449b51c3d1f7daa197900",
     "entities": [
       {
         "tableName": "cards",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `tmdb_id` INTEGER NOT NULL, `media_type` INTEGER NOT NULL, `title` TEXT NOT NULL, `release_year` INTEGER, `image_path` TEXT NOT NULL, `rarity_id` INTEGER NOT NULL, `notoriety_score` REAL NOT NULL, `vote_average` REAL, `vote_count` INTEGER, `mythic_title` TEXT, `mythic_description` TEXT, `release_date` TEXT, `genres` TEXT, `birth_date` TEXT, `death_date` TEXT, `birth_place` TEXT, FOREIGN KEY(`rarity_id`) REFERENCES `rarities`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `tmdb_id` INTEGER NOT NULL, `media_type` INTEGER NOT NULL, `title` TEXT NOT NULL, `release_year` INTEGER, `image_path` TEXT NOT NULL, `rarity_id` INTEGER NOT NULL, `notoriety_score` REAL NOT NULL, `vote_average` REAL, `vote_count` INTEGER, `mythic_title` TEXT, `mythic_description` TEXT, `cost` INTEGER, `atk` INTEGER, `pv` INTEGER, `actor_bonus` INTEGER, `director_bonus` INTEGER, `atk_share` REAL, `stats_version` INTEGER, FOREIGN KEY(`rarity_id`) REFERENCES `rarities`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
         "fields": [
           {
             "fieldPath": "id",
@@ -76,29 +76,39 @@
             "affinity": "TEXT"
           },
           {
-            "fieldPath": "releaseDate",
-            "columnName": "release_date",
-            "affinity": "TEXT"
+            "fieldPath": "cost",
+            "columnName": "cost",
+            "affinity": "INTEGER"
           },
           {
-            "fieldPath": "genres",
-            "columnName": "genres",
-            "affinity": "TEXT"
+            "fieldPath": "atk",
+            "columnName": "atk",
+            "affinity": "INTEGER"
           },
           {
-            "fieldPath": "birthDate",
-            "columnName": "birth_date",
-            "affinity": "TEXT"
+            "fieldPath": "pv",
+            "columnName": "pv",
+            "affinity": "INTEGER"
           },
           {
-            "fieldPath": "deathDate",
-            "columnName": "death_date",
-            "affinity": "TEXT"
+            "fieldPath": "actorBonus",
+            "columnName": "actor_bonus",
+            "affinity": "INTEGER"
           },
           {
-            "fieldPath": "birthPlace",
-            "columnName": "birth_place",
-            "affinity": "TEXT"
+            "fieldPath": "directorBonus",
+            "columnName": "director_bonus",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "atkShare",
+            "columnName": "atk_share",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "statsVersion",
+            "columnName": "stats_version",
+            "affinity": "INTEGER"
           }
         ],
         "primaryKey": {
@@ -185,7 +195,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4607b21276c913f7c9ec5c1cd487a6dd')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '98c8d614510449b51c3d1f7daa197900')"
     ]
   }
 }

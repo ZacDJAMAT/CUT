@@ -5,16 +5,12 @@ import com.saturne.cut.domain.battle.stats.CardSourceRow
 import com.saturne.cut.domain.battle.stats.CardStatsPool
 import com.saturne.cut.domain.battle.stats.ComputedStats
 import com.saturne.cut.domain.battle.stats.FormulaConfig
-import java.io.File
+import com.saturne.cut.tools.balance.BalancePool
 
-/** Calcul des stats des cartes réelles depuis l'export de la base (outil de test, partagé par le générateur et le test). */
+/** Calcul des stats des cartes réelles depuis la base embarquée (outil de test, partagé par le générateur et le test). */
 internal object RealStatsTool {
-    /** Lit `app/build/reports/cards-export.csv`, ou null s'il est absent. */
-    fun loadRows(): List<CardSourceRow>? {
-        val f = File(Suite.reportsDir(), "cards-export.csv")
-        if (!f.exists()) return null
-        return Catalog.loadCsv(f).map { CardSourceRow(it.dbId, it.mediaType, it.rarityId, it.notoriety, it.voteAverage, it.voteCount) }
-    }
+    /** Lit la base embarquée (commande `sqlite3`), ou null si elle est inaccessible. */
+    fun loadRows(): List<CardSourceRow>? = runCatching { BalancePool.loadRows().map { it.source } }.getOrNull()
 
     fun compute(rows: List<CardSourceRow>, config: FormulaConfig = FormulaConfig()): Map<Int, ComputedStats> =
         CardStatsPool.compute(rows, config)

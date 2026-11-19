@@ -69,22 +69,52 @@ class RealDecksTest {
         assertTrue(RealDecks.PALIER_1.all { it.cost <= 3 && it.rarity <= CardRarity.RARE })
     }
 
-    /** Les 5 decks d'équilibrage partent du même niveau : même palier et même courbe de coûts (donc même coût total). */
+    /**
+     * Les 5 decks d'équilibrage du « pack de base » (décision du 2026-11-18) : même palier (3) et même courbe de coûts (donc même
+     * coût total), chacun avec exactement 1 légendaire et 2 épiques, tous parmi les films et séries.
+     */
     @Test fun fiveBalancedDecksShareTierAndCostCurve() {
         assertEquals(5, RealDecks.all.size)
         assertEquals(RealDecks.all.size, RealDecks.all.map { it.id }.toSet().size)
-        assertTrue(RealDecks.all.all { it.tier == 1 })
+        assertTrue(RealDecks.all.all { it.tier == 3 })
         val curves = RealDecks.all.map { d -> d.cards.groupingBy { it.cost }.eachCount() }
         assertEquals(1, curves.toSet().size)
-        assertEquals(mapOf(1 to 2, 2 to 5, 3 to 5), curves.first())
+        // films 1-1-2-2-3-4-4-5 (communes 1, rares 2-3, épiques 4, légendaire 5), réalisateurs de coût 2, acteurs de coût 3
+        assertEquals(mapOf(1 to 2, 2 to 4, 3 to 3, 4 to 2, 5 to 1), curves.first())
+        for (d in RealDecks.all) {
+            assertEquals("${d.name} : légendaires", 1, d.cards.count { it.rarity == CardRarity.LEGENDARY })
+            assertEquals("${d.name} : épiques", 2, d.cards.count { it.rarity == CardRarity.EPIC })
+            assertTrue("${d.name} : coûts par rareté", d.cards.filterIsInstance<FilmDef>().all { c ->
+                when (c.rarity) {
+                    CardRarity.COMMON -> c.cost == 1
+                    CardRarity.RARE -> c.cost in 2..3
+                    CardRarity.EPIC -> c.cost == 4
+                    CardRarity.LEGENDARY -> c.cost == 5
+                    else -> false
+                }
+            })
+            assertTrue("${d.name} : seuls les films et séries sont épiques ou légendaires", d.cards.filter { it.rarity >= CardRarity.EPIC }.all { it is FilmDef })
+        }
     }
 
-    @Test fun decksHaveEffectiveCastingLinks() {
+    /** Chacun des 5 decks d'équilibrage a au moins 2 films liés à une de ses personnes : le casting joue dans leurs parties. */
+    @Test fun balanceDecksHaveActiveCastingLinks() {
         for (d in RealDecks.all) {
-            val filmIds = d.cards.filterIsInstance<FilmDef>().map { it.id }.toSet()
-            val linked = d.cards.filterIsInstance<PersonDef>().count { p -> p.castingLinks.any { it in filmIds } }
-            assertTrue("${d.name} : $linked personnes liées", linked >= 2)
+            val persons = d.cards.filterIsInstance<PersonDef>()
+            val linkedFilms = d.cards.filterIsInstance<FilmDef>().filter { f -> persons.any { f.id in it.castingLinks } }
+            assertTrue("${d.name} : films liés ${linkedFilms.map { it.id }}", linkedFilms.size >= 2)
         }
+    }
+
+    /** Les 5 decks ont des styles différents : le deck de PV a au moins 1,4 fois les PV du deck d'ATK, et inversement pour l'ATK. */
+    @Test fun balanceDecksDifferByFilmProfile() {
+        fun films(id: String) = RealDecks.all.first { it.id == id }.cards.filterIsInstance<FilmDef>()
+        val wall = films("muraille"); val blockbusters = films("blockbusters")
+        assertTrue(wall.sumOf { it.pv } >= 1.4 * blockbusters.sumOf { it.pv })
+        assertTrue(blockbusters.sumOf { it.atk } >= 1.4 * wall.sumOf { it.atk })
+        // Chaque deck a son propre jeu de films (pas de deck qui en reprend un autre)
+        val sets = RealDecks.all.map { d -> d.cards.filterIsInstance<FilmDef>().map { it.id }.toSet() }
+        for (i in sets.indices) for (j in i + 1 until sets.size) assertTrue("decks $i et $j trop proches", (sets[i] intersect sets[j]).size <= 2)
     }
 
     @Test fun costCurves() {

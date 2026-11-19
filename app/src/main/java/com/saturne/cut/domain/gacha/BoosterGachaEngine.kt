@@ -12,7 +12,7 @@ class BoosterGachaEngine {
 
     companion object {
         const val CARDS_PER_PACK = 5
-        private const val GOD_PACK_CHANCE = 0.001f
+        private const val GOD_PACK_CHANCE = 0.01f
         private const val FAKE_OUT_CHANCE = 0.05f
     }
     suspend fun openBoosterFromSqlPool(
@@ -100,8 +100,8 @@ class BoosterGachaEngine {
     private fun rollStandardSlotRarity(): CardRarity {
         val roll = Random.nextFloat() * 100f
         return when {
-            roll < 0.01f -> CardRarity.MYTHIC
-            roll < 0.75f -> CardRarity.LEGENDARY
+            roll < 0.1f -> CardRarity.MYTHIC
+            roll < 1.00f -> CardRarity.LEGENDARY
             roll < 8.75f -> CardRarity.EPIC
             roll < 30.0f -> CardRarity.RARE
             else -> CardRarity.COMMON

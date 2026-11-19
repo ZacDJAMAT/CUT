@@ -6,7 +6,7 @@ import com.saturne.cut.domain.battle.model.CardDef
  * Deck de test avec de vraies cartes. [tier] : palier dont les plafonds de rareté et de coût sont respectés
  * (CineClap/02-regles/composition-decks.md). Ce ne sont PAS les decks scriptés officiels.
  */
-data class NamedDeck(val id: String, val name: String, val tier: Int, val cards: List<CardDef>)
+data class NamedDeck(val id: String, val name: String, val tier: Int, val cards: List<CardDef>, val description: String = "")
 
 /**
  * Decks de 12 cartes (8 films ou séries + 4 personnes, une copie chacune) construits sur [RealCardCatalog].
@@ -29,48 +29,29 @@ object RealDecks {
         "roland-emmerich", "sandra-bullock", "bryce-dallas-howard", "david-ayer",
     )
 
+    private class DeckStyle(val id: String, val name: String, val description: String)
+
+    private val balanceStyles = listOf(
+        DeckStyle("muraille", "Muraille", "Des films bien notés mais peu votés : beaucoup de PV, peu d'ATK. On tient, on use l'adversaire."),
+        DeckStyle("blockbusters", "Blockbusters", "Des films très votés mais moins bien notés : beaucoup d'ATK, peu de PV. On frappe fort, on tombe vite."),
+        DeckStyle("equilibre", "Équilibre", "ATK et PV proches sur chaque carte : pas de point faible, pas de point fort."),
+        DeckStyle("rush", "Rush", "Des frappeurs aux petits coûts, des cartes solides aux gros coûts : on attaque tôt, on tient ensuite."),
+        DeckStyle("releve", "Relève", "Des cartes solides aux petits coûts pour tenir le début, des frappeurs aux gros coûts pour finir fort."),
+    )
+
     /**
-     * Les 5 decks d'équilibrage, tous palier 1. Même gabarit : 2 réalisateurs (coût 2) + 2 acteurs (coût 3), tous liés
-     * à un film de leur deck (bonus doublé), et 8 films à 2 de coût 1, 3 de coût 2, 3 de coût 3. Ainsi le coût total
-     * est identique et seules les stats des films et les liens distinguent les decks.
+     * Les 5 decks d'équilibrage du « pack de base », au palier 3 : 8 films et séries dont 1 légendaire et 2 épiques,
+     * plus 4 personnes (2 réalisateurs de coût 2, 2 acteurs de coût 3). Même courbe de coûts pour tous (films : 1-1-2-2-3-3-4-4,
+     * coût total 30), donc ils diffèrent par le **profil** de leurs films (curseur ATK/PV de `calcul-stats.md` section 3) et non
+     * par leur puissance. Les films viennent de la base : choisis par `DeckSearchTest`, qui rapproche les taux de victoire
+     * de 50 % (salles neutres et salles à effet), et écrits dans [RealBalanceDeckData] (fichier généré : relancer la recherche
+     * plutôt que d'éditer à la main). Chaque deck a au moins 2 films liés à une de ses personnes (liens de casting réels de
+     * la base), donc le casting joue : la recherche tient ces liens compte (`DeckSearchTest`, `MIN_LINKS`).
+     * Niveau mesuré par `RealDecksMatrixTest`, garanti par `RealDecksBalanceTest`.
      */
     val all: List<NamedDeck> by lazy {
-        listOf(
-            NamedDeck(
-                "batman", "Batman", 1,
-                deck(
-                    "batman-robin", "catwoman", "batman-forever", "hulk", "green-lantern", "suicide-squad", "under-the-dome", "obi-wan-kenobi",
-                    "joel-schumacher", "david-ayer", "george-clooney", "val-kilmer",
-                ),
-            ),
-            NamedDeck(
-                "blockbusters", "Blockbusters", 1,
-                deck(
-                    "speed-2", "catwoman", "hulk", "independence-day-resurgence", "green-lantern", "jurassic-world-fallen-kingdom", "star-trek-discovery", "once-upon-a-time",
-                    "ang-lee", "roland-emmerich", "sandra-bullock", "bryce-dallas-howard",
-                ),
-            ),
-            NamedDeck(
-                "series", "Petit écran", 1,
-                deck(
-                    "catwoman", "batman-robin", "independence-day-resurgence", "batman-forever", "she-hulk", "arrow", "under-the-dome", "obi-wan-kenobi",
-                    "joel-schumacher", "roland-emmerich", "halle-berry", "george-clooney",
-                ),
-            ),
-            NamedDeck(
-                "chaos", "Chaos", 1,
-                deck(
-                    "speed-2", "batman-robin", "hulk", "batman-forever", "she-hulk", "suicide-squad", "spectre", "once-upon-a-time",
-                    "david-ayer", "ang-lee", "val-kilmer", "george-clooney",
-                ),
-            ),
-            NamedDeck(
-                "mosaique", "Mosaïque", 1,
-                deck(
-                    "speed-2", "batman-robin", "independence-day-resurgence", "terminator-genisys", "green-lantern", "jurassic-world-fallen-kingdom", "arrow", "star-trek-discovery",
-                    "joel-schumacher", "roland-emmerich", "sandra-bullock", "bryce-dallas-howard",
-                ),
-            ),
-        )
+        balanceStyles.map { s ->
+            NamedDeck(s.id, s.name, 3, deck(*RealBalanceDeckData.deckCards.getValue(s.id).toTypedArray()), s.description)
+        }
     }
 }

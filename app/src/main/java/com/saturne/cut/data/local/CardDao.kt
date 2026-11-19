@@ -41,6 +41,10 @@ interface CardDao {
     @Query("SELECT * FROM cards WHERE id IN (:ids)")
     suspend fun byIds(ids: List<Int>): List<CardEntity>
 
+    /** Liens de casting entre les cartes de [ids] (la personne et l'œuvre doivent toutes deux en faire partie). */
+    @Query("SELECT * FROM card_links WHERE person_card_id IN (:ids) AND work_card_id IN (:ids)")
+    suspend fun linksAmong(ids: List<Int>): List<CardLinkEntity>
+
     /** Tirage SQL uniforme au sein d'une rareté (~1 ms pour 12 k lignes). */
     @Query("SELECT * FROM cards WHERE rarity_id = :rarityId ORDER BY RANDOM() LIMIT 1")
     suspend fun randomOfRarity(rarityId: Int): CardEntity?

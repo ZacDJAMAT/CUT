@@ -424,17 +424,19 @@ private fun TicketStubSection(
             )
         }
 
-        // Métadonnées centrées dans le talon
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 6.dp, start = 12.dp, end = 12.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            if (legendary != null) {
-                LegendaryStubLines(state = legendary, accentColor = palette.accent)
-            } else {
-                MetadataDetails(card = card, accentColor = palette.accent)
+        // Métadonnées centrées dans le talon (masquées pour les cartes légendaires)
+        if (card.rarity != CardRarity.LEGENDARY) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 6.dp, start = 12.dp, end = 12.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                if (legendary != null) {
+                    LegendaryStubLines(state = legendary, accentColor = palette.accent)
+                } else {
+                    MetadataDetails(card = card, accentColor = palette.accent)
+                }
             }
         }
     }

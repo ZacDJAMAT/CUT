@@ -33,11 +33,11 @@ import com.saturne.cut.ui.components.battle.SlantedButton
 import com.saturne.cut.ui.components.battle.SlantedVariant
 
 /**
- * Menu du mode combat : titre, bouton « Jouer » au centre et accès au deck (sans effet pour l'instant).
+ * Menu du mode combat : titre, bouton « Jouer » au centre et accès au choix du deck ([deckName] : deck choisi, affiché sur le bouton).
  * La barre de navigation de l'app reste visible au-dessous.
  */
 @Composable
-fun CombatMenuScreen(onPlay: () -> Unit, onDeck: () -> Unit, modifier: Modifier = Modifier) {
+fun CombatMenuScreen(onPlay: () -> Unit, onDeck: () -> Unit, modifier: Modifier = Modifier, deckName: String? = null) {
     Box(modifier.fillMaxSize().background(BattleColors.Ink)) {
         BattleBackdrop(Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -67,7 +67,7 @@ fun CombatMenuScreen(onPlay: () -> Unit, onDeck: () -> Unit, modifier: Modifier 
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                 ) {
                     Icon(Icons.Filled.Style, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                    Text("Deck", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(if (deckName.isNullOrBlank()) "Deck" else "Deck : $deckName", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
             }
             Spacer(Modifier.weight(1f))

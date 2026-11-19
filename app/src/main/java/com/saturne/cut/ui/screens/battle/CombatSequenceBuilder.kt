@@ -1,51 +1,151 @@
 package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.ai.PlayerView
+import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.RoomAttack
+import com.saturne.cut.ui.components.battle.RoomUi
 
 /**
  * Prépare le déroulé visuel d'un tour : le moteur résout tout d'un coup (les deux attaques d'une salle sont calculées
  * ensemble sur l'état de début de combat), l'écran le montre en images fixes du plateau, dans cet ordre :
  * 1. la révélation des cartes posées ;
- * 2. puis TOUTES les salles, une par une (1, 2, 3), même sans combat. Pour chacune : l'annonce de la salle, l'attaque de
+ * 2. une image par capacité mythique qui se déclenche (carte en halo, nom de la capacité et puces d'effets, voir [AbilityCueUi]),
+ *    avec ses effets : bonus, jetons, déplacements, dégâts, flops ;
+ * 3. puis TOUTES les salles, une par une (1, 2, 3), même sans combat. Pour chacune : l'annonce de la salle, l'attaque de
  *    l'adversaire (dégâts sur nos cartes), notre attaque (dégâts sur ses cartes), puis les flops. Une étape vide est sautée.
- * Acte I (pas de combat) : seulement la révélation.
+ * Acte I (pas de combat) : la révélation et les capacités.
  * PUR et sans règle : chaque image applique des FAITS déjà décidés par le moteur (poses, dégâts, flops).
  * Une carte tombée à 0 par la première attaque n'est marquée flop qu'après les deux (elle attaque quand même).
  */
 object CombatSequenceBuilder {
     /** Durées d'affichage de chaque étape, à ajuster au ressenti. */
     const val REVEAL_MILLIS = 1200L
+    /** Révélation d'une mythique : le temps de l'embrasement (flash, ondes de choc, braises). */
+    const val REVEAL_MYTHIC_MILLIS = 2200L
+    /** Annonce d'une capacité (plein écran, le temps de la lire), puis ses effets sur le plateau. */
+    const val ABILITY_CUE_MILLIS = 3200L
+    const val ABILITY_EFFECT_MILLIS = 1600L
+    /** Pioche par capacité : un temps d'arrivée par carte, pour voir chacune entrer dans la main. */
+    const val DRAW_BASE_MILLIS = 800L
+    const val DRAW_PER_CARD_MILLIS = 450L
     const val ROOM_INTRO_MILLIS = 1200L
     const val ATTACK_MILLIS = 2000L
     const val FLOP_MILLIS = 1200L
 
-    /** Applique poses, dégâts et flops de [events] (jusqu'au prochain [TurnStarted]) sur [state]. */
+    /** Applique poses, effets de capacités, dégâts et flops de [events] (jusqu'au prochain [TurnStarted]) sur [state]. */
     fun apply(state: BattleState, events: List<BattleEvent>, hands: BattleState = state): BattleState {
-        var rooms = state.rooms
+        var st = state
         for (e in events) {
             if (e is TurnStarted) break
-            rooms = applyOne(rooms, hands, e)
+            st = applyOne(st, hands, e)
         }
-        return state.copy(rooms = rooms)
+        return st
     }
 
-    private fun applyOne(rooms: List<RoomState>, hands: BattleState, e: BattleEvent): List<RoomState> = when (e) {
+    private fun applyOne(st: BattleState, hands: BattleState, e: BattleEvent): BattleState = when (e) {
         is CardPlaced -> {
             val card = hands.player(e.side).hand.first { it.instanceId == e.instanceId }
-            update(rooms, e.roomIndex, e.side) { it + SeatedCard(card) }
+            st.copy(rooms = update(st.rooms, e.roomIndex, e.side) { it + SeatedCard(card, placedTurn = hands.turn) })
         }
-        is DamageDealt -> update(rooms, e.roomIndex, e.attacker.opponent) { seats ->
+        is DamageDealt -> st.copy(rooms = update(st.rooms, e.roomIndex, e.attacker.opponent) { seats ->
             seats.map { if (it.card.instanceId == e.targetInstanceId) it.copy(damage = it.damage + e.amount) else it }
-        }
-        is CardFlopped -> update(rooms, e.roomIndex, e.side) { seats ->
+        })
+        is CardFlopped -> st.copy(rooms = update(st.rooms, e.roomIndex, e.side) { seats ->
             seats.map { if (it.card.instanceId == e.instanceId) it.copy(flopped = true) else it }
+        })
+        is SeatModified -> st.copy(rooms = update(st.rooms, e.roomIndex, e.side) { seats ->
+            seats.map { if (it.card.instanceId == e.instanceId) it.copy(atkMod = e.atkMod, pvMod = e.pvMod) else it }
+        })
+        is CardMoved -> {
+            val seat = st.rooms.first { it.index == e.fromRoom }.seats(e.side).firstOrNull { it.card.instanceId == e.instanceId }
+            if (seat == null) st else st.copy(
+                rooms = update(update(st.rooms, e.fromRoom, e.side) { seats -> seats.filter { it.card.instanceId != e.instanceId } }, e.toRoom, e.side) { it + seat },
+            )
         }
-        else -> rooms
+        is TokenCreated -> st.copy(rooms = update(st.rooms, e.roomIndex, e.side) {
+            it + SeatedCard(e.card, flopped = e.flopped, placedTurn = hands.turn)
+        })
+        is GlobalAtkChanged -> st.withPlayer(e.side, st.player(e.side).copy(globalAtkBonus = e.total))
+        else -> st
     }
 
     private fun update(rooms: List<RoomState>, index: Int, side: Side, f: (List<SeatedCard>) -> List<SeatedCard>): List<RoomState> =
         rooms.map { if (it.index == index) it.withSeats(side, f(it.seats(side))) else it }
+
+    /** Vrai si l'événement change ce qu'on voit sur le plateau (énergie, pioche et information n'y changent rien : l'annonce suffit). */
+    private fun changesBoard(e: BattleEvent) =
+        e is SeatModified || e is DamageDealt || e is CardFlopped || e is TokenCreated || e is CardMoved || e is GlobalAtkChanged
+
+    /**
+     * Bonus à faire flotter sur chaque carte après une capacité : écart entre les modificateurs avant ([previous]) et après ([current]) le groupe [g],
+     * plus le bonus d'ATK globale (Vague 3D) pour toutes les cartes vivantes du camp.
+     */
+    internal fun boostsOf(previous: BattleState, current: BattleState, g: List<BattleEvent>): Map<Int, CardBoost> {
+        val boosts = HashMap<Int, CardBoost>()
+        fun add(id: Int, atk: Int, pv: Int) {
+            val old = boosts[id]
+            boosts[id] = CardBoost((old?.atk ?: 0) + atk, (old?.pv ?: 0) + pv)
+        }
+        for (e in g) when (e) {
+            is SeatModified -> {
+                val old = previous.rooms.first { it.index == e.roomIndex }.seats(e.side).firstOrNull { it.card.instanceId == e.instanceId }
+                val dAtk = e.atkMod - (old?.atkMod ?: 0)
+                val dPv = e.pvMod - (old?.pvMod ?: 0)
+                if (dAtk != 0 || dPv != 0) add(e.instanceId, dAtk, dPv)
+            }
+            is GlobalAtkChanged -> {
+                val delta = e.total - previous.player(e.side).globalAtkBonus
+                if (delta != 0) current.rooms.flatMap { it.seats(e.side) }.filter { !it.flopped && it.card.def is FilmDef }.forEach { add(it.card.instanceId, delta, 0) }
+            }
+            else -> Unit
+        }
+        return boosts
+    }
+
+    /** Ce que l'écran affiche pour la capacité [trigger] : la carte (vue du plateau [rooms]), la capacité et ses effets constatés. */
+    private fun cueOf(trigger: AbilityTriggered, g: List<BattleEvent>, previous: BattleState, rooms: List<RoomUi>): AbilityCueUi? {
+        val id = trigger.instanceId.toString()
+        val card = rooms.flatMap { it.mySlots + it.theirSlots }.firstOrNull { it?.id == id } ?: return null
+        return AbilityCueUi(card, trigger.ability.label, trigger.ability.text, trigger.side == Side.A, chipsOf(g, previous))
+    }
+
+    private fun signed(n: Int) = if (n > 0) "+$n" else "−${-n}"
+
+    /** Puces d'effets, lues dans les faits du moteur : aucune règle ici, aucun texte écrit carte par carte. */
+    internal fun chipsOf(g: List<BattleEvent>, previous: BattleState): List<AbilityChip> {
+        val chips = ArrayList<AbilityChip>()
+        // Modificateurs : une puce par valeur et par stat (« +3 ATK ×2 » quand deux cartes reçoivent la même chose)
+        val atkDeltas = ArrayList<Int>()
+        val pvDeltas = ArrayList<Int>()
+        for (e in g.filterIsInstance<SeatModified>()) {
+            val old = previous.rooms.first { it.index == e.roomIndex }.seats(e.side).firstOrNull { it.card.instanceId == e.instanceId }
+            (e.atkMod - (old?.atkMod ?: 0)).takeIf { it != 0 }?.let(atkDeltas::add)
+            (e.pvMod - (old?.pvMod ?: 0)).takeIf { it != 0 }?.let(pvDeltas::add)
+        }
+        fun deltaChips(deltas: List<Int>, label: String) = deltas.groupingBy { it }.eachCount().forEach { (d, n) ->
+            chips += AbilityChip("${signed(d)} $label" + if (n > 1) " ×$n" else "", d > 0)
+        }
+        deltaChips(atkDeltas, "ATK")
+        deltaChips(pvDeltas, "PV")
+        g.filterIsInstance<GlobalAtkChanged>().forEach {
+            val d = it.total - previous.player(it.side).globalAtkBonus
+            if (d != 0) chips += AbilityChip("${signed(d)} ATK à tout le camp", d > 0)
+        }
+        val damage = g.filterIsInstance<DamageDealt>().filter { it.amount > 0 }
+        if (damage.isNotEmpty()) chips += AbilityChip("−${damage.sumOf { it.amount }} PV", false)
+        val flops = g.count { it is CardFlopped }
+        if (flops > 0) chips += AbilityChip(if (flops > 1) "FLOP ×$flops" else "FLOP", false)
+        val tokens = g.count { it is TokenCreated }
+        if (tokens > 0) chips += AbilityChip(if (tokens > 1) "$tokens jetons" else "1 jeton")
+        if (g.any { it is CardMoved }) chips += AbilityChip("Carte déplacée")
+        g.filterIsInstance<BonusEnergyGained>().forEach { chips += AbilityChip("+${it.amount} énergie au tour suivant") }
+        val drawn = g.count { it is CardDrawn }
+        if (drawn > 0) chips += AbilityChip("Pioche ×$drawn")
+        if (g.any { it is OpponentCardSeen }) chips += AbilityChip("Carte adverse révélée")
+        return chips
+    }
 
     /**
      * [before] : état avant résolution (mains comprises). [events] : résolution puis tour suivant ([TurnStarted] les sépare).
@@ -56,10 +156,70 @@ object CombatSequenceBuilder {
         val frames = ArrayList<CombatFrame>()
         val noCombat = resolution.any { it is CombatSkipped && it.reason == CombatSkipReason.ACT_ONE }
 
+        // Phase des capacités : entre la révélation et les premières auras
+        val start = resolution.indexOfFirst { it is CardsRevealed } + 1
+        val end = (start until resolution.size).firstOrNull { resolution[it] is AuraComputed || resolution[it] is CombatSkipped } ?: resolution.size
+        val segment = resolution.subList(start, end)
+        // Les flops de cette phase sont montrés avec la capacité, jamais une seconde fois dans la salle
+        val abilityFlops = if (segment.any { it is AbilityTriggered }) segment.filterIsInstance<CardFlopped>().mapTo(HashSet()) { it.instanceId } else emptySet()
+
         // Révélation (les flops à la pose, comme une salle interdite, se voient dès la révélation en Acte I)
-        val revealEvents = resolution.filter { it is CardPlaced || (noCombat && it is CardFlopped) }
+        val revealEvents = resolution.filter { it is CardPlaced || (noCombat && it is CardFlopped && it.instanceId !in abilityFlops) }
         var current = apply(before, revealEvents, before)
-        if (revealEvents.isNotEmpty()) frames.add(CombatFrame(roomsUi(current, config), REVEAL_MILLIS))
+        // Cartes piochées par une capacité : la main affichée les ajoute une capacité après l'autre, au lieu de les montrer dès le début
+        val drawsCards = segment.any { it is CardDrawn && it.side == Side.A }
+        val playedIds = resolution.filterIsInstance<CardPlaced>().filter { it.side == Side.A }.mapTo(HashSet()) { it.instanceId }
+        var handCards = before.playerA.hand.filter { it.instanceId !in playedIds }
+        fun handFaces(): List<CardFaceUi>? = if (drawsCards) handCards.map(::handFace) else null
+        // Mythiques révélées (hors Cassette cachée, dont l'identité reste secrète) : embrasement, et la révélation dure plus longtemps
+        val ignited = resolution.filterIsInstance<CardPlaced>().mapNotNull { p ->
+            val card = before.player(p.side).hand.firstOrNull { it.instanceId == p.instanceId } ?: return@mapNotNull null
+            val seat = current.rooms.first { it.index == p.roomIndex }.seats(p.side).firstOrNull { it.card.instanceId == p.instanceId }
+            p.instanceId.takeIf { card.def.rarity == CardRarity.MYTHIC && (seat == null || p.side == Side.A || !PlayerView.isCassetteHidden(before.turn, seat)) }
+        }.toSet()
+        if (revealEvents.isNotEmpty()) {
+            frames.add(
+                CombatFrame(
+                    roomsUi(current, config, fx = CardFx(ignited = ignited)), if (ignited.isEmpty()) REVEAL_MILLIS else REVEAL_MYTHIC_MILLIS,
+                    hand = handFaces(), ignite = ignited.isNotEmpty(),
+                ),
+            )
+        }
+
+        // Une image par capacité déclenchée, avec tout ce qu'elle provoque
+        val groups = ArrayList<List<BattleEvent>>()
+        var group: MutableList<BattleEvent>? = null
+        for (e in segment) {
+            if (e is AbilityTriggered) { group = mutableListOf(e); groups += group } else group?.add(e)
+        }
+        for (g in groups) {
+            val trigger = g.first() as AbilityTriggered
+            val previous = current
+            current = apply(current, g, before)
+            val hits = HashMap<Int, Int>()
+            g.filterIsInstance<DamageDealt>().forEach { if (it.amount > 0) hits[it.targetInstanceId] = (hits[it.targetInstanceId] ?: 0) + it.amount }
+            val boosts = boostsOf(previous, current, g)
+            val fx = CardFx(
+                boosts = boosts, spotlight = trigger.instanceId,
+                spawned = g.filterIsInstance<TokenCreated>().mapTo(HashSet()) { it.card.instanceId },
+                moved = g.filterIsInstance<CardMoved>().associate { it.instanceId to it.fromRoom - it.toRoom },
+            )
+            val rooms = roomsUi(current, config, hits = hits, fx = fx)
+            // Image 1 : le panneau d'annonce sur le plateau d'avant ; image 2 : le plateau après, avec ses effets (seulement s'il y en a à voir)
+            val announce = roomsUi(previous, config, fx = CardFx(spotlight = trigger.instanceId))
+            val cue = cueOf(trigger, g, previous, rooms)
+            frames.add(CombatFrame(announce, ABILITY_CUE_MILLIS, focusRoom = trigger.roomIndex, cue = cue, hand = handFaces()))
+            if (g.any(::changesBoard)) {
+                frames.add(CombatFrame(rooms, ABILITY_EFFECT_MILLIS, focusRoom = trigger.roomIndex, damage = hits.values.sum(), hand = handFaces()))
+            }
+            // Pioche : les cartes arrivent dans la main l'une après l'autre, avant de passer à la suite
+            val pool = before.playerA.deck + before.playerA.hand
+            val drawn = g.filterIsInstance<CardDrawn>().filter { it.side == Side.A }.mapNotNull { d -> pool.firstOrNull { it.instanceId == d.instanceId } }
+            if (drawn.isNotEmpty()) {
+                handCards = handCards + drawn
+                frames.add(CombatFrame(roomsUi(current, config), DRAW_BASE_MILLIS + DRAW_PER_CARD_MILLIS * drawn.size, hand = handFaces(), drawn = drawn.mapTo(HashSet()) { it.instanceId.toString() }))
+            }
+        }
         if (noCombat) return frames
 
         for (room in before.rooms.map { it.index }.sorted()) {
@@ -71,12 +231,12 @@ object CombatSequenceBuilder {
             }
             // Annonce de la salle, même sans rien à y voir : on montre l'ordre 1, 2, 3
             step(emptyList(), ROOM_INTRO_MILLIS, RoomAttack.NONE, hits = false)
-            val damage = resolution.filterIsInstance<DamageDealt>().filter { it.roomIndex == room }
+            val damage = resolution.filterIsInstance<DamageDealt>().filter { it.roomIndex == room && it.source == null }
             val theirs = damage.filter { it.attacker == Side.B }
             val mine = damage.filter { it.attacker == Side.A }
             if (theirs.isNotEmpty()) step(theirs, ATTACK_MILLIS, RoomAttack.THEIRS, hits = true)
             if (mine.isNotEmpty()) step(mine, ATTACK_MILLIS, RoomAttack.MINE, hits = true)
-            val flops = resolution.filterIsInstance<CardFlopped>().filter { it.roomIndex == room }
+            val flops = resolution.filterIsInstance<CardFlopped>().filter { it.roomIndex == room && it.instanceId !in abilityFlops }
             if (flops.isNotEmpty()) step(flops, FLOP_MILLIS, RoomAttack.NONE, hits = false)
         }
         return frames

@@ -29,9 +29,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -45,6 +53,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.PI
+import kotlin.math.sin
 
 enum class SlantedVariant { DANGER, ACTION }
 
@@ -64,6 +74,8 @@ fun SlantedButton(
     urgent: Boolean = false,
     /** Pulse en taille (le temps presse). */
     pulse: Boolean = false,
+    /** Secoue et envoie une onde bleue (invite à appuyer, p. ex. aucune carte jouable). */
+    attention: Boolean = false,
 ) {
     val motion = rememberMotionEnabled()
     val slantPx = with(LocalDensity.current) { 20.dp.toPx() }
@@ -97,6 +109,8 @@ fun SlantedButton(
     val scale by animateFloatAsState(if (pressed) 0.94f else 1f, tween(if (motion) 80 else 0), label = "press")
     // Battement de taille : lu au dessin (pas de recomposition à chaque image), absent hors de la fenêtre de pulsation
     val heartbeat: State<Float>? = if (pulse && motion) rememberHeartbeat() else null
+    // Secousse et onde bleue : lues au dessin, comme le battement, et absentes sans animations
+    val attentionMotion: AttentionMotion? = if (attention && motion) rememberAttention() else null
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 52.dp, minWidth = 52.dp)
@@ -104,18 +118,21 @@ fun SlantedButton(
                 val beat = heartbeat?.value ?: 1f
                 scaleX = scale * beat
                 scaleY = scale * beat
+                // Même secousse que les stèles refusées (rotation amortie)
+                rotationZ = attentionMotion?.shake?.value ?: 0f
                 rotationY = if (leaning) 8f else -8f // Effet 3D isométrique orienté vers l'écran
                 cameraDistance = 16f * density
             }
-            .alpha(if (enabled) 1f else 0.45f)
-            .clip(shape)
-            .background(brush)
-            .border(1.5.dp, borderColor.copy(alpha = 0.85f), shape)
-            .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
+            .alpha(if (enabled) 1f else 0.45f),
         contentAlignment = Alignment.Center,
     ) {
-        if (progress != null) TurnLightening(progress)
-        if (urgent) UrgentTint()
+        // Fond et voiles découpés à la forme du bouton
+        Box(Modifier.matchParentSize().clip(shape).background(brush).border(1.5.dp, borderColor.copy(alpha = 0.85f), shape)) {
+            if (progress != null) TurnLightening(progress)
+            if (urgent) UrgentTint()
+        }
+        // Non découpée : l'onde sort du bouton et passe par-dessus les bords
+        if (attentionMotion != null) AttentionWave(attentionMotion.wave, shape, borderColor)
         Column(Modifier.padding(horizontal = 16.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             val titleSize = if (variant == SlantedVariant.ACTION) 18.sp else 16.sp
             OutlinedLabel(text, titleSize, Color.White)
@@ -124,6 +141,13 @@ fun SlantedButton(
                 OutlinedLabel(subtitle, 12.sp, BattleColors.CinemaAmberGlow)
             }
         }
+        // Zone de toucher découpée à la forme, au-dessus de tout (ripple compris)
+        Box(
+            Modifier
+                .matchParentSize()
+                .clip(shape)
+                .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
+        )
     }
 }
 
@@ -160,6 +184,86 @@ private fun BoxScope.UrgentTint() {
         label = "pulse",
     )
     Box(Modifier.matchParentSize().background(Color(0xFFE5392B).copy(alpha = alpha)))
+}
+
+/** Mouvements d'attention : [shake] (rotation en degrés, comme une stèle refusée) et [wave] (0 à 1, onde bleue). */
+private class AttentionMotion(val shake: State<Float>, val wave: State<Float>)
+
+/** Toutes les 2 s : la secousse des salles refusées, puis une onde bleue qui sort du bouton et s'éteint, puis le repos. */
+@Composable
+private fun rememberAttention(): AttentionMotion {
+    val transition = rememberInfiniteTransition(label = "attention")
+    val shake = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = ATTENTION_PERIOD_MILLIS
+                RejectShakeDegrees.forEachIndexed { i, degrees -> degrees at i * REJECT_SHAKE_STEP_MILLIS }
+                0f at ATTENTION_PERIOD_MILLIS
+            },
+        ),
+        label = "shake",
+    )
+    val wave = transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = keyframes {
+                durationMillis = ATTENTION_PERIOD_MILLIS
+                0f at 0
+                0f at 200
+                1f at 1800
+                1f at ATTENTION_PERIOD_MILLIS
+            },
+        ),
+        label = "wave",
+    )
+    return AttentionMotion(shake, wave)
+}
+
+private const val ATTENTION_PERIOD_MILLIS = 2000
+
+/** Pas de la secousse, comme pour les stèles refusées. */
+private const val REJECT_SHAKE_STEP_MILLIS = 20
+
+/** Nombre de couches superposées de la lueur : plus il y en a, plus la décroissance est douce. */
+private const val GLOW_LAYERS = 18
+
+/**
+ * Lueur dorée qui enveloppe la forme du bouton : le contour exact de [shape] est tracé en couches de plus en plus larges et de plus en plus
+ * transparentes, uniquement à l'extérieur (le bouton n'est pas voilé). Elle monte, s'étale de quelques dp puis s'éteint ; un fin liseré
+ * clair suit le bord. Non découpée par le bouton, elle sort de ses bords. Lue au dessin, le tracé est calculé une fois par taille.
+ */
+@Composable
+private fun BoxScope.AttentionWave(progress: State<Float>, shape: Shape, color: Color) {
+    Box(
+        Modifier.matchParentSize().drawWithCache {
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val path = (outline as? Outline.Generic)?.path ?: Path().apply { addOutline(outline) }
+            val rim = lerp(color, Color.White, 0.55f)
+            val reachMax = 18.dp.toPx()
+            val rimWidth = 3.dp.toPx() // moitié intérieure masquée : 1,5 dp visibles
+            onDrawBehind {
+                val p = progress.value
+                if (p <= 0f || p >= 1f) return@onDrawBehind
+                // Montée et retombée en cloche (sin² : pente nulle aux deux bouts, aucun saut) ; la lueur s'étale en douceur en même temps
+                val bell = sin(PI.toFloat() * p)
+                val envelope = bell * bell
+                val reach = reachMax * (0.5f + 0.5f * p * p * (3f - 2f * p))
+                clipPath(path, clipOp = ClipOp.Difference) {
+                    for (k in 1..GLOW_LAYERS) {
+                        drawPath(
+                            path,
+                            color = color.copy(alpha = 0.07f * envelope),
+                            style = Stroke(width = 2f * reach * k / GLOW_LAYERS, join = StrokeJoin.Round),
+                        )
+                    }
+                    drawPath(path, color = rim.copy(alpha = 0.85f * envelope), style = Stroke(width = rimWidth, join = StrokeJoin.Round))
+                }
+            }
+        },
+    )
 }
 
 /** Le fond s'éclaircit de gauche à droite à mesure que le temps passe. [remaining] (de 1 à 0) n'est lu qu'au dessin. */
@@ -217,6 +321,7 @@ fun EndTurnButton(
     progress: (() -> Float)? = null,
     urgent: Boolean = false,
     pulse: Boolean = false,
+    attention: Boolean = false,
 ) {
     SlantedButton(
         text = "ACTION !",
@@ -229,6 +334,7 @@ fun EndTurnButton(
         progress = progress,
         urgent = urgent,
         pulse = pulse,
+        attention = attention,
     )
 }
 

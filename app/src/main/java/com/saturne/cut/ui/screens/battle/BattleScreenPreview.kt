@@ -27,7 +27,7 @@ private fun room(i: Int, e: RoomEffect, a: List<SeatedCard> = emptyList(), b: Li
 
 private fun decorate(ui: BattleTestUiState) = ui.copy(
     seed = 42, decks = RealDecks.all.map { DeckOption(it.id, it.name) },
-    playerDeckId = "batman", opponentDeckId = "series", playerName = "Batman", opponentName = "Petit écran",
+    playerDeckId = "muraille", opponentDeckId = "blockbusters", playerName = "Muraille", opponentName = "Blockbusters",
 )
 
 private fun battle(
@@ -120,6 +120,12 @@ private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : erreur de pose")
 @Composable private fun ErrorPreview() = Screen(previewAct1().copy(errorText = "Salle pleine"))
 
+/** Aucune carte jouable (énergie à zéro) : le bouton ACTION ! secoue et envoie son onde bleue. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : aucune carte jouable (ACTION ! attire l'œil)")
+@Composable private fun NoPlayableCardPreview() = Screen(
+    battle(turn = 3, rooms = listOf(room(0, RoomEffect.NEUTRAL), room(1, RoomEffect.NEUTRAL), room(2, RoomEffect.NEUTRAL)), hand = hand(6 to "hulk", 7 to "batman-robin"), energy = 0),
+)
+
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 640, uiMode = NIGHT, name = "Écran : combat TIGHT 360×640")
 @Composable private fun TightPreview() = Screen(previewCombat())
 
@@ -197,3 +203,148 @@ private fun RoomInfoSilentPreview() = RoomInfoDialog(
     ).rooms[0],
     onClose = {},
 )
+
+// --- Saga et liens de casting ------------------------------------------------------------------
+// Les sagas Batman, Independence Day et Terminator sont de vraies sagas ; les fixtures n'ont pas de saga : elle est ajoutée ici (copy).
+// Les liens de casting sont les vrais liens du catalogue (Clooney et Batman & Robin, Kilmer et Batman Forever, Halle Berry et Catwoman).
+
+private const val SAGA_BATMAN = 7
+private const val SAGA_INDEPENDENCE = 8
+private const val SAGA_TERMINATOR = 9
+private val sagaNames = mapOf(SAGA_BATMAN to "Saga Batman (1989-1997)", SAGA_INDEPENDENCE to "Saga Independence Day", SAGA_TERMINATOR to "Saga Terminator")
+
+private fun sagaFilm(id: String, saga: Int) = RealCardCatalog.film(id).copy(sagaId = saga, sagaName = sagaNames.getValue(saga))
+private fun sagaSeat(id: String, i: Int, saga: Int, damage: Int = 0, flopped: Boolean = false) = SeatedCard(CardInstance(i, sagaFilm(id, saga)), damage, flopped)
+
+/**
+ * Tour 4. Salle 1 (neutre) : Batman & Robin (autocollants popcorn + étoile : partenaire de saga et lien avec George Clooney) et Batman Forever
+ * (popcorn). Salle 2 (IMAX) : les deux Independence Day (un popcorn chacun) et un film sans saga. Salle 3 (Film Muet) : Terminator Genisys seul
+ * (aucun autocollant, son partenaire est en main), Catwoman et Halle Berry (lien désactivé par le Film Muet : pas d'étoile).
+ * En main : Terminator (saga, partenaire de Genisys en salle 3) et Val Kilmer (lien avec Batman Forever en salle 1) : aucun autocollant en main.
+ */
+private fun synergyState(): BattleState = BattleState(
+    4, TurnPhase.PLANNING,
+    PlayerState(
+        emptyList(),
+        listOf(CardInstance(9, sagaFilm("terminator", SAGA_TERMINATOR)), CardInstance(10, RealCardCatalog.card("val-kilmer"))),
+        4,
+    ),
+    PlayerState(emptyList(), emptyList(), 4),
+    listOf(
+        room(
+            0, RoomEffect.NEUTRAL,
+            a = listOf(sagaSeat("batman-robin", 0, SAGA_BATMAN), sagaSeat("batman-forever", 1, SAGA_BATMAN), film("george-clooney", 2)),
+            b = listOf(film("spectre", 12)),
+        ),
+        room(
+            1, RoomEffect.IMAX,
+            a = listOf(sagaSeat("independence-day", 3, SAGA_INDEPENDENCE), sagaSeat("independence-day-resurgence", 4, SAGA_INDEPENDENCE), film("speed-2", 5)),
+            b = listOf(film("hulk", 13)),
+        ),
+        room(
+            2, RoomEffect.SILENT_FILM,
+            a = listOf(sagaSeat("terminator-genisys", 6, SAGA_TERMINATOR), film("catwoman", 7), film("halle-berry", 8)),
+            b = listOf(film("man-of-steel", 14)),
+        ),
+    ),
+    null,
+)
+
+private fun previewSynergy(plan: TurnPlan = TurnPlan.EMPTY, selected: Int? = null): BattleTestUiState =
+    decorate(toUiState(synergyState(), plan, cfg, listOf("Tour 4"), selected))
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Synergies : écran (saga active, inactive, lien de casting)")
+@Composable private fun SynergyScreenPreview() = Screen(previewSynergy())
+
+/** Terminator (main) est posé en attente en salle 3 : sa carte (contour pointillé) reçoit son popcorn ; Genisys ne change qu'à la résolution du tour. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Synergies : écran, pose en attente d'un partenaire")
+@Composable private fun SynergyPendingPreview() = Screen(previewSynergy(TurnPlan(listOf(PlaceCard(9, 2))), selected = null))
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, fontScale = 1.3f, name = "Synergies : écran, police x1,3")
+@Composable private fun SynergyBigFontPreview() = Screen(previewSynergy())
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 640, uiMode = NIGHT, name = "Synergies : écran TIGHT 360×640")
+@Composable private fun SynergyTightPreview() = Screen(previewSynergy())
+
+/** Une salle avec quatre films de la même saga : chacun a trois partenaires, seuls deux comptent (bonus plafonné). */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Synergies : saga plafonnée (4 films)")
+@Composable
+private fun SynergyCapPreview() = Screen(
+    decorate(
+        toUiState(
+            BattleState(
+                4, TurnPhase.PLANNING, PlayerState(emptyList(), emptyList(), 4), PlayerState(emptyList(), emptyList(), 4),
+                listOf(
+                    room(
+                        0, RoomEffect.NEUTRAL,
+                        a = listOf(
+                            sagaSeat("batman-robin", 0, SAGA_BATMAN), sagaSeat("batman-forever", 1, SAGA_BATMAN),
+                            sagaSeat("hulk", 2, SAGA_BATMAN), sagaSeat("green-lantern", 3, SAGA_BATMAN),
+                        ),
+                        b = listOf(film("spectre", 12)),
+                    ),
+                    room(1, RoomEffect.NEUTRAL), room(2, RoomEffect.NEUTRAL),
+                ),
+                null,
+            ),
+            TurnPlan.EMPTY, cfg, listOf("Tour 4"), null,
+        ),
+    ),
+)
+
+/** Le partenaire de saga est flop : la carte restante perd son bonus (plus de popcorn, stats de base). */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Synergies : partenaire flop (bonus perdu)")
+@Composable
+private fun SynergyFlopPartnerPreview() = Screen(
+    decorate(
+        toUiState(
+            BattleState(
+                5, TurnPhase.PLANNING, PlayerState(emptyList(), emptyList(), 5), PlayerState(emptyList(), emptyList(), 5),
+                listOf(
+                    room(
+                        0, RoomEffect.NEUTRAL,
+                        a = listOf(sagaSeat("batman-robin", 0, SAGA_BATMAN), sagaSeat("batman-forever", 1, SAGA_BATMAN, damage = 30, flopped = true)),
+                        b = listOf(film("spectre", 12)),
+                    ),
+                    room(1, RoomEffect.NEUTRAL), room(2, RoomEffect.NEUTRAL),
+                ),
+                null,
+            ),
+            TurnPlan.EMPTY, cfg, listOf("Tour 5"), null,
+        ),
+    ),
+)
+
+private fun synergyDetail(instanceId: Int, plan: TurnPlan = TurnPlan.EMPTY) = cardDetail(synergyState(), cfg, plan, instanceId)!!
+
+@Composable
+private fun DetailSurface(detail: com.saturne.cut.ui.components.battle.CardDetailUi) =
+    Box(Modifier.fillMaxSize().background(BattleColors.Panel)) { CardDetailContent(detail) }
+
+/** Batman & Robin en salle 1 : saga active avec Batman Forever, et lien de casting actif avec George Clooney. */
+@Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Synergies : fiche film, saga active et lien")
+@Composable private fun SynergyDetailActivePreview() = DetailSurface(synergyDetail(0))
+
+/** Terminator Genisys seul en salle 3 : saga inactive, même si Terminator est dans la main. */
+@Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Synergies : fiche film, saga inactive")
+@Composable private fun SynergyDetailInactivePreview() = DetailSurface(synergyDetail(6))
+
+/** Terminator en main : règle de la saga et conseil de pose. */
+@Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Synergies : fiche film en main")
+@Composable private fun SynergyDetailHandPreview() = DetailSurface(synergyDetail(9))
+
+/** George Clooney en salle 1 : le lien avec Batman & Robin est marqué « actif dans cette salle ». */
+@Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Synergies : fiche personne, lien actif")
+@Composable private fun SynergyDetailPersonLinkedPreview() = DetailSurface(synergyDetail(2))
+
+/** Halle Berry en salle Film Muet : son lien avec Catwoman n'est pas actif (bonus désactivé). */
+@Preview(showBackground = true, backgroundColor = 0xFF1A1E2C, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Synergies : fiche personne, lien désactivé (Film Muet)")
+@Composable private fun SynergyDetailPersonSilentPreview() = DetailSurface(synergyDetail(8))
+
+/** Salle 1 : Val Kilmer (en main) y activerait son lien avec Batman Forever ; Terminator n'y a rien. Bloc « vos cartes qui s'activent ici ». */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 640, uiMode = NIGHT, name = "Synergies : infos salle 1 (lien en main)")
+@Composable private fun SynergyRoomInfoLinkPreview() = RoomInfoDialog(previewSynergy().rooms[0], onClose = {})
+
+/** Salle 3 (Film Muet) : Terminator (en main) activerait la saga avec Genisys ; Val Kilmer n'y a aucun film lié. Le bloc vit même si la salle est cachée. */
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 640, uiMode = NIGHT, name = "Synergies : infos salle 3 (saga en main)")
+@Composable private fun SynergyRoomInfoSagaPreview() = RoomInfoDialog(previewSynergy().rooms[2], onClose = {})

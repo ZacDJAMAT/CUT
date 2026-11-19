@@ -60,10 +60,19 @@ internal object BattleTurnRunner {
      */
     fun namesOf(vararg states: BattleState): Map<Int, String> {
         val names = HashMap<Int, String>()
+        // Cassettes retrouvées adverses cachées dans l'un des états : leur nom ne s'écrit jamais dans le journal
+        val hidden = HashSet<Int>()
         for (s in states) {
             for (p in listOf(s.playerA, s.playerB)) (p.deck + p.hand).forEach { names[it.instanceId] = displayName(it.def) }
-            s.rooms.forEach { room -> (room.seatsA + room.seatsB).forEach { names[it.card.instanceId] = displayName(it.card.def) } }
+            s.rooms.forEach { room ->
+                (room.seatsA + room.seatsB).forEach { names[it.card.instanceId] = displayName(it.card.def) }
+                room.seatsB.filter { PlayerView.isHiddenFor(s, it) }.forEach { hidden += it.card.instanceId }
+            }
+            // La carte posée ce tour est encore dans la main adverse de l'état d'avant
+            s.playerB.hand.filter { it.def.let { d -> d is FilmDef && d.ability == MythicAbility.CASSETTE_RETROUVEE } }
+                .filter { s.outcome == null && s.turn <= PlayerView.CASSETTE_HIDDEN_UNTIL_TURN }.forEach { hidden += it.instanceId }
         }
+        hidden.forEach { names[it] = "une carte cachée" }
         return names
     }
 
@@ -74,5 +83,6 @@ internal object BattleTurnRunner {
         is PlanError.CardNotInHand -> "Carte indisponible"
         is PlanError.DuplicateCard -> "Déjà posée"
         is PlanError.InvalidRoom -> "Salle invalide"
+        is PlanError.RoomLocked -> "Salle fermée (Psychose)"
     }
 }

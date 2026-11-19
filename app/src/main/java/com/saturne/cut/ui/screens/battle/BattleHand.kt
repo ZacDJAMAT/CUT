@@ -48,6 +48,7 @@ internal fun HandArea(state: BattleTestUiState, dropState: BattleDropState, dens
             onDragStart = {},
             onDrop = { card, room -> actions.onDropCard(card.id, room) },
             onLongPress = { actions.onShowDetail(it.id) },
+            drawn = state.drawnIds,
         )
     }
 }

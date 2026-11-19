@@ -25,6 +25,21 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
 
+/** Premiers mots : la carte la plus chère de la main adverse. */
+@Composable
+internal fun SeenCardBanner(title: String, cost: Int) {
+    Row(
+        Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp))
+            .background(BattleColors.Ink.copy(alpha = 0.6f)).padding(horizontal = 10.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            "Main adverse : $title (coût $cost)", color = BattleColors.Gold, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 /** Message d'erreur de pose ou de tour. Il disparaît seul (voir BattleContent). */
 @Composable
 internal fun ErrorBanner(text: String) {

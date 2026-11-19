@@ -8,9 +8,35 @@ import com.saturne.cut.ui.components.battle.RoomArt
 import com.saturne.cut.ui.components.battle.RoomUi
 import com.saturne.cut.ui.components.battle.TurnAct
 
-/** Deck proposé dans le menu (les decks réels viennent de `RealDecks.all`). */
+/**
+ * Deck proposé dans le menu (les decks réels viennent de `RealDecks.all`). [summary] : totaux ATK et PV des films ;
+ * [cards] : une ligne par carte (coût, nom, stats), films puis personnes, par coût croissant.
+ */
 @Immutable
-data class DeckOption(val id: String, val name: String)
+data class DeckOption(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val summary: String = "",
+    val cards: List<String> = emptyList(),
+)
+
+/** Effet chiffré d'une capacité, affiché en puce sous son nom (« +3 ATK », « −5 PV », « 2 jetons »). */
+@Immutable
+data class AbilityChip(val text: String, val positive: Boolean = true)
+
+/**
+ * Capacité mythique qui se déclenche : tout ce que l'écran a besoin d'afficher. [card] : la carte qui s'active, telle qu'elle est sur
+ * le plateau ; [mine] : vrai si elle est de votre camp ; [chips] : effets constatés, calculés à partir des faits du moteur.
+ */
+@Immutable
+data class AbilityCueUi(
+    val card: CardFaceUi,
+    val abilityName: String,
+    val abilityText: String,
+    val mine: Boolean,
+    val chips: List<AbilityChip>,
+)
 
 /**
  * Image fixe du déroulé d'un tour : le plateau tel qu'il est à cet instant. [focusRoom] : la salle en train de se battre
@@ -23,6 +49,16 @@ data class CombatFrame(
     val focusRoom: Int? = null,
     val attack: RoomAttack = RoomAttack.NONE,
     val damage: Int = 0,
+    /** Capacité mythique qui se déclenche à cet instant ; null pour un combat. */
+    val cue: AbilityCueUi? = null,
+    /**
+     * Main à montrer à cet instant quand une capacité fait piocher (les cartes piochées n'y sont qu'à partir de leur image) ;
+     * null : la main de l'état affiché. [drawn] : cartes qui viennent d'être piochées, elles arrivent en animation.
+     */
+    val hand: List<CardFaceUi>? = null,
+    val drawn: Set<String> = emptySet(),
+    /** Une mythique est révélée à cet instant : l'écran tremble et le téléphone vibre au moment de son embrasement. */
+    val ignite: Boolean = false,
 )
 
 /** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
@@ -34,6 +70,8 @@ data class CombatUi(
     val focusRoom: Int? = null,
     val attack: RoomAttack = RoomAttack.NONE,
     val damage: Int = 0,
+    val cue: AbilityCueUi? = null,
+    val ignite: Boolean = false,
 )
 
 enum class GameResult { VICTORY, DEFEAT, DRAW }
@@ -96,6 +134,8 @@ data class BattleTestUiState(
     val energyTotal: Int = 0,
     val rooms: List<RoomUi> = emptyList(),
     val hand: List<CardFaceUi> = emptyList(),
+    /** Cartes de [hand] qui viennent d'être piochées par une capacité : elles arrivent en animation. */
+    val drawnIds: Set<String> = emptySet(),
     val selectedCardId: String? = null,
     /** Titre de la carte sélectionnée (consigne « Touchez une salle pour poser … »). */
     val selectedTitle: String? = null,
@@ -111,6 +151,10 @@ data class BattleTestUiState(
     /** Faux après « Voir le plateau » : l'écran de fin est refermé mais la partie reste terminée. */
     val endGameVisible: Boolean = false,
     val detail: CardDetailUi? = null,
+    /** Carte de la main adverse révélée par Premiers mots (null sans effet). */
+    val seenOpponentCard: CardFaceUi? = null,
+    /** Titre de la carte posée qui attend un choix (Choisis ton histoire) ; null sans choix en attente. */
+    val choicePrompt: String? = null,
     val log: List<String> = emptyList(),
     val seed: Long = 0L,
     val decks: List<DeckOption> = emptyList(),

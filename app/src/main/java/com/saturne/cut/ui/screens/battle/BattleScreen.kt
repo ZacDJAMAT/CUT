@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,6 +62,10 @@ import com.saturne.cut.ui.components.battle.BattleLayout
 import com.saturne.cut.ui.components.battle.CardDetailSheet
 import com.saturne.cut.ui.components.battle.CardSize
 import com.saturne.cut.ui.components.battle.ClapBurstOverlay
+import com.saturne.cut.ui.components.battle.IgniteBlastOverlay
+import com.saturne.cut.ui.components.battle.IgniteBlastState
+import com.saturne.cut.ui.components.battle.LocalIgniteBlast
+import com.saturne.cut.ui.components.battle.heatRefraction
 import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
 import com.saturne.cut.ui.components.battle.battleDensity
 import com.saturne.cut.ui.components.battle.rememberMotionEnabled
@@ -87,7 +92,7 @@ fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewM
             onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() }, onReplaySameSeed = viewModel::onReplaySameSeed,
-            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onExit = exit,
+            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onChooseStat = viewModel::onChooseStat, onExit = exit,
         )
     }
     PreloadPosters(state.posterPaths)
@@ -132,6 +137,8 @@ fun BattleContent(
     debugTools: Boolean = false,
 ) {
     val dropState = remember { BattleDropState() }
+    // Ondes de choc enflammées des mythiques révélées : les cartes les déclenchent, l'overlay les dessine, le plateau se déforme à leur passage
+    val blastState = remember { IgniteBlastState() }
     var confirmAbandon by rememberSaveable { mutableStateOf(false) }
     var confirmNewGame by rememberSaveable { mutableStateOf(false) }
     var decksOpen by rememberSaveable { mutableStateOf(false) }
@@ -189,6 +196,7 @@ fun BattleContent(
     // Hauteur du centre visuel des salles (repère de la fenêtre) et haut de cet écran : lues seulement à la mise en page du fond
     var boardCenterY by remember { mutableFloatStateOf(Float.NaN) }
     var containerTop by remember { mutableFloatStateOf(0f) }
+    CompositionLocalProvider(LocalIgniteBlast provides blastState) {
     Box(modifier.fillMaxSize().background(BattleColors.Ink).onGloballyPositioned { containerTop = it.positionInRoot().y }) {
         // Fond animé (lueurs rose et bleue, fumée) : derrière le plateau, visible autour et à travers ses bords transparents
         BattleBackdrop(Modifier.fillMaxSize())
@@ -219,7 +227,7 @@ fun BattleContent(
             }
         }
         BattleSmoke(Modifier.fillMaxSize(), edgeBounds = plateauBounds)
-        BoxWithConstraints(Modifier.fillMaxSize().clapShake(shake).impactShake(impactShake).windowInsetsPadding(WindowInsets.safeDrawing)) {
+        BoxWithConstraints(Modifier.fillMaxSize().clapShake(shake).impactShake(impactShake).heatRefraction(blastState).windowInsetsPadding(WindowInsets.safeDrawing)) {
             val density = battleDensity(maxHeight.value, LocalDensity.current.fontScale)
             val compact = density != BattleDensity.COMFORTABLE
             val tight = density == BattleDensity.TIGHT
@@ -239,7 +247,10 @@ fun BattleContent(
                     Modifier.fillMaxWidth().height(if (tight) BattleLayout.bannerTightReserveHeight else BattleLayout.bannerReserveHeight),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (combat?.focusRoom != null) CombatProgress(combat.focusRoom, state.rooms.size) else StatusBanners(state)
+                    when {
+                        combat?.focusRoom != null -> CombatProgress(combat.focusRoom, state.rooms.size)
+                        else -> StatusBanners(state)
+                    }
                 }
 
                 val interactive = !state.isResolving && !state.isFinished
@@ -273,6 +284,8 @@ fun BattleContent(
             }
         }
 
+        IgniteBlastOverlay(blastState, Modifier.fillMaxSize())
+
         if (end != null && state.endGameVisible) {
             if (introDone) {
                 EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onNewGame = actions.onNewGame, onMenu = actions.onExit)
@@ -286,12 +299,16 @@ fun BattleContent(
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
             })
         }
+        // Capacité mythique : panneau au centre de l'écran, par-dessus le plateau
+        AbilityCueHost(combat?.cue, Modifier.fillMaxSize())
         announcement?.let { BattleAnnouncementOverlay(it) }
         // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers
         ClapBurstOverlay(trigger = clapBurst, origin = clapCenter)
     }
+    }
 
     CardDetailSheet(state.detail, onDismiss = actions.onDismissDetail)
+    state.choicePrompt?.let { title -> ChooseStatDialog(title, onChoose = actions.onChooseStat) }
 
     if (confirmAbandon) AbandonDialog(onConfirm = { confirmAbandon = false; actions.onExit() }, onDismiss = { confirmAbandon = false })
     if (confirmNewGame) NewGameDialog(onConfirm = { confirmNewGame = false; actions.onNewGame() }, onDismiss = { confirmNewGame = false })
@@ -305,7 +322,8 @@ fun BattleContent(
 @Composable
 private fun StatusBanners(state: BattleTestUiState) {
     val error = state.errorText
+    val seen = state.seenOpponentCard
     Box(Modifier.fillMaxWidth().heightIn(max = BattleLayout.bannerHeight).fillMaxHeight(), contentAlignment = Alignment.Center) {
-        if (error != null) ErrorBanner(error)
+        if (error != null) ErrorBanner(error) else if (seen != null) SeenCardBanner(seen.title, seen.cost)
     }
 }

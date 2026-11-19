@@ -4,9 +4,11 @@ import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardStatus
+import com.saturne.cut.ui.components.battle.LinkBadgeUi
 import com.saturne.cut.ui.components.battle.RoomArt
 import com.saturne.cut.ui.components.battle.RoomLead
 import com.saturne.cut.ui.components.battle.StatKind
+import com.saturne.cut.ui.components.battle.StickerKind
 import com.saturne.cut.ui.components.battle.TurnAct
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -34,11 +36,11 @@ class BattleUiMapperTest {
         RoomState(i, effect, revealed, a, b)
 
     private fun state(
-        turn: Int = 3, energy: Int = 3, hand: List<CardInstance> = emptyList(),
+        turn: Int = 3, energy: Int = 3, hand: List<CardInstance> = emptyList(), deck: List<CardInstance> = emptyList(),
         rooms: List<RoomState> = listOf(room(0), room(1), room(2)), outcome: GameOutcome? = null,
     ) = BattleState(
         turn, if (outcome == null) TurnPhase.PLANNING else TurnPhase.FINISHED,
-        PlayerState(emptyList(), hand, energy), PlayerState(emptyList(), emptyList(), energy), rooms, outcome,
+        PlayerState(deck, hand, energy), PlayerState(emptyList(), emptyList(), energy), rooms, outcome,
     )
 
     private fun ui(s: BattleState, plan: TurnPlan = TurnPlan.EMPTY, selected: Int? = null) = toUiState(s, plan, config, emptyList(), selected)
@@ -324,8 +326,9 @@ class BattleUiMapperTest {
         val s = state(rooms = listOf(room(0, listOf(seat(0, film("f", 2, 5)), seat(1, director("Nolan", 3, "f", "autre")))), room(1), room(2)))
         val d = detail(s, id = 1)!!
         assertTrue(d.bonusLines.single(), d.bonusLines.single().contains("×2") && d.bonusLines.single().contains("+6 PV"))
-        assertEquals(2, d.castingLinks.size)
-        assertEquals(listOf("f", "autre"), d.castingLinks.map { it.title })
+        // « autre » n'est pas dans la partie : seule l'œuvre présente est listée, avec son bonus de lien (+3 x 2)
+        assertEquals(listOf("f"), d.castingLinks.map { it.title })
+        assertEquals(listOf(LinkBadgeUi(StatKind.PV, 6)), d.castingLinks.single().badges)
     }
 
     @Test
@@ -345,6 +348,216 @@ class BattleUiMapperTest {
         val pending = detail(s, TurnPlan(listOf(PlaceCard(0, 1))), id = 0)!!
         assertEquals(CardStatus.PENDING, pending.face.status)
         assertNull(detail(s, id = 99))
+    }
+
+    // --- Saga et liens de casting (CineClap/02-regles/regles-combat.md section 5) ---------------------
+    // Valeurs : table x3, coût 3 = +3 ATK / +9 PV par partenaire, 2 partenaires au maximum. Le mapper les lit dans le moteur.
+
+    private fun sagaFilm(id: String, saga: Int? = 1, cost: Int = 3, name: String? = "Saga Test") =
+        FilmDef(id, id, CardRarity.COMMON, cost, CardKind.MOVIE, 4, 5, saga, if (saga == null) null else name)
+
+    private fun mine(r: RoomState, turn: Int = 3) = one(r, turn).mySlots.filterNotNull()
+
+    private val popcorn = StickerKind.POPCORN
+
+    @Test
+    fun saga_deuxFilmsDansLaMemeSalle_unPopcornChacunEtStatsAvecBonus() {
+        val faces = mine(room(0, listOf(seat(0, sagaFilm("a")), seat(1, sagaFilm("b")))))
+        for (f in faces) {
+            assertEquals(listOf(popcorn), f.stickers)
+            assertEquals(4 + 3, f.atk); assertEquals(5 + 9, f.pv)
+            assertEquals(4, f.atkBase); assertEquals(5, f.pvBase)          // la référence reste la base : les chiffres passent au vert
+        }
+    }
+
+    @Test
+    fun saga_seuleOuAilleursOuSansSaga_aucunAutocollant() {
+        val alone = mine(room(0, listOf(seat(0, sagaFilm("a"))))).single()
+        assertTrue(alone.stickers.isEmpty())
+        assertEquals(4, alone.atk)
+        val otherSaga = mine(room(0, listOf(seat(0, sagaFilm("a", saga = 1)), seat(1, sagaFilm("b", saga = 2)))))
+        assertTrue(otherSaga.all { it.stickers.isEmpty() })
+        assertTrue(mine(room(0, listOf(seat(0, sagaFilm("a", saga = null)), seat(1, sagaFilm("b", saga = null))))).all { it.stickers.isEmpty() })
+        // Partenaire dans une autre salle : aucun bonus (portée même salle).
+        val ui = ui(state(rooms = listOf(room(0, listOf(seat(0, sagaFilm("a")))), room(1, listOf(seat(1, sagaFilm("b")))), room(2))))
+        assertTrue(ui.rooms[0].mySlots[0]!!.stickers.isEmpty())
+        assertTrue(ui.rooms[1].mySlots[0]!!.stickers.isEmpty())
+    }
+
+    @Test
+    fun saga_partenaireFlopOuAdverse_neComptePas_etUnFlopNAPasDAutocollant() {
+        val flop = mine(room(0, listOf(seat(0, sagaFilm("a")), seat(1, sagaFilm("b"), damage = 9, flopped = true))))
+        assertTrue(flop[0].stickers.isEmpty())
+        assertTrue(flop[1].stickers.isEmpty())
+        val theirs = one(room(0, listOf(seat(0, sagaFilm("a"))), listOf(seat(12, sagaFilm("b")))))
+        assertTrue(theirs.mySlots[0]!!.stickers.isEmpty())
+        assertTrue(theirs.theirSlots[0]!!.stickers.isEmpty())
+    }
+
+    @Test
+    fun saga_quatreFilms_leBonusEstPlafonneADeuxPartenaires() {
+        val faces = mine(room(0, listOf(seat(0, sagaFilm("a")), seat(1, sagaFilm("b")), seat(2, sagaFilm("c")), seat(3, sagaFilm("d")))))
+        for (f in faces) assertEquals(listOf(popcorn, popcorn), f.stickers)      // 3 partenaires, 2 comptent
+    }
+
+    @Test
+    fun saga_carteEnMainEtEnAttente() {
+        val hand = listOf(CardInstance(5, sagaFilm("c")))
+        val s = state(hand = hand, rooms = listOf(room(0, listOf(seat(0, sagaFilm("a")))), room(1), room(2)))
+        assertTrue("aucun autocollant en main", ui(s).hand.single().stickers.isEmpty())
+        // En attente dans la salle de son partenaire : seule la carte posée montre son autocollant ; la carte déjà en salle ne change qu'à la résolution.
+        val pending = ui(s, TurnPlan(listOf(PlaceCard(5, 0)))).rooms[0].mySlots.filterNotNull()
+        assertEquals(CardStatus.PENDING, pending[1].status)
+        assertEquals(listOf(popcorn), pending[1].stickers); assertEquals(7, pending[1].atk)
+        assertTrue(pending[0].stickers.isEmpty()); assertEquals(4, pending[0].atk)
+    }
+
+    @Test
+    fun saga_conseilsDePose_dansLaSalleOuUnPartenaireEstDeja() {
+        val hand = listOf(CardInstance(5, sagaFilm("c", cost = 3)), CardInstance(6, sagaFilm("d", saga = null)))
+        val s = state(hand = hand, rooms = listOf(room(0, listOf(seat(0, sagaFilm("a")))), room(1), room(2)))
+        val hints = ui(s).rooms.map { it.synergyHints }
+        assertEquals(listOf("Saga : +3 ATK, +9 PV"), hints[0].map { it.label })
+        assertEquals("5", hints[0].single().cardId)
+        assertTrue(hints[1].isEmpty() && hints[2].isEmpty())
+        // Une pose en attente d'un autre film de la saga compte aussi (plafonnée à 2).
+        val twoThere = state(hand = hand + CardInstance(7, sagaFilm("e")), rooms = listOf(room(0, listOf(seat(0, sagaFilm("a")), seat(1, sagaFilm("b")))), room(1), room(2)))
+        assertEquals("Saga : +6 ATK, +18 PV", ui(twoThere).rooms[0].synergyHints.first().label)
+        // Une salle cachée donne quand même le conseil : ce sont vos cartes.
+        val hidden = state(hand = hand, rooms = listOf(room(0, listOf(seat(0, sagaFilm("a"))), revealed = false), room(1), room(2)))
+        assertEquals(1, ui(hidden).rooms[0].synergyHints.size)
+    }
+
+    @Test
+    fun casting_autocollantSurLeFilmLie_etoilePourActeur_megaphonePourRealisateur() {
+        val f = film("f", 2, 5)
+        fun stickersOfFilm(r: RoomState) = one(r).mySlots.filterNotNull().first { !it.isPerson }.stickers
+        assertEquals(listOf(StickerKind.STAR), stickersOfFilm(room(0, listOf(seat(0, f), seat(1, actor("A", 2, 1, "f"))))))
+        assertEquals(listOf(StickerKind.MEGAPHONE), stickersOfFilm(room(0, listOf(seat(0, f), seat(1, director("R", 2, "f"))))))
+        assertEquals(
+            listOf(StickerKind.STAR, StickerKind.MEGAPHONE),
+            stickersOfFilm(room(0, listOf(seat(0, f), seat(1, actor("A", 2, 1, "f")), seat(2, director("R", 2, "f"))))),
+        )
+        assertTrue(stickersOfFilm(room(0, listOf(seat(0, f), seat(1, actor("A", 2, 1, "autre"))))).isEmpty())    // lien avec un autre film
+        assertTrue(stickersOfFilm(room(0, listOf(seat(0, f)))).isEmpty())
+        assertTrue(
+            "Film Muet : les personnes sont inactives",
+            stickersOfFilm(room(0, listOf(seat(0, f), seat(1, actor("A", 2, 1, "f"))), effect = RoomEffect.SILENT_FILM)).isEmpty(),
+        )
+        val flop = one(room(0, listOf(seat(0, f, 9, true), seat(1, actor("A", 2, 1, "f"))))).mySlots.filterNotNull().first { !it.isPerson }
+        assertTrue(flop.stickers.isEmpty())
+    }
+
+    @Test
+    fun autocollants_personneEtMain_aucun_etSagaPuisCastingDansLOrdre() {
+        val f = sagaFilm("a")
+        val faces = mine(room(0, listOf(seat(0, f), seat(1, sagaFilm("b")), seat(2, actor("A", 2, 1, "a")))))
+        assertEquals(listOf(popcorn, StickerKind.STAR), faces.first { it.title == "a" }.stickers)
+        assertEquals(listOf(popcorn), faces.first { it.title == "b" }.stickers)
+        assertTrue("jamais sur une personne", faces.first { it.isPerson }.stickers.isEmpty())
+        val inHand = ui(state(hand = listOf(CardInstance(5, f), CardInstance(6, actor("P", 2, 1, "a"))), rooms = listOf(room(0, listOf(seat(0, f))), room(1), room(2))))
+        assertTrue(inHand.hand.all { it.stickers.isEmpty() })
+    }
+
+    @Test
+    fun casting_conseilsDePose_multiplicateurDuMoteur_etPasEnFilmMuet() {
+        val hand = listOf(CardInstance(5, actor("A", 2, 1, "f")), CardInstance(6, actor("B", 2, 1, "autre")))
+        val s = state(hand = hand, rooms = listOf(room(0, listOf(seat(0, film("f", 2, 5)))), room(1), room(2)))
+        assertEquals(listOf("Lien de casting : ×2"), ui(s).rooms[0].synergyHints.map { it.label })
+        val last = state(turn = 6, hand = hand, rooms = listOf(room(0, listOf(seat(0, film("f", 2, 5)))), room(1), room(2)))
+        assertEquals("Lien de casting : ×3", ui(last).rooms[0].synergyHints.single().label)
+        val silent = state(hand = hand, rooms = listOf(room(0, listOf(seat(0, film("f", 2, 5))), effect = RoomEffect.SILENT_FILM), room(1), room(2)))
+        assertTrue(ui(silent).rooms[0].synergyHints.isEmpty())
+    }
+
+    @Test
+    fun fiche_saga_active_listePartenairesEtBonus() {
+        val s = state(rooms = listOf(room(0, listOf(seat(0, sagaFilm("a")), seat(1, sagaFilm("b")))), room(1), room(2)))
+        val saga = detail(s, id = 0)!!.saga!!
+        assertEquals("Saga Test", saga.name)
+        assertEquals(Triple(3, 9, 2), Triple(saga.atkPerPartner, saga.pvPerPartner, saga.maxPartners))
+        assertEquals(3 to 9, saga.bonusAtk to saga.bonusPv)
+        assertEquals(listOf("b"), saga.partners.map { it.title })
+        assertEquals(listOf(LinkBadgeUi(StatKind.ATK, 3), LinkBadgeUi(StatKind.PV, 9)), saga.partners.single().badges)
+        assertEquals("SALLE 1", saga.partners.single().location)
+        assertTrue(detail(s, id = 0)!!.bonusLines.any { it.contains("Saga : +3 ATK, +9 PV") })
+    }
+
+    @Test
+    fun fiche_saga_auDelaDuMaximum_etSansSaga_etEnMain_etFlop() {
+        val four = state(rooms = listOf(room(0, listOf(seat(0, sagaFilm("a")), seat(1, sagaFilm("b")), seat(2, sagaFilm("c")), seat(3, sagaFilm("d")))), room(1), room(2)))
+        val saga = detail(four, id = 0)!!.saga!!
+        assertEquals(6 to 18, saga.bonusAtk to saga.bonusPv)
+        assertEquals(3, saga.partners.size)
+        assertEquals(2, saga.partners[0].badges.size)
+        assertTrue("au-delà du maximum : pas de pastille", saga.partners[2].badges.isEmpty())
+        assertNull(detail(state(rooms = listOf(room(0, listOf(seat(0, sagaFilm("a", saga = null)))), room(1), room(2))), id = 0)!!.saga)
+        val inHand = detail(state(hand = listOf(CardInstance(0, sagaFilm("a")))), id = 0)!!.saga!!
+        assertTrue(inHand.partners.isEmpty())
+        val flop = state(rooms = listOf(room(0, listOf(seat(0, sagaFilm("a"), 9, true), seat(1, sagaFilm("b")))), room(1), room(2)))
+        assertNull(detail(flop, id = 0)!!.saga)
+        assertTrue(detail(flop, id = 1)!!.saga!!.partners.isEmpty())
+    }
+
+    @Test
+    fun fiche_casting_neListeQueLesCartesEnJeu_avecEmplacementEtBonus() {
+        // « autre » n'est pas dans la partie : il n'est pas listé.
+        val s = state(rooms = listOf(room(0, listOf(seat(0, film("f", 2, 5)), seat(1, actor("A", 2, 1, "f", "autre")))), room(1), room(2)))
+        val personLinks = detail(s, id = 1)!!.castingLinks
+        assertEquals(listOf("f"), personLinks.map { it.title })
+        assertEquals("SALLE 1", personLinks.single().location)
+        assertEquals(listOf(LinkBadgeUi(StatKind.ATK, 4)), personLinks.single().badges)          // 2 de base x 2 (lien)
+        val filmLinks = detail(s, id = 0)!!.castingLinks
+        assertEquals("SALLE 1", filmLinks.single().location)
+        assertEquals(listOf(LinkBadgeUi(StatKind.ATK, 4)), filmLinks.single().badges)
+    }
+
+    @Test
+    fun fiche_casting_enMainOuSilencieuse() {
+        val inHand = state(hand = listOf(CardInstance(0, actor("A", 2, 1, "f"))), rooms = listOf(room(0, listOf(seat(1, film("f", 2, 5)))), room(1), room(2)))
+        assertEquals("MAIN", detail(inHand, id = 0)!!.location)
+        assertEquals("SALLE 1", detail(inHand, id = 1)!!.location)
+        assertEquals(listOf(LinkBadgeUi(StatKind.ATK, 4)), detail(inHand, id = 0)!!.castingLinks.single().badges)
+        val silent = state(rooms = listOf(room(0, listOf(seat(0, film("f", 2, 5)), seat(1, actor("A", 2, 1, "f"))), effect = RoomEffect.SILENT_FILM), room(1), room(2)))
+        assertTrue(detail(silent, id = 1)!!.castingLinks.single().badges.isEmpty())
+    }
+
+    @Test
+    fun pioche_filmEnSalle_listeLaPersonneDeLaPiocheGrisee_apresLesEnJeu() {
+        val s = state(
+            deck = listOf(CardInstance(8, actor("Pioche", 2, 1, "f"))),
+            hand = listOf(CardInstance(7, actor("Main", 2, 1, "f"))),
+            rooms = listOf(room(0, listOf(seat(0, film("f", 2, 5)), seat(1, actor("Salle", 2, 1, "f")))), room(1), room(2)),
+        )
+        val links = detail(s, id = 0)!!.castingLinks
+        assertEquals(listOf("Main", "Salle", "Pioche"), links.map { it.title })
+        assertEquals(listOf(false, false, true), links.map { it.inDeck })
+        assertEquals("DECK", links.last().location)
+    }
+
+    @Test
+    fun pioche_filmEnMain_listeLesPersonnesLiees() {
+        val s = state(
+            deck = listOf(CardInstance(8, actor("Pioche", 2, 1, "f"))),
+            hand = listOf(CardInstance(0, film("f", 2, 5))),
+            rooms = listOf(room(0, listOf(seat(1, actor("Salle", 2, 1, "f")))), room(1), room(2)),
+        )
+        val links = detail(s, id = 0)!!.castingLinks
+        assertEquals(2, links.size)
+        assertEquals(listOf(false, true), links.map { it.inDeck })
+        assertEquals("DECK", links.last().location)
+    }
+
+    @Test
+    fun pioche_personneEnMain_listeLesFilmsDeLaPioche() {
+        val s = state(
+            deck = listOf(CardInstance(8, film("f", 2, 5))),
+            hand = listOf(CardInstance(0, actor("P", 2, 1, "f"))),
+        )
+        val links = detail(s, id = 0)!!.castingLinks
+        assertEquals(1, links.size)
+        assertTrue(links.single().inDeck)
+        assertEquals("DECK", links.single().location)
     }
 
     @Test

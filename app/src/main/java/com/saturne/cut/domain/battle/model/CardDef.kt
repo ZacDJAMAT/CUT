@@ -15,7 +15,11 @@ sealed interface CardDef {
     val kind: CardKind
 }
 
-/** Film ou série : seules cartes qui attaquent, sont ciblées et peuvent flop. */
+/**
+ * Film ou série : seules cartes qui attaquent, sont ciblées et peuvent flop.
+ * [sagaId] : saga du film (null sans saga, et pour les séries) ; deux films de même saga se donnent un bonus
+ * (regles-combat.md section 5, [SagaValues]). [sagaName] : nom de la saga, pour l'affichage seulement.
+ */
 data class FilmDef(
     override val id: String,
     override val name: String,
@@ -24,6 +28,15 @@ data class FilmDef(
     override val kind: CardKind,
     val atk: Int,
     val pv: Int,
+    val sagaId: Int? = null,
+    val sagaName: String? = null,
+    /** Capacité d'une carte mythique ; nulle pour les autres. */
+    val ability: MythicAbility? = null,
+    /** Titre et description du mythe (base de données) ; nuls pour les autres cartes. */
+    val mythicTitle: String? = null,
+    val mythicDescription: String? = null,
+    /** Année de sortie (base de données) ; null si inconnue. Utile à Fin du stop-motion. */
+    val releaseYear: Int? = null,
 ) : CardDef {
     init {
         require(!kind.isPerson) { "FilmDef doit être un film ou une série : $kind" }
@@ -53,5 +66,8 @@ data class CardInstance(val instanceId: Int, val def: CardDef) {
     companion object {
         /** Décalage des identifiants d'instance du camp B. */
         const val SIDE_B_OFFSET = 12
+
+        /** Premier identifiant d'instance des jetons (les vraies cartes vont de 0 à 23). */
+        const val TOKEN_ID_START = 100
     }
 }

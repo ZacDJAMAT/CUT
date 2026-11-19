@@ -44,8 +44,10 @@ object CardStatsFormula {
         return FilmStats(atk, pv)
     }
 
-    private fun personBonus(table: List<Int>, cost: Int, u: Double, extra: Double, c: FormulaConfig): Int =
-        (table[cost] * (c.statScale / 10.0) * extra * variationFactor(u, c)).roundToInt().coerceAtLeast(1)
+    private fun personBonus(table: List<Int>, cost: Int, u: Double, extra: Double, c: FormulaConfig): Int {
+        val factor = (1 - c.personVariation) + 2 * c.personVariation * u
+        return (table[cost] * (c.statScale / 10.0) * extra * factor).roundToInt().coerceAtLeast(1)
+    }
 
     /** Bonus d'ATK d'un acteur. */
     fun actorBonus(cost: Int, u: Double, c: FormulaConfig = FormulaConfig()): Int =
@@ -53,7 +55,7 @@ object CardStatsFormula {
 
     /** Bonus de PV d'un réalisateur. */
     fun directorBonus(cost: Int, u: Double, c: FormulaConfig = FormulaConfig()): Int =
-        personBonus(c.directorBonusByCost, cost, u, 1.0, c)
+        personBonus(c.directorBonusByCost, cost, u, c.directorMultiplier, c)
 
     /** Part d'ATK (0,2 à 0,8) : populaire mais mal noté tend vers l'ATK, discret mais bien noté vers les PV. */
     fun shareOf(popPercentile: Double, qualPercentile: Double, c: FormulaConfig = FormulaConfig()): Double =
@@ -68,6 +70,17 @@ object CardStatsFormula {
     /** Note moyenne bayésienne : tire les films peu votés vers la moyenne globale. */
     fun bayesQuality(voteAverage: Double, voteCount: Double, c: FormulaConfig = FormulaConfig()): Double =
         voteCount / (voteCount + c.bayesWeight) * voteAverage + c.bayesWeight / (voteCount + c.bayesWeight) * c.bayesMean
+
+    /**
+     * Rang (0 à 1) de [x] parmi [values] sans en faire partie : part des valeurs plus petites, ex aequo pour moitié.
+     * Sert à classer une mythique parmi les cartes non mythiques de son coût d'équivalent. Rang médian si [values] est vide.
+     */
+    fun percentileAmong(values: DoubleArray, x: Double): Double {
+        if (values.isEmpty()) return DEFAULT_SHARE
+        var below = 0.0
+        for (v in values) if (v < x) below += 1.0 else if (v == x) below += 0.5
+        return below / values.size
+    }
 
     /** Percentiles (0 à 1) des valeurs ; les ex aequo prennent le rang moyen. */
     fun percentiles(values: DoubleArray): DoubleArray {

@@ -4,8 +4,7 @@ import com.saturne.cut.domain.battle.model.*
 
 /**
  * Capture des salles et victoire. CineClap/02-regles/regles-combat.md section 7.
- * La victoire à la majorité de salles (1 salle contre 0 suffit) est une décision utilisateur
- * qui diffère de la lettre de la section 7 ("capturer 2 salles").
+ * Victoire à la majorité de salles (1 salle contre 0 suffit), confirmée par l'utilisateur le 2026-11-17 (section 7).
  */
 object CaptureResolver {
     fun capture(state: BattleState, config: BattleConfig, sink: EventSink = NoOpSink): RoomCaptures {
@@ -13,6 +12,7 @@ object CaptureResolver {
         val atk = IntArray(n)
         val pv = IntArray(n)
         val dir = IntArray(n)
+        val camps = Side.entries.associateWith { CampContext.of(state, it) }
         val byRoom = ArrayList<Side?>(state.rooms.size)
         var totalA = 0
         var totalB = 0
@@ -20,7 +20,9 @@ object CaptureResolver {
             var pvA = 0; var pvB = 0; var bonusA = 0; var bonusB = 0
             for (side in Side.entries) {
                 val seats = room.seats(side)
-                AuraCalculator.compute(seats, room.activeEffect, state.turn, config, atk, pv, dir)
+                AuraCalculator.compute(
+                    seats, room.activeEffect, state.turn, config, atk, pv, dir, room.seats(side.opponent), room.index, camps.getValue(side),
+                )
                 var total = 0
                 var bonus = 0
                 for (i in seats.indices) {

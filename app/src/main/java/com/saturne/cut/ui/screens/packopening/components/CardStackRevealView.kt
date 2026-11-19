@@ -680,14 +680,14 @@ fun CardStackRevealView(
                         }
                     }
                     
-                    // 3. Le badge d'obtention (affiché uniquement s'il n'y a pas d'interaction et pas d'animation en cours)
-                    if (isCurrentPage && !isPointerDown && !isCardRevealAnimating) {
+                    // 3. Le badge d'obtention (affiché uniquement s'il n'y a pas d'interaction, pas d'animation en cours, et seulement pour les nouvelles cartes)
+                    if (isCurrentPage && !isPointerDown && !isCardRevealAnimating && isNew) {
                         OwnershipBadge(
-                            isNew = isNew,
+                            isNew = true,
                             ownedCount = totalOwned,
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .offset(x = 12.dp, y = (-6).dp)
+                                .align(Alignment.BottomCenter)
+                                .offset(y = 10.dp)
                         )
                     }
                 }

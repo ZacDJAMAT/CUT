@@ -1,18 +1,25 @@
 package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.engine.AuraCalculator
+import com.saturne.cut.domain.battle.ai.PlayerView
+import com.saturne.cut.domain.battle.engine.CampContext
+import com.saturne.cut.domain.battle.engine.MoveValidator
 import com.saturne.cut.domain.battle.fixtures.CardVisuals
 import com.saturne.cut.domain.battle.fixtures.RoomInfo
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardDetailUi
+import com.saturne.cut.ui.components.battle.MythicDetailUi
 import com.saturne.cut.ui.components.battle.CastingLinkUi
+import com.saturne.cut.ui.components.battle.LinkBadgeUi
 import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.CardStatus
 import com.saturne.cut.ui.components.battle.HandBonusUi
 import com.saturne.cut.ui.components.battle.PersonBonusUi
 import com.saturne.cut.ui.components.battle.RoomArt
+import com.saturne.cut.ui.components.battle.SagaDetailUi
+import com.saturne.cut.ui.components.battle.StickerKind
 import com.saturne.cut.ui.components.battle.RoomUi
 import com.saturne.cut.ui.components.battle.SEATS_PER_SIDE
 import com.saturne.cut.ui.components.battle.StatKind
@@ -72,6 +79,7 @@ fun toUiState(
         pendingCount = pendingInstances.size,
         log = log,
         endGame = state.outcome?.let { buildEndGame(it, rooms) },
+        seenOpponentCard = me.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } }?.let(::handFace),
     )
 }
 
@@ -113,25 +121,66 @@ private fun starOf(room: RoomUi): Pair<CardFaceUi, Boolean>? {
 
 // --- Salles et cartes ------------------------------------------------------------------------
 
-/** [pending] : poses du joueur non résolues (carte, salle). [hits] : dégâts à faire flotter (instanceId vers montant, rejeu). */
+/** Bonus (ATK, PV) à faire flotter sur une carte au moment où une capacité mythique le lui donne. */
+internal data class CardBoost(val atk: Int, val pv: Int)
+
+/**
+ * Effets visuels d'une capacité mythique, par instance de carte : [boosts] (chiffres flottants), [spotlight] (la carte qui s'active),
+ * [spawned] (jetons créés), [moved] (cartes déplacées : salle d'origine moins salle d'arrivée), [ignited] (mythiques révélées).
+ */
+internal class CardFx(
+    val boosts: Map<Int, CardBoost> = emptyMap(),
+    val spotlight: Int? = null,
+    val spawned: Set<Int> = emptySet(),
+    val moved: Map<Int, Int> = emptyMap(),
+    val ignited: Set<Int> = emptySet(),
+) {
+    companion object { val NONE = CardFx() }
+}
+
+/**
+ * [pending] : poses du joueur non résolues (carte, salle). [hits] : dégâts à faire flotter (instanceId vers montant, rejeu).
+ * [fx] : effets visuels d'une capacité mythique à jouer sur les cartes (rejeu).
+ */
 internal fun roomsUi(
     state: BattleState,
     config: BattleConfig,
     pending: List<Pair<CardInstance, Int>> = emptyList(),
     hits: Map<Int, Int> = emptyMap(),
+    fx: CardFx = CardFx.NONE,
 ): List<RoomUi> {
     // Main affichée : les cartes déjà en attente de pose n'y figurent plus
     val hand = state.playerA.hand.filter { card -> pending.none { it.first.instanceId == card.instanceId } }
-    return state.rooms.map { roomUi(it, state.turn, config, pending.filter { p -> p.second == it.index }.map { p -> p.first }, hits, hand) }
+    val camps = Camps(CampContext.of(state, Side.A), CampContext.of(state, Side.B), campWithPending(state, pending))
+    return state.rooms.map {
+        roomUi(
+            it, state.turn, config, pending.filter { p -> p.second == it.index }.map { p -> p.first }, hits, fx, hand, camps,
+            locked = MoveValidator.isRoomLocked(state, Side.A, it.index),
+        )
+    }
+}
+
+/** Vue de chaque camp sur tout le plateau ([preview] : camp A avec ses poses en attente), pour les capacités « toutes salles ». */
+internal class Camps(val mine: CampContext, val theirs: CampContext, val preview: CampContext)
+
+/** Camp A avec ses poses en attente, comme si elles étaient déjà sur le plateau. */
+private fun campWithPending(state: BattleState, pending: List<Pair<CardInstance, Int>>): CampContext {
+    if (pending.isEmpty()) return CampContext.of(state, Side.A)
+    val rooms = state.rooms.map { r ->
+        val extra = pending.filter { it.second == r.index }.map { SeatedCard(it.first, placedTurn = state.turn) }
+        if (extra.isEmpty()) r else r.withSeats(Side.A, r.seatsA + extra)
+    }
+    return CampContext.of(rooms, Side.A, state.playerA.globalAtkBonus)
 }
 
 private fun roomUi(
-    room: RoomState, turn: Int, config: BattleConfig, pending: List<CardInstance>, hits: Map<Int, Int>, hand: List<CardInstance>,
+    room: RoomState, turn: Int, config: BattleConfig, pending: List<CardInstance>, hits: Map<Int, Int>, fx: CardFx,
+    hand: List<CardInstance>, camps: Camps, locked: Boolean,
 ): RoomUi {
     val info = RoomInfo.of(room.effect, config.roomValues)
-    val mine = sideView(room, Side.A, turn, config, emptyList(), hits)
-    val theirs = sideView(room, Side.B, turn, config, emptyList(), hits)
-    val preview = if (pending.isEmpty()) null else sideView(room, Side.A, turn, config, pending, hits)
+    val mine = sideView(room, Side.A, turn, config, emptyList(), hits, fx, camps.mine)
+    val theirs = sideView(room, Side.B, turn, config, emptyList(), hits, fx, camps.theirs)
+    val preview = if (pending.isEmpty()) null else sideView(room, Side.A, turn, config, pending, hits, fx, camps.preview)
     val myFaces = if (preview == null) mine.faces else mine.faces + preview.faces.takeLast(pending.size)
     val capacity = config.seatsPerSide
     return RoomUi(
@@ -147,7 +196,36 @@ private fun roomUi(
         theirPv = theirs.pv, theirAtk = theirs.atk, myPv = mine.pv, myAtk = mine.atk,
         previewPv = preview?.pv, previewAtk = preview?.atk,
         handBonuses = if (room.revealed) handBonuses(room.effect, hand, config) else emptyList(),
+        synergyHints = synergyHints(room, turn, config, pending, hand),
+        locked = locked,
     )
+}
+
+/**
+ * Cartes de la main qui activent une synergie si on les pose dans cette salle : saga (un autre film de la saga y est déjà, vivant, de votre camp)
+ * ou lien de casting (une personne avec un film de la salle qui lui est lié). [pending] : vos poses en attente dans cette salle.
+ * Les valeurs viennent du moteur ([AuraCalculator]).
+ */
+private fun synergyHints(room: RoomState, turn: Int, config: BattleConfig, pending: List<CardInstance>, hand: List<CardInstance>): List<HandBonusUi> {
+    val mine = room.seats(Side.A) + pending.map { SeatedCard(it, 0, false) }
+    val films = mine.filter { !it.flopped }.mapNotNull { it.card.def as? FilmDef }
+    return hand.mapNotNull { card ->
+        val id = card.instanceId.toString()
+        when (val def = card.def) {
+            is FilmDef -> {
+                if (def.sagaId == null) return@mapNotNull null
+                val seats = mine + SeatedCard(card, 0, false)
+                val partners = AuraCalculator.sagaPartners(seats, seats.lastIndex, def, config.sagaValues.maxPartners)
+                if (partners == 0) null
+                else HandBonusUi(id, displayName(def), "Saga : +${AuraCalculator.sagaAtk(def, partners, config)} ATK, +${AuraCalculator.sagaPv(def, partners, config)} PV", true)
+            }
+            is PersonDef -> {
+                if (room.activeEffect == RoomEffect.SILENT_FILM) return@mapNotNull null
+                val linked = films.firstOrNull { it.id in def.castingLinks } ?: return@mapNotNull null
+                HandBonusUi(id, displayName(def), "Lien de casting : ×${AuraCalculator.multiplier(def, linked, room.activeEffect, turn, config)}", true)
+            }
+        }
+    }
 }
 
 /** Cartes de la main que l'effet de la salle touche si elles sont posées ici. */
@@ -166,13 +244,14 @@ private val noFilm = FilmDef("", "", CardRarity.COMMON, 0, CardKind.MOVIE, 0, 0)
 /** [extra] : cartes ajoutées virtuellement (aperçu des poses en attente), jamais présentes dans l'état du moteur. */
 private fun sideView(
     room: RoomState, side: Side, turn: Int, config: BattleConfig, extra: List<CardInstance>, hits: Map<Int, Int>,
+    fx: CardFx, camp: CampContext,
 ): SideView {
     val real = room.seats(side)
-    val seats = if (extra.isEmpty()) real else real + extra.map { SeatedCard(it, 0, false) }
+    val seats = if (extra.isEmpty()) real else real + extra.map { SeatedCard(it, 0, false, placedTurn = turn) }
     val atk = IntArray(seats.size)
     val pv = IntArray(seats.size)
     val effect = room.activeEffect
-    AuraCalculator.compute(seats, effect, turn, config, atk, pv)
+    AuraCalculator.compute(seats, effect, turn, config, atk, pv, opponents = room.seats(side.opponent), roomIndex = room.index, camp = camp)
     val livingFilms = seats.mapNotNull { s -> (s.card.def as? FilmDef)?.takeIf { !s.flopped } }
     var totalAtk = 0
     var totalPv = 0
@@ -190,7 +269,10 @@ private fun sideView(
                 val active = effect != RoomEffect.SILENT_FILM
                 personFace(s.card, status, multiplier, active)
             }
-            is FilmDef -> {
+            is FilmDef -> if (side == Side.B && PlayerView.isCassetteHidden(turn, s)) {
+                // Cassette retrouvée adverse : ni identité ni stats, et elle ne compte pas dans les totaux affichés
+                hiddenFace(s.card, status)
+            } else {
                 val remaining = if (s.flopped) 0 else (pv[i] - s.damage).coerceAtLeast(0)
                 totalAtk += atk[i]
                 totalPv += remaining
@@ -199,12 +281,35 @@ private fun sideView(
                     cost = def.cost, kind = def.kind, rarity = def.rarity,
                     atk = atk[i], pv = remaining, pvMax = if (s.flopped) def.pv else pv[i], status = status,
                     hitAmount = hits[s.card.instanceId] ?: 0,
+                    boostAtk = fx.boosts[s.card.instanceId]?.atk ?: 0, boostPv = fx.boosts[s.card.instanceId]?.pv ?: 0,
+                    spotlight = s.card.instanceId == fx.spotlight,
+                    spawned = s.card.instanceId in fx.spawned, movedFrom = fx.moved[s.card.instanceId] ?: 0,
+                    igniting = s.card.instanceId in fx.ignited,
                     atkBase = def.atk, costBase = def.cost, pvBase = def.pv,
+                    stickers = if (s.flopped) emptyList() else stickersFor(def, seats, i, effect, config),
                 )
             }
         }
     }
     return SideView(faces, totalAtk, totalPv)
+}
+
+/** Face d'une carte adverse cachée : seul le coût est connu. */
+private fun hiddenFace(card: CardInstance, status: CardStatus): CardFaceUi = CardFaceUi(
+    id = card.instanceId.toString(), title = "Carte cachée", posterPath = null, cost = card.def.cost, kind = CardKind.MOVIE,
+    rarity = CardRarity.COMMON, atk = 0, pv = 0, pvMax = 0, status = status, hidden = true,
+)
+
+/**
+ * Autocollants d'un film ou d'une série du plateau : un popcorn par partenaire de saga compté par le moteur, puis une étoile par acteur
+ * et un mégaphone par réalisateur de la salle liés à cette œuvre (dans l'ordre des sièges). Les personnes sont inactives en Film Muet.
+ */
+private fun stickersFor(def: FilmDef, seats: List<SeatedCard>, index: Int, effect: RoomEffect, config: BattleConfig): List<StickerKind> {
+    val partners = if (def.sagaId == null) 0 else AuraCalculator.sagaPartners(seats, index, def, config.sagaValues.maxPartners)
+    val casting = if (effect == RoomEffect.SILENT_FILM) emptyList() else seats.mapNotNull { seat ->
+        (seat.card.def as? PersonDef)?.takeIf { def.id in it.castingLinks }
+    }.map { if (it.kind == CardKind.ACTOR) StickerKind.STAR else StickerKind.MEGAPHONE }
+    return List(partners) { StickerKind.POPCORN } + casting
 }
 
 private fun personFace(card: CardInstance, status: CardStatus, multiplier: Int, active: Boolean): CardFaceUi {
@@ -253,35 +358,171 @@ private fun statLabel(kind: CardKind) = if (kind == CardKind.ACTOR) "ATK" else "
 /** Titre d'une œuvre liée par un lien de casting (id du catalogue vers titre réel). */
 private fun linkTitle(id: String): String = CardVisuals.find(id)?.title ?: id
 
-/** Lien de casting vers l'œuvre ou la personne [id] : titre, affiche et type (Film, Série, Acteur, Réalisateur). */
-private fun castingLink(id: String) = CastingLinkUi(linkTitle(id), CardVisuals.find(id)?.imagePath, CardVisuals.find(id)?.kind?.label.orEmpty())
+/** Carte liée (lien de casting ou film de saga) : titre, affiche, type, emplacement et bonus en pastilles. */
+private fun castingLink(id: String, location: String? = null, badges: List<LinkBadgeUi> = emptyList(), inDeck: Boolean = false) = CastingLinkUi(
+    linkTitle(id), CardVisuals.find(id)?.imagePath, CardVisuals.find(id)?.kind?.label.orEmpty(), location, badges, inDeck,
+)
+
+/** Ligne de lien pour la carte [defId] : son emplacement (« DECK » si elle est en pioche, alors grisée) et ses [badges]. */
+private fun linkRow(state: BattleState, plan: TurnPlan, defId: String, badges: List<LinkBadgeUi>): CastingLinkUi {
+    val room = whereIs(state, plan, defId)
+    return castingLink(defId, locationLabel(room), badges, inDeck = room == DECK)
+}
+
+/** Emplacement de la main, valeur de [locationLabel] ; les salles ont leur index. */
+private const val HAND = -1
+
+/** Valeur de [whereIs] pour une carte encore dans votre pioche. */
+private const val DECK = -2
+private const val DECK_LABEL = "DECK"
+
+/** Index de salle où se trouve la carte [defId] (vos poses en attente comprises), [HAND] si en main, [DECK] si en pioche, null si absente ou flop. */
+private fun whereIs(state: BattleState, plan: TurnPlan, defId: String): Int? {
+    plan.placements.firstOrNull { p -> state.playerA.hand.any { it.instanceId == p.instanceId && it.def.id == defId } }?.let { return it.roomIndex }
+    if (state.playerA.hand.any { it.def.id == defId }) return HAND
+    state.rooms.firstOrNull { r -> Side.entries.any { s -> r.seats(s).any { it.card.def.id == defId && !it.flopped } } }?.let { return it.index }
+    return if (state.playerA.deck.any { it.def.id == defId }) DECK else null
+}
+
+/** « MAIN », « SALLE n » ou « DECK » ; null si la carte n'est pas dans la partie. */
+private fun locationLabel(room: Int?): String? = when (room) {
+    null -> null
+    HAND -> "MAIN"
+    DECK -> DECK_LABEL
+    else -> "SALLE ${room + 1}"
+}
+
+/** Emplacement de la carte de la fiche ([instanceId]) : main, salle (pose en attente comprise), null si elle n'est pas en jeu. */
+private fun selfLocation(state: BattleState, plan: TurnPlan, instanceId: Int): String? {
+    plan.placements.firstOrNull { it.instanceId == instanceId }?.let { return locationLabel(it.roomIndex) }
+    if (state.playerA.hand.any { it.instanceId == instanceId }) return locationLabel(HAND)
+    val room = state.rooms.firstOrNull { r -> Side.entries.any { s -> r.seats(s).any { it.card.instanceId == instanceId } } }
+    return locationLabel(room?.index)
+}
+
+/** Effet de la salle [room] (neutre si la carte n'est pas dans une salle). */
+private fun effectAt(state: BattleState, room: Int?): RoomEffect = state.rooms.firstOrNull { it.index == room }?.activeEffect ?: RoomEffect.NEUTRAL
+
+/** Cartes qui comptent dans la partie : votre main et les salles des deux camps, flops exclus. */
+private fun inGame(state: BattleState): List<CardDef> =
+    state.playerA.hand.map { it.def } + state.rooms.flatMap { r -> Side.entries.flatMap { s -> r.seats(s).filter { !it.flopped }.map { it.card.def } } }
+
+/** Bonus qu'un lien de casting donne à [film] : ATK ou PV de la personne, multiplié comme au moteur. Vide en Film Muet. */
+private fun linkBadges(person: PersonDef, film: FilmDef, effect: RoomEffect, turn: Int, config: BattleConfig): List<LinkBadgeUi> {
+    if (effect == RoomEffect.SILENT_FILM) return emptyList()
+    val gain = person.bonus * AuraCalculator.multiplier(person, film, effect, turn, config)
+    return listOf(LinkBadgeUi(if (person.kind == CardKind.ACTOR) StatKind.ATK else StatKind.PV, gain))
+}
+
+/** Cartes de la partie et de votre pioche : celles en jeu d'abord, la pioche ensuite (voir [linkRow]). */
+private fun linkable(state: BattleState): List<CardDef> = inGame(state) + state.playerA.deck.map { it.def }
+
+/** Films de votre pioche de la saga de [def] (hors ceux déjà comptés [inPlay]) : partenaires grisés, sans effet tant qu'ils ne sont pas en salle. */
+private fun deckPartnersOf(state: BattleState, def: FilmDef, inPlay: List<FilmDef>): List<FilmDef> {
+    val sagaId = def.sagaId ?: return emptyList()
+    return state.playerA.deck.mapNotNull { it.def as? FilmDef }
+        .filter { it.sagaId == sagaId && it.id != def.id && inPlay.none { p -> p.id == it.id } }
+        .distinctBy { it.id }
+}
+
+/** Personnes de la partie et de la pioche liées à [film] par un lien de casting réel, avec leur emplacement et le bonus du lien pour ce film. */
+private fun linkedPersonsInGame(state: BattleState, plan: TurnPlan, film: FilmDef, config: BattleConfig): List<CastingLinkUi> {
+    val effect = effectAt(state, whereIs(state, plan, film.id))
+    return linkable(state).filterIsInstance<PersonDef>().filter { film.id in it.castingLinks }.distinctBy { it.id }
+        .map { p -> linkRow(state, plan, p.id, linkBadges(p, film, effect, state.turn, config)) }
+        .sortedBy { it.inDeck }
+}
+
+/** Films et séries de la partie et de la pioche liés à [person] par un lien de casting réel, avec leur emplacement et le bonus du lien. */
+private fun linkedFilmsInGame(state: BattleState, plan: TurnPlan, person: PersonDef, config: BattleConfig): List<CastingLinkUi> =
+    linkable(state).filterIsInstance<FilmDef>().filter { it.id in person.castingLinks }.distinctBy { it.id }
+        .map { film -> linkRow(state, plan, film.id, linkBadges(person, film, effectAt(state, whereIs(state, plan, film.id)), state.turn, config)) }
+        .sortedBy { it.inDeck }
+
+/**
+ * Section Saga de la fiche d'un film de saga ; null sans saga. [partners] : les autres films de la saga dans la salle, [location] : leur salle
+ * (nul en main). [deckPartners] : ceux de votre pioche, listés après et grisés. Seuls les partenaires en salle comptent pour le bonus ;
+ * les pastilles suivent le même rang (au plus [maxPartners]).
+ */
+private fun sagaDetail(def: FilmDef, partners: List<FilmDef>, deckPartners: List<FilmDef>, location: String?, config: BattleConfig): SagaDetailUi? {
+    if (def.sagaId == null) return null
+    val values = config.sagaValues
+    val counted = minOf(partners.size, values.maxPartners)
+    val rows = partners.map { it to location } + deckPartners.map { it to DECK_LABEL }
+    return SagaDetailUi(
+        name = def.sagaName,
+        atkPerPartner = values.atkFor(def.cost), pvPerPartner = values.pvFor(def.cost), maxPartners = values.maxPartners,
+        bonusAtk = AuraCalculator.sagaAtk(def, counted, config), bonusPv = AuraCalculator.sagaPv(def, counted, config),
+        partners = rows.mapIndexed { i, (f, where) ->
+            val badges = if (i < values.maxPartners) {
+                listOf(LinkBadgeUi(StatKind.ATK, values.atkFor(def.cost)), LinkBadgeUi(StatKind.PV, values.pvFor(def.cost)))
+            } else {
+                emptyList()
+            }
+            CastingLinkUi(displayName(f), CardVisuals.find(f.id)?.imagePath, f.kind.label, where, badges, inDeck = where == DECK_LABEL)
+        },
+    )
+}
 
 /**
  * Fiche d'une carte : en main, posée (en attente ou résolue), de l'un ou l'autre camp. null si la carte est inconnue.
  * ATK = base + bonus, PV = max − dégâts, multiplicateurs détaillés personne par personne.
  */
 fun cardDetail(state: BattleState, config: BattleConfig, plan: TurnPlan, instanceId: Int): CardDetailUi? {
+    // Cassette retrouvée adverse : la fiche ne révèle rien
+    val hidden = state.rooms.flatMap { it.seatsB }.firstOrNull { it.card.instanceId == instanceId && PlayerView.isCassetteHidden(state.turn, it) }
+    if (hidden != null) {
+        return CardDetailUi(
+            hiddenFace(hidden.card, if (hidden.flopped) CardStatus.FLOP else CardStatus.ALIVE), null, atkBase = 0, atkBonus = 0,
+            bonusLines = listOf("Carte cachée : son identité et ses stats se révèlent à la fin du tour ${PlayerView.CASSETTE_HIDDEN_UNTIL_TURN}."),
+        )
+    }
+    return cardDetailVisible(state, config, plan, instanceId)
+}
+
+private fun cardDetailVisible(state: BattleState, config: BattleConfig, plan: TurnPlan, instanceId: Int): CardDetailUi? =
+    detailOf(state, config, plan, instanceId)?.copy(
+        location = selfLocation(state, plan, instanceId),
+        mythic = mythicDetail(state, instanceId),
+    )
+
+/** Mythe et capacité d'une carte mythique (sur le plateau, en main ou en attente de pose) ; nul pour les autres. */
+private fun mythicDetail(state: BattleState, instanceId: Int): MythicDetailUi? {
+    val card = state.rooms.flatMap { it.seatsA + it.seatsB }.map { it.card }.firstOrNull { it.instanceId == instanceId }
+        ?: (state.playerA.hand + state.playerB.hand).firstOrNull { it.instanceId == instanceId }
+    val def = card?.def as? FilmDef ?: return null
+    val ability = def.ability ?: return null
+    return MythicDetailUi(def.mythicTitle, def.mythicDescription, ability.label, ability.text)
+}
+
+private fun detailOf(state: BattleState, config: BattleConfig, plan: TurnPlan, instanceId: Int): CardDetailUi? {
     val pendingRoom = plan.placements.firstOrNull { it.instanceId == instanceId }?.roomIndex
     if (pendingRoom != null) {
         val extras = plan.placements.filter { it.roomIndex == pendingRoom }
             .mapNotNull { p -> state.playerA.hand.firstOrNull { it.instanceId == p.instanceId } }
         if (extras.none { it.instanceId == instanceId }) return null
-        return seatedDetail(state, config, state.rooms[pendingRoom], Side.A, extras, instanceId)
+        return seatedDetail(state, config, plan, state.rooms[pendingRoom], Side.A, extras, instanceId)
     }
     for (room in state.rooms) for (side in Side.entries) {
-        if (room.seats(side).any { it.card.instanceId == instanceId }) return seatedDetail(state, config, room, side, emptyList(), instanceId)
+        if (room.seats(side).any { it.card.instanceId == instanceId }) return seatedDetail(state, config, plan, room, side, emptyList(), instanceId)
     }
-    val inHand = state.playerA.hand.firstOrNull { it.instanceId == instanceId } ?: return null
-    return handDetail(inHand, config)
+    // Carte de la main adverse révélée par Premiers mots
+    val seen = state.playerA.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } }
+    val inHand = state.playerA.hand.firstOrNull { it.instanceId == instanceId } ?: seen?.takeIf { it.instanceId == instanceId } ?: return null
+    return handDetail(inHand, state, plan, config)
 }
 
-private fun handDetail(card: CardInstance, config: BattleConfig): CardDetailUi {
+private fun signed(n: Int): String = if (n > 0) "+$n" else n.toString()
+
+private fun handDetail(card: CardInstance, state: BattleState, plan: TurnPlan, config: BattleConfig): CardDetailUi {
     val face = handFace(card)
     val visual = CardVisuals.find(card.def.id)
     return when (val def = card.def) {
         is FilmDef -> CardDetailUi(
             face, visual?.releaseYear, atkBase = def.atk, atkBonus = 0,
             bonusLines = listOf("Posée dans une salle, elle peut recevoir des bonus : personnes de sa salle et effet de salle."),
+            castingLinks = linkedPersonsInGame(state, plan, def, config),
+            saga = sagaDetail(def, emptyList(), deckPartnersOf(state, def, emptyList()), location = null, config = config),
         )
         is PersonDef -> CardDetailUi(
             face, visual?.releaseYear, atkBase = def.bonus, atkBonus = 0,
@@ -289,22 +530,27 @@ private fun handDetail(card: CardInstance, config: BattleConfig): CardDetailUi {
                 "Posée dans une salle : +${def.bonus} ${statLabel(def.kind)} de base à tous vos films et séries de cette salle.",
                 "Multiplicateur : ×1 de base, +1 avec un vrai lien de casting, +1 au dernier jour, ×${config.maxPersonMultiplier} au maximum.",
             ),
-            castingLinks = def.castingLinks.map { castingLink(it) },
+            castingLinks = linkedFilmsInGame(state, plan, def, config),
         )
     }
 }
 
-private fun seatedDetail(state: BattleState, config: BattleConfig, room: RoomState, side: Side, extra: List<CardInstance>, instanceId: Int): CardDetailUi {
+private fun seatedDetail(
+    state: BattleState, config: BattleConfig, plan: TurnPlan, room: RoomState, side: Side, extra: List<CardInstance>, instanceId: Int,
+): CardDetailUi {
     val turn = state.turn
     val effect = room.activeEffect
-    val seats = room.seats(side) + extra.map { SeatedCard(it, 0, false) }
+    val seats = room.seats(side) + extra.map { SeatedCard(it, 0, false, placedTurn = turn) }
     val idx = seats.indexOfFirst { it.card.instanceId == instanceId }
     val seat = seats[idx]
     val def = seat.card.def
-    val face = sideView(room, side, turn, config, extra, emptyMap()).faces[idx]
+    val camp = if (extra.isEmpty()) CampContext.of(state, side) else campWithPending(state, plan.placements.mapNotNull { p ->
+        state.playerA.hand.firstOrNull { it.instanceId == p.instanceId }?.let { it to p.roomIndex }
+    })
+    val face = sideView(room, side, turn, config, extra, emptyMap(), CardFx.NONE, camp).faces[idx]
     val atk = IntArray(seats.size)
     val pv = IntArray(seats.size)
-    AuraCalculator.compute(seats, effect, turn, config, atk, pv)
+    AuraCalculator.compute(seats, effect, turn, config, atk, pv, opponents = room.seats(side.opponent), roomIndex = room.index, camp = camp)
     val info = RoomInfo.of(room.effect, config.roomValues)
     val year = CardVisuals.find(def.id)?.releaseYear
     val silent = effect == RoomEffect.SILENT_FILM
@@ -326,7 +572,6 @@ private fun seatedDetail(state: BattleState, config: BattleConfig, room: RoomSta
                 )
             }
             val lines = ArrayList<String>()
-            val links = ArrayList<CastingLinkUi>()
             var fromActors = 0
             var fromDirectors = 0
             if (silent && seats.any { it.card.def is PersonDef }) lines += "Film Muet : les bonus des personnes sont désactivés dans cette salle."
@@ -336,13 +581,22 @@ private fun seatedDetail(state: BattleState, config: BattleConfig, room: RoomSta
                 val gain = p.bonus * m
                 if (p.kind == CardKind.ACTOR) fromActors += gain else fromDirectors += gain
                 lines += "${displayName(p)} (${roleLabel(p.kind)}) : +${p.bonus} ${statLabel(p.kind)} ${explain(p, def)} = +$gain ${statLabel(p.kind)}"
-                if (def.id in p.castingLinks) links += CastingLinkUi(displayName(p), CardVisuals.find(p.id)?.imagePath, roleLabel(p.kind).replaceFirstChar { it.uppercase() })
             }
+            val partnerFilms = seats.filterIndexed { j, s -> j != idx && !s.flopped }.mapNotNull { it.card.def as? FilmDef }.filter { it.sagaId == def.sagaId }
+            val saga = sagaDetail(def, partnerFilms, deckPartnersOf(state, def, partnerFilms), location = "SALLE ${room.index + 1}", config = config)
             val atkBonus = atk[idx] - def.atk
             val pvBonus = pv[idx] - def.pv
-            if (atkBonus - fromActors > 0) lines += "Salle ${info.cinemaName} : +${atkBonus - fromActors} ATK"
-            if (pvBonus - fromDirectors > 0) lines += "Salle ${info.cinemaName} : +${pvBonus - fromDirectors} PV"
-            CardDetailUi(face, year, atkBase = def.atk, atkBonus = atkBonus, pvBase = def.pv, bonusLines = lines, castingLinks = links, baseFace = handFace(seat.card))
+            val sagaAtkGain = saga?.bonusAtk ?: 0
+            val sagaPvGain = saga?.bonusPv ?: 0
+            if (sagaAtkGain > 0 || sagaPvGain > 0) lines += "Saga : +$sagaAtkGain ATK, +$sagaPvGain PV"
+            // Le reste vient de la salle et, pour une mythique, de sa capacité
+            val source = if (def.ability != null) "Capacité et salle" else "Salle ${info.cinemaName}"
+            if (atkBonus - fromActors - sagaAtkGain != 0) lines += "$source : ${signed(atkBonus - fromActors - sagaAtkGain)} ATK"
+            if (pvBonus - fromDirectors - sagaPvGain != 0) lines += "$source : ${signed(pvBonus - fromDirectors - sagaPvGain)} PV"
+            CardDetailUi(
+                face, year, atkBase = def.atk, atkBonus = atkBonus, pvBase = def.pv, bonusLines = lines,
+                castingLinks = linkedPersonsInGame(state, plan, def, config), saga = saga, baseFace = handFace(seat.card),
+            )
         }
         is PersonDef -> {
             val lines = ArrayList<String>()
@@ -358,9 +612,7 @@ private fun seatedDetail(state: BattleState, config: BattleConfig, room: RoomSta
                     lines += "${displayName(f)} : ${explain(def, f)} = +${def.bonus * m} ${statLabel(def.kind)}"
                 }
             }
-            val links = def.castingLinks.map { id ->
-                castingLink(id)
-            }
+            val links = linkedFilmsInGame(state, plan, def, config)
             CardDetailUi(face, year, atkBase = def.bonus, atkBonus = 0, bonusLines = lines, castingLinks = links, baseFace = handFace(seat.card))
         }
     }

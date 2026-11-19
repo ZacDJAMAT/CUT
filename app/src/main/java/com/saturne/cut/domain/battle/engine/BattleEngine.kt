@@ -37,9 +37,9 @@ object BattleEngine {
         }
         var next = state.copy(turn = turn, phase = TurnPhase.PLANNING, rooms = rooms)
         for (side in Side.entries) {
-            val energy = config.energyAt(turn)
+            val energy = config.energyAt(turn) + next.player(side).bonusEnergy
             sink.emitLazy { EnergySet(side, energy) }
-            next = next.withPlayer(side, draw(next.player(side), side, config, sink).copy(energy = energy))
+            next = next.withPlayer(side, draw(next.player(side), side, config, sink).copy(energy = energy, bonusEnergy = 0))
         }
         return next
     }
@@ -55,6 +55,7 @@ object BattleEngine {
         var st = place(state, Side.A, planA, sink)
         st = place(st, Side.B, planB, sink)
         sink.emitLazy { CardsRevealed(st.turn) }
+        st = AbilityResolver.onReveal(st, planA, planB, config, sink)
         st = resolveRooms(st, config, sink)
 
         if (config.isLastTurn(st.turn)) {
@@ -68,7 +69,8 @@ object BattleEngine {
         return TurnResolution.Resolved(st)
     }
 
-    private fun draw(p: PlayerState, side: Side, config: BattleConfig, sink: EventSink): PlayerState = when {
+    /** Pioche une carte (si la main et le deck le permettent) ; partagée avec les capacités qui piochent. */
+    internal fun draw(p: PlayerState, side: Side, config: BattleConfig, sink: EventSink): PlayerState = when {
         p.hand.size >= config.maxHandSize -> {
             sink.emitLazy { DrawSkipped(side, DrawSkipReason.HAND_FULL) }
             p
@@ -94,7 +96,7 @@ object BattleEngine {
             spent += card.def.cost
             val room = rooms[p.roomIndex]
             val seat = room.seats(side).size
-            rooms = rooms.toMutableList().also { it[p.roomIndex] = room.withSeats(side, room.seats(side) + SeatedCard(card)) }
+            rooms = rooms.toMutableList().also { it[p.roomIndex] = room.withSeats(side, room.seats(side) + SeatedCard(card, placedTurn = state.turn)) }
             sink.emitLazy { CardPlaced(side, card.instanceId, p.roomIndex, seat) }
         }
         val placed = plan.placements.mapTo(HashSet()) { it.instanceId }
@@ -102,37 +104,78 @@ object BattleEngine {
         return state.copy(rooms = rooms).withPlayer(side, player.copy(hand = hand, energy = player.energy - spent))
     }
 
+    /**
+     * Trois passes : 1) auras, flops et événements de chaque salle ; 2) ATK planétaire (Game of Thrones) ;
+     * 3) combat de chaque salle (Acte I, Drive-in et Temps figé sautent le combat).
+     */
     private fun resolveRooms(state: BattleState, config: BattleConfig, sink: EventSink): BattleState {
         val n = config.seatsPerSide
-        val atkA = IntArray(n); val pvA = IntArray(n); val atkB = IntArray(n); val pvB = IntArray(n)
+        val count = state.rooms.size
+        val atkA = Array(count) { IntArray(n) }; val pvA = Array(count) { IntArray(n) }
+        val atkB = Array(count) { IntArray(n) }; val pvB = Array(count) { IntArray(n) }
         val share = IntArray(n)
-        val rooms = state.rooms.map { room0 ->
+        val campA = CampContext.of(state, Side.A)
+        val campB = CampContext.of(state, Side.B)
+        val fights = BooleanArray(count)
+        val flopped = state.rooms.mapIndexed { r, room0 ->
             val effect = room0.activeEffect
-            AuraCalculator.compute(room0.seatsA, effect, state.turn, config, atkA, pvA)
-            AuraCalculator.compute(room0.seatsB, effect, state.turn, config, atkB, pvB)
+            AuraCalculator.compute(room0.seatsA, effect, state.turn, config, atkA[r], pvA[r], opponents = room0.seatsB, roomIndex = room0.index, camp = campA)
+            AuraCalculator.compute(room0.seatsB, effect, state.turn, config, atkB[r], pvB[r], opponents = room0.seatsA, roomIndex = room0.index, camp = campB)
             // Contrôle de flop après recalcul des auras ; les flops sortent du combat.
-            val a = FlopControl.apply(room0.index, Side.A, room0.seatsA, pvA, sink)
-            val b = FlopControl.apply(room0.index, Side.B, room0.seatsB, pvB, sink)
-            var room = room0.copy(seatsA = a, seatsB = b)
-            zeroFlops(room.seatsA, atkA, pvA)
-            zeroFlops(room.seatsB, atkB, pvB)
-            emitAuras(room, state.turn, atkA, pvA, atkB, pvB, sink)
+            val a = FlopControl.apply(room0.index, Side.A, room0.seatsA, pvA[r], sink)
+            val b = FlopControl.apply(room0.index, Side.B, room0.seatsB, pvB[r], sink)
+            val room = room0.copy(seatsA = a, seatsB = b)
+            zeroFlops(room.seatsA, atkA[r], pvA[r])
+            zeroFlops(room.seatsB, atkB[r], pvB[r])
+            emitAuras(room, atkA[r], pvA[r], atkB[r], pvB[r], sink)
+            fights[r] = state.turn >= config.combatStartTurn && room.activeEffect != RoomEffect.DRIVE_IN &&
+                !AbilityResolver.isFrozen(room, state.turn)
+            room
+        }
+        val planetA = planetaryAtk(flopped, Side.A, atkA, fights)
+        val planetB = planetaryAtk(flopped, Side.B, atkB, fights)
+        val rooms = flopped.mapIndexed { r, room0 ->
+            var room = room0
             when {
                 state.turn < config.combatStartTurn -> sink.emitLazy { CombatSkipped(room.index, CombatSkipReason.ACT_ONE) }
-                effect == RoomEffect.DRIVE_IN -> sink.emitLazy { CombatSkipped(room.index, CombatSkipReason.DRIVE_IN) }
-                else -> room = CombatResolver.resolveRoom(room, atkA, pvA, atkB, pvB, config, share, sink)
+                room.activeEffect == RoomEffect.DRIVE_IN -> sink.emitLazy { CombatSkipped(room.index, CombatSkipReason.DRIVE_IN) }
+                !fights[r] -> sink.emitLazy { CombatSkipped(room.index, CombatSkipReason.TEMPS_FIGE) }
+                else -> {
+                    val extraA = planetA.total - planetA.byRoom[r]
+                    val extraB = planetB.total - planetB.byRoom[r]
+                    room = CombatResolver.resolveRoom(room, atkA[r], pvA[r], atkB[r], pvB[r], extraA, extraB, config, share, sink)
+                }
             }
             room
         }
         return state.copy(rooms = rooms)
     }
 
+    private class Planetary(val byRoom: IntArray, val total: Int)
+
+    /** « Direct planétaire » : ATK des Game of Thrones vivantes des salles où l'on combat, par salle et au total. */
+    private fun planetaryAtk(rooms: List<RoomState>, side: Side, atk: Array<IntArray>, fights: BooleanArray): Planetary {
+        val byRoom = IntArray(rooms.size)
+        var total = 0
+        for ((r, room) in rooms.withIndex()) {
+            if (!fights[r]) continue
+            val seats = room.seats(side)
+            for (i in seats.indices) if (AuraCalculator.isActive(seats[i], MythicAbility.DIRECT_PLANETAIRE)) byRoom[r] += atk[r][i]
+            total += byRoom[r]
+        }
+        return Planetary(byRoom, total)
+    }
+
+    /** Un flop n'a ni ATK ni PV, sauf The Room (« Flop culte ») qui garde son ATK. */
     private fun zeroFlops(seats: List<SeatedCard>, atk: IntArray, pv: IntArray) {
-        for (i in seats.indices) if (seats[i].flopped) { atk[i] = 0; pv[i] = 0 }
+        for (i in seats.indices) if (seats[i].flopped) {
+            if (!CombatResolver.isFlopCulte(seats[i])) atk[i] = 0
+            pv[i] = 0
+        }
     }
 
     private fun emitAuras(
-        room: RoomState, turn: Int, atkA: IntArray, pvA: IntArray, atkB: IntArray, pvB: IntArray, sink: EventSink,
+        room: RoomState, atkA: IntArray, pvA: IntArray, atkB: IntArray, pvB: IntArray, sink: EventSink,
     ) {
         if (!sink.wantsEvents) return
         for (side in Side.entries) {

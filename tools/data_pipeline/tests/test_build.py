@@ -86,10 +86,10 @@ class BuildTest(unittest.TestCase):
         c.execute("ROLLBACK")
 
     def test_matches_room_exported_schema(self):
-        schemas = list(PROJECT_ROOT.glob("app/schemas/*/1.json"))
+        schemas = sorted(PROJECT_ROOT.glob("app/schemas/*/*.json"), key=lambda p: int(p.stem))
         if not schemas:
             self.skipTest("schéma Room non exporté (lancer :app:kspDebugKotlin)")
-        room = load_room_schema(schemas[0])
+        room = load_room_schema(schemas[-1])
         with tempfile.TemporaryDirectory() as d:
             db = Path(d) / "room.db"
             build_database(self.cards, db, room["identityHash"], room["version"])

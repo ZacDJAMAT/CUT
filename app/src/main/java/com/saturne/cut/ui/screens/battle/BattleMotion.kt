@@ -106,7 +106,7 @@ internal fun Modifier.impactShake(shake: ImpactShake): Modifier = graphicsLayer 
 @Composable
 internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: HapticFeedback): ImpactShake {
     val shake = remember { ImpactShake(Animatable(1f)) }
-    val attacking = combat != null && combat.attack != RoomAttack.NONE && combat.damage > 0
+    val attacking = combat != null && (combat.attack != RoomAttack.NONE || combat.scene != null) && combat.damage > 0
     val igniting = combat?.ignite == true
     LaunchedEffect(combat?.index, attacking, igniting, motion) {
         if (igniting && motion) {

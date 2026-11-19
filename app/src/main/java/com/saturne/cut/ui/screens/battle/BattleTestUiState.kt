@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.battle
 
 import androidx.compose.runtime.Immutable
+import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.ui.components.battle.CardDetailUi
 import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.RoomAttack
@@ -38,6 +39,10 @@ data class AbilityCueUi(
     val chips: List<AbilityChip>,
 )
 
+/** Animation sur mesure d'une capacité mythique, jouée sur tout l'écran pendant l'image de ses effets. [mine] : la capacité est de votre camp. */
+@Immutable
+data class AbilityScene(val ability: MythicAbility, val mine: Boolean)
+
 /**
  * Image fixe du déroulé d'un tour : le plateau tel qu'il est à cet instant. [focusRoom] : la salle en train de se battre
  * (null pendant la révélation) ; [attack] : qui attaque à cet instant dans cette salle ; [damage] : total infligé par cette attaque.
@@ -59,6 +64,8 @@ data class CombatFrame(
     val drawn: Set<String> = emptySet(),
     /** Une mythique est révélée à cet instant : l'écran tremble et le téléphone vibre au moment de son embrasement. */
     val ignite: Boolean = false,
+    /** Animation sur mesure de la capacité dont cette image montre les effets ; null sinon. */
+    val scene: AbilityScene? = null,
 )
 
 /** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
@@ -72,6 +79,7 @@ data class CombatUi(
     val damage: Int = 0,
     val cue: AbilityCueUi? = null,
     val ignite: Boolean = false,
+    val scene: AbilityScene? = null,
 )
 
 enum class GameResult { VICTORY, DEFEAT, DRAW }

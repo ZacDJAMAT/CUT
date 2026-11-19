@@ -27,6 +27,8 @@ object CombatSequenceBuilder {
     /** Annonce d'une capacité (plein écran, le temps de la lire), puis ses effets sur le plateau. */
     const val ABILITY_CUE_MILLIS = 3200L
     const val ABILITY_EFFECT_MILLIS = 1600L
+    /** Effets d'une capacité qui a son animation sur mesure (voir [sceneOf]) : le temps de la voir en entier. */
+    const val ABILITY_SCENE_MILLIS = 2600L
     /** Pioche par capacité : un temps d'arrivée par carte, pour voir chacune entrer dans la main. */
     const val DRAW_BASE_MILLIS = 800L
     const val DRAW_PER_CARD_MILLIS = 450L
@@ -110,6 +112,10 @@ object CombatSequenceBuilder {
         val card = rooms.flatMap { it.mySlots + it.theirSlots }.firstOrNull { it?.id == id } ?: return null
         return AbilityCueUi(card, trigger.ability.label, trigger.ability.text, trigger.side == Side.A, chipsOf(g, previous))
     }
+
+    /** Animation sur mesure de la capacité [trigger], si elle en a une et qu'il y a quelque chose à montrer ([hasEffects]). */
+    private fun sceneOf(trigger: AbilityTriggered, hasEffects: Boolean): AbilityScene? =
+        if (hasEffects && trigger.ability == MythicAbility.SORTIE_ESTIVALE) AbilityScene(trigger.ability, trigger.side == Side.A) else null
 
     private fun signed(n: Int) = if (n > 0) "+$n" else "−${-n}"
 
@@ -210,7 +216,13 @@ object CombatSequenceBuilder {
             val cue = cueOf(trigger, g, previous, rooms)
             frames.add(CombatFrame(announce, ABILITY_CUE_MILLIS, focusRoom = trigger.roomIndex, cue = cue, hand = handFaces()))
             if (g.any(::changesBoard)) {
-                frames.add(CombatFrame(rooms, ABILITY_EFFECT_MILLIS, focusRoom = trigger.roomIndex, damage = hits.values.sum(), hand = handFaces()))
+                val scene = sceneOf(trigger, hits.isNotEmpty())
+                frames.add(
+                    CombatFrame(
+                        rooms, if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS, focusRoom = trigger.roomIndex,
+                        damage = hits.values.sum(), hand = handFaces(), scene = scene,
+                    ),
+                )
             }
             // Pioche : les cartes arrivent dans la main l'une après l'autre, avant de passer à la suite
             val pool = before.playerA.deck + before.playerA.hand

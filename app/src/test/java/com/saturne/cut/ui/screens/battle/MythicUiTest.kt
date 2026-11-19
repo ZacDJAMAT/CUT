@@ -109,6 +109,19 @@ class MythicUiTest {
         assertEquals(-1, effects.rooms[1].theirSlots.filterNotNull().single().movedFrom)
     }
 
+    @Test fun sortieEstivale_effectsFrameCarriesItsSceneAndLastsLonger() {
+        val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, Kit.film("Target", 1, 30)))))
+        val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("DM", MythicAbility.SORTIE_ESTIVALE))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val effects = frames[frames.indexOfFirst { it.cue != null } + 1]
+        assertEquals(AbilityScene(MythicAbility.SORTIE_ESTIVALE, mine = true), effects.scene)
+        assertEquals(CombatSequenceBuilder.ABILITY_SCENE_MILLIS, effects.holdMillis)
+        assertTrue(effects.damage > 0)
+        // L'annonce et les combats n'ont pas d'animation sur mesure
+        assertEquals(1, frames.count { it.scene != null })
+    }
+
     @Test fun actOne_alsoShowsAbilityFrames() {
         val before = Kit.state(2, handA = listOf(Kit.card(0, myth("RJ", MythicAbility.RECETTE_DU_JOUR))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 1))

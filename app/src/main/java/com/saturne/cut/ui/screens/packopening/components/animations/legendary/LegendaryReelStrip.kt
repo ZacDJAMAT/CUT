@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -90,6 +91,8 @@ private val textShadow = Shadow(color = Color.Black.copy(alpha = 0.85f), offset 
  *
  * Les infos sont déjà sur leurs images. La pellicule ([scroller]) défile sans jamais s'arrêter, très vite entre deux infos
  * (avec un flou de mouvement) et lentement quand une info la traverse.
+ *
+ * [burn] (carte mythique) donne l'avancée du feu, de 0 à 1 : il part du milieu et consume la pellicule.
  */
 @Composable
 fun LegendaryReelStrip(
@@ -98,6 +101,7 @@ fun LegendaryReelStrip(
     progress: () -> Float,
     extendedHeight: Dp,
     modifier: Modifier = Modifier,
+    burn: (() -> Float)? = null,
 ) {
     val scroll = { scroller.position }
 
@@ -116,12 +120,16 @@ fun LegendaryReelStrip(
         modifier = modifier
             .offset(y = ReelCenterOffsetY)
             .requiredSize(ReelWidth, extendedHeight)
+            // Le trou de la brûlure est effacé dans le calque : il doit être composé hors-écran
+            .then(if (burn != null) Modifier.graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen) else Modifier)
             .drawWithContent {
                 val visibleHeight = lerp(ReelHeight.toPx(), size.height, progress())
                 val top = (size.height - visibleHeight) / 2f
                 clipRect(left = 0f, top = top, right = size.width, bottom = size.height - top) {
                     this@drawWithContent.drawContent()
                 }
+                val fire = burn?.invoke() ?: 0f
+                if (fire > 0f) drawMythicBurn(fire, fire * MYTHIC_BURN_MS / 1000f)
             }
             .background(Color.Black)
     ) {

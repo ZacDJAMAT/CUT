@@ -42,6 +42,7 @@ private const val BEFORE_FINALE_MS = 500L
  * 1. la carte vide est affichée puis la caméra zoome sur sa pellicule ([filmIn]) ;
  * 2. la pellicule défile sans s'arrêter, très vite entre les infos et lentement quand l'une d'elles la traverse ;
  *    l'info se pose sur la carte quand elle passe au milieu ;
+ * 2b. [burnFilm] (mythique seulement, jamais si on saute) : la pellicule prend feu et se consume juste avant le dézoom ;
  * 3. [filmOut] : la caméra dézoome vers la carte, dont l'affiche et le titre sont dévoilés en même temps ;
  *    la pellicule continue de défiler jusqu'à la fin du dézoom ;
  * 4. [playEpic] : séquence épique dorée sur la carte complète.
@@ -57,6 +58,7 @@ suspend fun playLegendaryReveal(
     filmIn: suspend () -> Unit,
     filmOut: suspend (fast: Boolean) -> Unit,
     playEpic: suspend () -> Unit,
+    burnFilm: (suspend () -> Unit)? = null,
     onVibrate: (LegendaryVibration) -> Unit,
     onState: (LegendaryRevealState) -> Unit,
 ) = coroutineScope {
@@ -127,6 +129,7 @@ suspend fun playLegendaryReveal(
         revealed = items
     } else {
         delay(BEFORE_FINALE_MS)
+        burnFilm?.invoke()
     }
     // L'affiche se prépare sous la fenêtre de la bobine, qui se referme à la fin du dézoom
     onState(state(finished = true))

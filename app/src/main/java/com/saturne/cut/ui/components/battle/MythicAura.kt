@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
+import kotlin.math.pow
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
@@ -46,6 +47,8 @@ internal const val IGNITE_MILLIS = 1700
 private const val FLAME_PAD_SIDE = 0.25f
 private const val FLAME_PAD_TOP = 0.28f
 private const val FLAME_PAD_BOTTOM = 0.12f
+/** Intensité maximale des bouffées de flamme devant la carte (la couche est plus discrète que l'aura de derrière). */
+private const val FRONT_FLAME_STRENGTH = 0.6f
 
 private val EmberOrange = Color(0xFFFFB27A)
 
@@ -58,14 +61,21 @@ internal fun rememberMythicTime(active: Boolean, motion: Boolean): State<Float> 
 
 /** Flammes derrière la carte (shader sur Android 13+, halo Canvas sinon). [seed] décale les flammes d'une carte à l'autre. */
 @Composable
-internal fun MythicFlames(seed: Float, corner: Dp, time: State<Float>, modifier: Modifier = Modifier) {
+internal fun MythicFlames(seed: Float, corner: Dp, time: State<Float>, modifier: Modifier = Modifier, front: Boolean = false) {
     val shader = remember { createMythicShader(FLAME_AURA_AGSL) }
     val brush = remember(shader) { createMythicBrush(shader) }
     Box(
         modifier.drawBehind {
             if (Build.VERSION.SDK_INT >= 33 && shader != null && brush != null) {
-                drawAuraShader(shader, brush, seed, time.value, corner.toPx())
-            } else {
+                if (front) {
+                    // Devant la carte, par bouffées : la flamme déborde sur l'affiche une fraction de seconde, puis retombe
+                    val burst = 0.5f + 0.5f * sin(time.value * 0.9f + seed * 6.283f)
+                    val strength = burst.toDouble().pow(10.0).toFloat() * FRONT_FLAME_STRENGTH
+                    if (strength > 0.01f) drawAuraShader(shader, brush, seed, time.value, corner.toPx(), strength)
+                } else {
+                    drawAuraShader(shader, brush, seed, time.value, corner.toPx(), 1f)
+                }
+            } else if (!front) {
                 drawMythicGlow((time.value / AURA_CYCLE_SECONDS) % 1f, corner)
             }
         },
@@ -80,7 +90,7 @@ internal fun MythicEmbers(seed: Float, count: Int, time: State<Float>, modifier:
     Box(
         modifier.drawBehind {
             if (Build.VERSION.SDK_INT >= 33 && shader != null && brush != null) {
-                drawAuraShader(shader, brush, seed, time.value, corner = null)
+                drawAuraShader(shader, brush, seed, time.value, corner = null, strength = 1f)
             } else {
                 drawMythicEmbers((time.value / AURA_CYCLE_SECONDS) % 1f, count)
             }
@@ -90,7 +100,7 @@ internal fun MythicEmbers(seed: Float, count: Int, time: State<Float>, modifier:
 
 /** Dessine un shader d'aura dans un rectangle qui déborde de la carte (surtout vers le haut), additivement. */
 @RequiresApi(33)
-private fun DrawScope.drawAuraShader(shader: RuntimeShader, brush: ShaderBrush, seed: Float, time: Float, corner: Float?) {
+private fun DrawScope.drawAuraShader(shader: RuntimeShader, brush: ShaderBrush, seed: Float, time: Float, corner: Float?, strength: Float) {
     val w = size.width
     val h = size.height
     val padX = w * FLAME_PAD_SIDE
@@ -99,7 +109,7 @@ private fun DrawScope.drawAuraShader(shader: RuntimeShader, brush: ShaderBrush, 
     corner?.let { shader.setFloatUniform("corner", it) }
     shader.setFloatUniform("time", time)
     shader.setFloatUniform("seed", seed)
-    shader.setFloatUniform("strength", 1f)
+    shader.setFloatUniform("strength", strength)
     translate(-padX, -padTop) {
         drawRect(brush, size = Size(w + 2f * padX, h + padTop + h * FLAME_PAD_BOTTOM), blendMode = BlendMode.Plus)
     }

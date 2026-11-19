@@ -173,7 +173,7 @@ half4 main(float2 fc) {
         float2 pos = float2(0.2 + 0.6 * r2.x, 0.2 + 0.6 * r2.y);
         pos.x += 0.16 * sin(time * (1.4 + 2.0 * r2.y) + r2.x * 6.283);
         float dist = length(f - pos);
-        float rad = 0.11 + 0.08 * r.y;
+        float rad = 0.05 + 0.035 * r.y;
         float core = 1.0 - smoothstep(rad * 0.25, rad, dist);
         float halo = exp(-dist * dist / (rad * rad * 7.0)) * 0.35;
         float tw = 0.55 + 0.45 * sin(time * (6.0 + 8.0 * r.y) + r.x * 40.0);

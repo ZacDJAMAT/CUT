@@ -84,12 +84,19 @@ class MythicUiTest {
         assertTrue(frames.indexOf(draw) > announce)
     }
 
-    @Test fun permanentAbilities_getABadge_revealOnesDoNot() {
-        val rooms = listOf(
-            Kit.room(0, a = listOf(seatAt(1, myth("Aura", MythicAbility.SEPT_NAINS)), seatAt(2, myth("Once", MythicAbility.VAGUE_3D)), seatAt(3, Kit.film("Plain", 1, 5)))),
-        )
-        val slots = toUiState(Kit.state(3, rooms), TurnPlan.EMPTY, config, emptyList()).rooms[0].mySlots.filterNotNull()
-        assertEquals(listOf(true, false, false), slots.map { it.permanent })
+    @Test fun revealedMythic_ignitesOnTheRevealFrame_andPlainCardsDoNot() {
+        val hand = listOf(Kit.card(0, myth("Boom", MythicAbility.SANS_PELLICULE)), Kit.card(1, Kit.film("Plain", 1, 5)))
+        val before = Kit.state(2, handA = hand, energyA = 9)
+        val (b, events) = run(before, Kit.plan(0 to 0, 1 to 1))
+        val reveal = CombatSequenceBuilder.build(b, events, config).first()
+        assertTrue(reveal.ignite)
+        assertTrue(reveal.rooms[0].mySlots[0]!!.igniting)
+        assertFalse(reveal.rooms[1].mySlots[0]!!.igniting)
+        // Une carte ordinaire seule ne déclenche ni embrasement ni durée supplémentaire
+        val plain = CombatSequenceBuilder.build(b, run(before, Kit.plan(1 to 1)).second, config).first()
+        assertFalse(plain.ignite)
+        assertEquals(CombatSequenceBuilder.REVEAL_MILLIS, plain.holdMillis)
+        assertEquals(CombatSequenceBuilder.REVEAL_MYTHIC_MILLIS, reveal.holdMillis)
     }
 
     @Test fun movedCard_slidesFromItsOriginRoom() {

@@ -105,7 +105,6 @@ fun cardDescription(card: CardFaceUi): String = buildString {
         CardStatus.PENDING -> append(", posée, en attente")
         CardStatus.ALIVE -> Unit
     }
-    if (card.permanent) append(", capacité mythique permanente")
 }
 
 // --- Densité de l'écran -----------------------------------------------------------------

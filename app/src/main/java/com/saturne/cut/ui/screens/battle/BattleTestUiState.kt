@@ -57,6 +57,8 @@ data class CombatFrame(
      */
     val hand: List<CardFaceUi>? = null,
     val drawn: Set<String> = emptySet(),
+    /** Une mythique est révélée à cet instant : l'écran tremble et le téléphone vibre au moment de son embrasement. */
+    val ignite: Boolean = false,
 )
 
 /** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
@@ -69,6 +71,7 @@ data class CombatUi(
     val attack: RoomAttack = RoomAttack.NONE,
     val damage: Int = 0,
     val cue: AbilityCueUi? = null,
+    val ignite: Boolean = false,
 )
 
 enum class GameResult { VICTORY, DEFEAT, DRAW }

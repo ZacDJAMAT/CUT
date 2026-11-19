@@ -1,6 +1,5 @@
 package com.saturne.cut.ui.screens.battle
 
-import com.saturne.cut.domain.battle.engine.AbilityResolver
 import com.saturne.cut.domain.battle.engine.AuraCalculator
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.CampContext
@@ -127,13 +126,14 @@ internal data class CardBoost(val atk: Int, val pv: Int)
 
 /**
  * Effets visuels d'une capacité mythique, par instance de carte : [boosts] (chiffres flottants), [spotlight] (la carte qui s'active),
- * [spawned] (jetons créés), [moved] (cartes déplacées : salle d'origine moins salle d'arrivée).
+ * [spawned] (jetons créés), [moved] (cartes déplacées : salle d'origine moins salle d'arrivée), [ignited] (mythiques révélées).
  */
 internal class CardFx(
     val boosts: Map<Int, CardBoost> = emptyMap(),
     val spotlight: Int? = null,
     val spawned: Set<Int> = emptySet(),
     val moved: Map<Int, Int> = emptyMap(),
+    val ignited: Set<Int> = emptySet(),
 ) {
     companion object { val NONE = CardFx() }
 }
@@ -284,7 +284,7 @@ private fun sideView(
                     boostAtk = fx.boosts[s.card.instanceId]?.atk ?: 0, boostPv = fx.boosts[s.card.instanceId]?.pv ?: 0,
                     spotlight = s.card.instanceId == fx.spotlight,
                     spawned = s.card.instanceId in fx.spawned, movedFrom = fx.moved[s.card.instanceId] ?: 0,
-                    permanent = !s.flopped && def.ability?.let { !AbilityResolver.triggersOnReveal(it) } == true,
+                    igniting = s.card.instanceId in fx.ignited,
                     atkBase = def.atk, costBase = def.cost, pvBase = def.pv,
                     stickers = if (s.flopped) emptyList() else stickersFor(def, seats, i, effect, config),
                 )

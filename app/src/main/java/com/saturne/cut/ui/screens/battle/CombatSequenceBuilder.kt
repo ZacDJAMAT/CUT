@@ -1,6 +1,8 @@
 package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.ai.PlayerView
+import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomUi
@@ -20,6 +22,8 @@ import com.saturne.cut.ui.components.battle.RoomUi
 object CombatSequenceBuilder {
     /** Durées d'affichage de chaque étape, à ajuster au ressenti. */
     const val REVEAL_MILLIS = 1200L
+    /** Révélation d'une mythique : le temps de l'embrasement (flash, ondes de choc, braises). */
+    const val REVEAL_MYTHIC_MILLIS = 2200L
     /** Annonce d'une capacité (plein écran, le temps de la lire), puis ses effets sur le plateau. */
     const val ABILITY_CUE_MILLIS = 3200L
     const val ABILITY_EFFECT_MILLIS = 1600L
@@ -167,7 +171,20 @@ object CombatSequenceBuilder {
         val playedIds = resolution.filterIsInstance<CardPlaced>().filter { it.side == Side.A }.mapTo(HashSet()) { it.instanceId }
         var handCards = before.playerA.hand.filter { it.instanceId !in playedIds }
         fun handFaces(): List<CardFaceUi>? = if (drawsCards) handCards.map(::handFace) else null
-        if (revealEvents.isNotEmpty()) frames.add(CombatFrame(roomsUi(current, config), REVEAL_MILLIS, hand = handFaces()))
+        // Mythiques révélées (hors Cassette cachée, dont l'identité reste secrète) : embrasement, et la révélation dure plus longtemps
+        val ignited = resolution.filterIsInstance<CardPlaced>().mapNotNull { p ->
+            val card = before.player(p.side).hand.firstOrNull { it.instanceId == p.instanceId } ?: return@mapNotNull null
+            val seat = current.rooms.first { it.index == p.roomIndex }.seats(p.side).firstOrNull { it.card.instanceId == p.instanceId }
+            p.instanceId.takeIf { card.def.rarity == CardRarity.MYTHIC && (seat == null || p.side == Side.A || !PlayerView.isCassetteHidden(before.turn, seat)) }
+        }.toSet()
+        if (revealEvents.isNotEmpty()) {
+            frames.add(
+                CombatFrame(
+                    roomsUi(current, config, fx = CardFx(ignited = ignited)), if (ignited.isEmpty()) REVEAL_MILLIS else REVEAL_MYTHIC_MILLIS,
+                    hand = handFaces(), ignite = ignited.isNotEmpty(),
+                ),
+            )
+        }
 
         // Une image par capacité déclenchée, avec tout ce qu'elle provoque
         val groups = ArrayList<List<BattleEvent>>()

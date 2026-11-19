@@ -65,6 +65,9 @@ private const val IMPACT_SHAKE_MS = 420
 private const val IMPACT_MIN_DP = 2f
 private const val IMPACT_MAX_DP = 9f
 private const val IMPACT_DP_PER_DAMAGE = 0.3f
+/** Embrasement d'une mythique : instant du choc (après la montée du flash) et amplitude de la secousse. */
+private const val IGNITE_IMPACT_MILLIS = 380L
+private const val IGNITE_SHAKE_DP = 8f
 /** Sous ce seuil de dégâts, la vibration est légère. */
 private const val HEAVY_HIT_DAMAGE = 5
 
@@ -94,8 +97,16 @@ internal fun Modifier.impactShake(shake: ImpactShake): Modifier = graphicsLayer 
 internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: HapticFeedback): ImpactShake {
     val shake = remember { ImpactShake(Animatable(1f)) }
     val attacking = combat != null && combat.attack != RoomAttack.NONE && combat.damage > 0
-    LaunchedEffect(combat?.index, attacking, motion) {
-        if (attacking && motion && combat != null) {
+    val igniting = combat?.ignite == true
+    LaunchedEffect(combat?.index, attacking, igniting, motion) {
+        if (igniting && motion) {
+            // Embrasement d'une mythique : le choc part au moment du flash, plus fort qu'une attaque ordinaire
+            delay(IGNITE_IMPACT_MILLIS)
+            shake.amplitudeDp = IGNITE_SHAKE_DP
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            shake.progress.snapTo(0f)
+            shake.progress.animateTo(1f, tween(IMPACT_SHAKE_MS, easing = LinearEasing))
+        } else if (attacking && motion && combat != null) {
             delay(IMPACT_DELAY_MILLIS)
             shake.amplitudeDp = impactShakeDp(combat.damage)
             haptic.performHapticFeedback(if (combat.damage >= HEAVY_HIT_DAMAGE) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)

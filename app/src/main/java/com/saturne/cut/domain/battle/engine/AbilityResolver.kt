@@ -27,9 +27,6 @@ internal object AbilityResolver {
         MythicAbility.DETRONER_LES_RESEAUX, MythicAbility.TOUT_D_UN_COUP, MythicAbility.JEU_MORTEL,
     )
 
-    /** Vrai si la capacité se déclenche une fois à la révélation ; sinon elle est permanente (aura, règle ou effet de combat). */
-    fun triggersOnReveal(ability: MythicAbility): Boolean = ability in REVEAL
-
     /**
      * Résout, après la pose et avant les auras, les capacités des cartes posées ce tour. Le camp A passe en premier aux
      * tours impairs, le camp B aux tours pairs ; dans un camp, dans l'ordre des poses. Une carte déjà flop ne fait rien.

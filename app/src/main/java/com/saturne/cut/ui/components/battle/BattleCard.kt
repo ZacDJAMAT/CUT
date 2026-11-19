@@ -251,6 +251,13 @@ fun BattleCard(
         if (motion && arriving) entry.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
     }
     val slideDp = ENTRY_SLIDE_DP_PER_ROOM
+    // Mythique en vie (main ou plateau, jamais cachée) : aura rouge permanente, flammes et braises
+    val aura = card.rarity == CardRarity.MYTHIC && card.status == CardStatus.ALIVE && !card.hidden && size != CardSize.DETAIL
+    val auraTime = rememberAuraTime(aura, motion)
+    // Révélation d'une mythique : embrasement (la carte gonfle brièvement au moment du choc)
+    val igniting = card.igniting && motion
+    val igniteT = remember(card.id, igniting) { Animatable(if (igniting) 0f else 1f) }
+    LaunchedEffect(card.id, igniting) { if (igniting) igniteT.animateTo(1f, tween(IGNITE_MILLIS, easing = LinearEasing)) }
 
     // Conteneur racine sans clip pour permettre l'effet Pop-out 3D des badges
     Box(
@@ -262,10 +269,15 @@ fun BattleCard(
                     if (card.spawned) { scaleX = 0.2f + 0.8f * t; scaleY = scaleX; alpha = (t * 3f).coerceIn(0f, 1f) }
                     translationX = (1f - t) * card.movedFrom * slideDp.dp.toPx()
                 }
+                val punch = if (igniteT.value < 1f) ignitePunch(igniteT.value) else 1f
+                if (punch != 1f) { scaleX *= punch; scaleY *= punch }
             }
             .then(if (tooExpensive) Modifier.greyscale() else Modifier)
             .clearAndSetSemantics { contentDescription = description },
     ) {
+        // Lueur de l'aura : derrière la carte, déborde autour d'elle
+        if (aura) Box(Modifier.matchParentSize().drawBehind { drawMythicGlow(auraTime.value, m.corner) })
+
         // --- COUCHE 1 : Corps de la carte (découpé avec coins arrondis) ---
         Box(
             modifier = Modifier
@@ -396,6 +408,13 @@ fun BattleCard(
             )
             if (card.spotlight) SpotlightHalo(motion, m.corner, m.border)
         }
+        // Braises de l'aura, devant la carte
+        if (aura && motion) {
+            val embers = emberCount(size)
+            Box(Modifier.matchParentSize().drawBehind { drawMythicEmbers(auraTime.value, embers) })
+        }
+        // Embrasement de la révélation : flash, ondes de choc et braises, dessinés bien au-delà de la carte
+        if (igniting) Box(Modifier.matchParentSize().drawBehind { if (igniteT.value < 1f) drawIgnite(igniteT.value, m.corner) })
         // Anneau rouge qui s'élargit autour d'un jeton qui surgit ou d'une carte qui arrive (dessiné hors du clip de la carte)
         if (arriving && motion) Box(
             Modifier.matchParentSize().drawBehind {
@@ -406,8 +425,6 @@ fun BattleCard(
                 )
             },
         )
-
-        if (card.permanent) PermanentBadge(m.atkBadge * 0.8f, motion, Modifier.align(Alignment.TopCenter).offset(y = -m.popoutOffset))
 
         // --- COUCHE 2 : Pastilles 3D Pop-out (non rognées, débordant de la carte) ---
         if (!statsOverlay) {
@@ -557,26 +574,6 @@ private fun BoxScope.HitNumber(amount: Int, motion: Boolean, sp: Float) {
         contentAlignment = Alignment.Center,
     ) {
         Text("−$amount", color = Color.White, fontSize = (sp * 1.1f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-    }
-}
-
-/** Capacité mythique permanente en jeu : pastille rouge « ∞ » dont le halo respire doucement, pour la distinguer d'un effet déjà joué. */
-@Composable
-private fun PermanentBadge(size: Dp, motion: Boolean, modifier: Modifier) {
-    val glow = if (motion) {
-        rememberInfiniteTransition(label = "permanent").animateFloat(
-            initialValue = 0.25f, targetValue = 0.8f,
-            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing), RepeatMode.Reverse), label = "permanentGlow",
-        ).value
-    } else 0.5f
-    Box(
-        modifier.size(size)
-            .drawBehind { drawCircle(BattleColors.MythicGlow.copy(alpha = glow), radius = this.size.minDimension * 0.75f) }
-            .background(Brush.radialGradient(listOf(BattleColors.Mythic, BattleColors.MythicDeep)), CircleShape)
-            .border(1.dp, BattleColors.MythicPale, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("∞", color = Color.White, fontSize = (size.value * 0.75f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
     }
 }
 

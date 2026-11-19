@@ -57,8 +57,8 @@ data class CardFaceUi(
     val spawned: Boolean = false,
     /** Carte déplacée par une capacité (rejeu uniquement) : salle d'origine moins salle d'arrivée, la carte glisse depuis son côté. 0 = pas déplacée. */
     val movedFrom: Int = 0,
-    /** Mythique en jeu dont la capacité est permanente (aura, règle) : pastille « ∞ » qui respire sur la carte. */
-    val permanent: Boolean = false,
+    /** Mythique qui vient d'être révélée (rejeu du tour uniquement) : embrasement (flash, ondes de choc, braises). */
+    val igniting: Boolean = false,
 ) {
     val damage: Int get() = (pvMax - pv).coerceAtLeast(0)
     val isPerson: Boolean get() = kind.isPerson

@@ -1,9 +1,10 @@
 package com.saturne.cut.ui.screens.packopening.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import com.saturne.cut.R
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LoopingRawVideo
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MYTHIC_BURN_MS
@@ -86,6 +87,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.random.Random
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
@@ -117,9 +119,27 @@ private fun vibrate(vibrator: Vibrator?, kind: LegendaryVibration, fallback: () 
             intArrayOf(0, 50, 0, 70, 0, 110, 0, 90),
             -1
         )
+        LegendaryVibration.BURN -> crackleVibration(durationMs = MYTHIC_BURN_MS)
         LegendaryVibration.STOP -> return
     }
     vibrator.vibrate(effect)
+}
+
+/**
+ * Crépitement du feu : une base qui monte avec l'incendie (paliers de 20 ms), irrégulière, et ponctuée de petits claquements
+ * plus forts. Déterministe (graine fixe), donc identique à chaque lecture.
+ */
+private fun crackleVibration(durationMs: Int): VibrationEffect {
+    val stepMs = 20
+    val steps = durationMs / stepMs
+    val random = Random(5)
+    val amplitudes = IntArray(steps) { i ->
+        val t = (i + 1) / steps.toFloat()
+        val base = 35f + 150f * t
+        val amplitude = if (random.nextFloat() < 0.1f) 120f + 135f * t else base * (0.45f + 0.75f * random.nextFloat())
+        amplitude.toInt().coerceIn(1, 255)
+    }
+    return VibrationEffect.createWaveform(LongArray(steps) { stepMs.toLong() }, amplitudes, -1)
 }
 
 /**
@@ -169,12 +189,15 @@ internal fun CardRarity.isHiddenRarity() = this == CardRarity.LEGENDARY || this 
 private const val SKIP_TAP_WINDOW_MS = 700L
 
 /** Chute de la carte mythique, puis durée de la vidéo de verre cassé (3,1 s) dont les 400 dernières ms sont un fondu. */
-private const val MYTHIC_FALL_MS = 550
+private const val MYTHIC_FALL_MS = 420
 private const val MYTHIC_SHATTER_MS = 3100L
 private const val MYTHIC_SHATTER_FADE_MS = 400
 
 /** Tremblement de tout l'écran à l'impact de la carte mythique. */
 private const val MYTHIC_SHAKE_MS = 1100
+
+/** Demi-hauteur d'une carte (436 dp), pour la placer juste hors de l'écran avant sa chute. */
+private const val MYTHIC_CARD_HALF_HEIGHT_DP = 218f
 
 @Composable
 fun CardStackRevealView(
@@ -239,7 +262,9 @@ fun CardStackRevealView(
     val reelZoom = screenWidthDp / ReelWidth.value
     // Hauteur de pellicule qui, une fois zoomée, dépasse l'écran en haut et en bas
     val reelExtendedHeight = (screenHeightDp / reelZoom * 1.4f).dp
-    var isCardRevealAnimating by remember { mutableStateOf(false) }
+    // Vrai dès la première frame d'une carte spéciale (et pas seulement quand le LaunchedEffect démarre) : sinon le chrome qui masque
+    // une carte légendaire/mythique disparaît une frame, laissant voir la carte vide, avant de revenir
+    var isCardRevealAnimating by remember(currentIndex, isSpecialCard) { mutableStateOf(isSpecialCard) }
     val sparkleProgress = remember(currentIndex) { Animatable(0f) }
     val isEpicRevealing = (currentCardIsEpic || (currentCardIsLegendary && legendaryIntro)) && isCardRevealAnimating
 
@@ -262,15 +287,23 @@ fun CardStackRevealView(
                         mythicHidden = true
                         mythicBlackout = true
                     }
-                    coroutineScope.launch {
-                        glowReveal.animateTo(1f, tween(if (fast) 350 else 800, easing = FastOutSlowInEasing))
+                    if (currentCardIsMythic) {
+                        // L'écran est noir : pas de dézoom visible, la carte doit tomber presque aussitôt après la brûlure
+                        glowReveal.snapTo(1f)
+                        filmProgress.snapTo(0f)
+                    } else {
+                        coroutineScope.launch {
+                            glowReveal.animateTo(1f, tween(if (fast) 350 else 800, easing = FastOutSlowInEasing))
+                        }
+                        filmProgress.animateTo(0f, tween(if (fast) 350 else 900, easing = FastOutSlowInEasing))
                     }
-                    filmProgress.animateTo(0f, tween(if (fast) 350 else 900, easing = FastOutSlowInEasing))
                     filmActive = false
                 },
                 burnFilm = if (currentCardIsMythic) {
                     {
                         mythicBlackout = true
+                        // Crépitement du feu pendant toute la combustion
+                        vibrate(vibrator, LegendaryVibration.BURN) { }
                         burnProgress.animateTo(1f, tween(MYTHIC_BURN_MS, easing = LinearEasing))
                     }
                 } else null,
@@ -279,7 +312,7 @@ fun CardStackRevealView(
                         // La carte tombe du haut de l'écran sur le fond noir ; à l'impact, tout l'écran tremble, coup sec et verre qui éclate
                         mythicFall.snapTo(0f)
                         mythicHidden = false
-                        mythicFall.animateTo(1f, tween(MYTHIC_FALL_MS, easing = CubicBezierEasing(0.55f, 0f, 0.95f, 0.55f)))
+                        mythicFall.animateTo(1f, tween(MYTHIC_FALL_MS, easing = FastOutLinearInEasing))
                         vibrate(vibrator, LegendaryVibration.IMPACT) { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
                         shatterPlaying = true
                         coroutineScope.launch {
@@ -517,6 +550,9 @@ fun CardStackRevealView(
                 val epicSpin = if (isEpicCardRevealing) epicRevealRotationY(sparkleProgress.value) else 0f
                 val epicScale = if (isEpicCardRevealing) epicRevealScale(sparkleProgress.value) else 1f
 
+                // L'état de chaque carte (halo chromé, graine aléatoire, dessin chargé) la suit quand la pile avance :
+                // sans clé, il restait attaché à la position et le halo changeait d'aspect en devenant la carte actuelle
+                key(i) {
                 // Écran noir : au-dessus de la pile et du fond, sous la pellicule et la carte actuelle
                 if (isCurrentPage && currentCardIsMythic && mythicBlackout) {
                     Box(
@@ -546,7 +582,8 @@ fun CardStackRevealView(
                             } else TransformOrigin.Center
                             if (isCurrentPage && currentCardIsMythic) {
                                 alpha = if (mythicHidden) 0f else 1f
-                                translationY = -(1f - mythicFall.value) * screenHeightDp * density
+                                // Départ juste au-dessus du bord haut de l'écran (carte entièrement hors champ) : elle apparaît tout de suite
+                                translationY = -(1f - mythicFall.value) * (screenHeightDp / 2f + MYTHIC_CARD_HALF_HEIGHT_DP + 20f) * density
                             }
                             rotationY = dragRotationY.value + epicSpin
                             scaleX = depthScale * epicScale * zoom
@@ -591,7 +628,7 @@ fun CardStackRevealView(
                             card = slot.card,
                             modifier = if (isFilmCard) {
                                 // Le cadre de la carte s'efface quand la caméra plonge dans la pellicule, et revient au dézoom
-                                Modifier.graphicsLayer { alpha = (1f - filmProgress.value / 0.5f).coerceIn(0f, 1f) }
+                                Modifier.graphicsLayer { alpha = (1f - filmProgress.value / 0.2f).coerceIn(0f, 1f) }
                             } else Modifier,
                             windowCutout = if (isFilmCard) {
                                 { (filmProgress.value / 0.25f).coerceIn(0f, 1f) }
@@ -654,6 +691,7 @@ fun CardStackRevealView(
                         )
                     }
                 }
+                } // key(i)
             }
 
             // Verre brisé en plein écran à l'impact de la carte mythique (le noir de la vidéo est rendu transparent)

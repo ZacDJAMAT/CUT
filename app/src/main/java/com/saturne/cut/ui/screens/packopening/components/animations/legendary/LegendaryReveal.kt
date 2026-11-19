@@ -27,6 +27,9 @@ enum class LegendaryVibration {
     /** Carte épique normale : juste quatre petits tapotements légers (bien plus discret que celle de la légendaire). */
     EPIC_CARD,
 
+    /** Carte mythique : crépitement du feu qui consume la pellicule, de plus en plus fort (durée de [MYTHIC_BURN_MS]). */
+    BURN,
+
     /** Coupe immédiatement toute vibration en cours (saut de la pellicule). */
     STOP,
 }

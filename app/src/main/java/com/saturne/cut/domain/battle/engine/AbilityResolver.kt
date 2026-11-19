@@ -12,6 +12,7 @@ internal object AbilityResolver {
     private const val RECETTE_ENERGY = 2
     private const val TOUT_D_UN_COUP_CARDS = 3
     private const val SORTIE_ESTIVALE_DAMAGE = 5
+    private const val SATIRE_ATK = 5
     private const val AVATAR_ATK = 3
     private const val FIGURINES = 2
     private const val NAVETS = 2
@@ -75,7 +76,7 @@ internal object AbilityResolver {
                 else modify(st, room.index, side, id, 0, BANDERSNATCH_BONUS, sink)
             }
             MythicAbility.JEU_MORTEL -> jeuMortel(st, side, room, config, sink)
-            MythicAbility.SATIRE -> satire(st, side, room, config, sink)
+            MythicAbility.SATIRE -> satire(st, side, sink)
             MythicAbility.TRUCAGE -> trucage(st, side, room, config, sink)
             MythicAbility.RACCORD_INVISIBLE -> raccordInvisible(st, side, room, id, config, sink)
             MythicAbility.SORTIE_ESTIVALE -> sortieEstivale(st, side, id, config, sink)
@@ -106,13 +107,14 @@ internal object AbilityResolver {
         return replaceSeat(st, room.index, enemy, target) { it.copy(flopped = true) }
     }
 
-    /** La carte adverse de plus forte ATK perd la moitié de son ATK (arrondi au supérieur). */
-    private fun satire(st: BattleState, side: Side, room: RoomState, config: BattleConfig, sink: EventSink): BattleState {
+    /** Toutes les cartes adverses encore en jeu, dans toutes les salles (de la première à la dernière), perdent 5 ATK. */
+    private fun satire(st: BattleState, side: Side, sink: EventSink): BattleState {
         val enemy = side.opponent
-        val eff = effective(st, room, enemy, config)
-        val target = pick(room.seats(enemy), eff, strongest = true) ?: return st
-        val s = room.seats(enemy)[target]
-        return modify(st, room.index, enemy, s.card.instanceId, -((eff.atk[target] + 1) / 2), 0, sink)
+        var next = st
+        for (room in st.rooms) for (seat in room.seats(enemy)) {
+            if (!seat.flopped) next = modify(next, room.index, enemy, seat.card.instanceId, -SATIRE_ATK, 0, sink)
+        }
+        return next
     }
 
     /** Déplace la carte adverse la plus forte de la salle vers la première autre salle où l'adversaire a un siège libre. */

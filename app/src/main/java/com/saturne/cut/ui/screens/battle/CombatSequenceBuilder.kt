@@ -5,6 +5,8 @@ import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.CardStatus
+import com.saturne.cut.ui.components.battle.donutArrivalMillis
+import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
 import com.saturne.cut.ui.components.battle.DeadlyPlan
 import com.saturne.cut.ui.components.battle.deadlyPlan
 import com.saturne.cut.ui.components.battle.deadlyTotalMs
@@ -127,6 +129,7 @@ object CombatSequenceBuilder {
         val hasScene = when (trigger.ability) {
             MythicAbility.SORTIE_ESTIVALE -> hasHits
             MythicAbility.VAGUE_3D -> hasBoosts
+            MythicAbility.SATIRE -> hasBoosts
             MythicAbility.JEU_MORTEL -> deadly != null
             else -> false
         }
@@ -144,6 +147,22 @@ object CombatSequenceBuilder {
         val alive = slots.indices.filter { slots[it] != null && slots[it]!!.status != CardStatus.FLOP }
         return deadlyPlan(alive, target, seed = flop.instanceId, mySide = mySide)
     }
+
+    /**
+     * Satire : le donut roule de gauche à droite sur toute la largeur ; une carte est touchée quand il atteint sa colonne (la grille est 2×2 : les
+     * sièges pairs à gauche de la salle, les impairs à droite).
+     */
+    private fun donutDelays(boosts: Map<Int, CardBoost>, state: BattleState): Map<Int, Int> = boosts.keys.associateWith { id ->
+        var x = 0f
+        for (room in state.rooms) for (side in Side.entries) {
+            val i = room.seats(side).indexOfFirst { it.card.instanceId == id }
+            if (i >= 0) x = (room.index + 0.5f + (if (i % 2 == 0) -DONUT_COLUMN_OFFSET else DONUT_COLUMN_OFFSET)) / state.rooms.size
+        }
+        donutArrivalMillis(x)
+    }
+
+    /** Écart d'une colonne de cartes au centre de sa salle, en fraction de la largeur d'une salle. */
+    private const val DONUT_COLUMN_OFFSET = 0.22f
 
     /** Vague 3D : le bonus de chaque carte jaillit quand la vague (de gauche à droite) atteint sa salle. */
     private fun waveDelays(boosts: Map<Int, CardBoost>, state: BattleState): Map<Int, Int> = boosts.keys.associateWith { id ->
@@ -248,7 +267,13 @@ object CombatSequenceBuilder {
             val scene = sceneOf(trigger, hasHits = hits.isNotEmpty(), hasBoosts = boosts.isNotEmpty(), deadly = deadlyPlan, flopRoom = flop?.roomIndex, roomCount = before.rooms.size)
             val deadly = deadlyPlan != null
             val fx = CardFx(
-                boosts = boosts, boostDelays = if (scene?.ability == MythicAbility.VAGUE_3D) waveDelays(boosts, current) else emptyMap(),
+                boosts = boosts,
+                boostDelays = when (scene?.ability) {
+                    MythicAbility.VAGUE_3D -> waveDelays(boosts, current)
+                    // Satire : l'ATK de chaque carte tombe à l'instant où le donut géant roule dessus
+                    MythicAbility.SATIRE -> donutDelays(boosts, current)
+                    else -> emptyMap()
+                },
                 spotlight = trigger.instanceId,
                 spawned = g.filterIsInstance<TokenCreated>().mapTo(HashSet()) { it.card.instanceId },
                 moved = g.filterIsInstance<CardMoved>().associate { it.instanceId to it.fromRoom - it.toRoom },
@@ -265,7 +290,7 @@ object CombatSequenceBuilder {
             if (g.any(::changesBoard)) {
                 frames.add(
                     CombatFrame(
-                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
+                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
                         focusRoom = trigger.roomIndex, damage = hits.values.sum(), hand = handFaces(), scene = scene,
                     ),
                 )

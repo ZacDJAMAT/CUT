@@ -283,7 +283,7 @@ fun RoomTile(
                 showSlots = false,
                 mirrored = true,
                 onCardClick = onCardClick,
-                modifier = gridMeasure(stelaReport, room.deadly?.mySide == false),
+                modifier = gridMeasure(stelaReport, room.deadly?.mySide == false, TOP_GRID_KEY_BASE - room.index),
             )
 
             // 2. Totem Central 3D de la Salle avec scores incrustés au sommet et à la base
@@ -311,7 +311,7 @@ fun RoomTile(
                 showSlots = hover == DragHover.VALID,
                 onCardClick = onCardClick,
                 onCardUndo = onCardUndo,
-                modifier = gridMeasure(stelaReport, room.deadly?.mySide == true),
+                modifier = gridMeasure(stelaReport, room.deadly?.mySide == true, BOTTOM_GRID_KEY_BASE - room.index),
             )
         }
 
@@ -832,8 +832,12 @@ private fun SlotGrid(
 }
 
 /** Jeu mortel : la grille des cartes visées annonce sa position ([DEADLY_GRID_KEY]) quand la scène mesure l'écran ; [active] : c'est cette grille. */
-private fun gridMeasure(report: ((Int, androidx.compose.ui.geometry.Rect) -> Unit)?, active: Boolean): Modifier =
-    if (report != null && active) Modifier.onGloballyPositioned { report(DEADLY_GRID_KEY, it.boundsInRoot()) } else Modifier
+private fun gridMeasure(report: ((Int, androidx.compose.ui.geometry.Rect) -> Unit)?, active: Boolean, key: Int): Modifier =
+    if (report == null) Modifier else Modifier.onGloballyPositioned {
+        val bounds = it.boundsInRoot()
+        report(key, bounds)
+        if (active) report(DEADLY_GRID_KEY, bounds)
+    }
 
 /**
  * Léger désordre figé par carte : rotation de ±2° et décalage vertical de ±1,5 dp, tirés de l'id de la carte

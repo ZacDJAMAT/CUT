@@ -72,6 +72,7 @@ import com.saturne.cut.ui.components.battle.PandoraWaveOverlay
 import com.saturne.cut.ui.components.battle.DeadlyGameOverlay
 import com.saturne.cut.ui.components.battle.LocalStelaReport
 import com.saturne.cut.ui.components.battle.PsychoseOverlay
+import com.saturne.cut.ui.components.battle.SatireOverlay
 import com.saturne.cut.ui.components.battle.desaturate
 import com.saturne.cut.ui.components.battle.SummerHeatOverlay
 import com.saturne.cut.ui.components.battle.TimeFreezeOverlay
@@ -215,8 +216,8 @@ fun BattleContent(
     // Jeu mortel : chaque salle annonce sa stèle, un symbole du générique y tombe (rien n'est mesuré le reste du temps)
     val stelas = remember { mutableStateMapOf<Int, Rect>() }
     val reportStela = remember { { room: Int, bounds: Rect -> if (stelas[room] != bounds) stelas[room] = bounds } }
-    val deadlyScene = combat?.scene?.ability == MythicAbility.JEU_MORTEL
-    CompositionLocalProvider(LocalIgniteBlast provides blastState, LocalStelaReport provides if (deadlyScene) reportStela else null) {
+    val measuring = combat?.scene?.ability.let { it == MythicAbility.JEU_MORTEL || it == MythicAbility.SATIRE }
+    CompositionLocalProvider(LocalIgniteBlast provides blastState, LocalStelaReport provides if (measuring) reportStela else null) {
     Box(modifier.fillMaxSize().background(BattleColors.Ink).desaturate { noir }.onGloballyPositioned { containerTop = it.positionInRoot().y }) {
         // Fond animé (lueurs rose et bleue, fumée) : derrière le plateau, visible autour et à travers ses bords transparents
         BattleBackdrop(Modifier.fillMaxSize())
@@ -316,6 +317,9 @@ fun BattleContent(
                 )
                 MythicAbility.TEMPS_FIGE -> TimeFreezeOverlay(
                     centerX = (scene.room + 0.5f) / scene.roomCount, halfWidth = 0.5f / scene.roomCount, key = combat.index, modifier = Modifier.fillMaxSize(),
+                )
+                MythicAbility.SATIRE -> SatireOverlay(
+                    key = combat.index, modifier = Modifier.fillMaxSize(), hitTop = scene.mine, measures = stelas, top = containerTop,
                 )
                 MythicAbility.JEU_MORTEL -> DeadlyGameOverlay(
                     centerX = (scene.room + 0.5f) / scene.roomCount, halfWidth = 0.5f / scene.roomCount, mine = scene.mine, shootMs = scene.shootMs,

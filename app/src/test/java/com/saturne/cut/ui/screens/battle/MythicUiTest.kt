@@ -9,6 +9,7 @@ import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardStatus
+import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -122,6 +123,32 @@ class MythicUiTest {
         val effects = frames[frames.indexOfFirst { it.cue != null } + 1]
         // Partie de la salle 0 vers la salle 1 : origine moins arrivée = -1 (elle arrive de la gauche)
         assertEquals(-1, effects.rooms[1].theirSlots.filterNotNull().single().movedFrom)
+    }
+
+    @Test fun satire_carriesItsScene_andEveryEnemyCardLosesItsAtkWhenTheDonutRollsOverIt() {
+        val rooms = listOf(
+            Kit.room(0, b = listOf(seatAt(12, Kit.film("Weak", 2, 30)), seatAt(13, Kit.film("Strong", 10, 30)))),
+            Kit.room(1, b = listOf(seatAt(14, Kit.film("Far", 7, 30)))),
+        )
+        val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("SI", MythicAbility.SATIRE))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val scene = frames.single { it.scene?.ability == MythicAbility.SATIRE }
+        assertTrue(scene.scene!!.mine)
+        assertEquals(SATIRE_MILLIS.toLong(), scene.holdMillis)
+        // Toutes les cartes adverses de toutes les salles perdent 5 ATK, chacune à l'instant où le donut passe dessus (de gauche à droite)
+        val weak = scene.rooms[0].theirSlots.filterNotNull().single { it.title == "Weak" }
+        val strong = scene.rooms[0].theirSlots.filterNotNull().single { it.title == "Strong" }
+        val far = scene.rooms[1].theirSlots.filterNotNull().single { it.title == "Far" }
+        for (card in listOf(weak, strong, far)) {
+            assertEquals(-5, card.boostAtk)
+            assertEquals(card.atk + 5, card.atkBefore)
+            assertEquals(card.statsDelayMillis, card.boostDelayMillis)
+        }
+        assertTrue(weak.statsDelayMillis < strong.statsDelayMillis)
+        assertTrue(strong.statsDelayMillis < far.statsDelayMillis)
+        // Les cartes alliées ne sont pas touchées
+        assertTrue(scene.rooms.flatMap { it.mySlots }.filterNotNull().none { it.boostAtk != 0 })
     }
 
     @Test fun sortieEstivale_effectsFrameCarriesItsSceneAndLastsLonger() {

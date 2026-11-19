@@ -19,6 +19,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.ui.components.battle.CHAIN_SLAM_MILLIS
+import com.saturne.cut.ui.components.battle.SATIRE_LAND_MS
 import com.saturne.cut.ui.components.battle.IMPACT_DELAY_MILLIS
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.TurnAct
@@ -112,10 +113,11 @@ internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: Hap
     val shake = remember { ImpactShake(Animatable(1f)) }
     val attacking = combat != null && (combat.attack != RoomAttack.NONE || combat.scene != null) && combat.damage > 0
     val igniting = combat?.ignite == true
-    // Porte fermée : le cadenas claque ; Jeu mortel : la carte éclate. Dans les deux cas, un choc net à l'instant voulu
+    // Porte fermée : le cadenas claque ; Jeu mortel : la carte éclate ; Satire : le donut touche le plateau. Dans les deux cas, un choc net à l'instant voulu
     val slamAt = when (combat?.scene?.ability) {
         MythicAbility.PORTE_FERMEE -> CHAIN_SLAM_MILLIS
         MythicAbility.JEU_MORTEL -> combat.scene.shootMs.toLong()
+        MythicAbility.SATIRE -> SATIRE_LAND_MS.toLong()
         else -> null
     }
     val slamming = slamAt != null

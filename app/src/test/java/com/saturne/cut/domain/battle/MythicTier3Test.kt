@@ -66,11 +66,20 @@ class MythicTier3Test {
         assertEquals(listOf(13), sink.of<CardFlopped>().map { it.instanceId })
     }
 
-    @Test fun satire_halvesStrongestEnemyAtkRoundedUp() {
-        val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, film("Weak", 5, 10)), seatAt(13, film("Strong", 31, 10)))))
-        val after = placeA(myth("SI", MythicAbility.SATIRE, kind = CardKind.SERIES), rooms = rooms)
-        assertEquals(-16, seats(after, 0, Side.B)[1].atkMod)
-        assertEquals(0, seats(after, 0, Side.B)[0].atkMod)
+    @Test fun satire_takesFiveAtkFromEveryEnemyCardInEveryRoom_butNotFromFlopsOrAllies() {
+        val flopped = SeatedCard(CardInstance(14, film("Dead", 5, 10)), 0, true, 0)
+        val rooms = listOf(
+            Kit.room(0, a = listOf(seatAt(5, film("Mine", 4, 10))), b = listOf(seatAt(12, film("Weak", 5, 10)), seatAt(13, film("Strong", 31, 10)))),
+            Kit.room(1, b = listOf(seatAt(15, film("Other", 2, 10)), flopped)),
+        )
+        val sink = ListSinkHelper()
+        val after = placeA(myth("SI", MythicAbility.SATIRE, kind = CardKind.SERIES), rooms = rooms, sink = sink)
+        assertEquals(-5, seats(after, 0, Side.B)[0].atkMod)
+        assertEquals(-5, seats(after, 0, Side.B)[1].atkMod)
+        assertEquals(-5, seats(after, 1, Side.B)[0].atkMod)
+        assertEquals(0, seats(after, 1, Side.B)[1].atkMod)
+        assertEquals(0, seats(after, 0, Side.A)[0].atkMod)
+        assertEquals(listOf(12, 13, 15), sink.of<SeatModified>().map { it.instanceId })
     }
 
     @Test fun detronerLesReseaux_gainsPvOnlyIfOpponentHasMore() {

@@ -41,7 +41,7 @@ enum class MythicAbility(val label: String, val text: String) {
     PRIME_TIME("Prime time", "Aux tours 5 et 6, +6 ATK."),
     SAISON_EVENEMENT("Saison événement", "+4 PV par autre série alliée (toutes salles)."),
     CLIFFHANGER("Cliffhanger", "N'inflige aucun dégât le tour de son arrivée ; le tour suivant, son ATK est triplée."),
-    SATIRE("Satire", "À la révélation, la carte adverse ayant le plus d'ATK ici perd la moitié de son ATK (arrondi au supérieur)."),
+    SATIRE("Satire", "À la révélation, toutes les cartes adverses (toutes salles) perdent 5 ATK."),
     VISION_DAUTEUR("Vision d'auteur", "Vos réalisateurs ici donnent aussi leur bonus en ATK."),
     SALAIRE_EGAL("Salaire égal", "À la révélation, les PV de toutes vos cartes ici sont égalisés (moyenne arrondie au supérieur)."),
     DETRONER_LES_RESEAUX("Détrôner les réseaux", "À la révélation, si l'adversaire a plus de PV ici, +10 PV."),

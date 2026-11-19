@@ -43,9 +43,9 @@ private const val STATIC_TIME = 3.1f
 internal const val IGNITE_MILLIS = 1700
 
 /** Marges du rectangle des flammes autour de la carte, en fraction de sa largeur (côtés) et de sa hauteur (haut, bas). */
-private const val FLAME_PAD_SIDE = 0.65f
-private const val FLAME_PAD_TOP = 0.85f
-private const val FLAME_PAD_BOTTOM = 0.30f
+private const val FLAME_PAD_SIDE = 0.40f
+private const val FLAME_PAD_TOP = 0.50f
+private const val FLAME_PAD_BOTTOM = 0.20f
 
 private val EmberOrange = Color(0xFFFFB27A)
 

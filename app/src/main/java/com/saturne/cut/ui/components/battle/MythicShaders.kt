@@ -88,7 +88,7 @@ half4 main(float2 fc) {
     float2 nearest = clamp(p, -hs + float2(corner), hs - float2(corner));
     float2 dir = normalize(p - nearest + float2(0.0001, 0.0001));
     float up = clamp(0.5 - 0.5 * dir.y, 0.0, 1.0);
-    float reach = mix(0.22, 0.72, up);
+    float reach = mix(0.12, 0.38, up);
 
     // Bruit qui défile vers le haut, cisaillé : les langues ondulent au lieu de monter droit
     float2 q = float2(p.x / h * 3.2 + seed * 7.0, p.y / h * 2.6 + time * 1.55);
@@ -117,7 +117,7 @@ half4 main(float2 fc) {
     float alpha = smoothstep(0.04, 0.55, heat);
 
     // Lueur diffuse autour de la carte
-    float glow = exp(-outside * outside / 0.045) * 0.30 * strength;
+    float glow = exp(-outside * outside / 0.02) * 0.30 * strength;
     col = col * alpha + float3(0.85, 0.07, 0.04) * glow;
     float a = clamp(alpha + glow, 0.0, 1.0);
     return half4(half3(col), half(a));
@@ -154,10 +154,10 @@ half4 main(float2 fc) {
     float accA = 0.0;
 
     float aboveBottom = (card.w - fc.y) / h;
-    float life = 1.0 - smoothstep(0.1, 1.25, aboveBottom);
+    float life = 1.0 - smoothstep(0.1, 0.8, aboveBottom);
     float below = smoothstep(-0.35, 0.0, aboveBottom);
     float dx = max(abs(fc.x - c.x) - hs.x, 0.0) / h;
-    float nearCard = 1.0 - smoothstep(0.1, 0.8, dx);
+    float nearCard = 1.0 - smoothstep(0.05, 0.4, dx);
     float visible = life * below * nearCard * strength;
 
     for (int L = 0; L < 3; L++) {

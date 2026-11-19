@@ -257,7 +257,9 @@ fun CardStackRevealView(
     val burnProgress = remember(currentIndex) { Animatable(0f) }
     // Titre et description du mythe, qui défilent derrière la pellicule pendant qu'elle brûle. Invisible (0) tant que la brûlure n'a pas
     // démarré : si on saute la pellicule, elle n'a jamais lieu et le texte ne doit pas apparaître ; 1 pendant la brûlure, puis fondu vers 0
-    val crawlAlpha = remember(currentIndex) { Animatable(1f) }
+    // Initialisé à 0 : le texte n'est rendu visible qu'au démarrage de burnFilm.
+    // Ainsi, si on skippe avant la brûlure, crawlAlpha reste à 0 et la description n'apparaît jamais.
+    val crawlAlpha = remember(currentIndex) { Animatable(0f) }
     // Avancement du texte (0..1) : il dure la combustion plus le temps de lecture, donc plus que [burnProgress]
     val crawlProgress = remember(currentIndex) { Animatable(0f) }
     var mythicHidden by remember(currentIndex) { mutableStateOf(false) }
@@ -331,6 +333,9 @@ fun CardStackRevealView(
                 burnFilm = if (currentCardIsMythic) {
                     {
                         mythicBlackout = true
+                        // Le texte devient visible maintenant (et seulement maintenant) : si on a sauté la
+                        // brûlure, crawlAlpha est resté à 0 et la description n'aura jamais été affichée.
+                        crawlAlpha.snapTo(1f)
                         // Crépitement du feu pendant toute la combustion
                         vibrate(vibrator, LegendaryVibration.BURN) { }
                         // Le texte du mythe défile pendant la combustion et continue ensuite le temps de le lire
@@ -399,6 +404,14 @@ fun CardStackRevealView(
         }
         isCardRevealAnimating = false
         onAnimationStateChange(false)
+    }
+
+    // Skip global (bouton « PASSER ») : on complète skipFilm pour que playLegendaryReveal saute
+    // immédiatement la phase pellicule sans jouer burnFilm ni afficher la description mythique.
+    LaunchedEffect(isAutoSkipping) {
+        if (isAutoSkipping && currentCardIsLegendary) {
+            skipFilm.complete(Unit)
+        }
     }
 
     LaunchedEffect(isAutoSkipping, currentIndex, isCardRevealAnimating) {

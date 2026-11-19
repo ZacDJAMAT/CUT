@@ -335,6 +335,8 @@ class BattleTestViewModel(
         val frame = shown?.getOrNull(frameIndex)
         _uiState.value = base.copy(
             rooms = frame?.rooms ?: base.rooms,
+            hand = frame?.hand ?: base.hand,
+            drawnIds = frame?.drawn ?: emptySet(),
             errorText = errorText,
             isResolving = isResolving,
             combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.cue) },

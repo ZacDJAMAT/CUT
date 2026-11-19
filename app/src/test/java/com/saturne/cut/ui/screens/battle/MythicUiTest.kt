@@ -66,6 +66,24 @@ class MythicUiTest {
         assertTrue(frames[frames.indexOf(frame) - 1].rooms[0].theirSlots.filterNotNull().isEmpty())
     }
 
+    @Test fun abilityDraw_showsTheNewCardsOnlyInTheirOwnFrame() {
+        val deck = List(5) { Kit.card(20 + it, Kit.film("D$it", 1, 1)) }
+        val hand = listOf(Kit.card(0, myth("TD", MythicAbility.TOUT_D_UN_COUP)), Kit.card(1, Kit.film("Keep", 1, 1)))
+        val before = Kit.state(2, handA = hand, deckA = deck, energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val announce = frames.indexOfFirst { it.cue != null }
+        // L'annonce montre la main sans les cartes piochées (et sans la carte posée)
+        assertEquals(listOf("1"), frames[announce].hand!!.map { it.id })
+        // La pioche a sa propre image, avec les 3 cartes qui arrivent et plus de panneau
+        val draw = frames.single { it.drawn.isNotEmpty() }
+        assertNull(draw.cue)
+        assertEquals(3, draw.drawn.size)
+        assertEquals(4, draw.hand!!.size)
+        assertTrue(draw.hand!!.map { it.id }.containsAll(draw.drawn))
+        assertTrue(frames.indexOf(draw) > announce)
+    }
+
     @Test fun movedCard_slidesFromItsOriginRoom() {
         val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, Kit.film("Strong", 30, 9)))))
         val before = Kit.state(2, rooms, handA = listOf(Kit.card(0, myth("VL", MythicAbility.TRUCAGE))), energyA = 6)

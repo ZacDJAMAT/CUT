@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomUi
 
@@ -22,6 +23,9 @@ object CombatSequenceBuilder {
     /** Annonce d'une capacité (plein écran, le temps de la lire), puis ses effets sur le plateau. */
     const val ABILITY_CUE_MILLIS = 3200L
     const val ABILITY_EFFECT_MILLIS = 1600L
+    /** Pioche par capacité : un temps d'arrivée par carte, pour voir chacune entrer dans la main. */
+    const val DRAW_BASE_MILLIS = 800L
+    const val DRAW_PER_CARD_MILLIS = 450L
     const val ROOM_INTRO_MILLIS = 1200L
     const val ATTACK_MILLIS = 2000L
     const val FLOP_MILLIS = 1200L
@@ -158,7 +162,12 @@ object CombatSequenceBuilder {
         // Révélation (les flops à la pose, comme une salle interdite, se voient dès la révélation en Acte I)
         val revealEvents = resolution.filter { it is CardPlaced || (noCombat && it is CardFlopped && it.instanceId !in abilityFlops) }
         var current = apply(before, revealEvents, before)
-        if (revealEvents.isNotEmpty()) frames.add(CombatFrame(roomsUi(current, config), REVEAL_MILLIS))
+        // Cartes piochées par une capacité : la main affichée les ajoute une capacité après l'autre, au lieu de les montrer dès le début
+        val drawsCards = segment.any { it is CardDrawn && it.side == Side.A }
+        val playedIds = resolution.filterIsInstance<CardPlaced>().filter { it.side == Side.A }.mapTo(HashSet()) { it.instanceId }
+        var handCards = before.playerA.hand.filter { it.instanceId !in playedIds }
+        fun handFaces(): List<CardFaceUi>? = if (drawsCards) handCards.map(::handFace) else null
+        if (revealEvents.isNotEmpty()) frames.add(CombatFrame(roomsUi(current, config), REVEAL_MILLIS, hand = handFaces()))
 
         // Une image par capacité déclenchée, avec tout ce qu'elle provoque
         val groups = ArrayList<List<BattleEvent>>()
@@ -182,8 +191,17 @@ object CombatSequenceBuilder {
             // Image 1 : le panneau d'annonce sur le plateau d'avant ; image 2 : le plateau après, avec ses effets (seulement s'il y en a à voir)
             val announce = roomsUi(previous, config, fx = CardFx(spotlight = trigger.instanceId))
             val cue = cueOf(trigger, g, previous, rooms)
-            frames.add(CombatFrame(announce, ABILITY_CUE_MILLIS, focusRoom = trigger.roomIndex, cue = cue))
-            if (g.any(::changesBoard)) frames.add(CombatFrame(rooms, ABILITY_EFFECT_MILLIS, focusRoom = trigger.roomIndex, damage = hits.values.sum()))
+            frames.add(CombatFrame(announce, ABILITY_CUE_MILLIS, focusRoom = trigger.roomIndex, cue = cue, hand = handFaces()))
+            if (g.any(::changesBoard)) {
+                frames.add(CombatFrame(rooms, ABILITY_EFFECT_MILLIS, focusRoom = trigger.roomIndex, damage = hits.values.sum(), hand = handFaces()))
+            }
+            // Pioche : les cartes arrivent dans la main l'une après l'autre, avant de passer à la suite
+            val pool = before.playerA.deck + before.playerA.hand
+            val drawn = g.filterIsInstance<CardDrawn>().filter { it.side == Side.A }.mapNotNull { d -> pool.firstOrNull { it.instanceId == d.instanceId } }
+            if (drawn.isNotEmpty()) {
+                handCards = handCards + drawn
+                frames.add(CombatFrame(roomsUi(current, config), DRAW_BASE_MILLIS + DRAW_PER_CARD_MILLIS * drawn.size, hand = handFaces(), drawn = drawn.mapTo(HashSet()) { it.instanceId.toString() }))
+            }
         }
         if (noCombat) return frames
 

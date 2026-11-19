@@ -51,6 +51,12 @@ data class CombatFrame(
     val damage: Int = 0,
     /** Capacité mythique qui se déclenche à cet instant ; null pour un combat. */
     val cue: AbilityCueUi? = null,
+    /**
+     * Main à montrer à cet instant quand une capacité fait piocher (les cartes piochées n'y sont qu'à partir de leur image) ;
+     * null : la main de l'état affiché. [drawn] : cartes qui viennent d'être piochées, elles arrivent en animation.
+     */
+    val hand: List<CardFaceUi>? = null,
+    val drawn: Set<String> = emptySet(),
 )
 
 /** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
@@ -125,6 +131,8 @@ data class BattleTestUiState(
     val energyTotal: Int = 0,
     val rooms: List<RoomUi> = emptyList(),
     val hand: List<CardFaceUi> = emptyList(),
+    /** Cartes de [hand] qui viennent d'être piochées par une capacité : elles arrivent en animation. */
+    val drawnIds: Set<String> = emptySet(),
     val selectedCardId: String? = null,
     /** Titre de la carte sélectionnée (consigne « Touchez une salle pour poser … »). */
     val selectedTitle: String? = null,

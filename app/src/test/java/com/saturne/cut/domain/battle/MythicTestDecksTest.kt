@@ -4,6 +4,7 @@ import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.RandomAi
 import com.saturne.cut.domain.battle.ai.SmartAi
 import com.saturne.cut.domain.battle.engine.ListSink
+import com.saturne.cut.domain.battle.fixtures.CardVisuals
 import com.saturne.cut.domain.battle.fixtures.MythicTestDecks
 import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
 import com.saturne.cut.domain.battle.model.FilmDef
@@ -39,6 +40,12 @@ class MythicTestDecksTest {
     @Test fun everyMythicHasItsMythAndYear() {
         for (f in MythicTestDecks.all.flatMap { it.cards }.filterIsInstance<FilmDef>()) {
             assertTrue(f.name, !f.mythicTitle.isNullOrBlank() && !f.mythicDescription.isNullOrBlank() && f.releaseYear != null)
+        }
+    }
+
+    @Test fun everyMythicHasAPoster() {
+        for (f in MythicTestDecks.all.flatMap { it.cards }.filterIsInstance<FilmDef>()) {
+            assertTrue(f.name, CardVisuals.find(f.id)?.imagePath?.isNotBlank() == true)
         }
     }
 

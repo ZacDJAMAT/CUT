@@ -259,6 +259,18 @@ fun BattleCard(
         if (motion && arriving) entry.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessLow))
     }
     val slideDp = ENTRY_SLIDE_DP_PER_ROOM
+    // Stats touchées par un effet : l'ancienne valeur reste affichée jusqu'à l'arrivée de l'onde ou de la vague, puis la nouvelle apparaît
+    val hasPendingStats = motion && (card.atkBefore != null || card.pvBefore != null)
+    val statsKey = listOf(card.atk, card.pv, card.atkBefore, card.pvBefore, card.statsDelayMillis)
+    val statsLanded = remember(statsKey) { mutableStateOf(!hasPendingStats) }
+    LaunchedEffect(statsKey) {
+        if (hasPendingStats) {
+            delay(card.statsDelayMillis.toLong())
+            statsLanded.value = true
+        }
+    }
+    val shownAtk = if (statsLanded.value) card.atk else card.atkBefore ?: card.atk
+    val shownPv = if (statsLanded.value) card.pv else card.pvBefore ?: card.pv
     // Mythique en vie (main ou plateau, jamais cachée) : aura rouge permanente, flammes et braises
     val aura = card.rarity == CardRarity.MYTHIC && card.status == CardStatus.ALIVE && !card.hidden && size != CardSize.DETAIL
     val auraTime = rememberMythicTime(aura, motion)
@@ -399,7 +411,7 @@ fun BattleCard(
                 HitFlash(card.hitAmount, motion)
                 HitNumber(card.hitAmount, motion, m.stampSp)
             }
-            if (card.boostAtk != 0 || card.boostPv != 0) BoostNumbers(card.boostAtk, card.boostPv, motion, m.stampSp)
+            if (card.boostAtk != 0 || card.boostPv != 0) BoostNumbers(card.boostAtk, card.boostPv, card.boostDelayMillis, motion, m.stampSp)
 
             // Voile sombre subtil opaque si non jouable (sans découpe ni texte parasite)
             if (tooExpensive) {
@@ -487,9 +499,9 @@ fun BattleCard(
             } else if (card.showsAtk) {
                 StatBadge(
                     kind = StatKind.ATK,
-                    value = card.atk,
+                    value = shownAtk,
                     plus = card.isPerson,
-                    textColor = if (card.isPerson) personStatColor(card.personBonus, card.atk) else statTextColor(card.atk, card.atkBase),
+                    textColor = if (card.isPerson) personStatColor(card.personBonus, shownAtk) else statTextColor(shownAtk, card.atkBase),
                     size = m.atkBadge,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
@@ -502,9 +514,9 @@ fun BattleCard(
             if (card.showsPv && !flop && !card.hidden) {
                 StatBadge(
                     kind = StatKind.PV,
-                    value = card.pv,
+                    value = shownPv,
                     size = m.pvBadge,
-                    textColor = statTextColor(card.pv, card.pvBase),
+                    textColor = statTextColor(shownPv, card.pvBase),
                     modifier = Modifier
                         .align(if (size == CardSize.BOARD) Alignment.TopStart else Alignment.TopCenter)
                         .offset(x = if (size == CardSize.BOARD) -m.popoutOffset else 0.dp, y = -m.popoutOffset * 1.5f)
@@ -638,9 +650,14 @@ private fun SpotlightHalo(motion: Boolean, corner: Dp, border: Dp) {
 
 /** Bonus donnés par une capacité : pastilles « +n ATK » / « +n PV » qui jaillissent puis montent en s'effaçant. */
 @Composable
-private fun BoxScope.BoostNumbers(atk: Int, pv: Int, motion: Boolean, sp: Float) {
+private fun BoxScope.BoostNumbers(atk: Int, pv: Int, delayMillis: Int, motion: Boolean, sp: Float) {
     val rise = remember(atk, pv) { Animatable(if (motion) 0f else 1f) }
-    LaunchedEffect(atk, pv) { if (motion) rise.animateTo(1f, tween(BOOST_RISE_MILLIS, easing = LinearEasing)) }
+    LaunchedEffect(atk, pv) {
+        if (motion) {
+            if (delayMillis > 0) delay(delayMillis.toLong())
+            rise.animateTo(1f, tween(BOOST_RISE_MILLIS, easing = LinearEasing))
+        }
+    }
     Column(
         Modifier.align(Alignment.Center).graphicsLayer {
             val t = rise.value
@@ -652,25 +669,18 @@ private fun BoxScope.BoostNumbers(atk: Int, pv: Int, motion: Boolean, sp: Float)
         },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        if (atk != 0) BoostPill("${signed(atk)} ATK", sp)
-        if (pv != 0) BoostPill("${signed(pv)} PV", sp)
+        // Mêmes octogones que les stats de la carte (orange ATK, vert PV) : on lit un gain de stat, pas des dégâts
+        if (atk != 0) BoostBadge(StatKind.ATK, atk, sp)
+        if (pv != 0) BoostBadge(StatKind.PV, pv, sp)
     }
 }
 
 private const val BOOST_RISE_MILLIS = 1100
 
-private fun signed(n: Int) = if (n > 0) "+$n" else "−${-n}"
-
+/** Bonus ou malus d'une stat : le [StatBadge] de la carte, « +3 » (chiffre blanc) ou « -3 » (chiffre rouge clair). */
 @Composable
-private fun BoostPill(text: String, sp: Float) {
-    Text(
-        text, color = Color.White, fontSize = (sp * 0.85f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
-        modifier = Modifier
-            .shadow(3.dp, RoundedCornerShape(50))
-            .background(Brush.horizontalGradient(listOf(BattleColors.MythicDeep, BattleColors.Mythic)), RoundedCornerShape(50))
-            .border(1.dp, BattleColors.MythicPale, RoundedCornerShape(50))
-            .padding(horizontal = 5.dp, vertical = 1.dp),
-    )
+private fun BoostBadge(kind: StatKind, amount: Int, sp: Float) {
+    StatBadge(kind, amount, size = (sp * 2.2f).dp, plus = amount > 0, textColor = if (amount > 0) Color.White else Color(0xFFFF8A80))
 }
 
 // --- Aperçus ------------------------------------------------------------------------------------

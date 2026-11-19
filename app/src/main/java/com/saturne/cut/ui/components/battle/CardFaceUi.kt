@@ -51,6 +51,15 @@ data class CardFaceUi(
     /** Bonus gagnés à l'instant par une capacité mythique (rejeu du tour uniquement) : chiffres flottants « +n ATK » / « +n PV ». 0 = rien. */
     val boostAtk: Int = 0,
     val boostPv: Int = 0,
+    /** Délai (ms) avant que ces bonus jaillissent : une vague qui traverse le plateau les fait apparaître carte après carte. */
+    val boostDelayMillis: Int = 0,
+    /**
+     * Stats avant la capacité ou l'attaque qui vient de les changer (rejeu du tour uniquement) : la carte les garde affichées pendant
+     * [statsDelayMillis], puis passe à [atk] et [pv] à l'instant où l'effet la touche. Null : la stat n'a pas bougé.
+     */
+    val atkBefore: Int? = null,
+    val pvBefore: Int? = null,
+    val statsDelayMillis: Int = 0,
     /** Carte dont la capacité mythique s'active à cet instant (rejeu du tour uniquement) : halo rouge qui pulse. */
     val spotlight: Boolean = false,
     /** Jeton qui vient d'être créé par une capacité (rejeu du tour uniquement) : il surgit avec un anneau rouge. */

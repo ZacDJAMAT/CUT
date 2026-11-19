@@ -91,6 +91,10 @@ import kotlin.time.Duration.Companion.milliseconds
 enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM, HIDDEN }
 
 /** Modèle d'affichage d'une salle. Les 4 sièges de chaque camp sont `null` si vides. */
+/** Totaux ATK et PV d'une salle avant l'effet qui vient de les changer, et délai (ms) avant que la stèle affiche les nouveaux. */
+@Immutable
+data class RoomTotalsBefore(val myPv: Int, val myAtk: Int, val theirPv: Int, val theirAtk: Int, val delayMillis: Int)
+
 @Immutable
 data class RoomUi(
     val index: Int,
@@ -114,6 +118,8 @@ data class RoomUi(
     val synergyHints: List<HandBonusUi> = emptyList(),
     /** Porte fermée (Psychose adverse) : vous ne pouvez plus poser de carte dans cette salle. */
     val locked: Boolean = false,
+    /** Totaux d'avant un effet (rejeu du tour uniquement) : la stèle les garde jusqu'à l'arrivée de l'onde ou de la vague. Null : rien n'a bougé. */
+    val totalsBefore: RoomTotalsBefore? = null,
 ) {
     val lead: RoomLead get() = roomLead(myPv, theirPv)
     val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= SEATS_PER_SIDE
@@ -338,6 +344,20 @@ private fun CentralRoomStela(
     modifier: Modifier = Modifier,
 ) {
     val shape = remember { CutCornerShape(topStart = 14.dp, topEnd = 14.dp, bottomStart = 10.dp, bottomEnd = 10.dp) }
+    // Totaux touchés par un effet : les anciens restent affichés jusqu'à l'arrivée de l'onde ou de la vague, comme les cartes
+    val before = room.totalsBefore
+    val totalsKey = listOf(room.myPv, room.myAtk, room.theirPv, room.theirAtk, before)
+    val animated = rememberMotionEnabled()
+    val totalsLanded = remember(totalsKey) { mutableStateOf(before == null || !animated) }
+    LaunchedEffect(totalsKey) {
+        if (before != null && animated) {
+            delay(before.delayMillis.toLong())
+            totalsLanded.value = true
+        }
+    }
+    val shown = if (totalsLanded.value || before == null) room else room.copy(
+        myPv = before.myPv, myAtk = before.myAtk, theirPv = before.theirPv, theirAtk = before.theirAtk,
+    )
     // Appui : la stèle se réduit de 2 % tant que le doigt est dessus, pour un retour tactile et visuel
     val motion = rememberMotionEnabled()
     val interaction = remember { MutableInteractionSource() }
@@ -453,10 +473,10 @@ private fun CentralRoomStela(
 
         // Médaillon de score supérieur (Adversaire) incrusté au sommet de la stèle
         StelaScoreBadge(
-            pv = room.theirPv,
-            atk = room.theirAtk,
+            pv = shown.theirPv,
+            atk = shown.theirAtk,
             isMine = false,
-            isWinner = room.revealed && room.lead == RoomLead.THEIRS,
+            isWinner = room.revealed && shown.lead == RoomLead.THEIRS,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
@@ -465,10 +485,10 @@ private fun CentralRoomStela(
 
         // Médaillon de score inférieur (Joueur) incrusté à la base de la stèle
         StelaScoreBadge(
-            pv = room.myPv,
-            atk = room.myAtk,
+            pv = shown.myPv,
+            atk = shown.myAtk,
             isMine = true,
-            isWinner = room.revealed && room.lead == RoomLead.MINE,
+            isWinner = room.revealed && shown.lead == RoomLead.MINE,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()

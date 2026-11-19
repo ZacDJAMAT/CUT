@@ -1,5 +1,8 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.ui.components.battle.IMPACT_DELAY_MILLIS
+import com.saturne.cut.ui.components.battle.RoomTotalsBefore
+
 import com.saturne.cut.domain.battle.engine.AuraCalculator
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.CampContext
@@ -130,6 +133,8 @@ internal data class CardBoost(val atk: Int, val pv: Int)
  */
 internal class CardFx(
     val boosts: Map<Int, CardBoost> = emptyMap(),
+    /** Délai (ms) avant que le bonus d'une carte jaillisse (vague qui la traverse) ; absent : tout de suite. */
+    val boostDelays: Map<Int, Int> = emptyMap(),
     val spotlight: Int? = null,
     val spawned: Set<Int> = emptySet(),
     val moved: Map<Int, Int> = emptyMap(),
@@ -198,6 +203,10 @@ private fun roomUi(
         handBonuses = if (room.revealed) handBonuses(room.effect, hand, config) else emptyList(),
         synergyHints = synergyHints(room, turn, config, pending, hand),
         locked = locked,
+        totalsBefore = if (mine.delayMillis == 0 && theirs.delayMillis == 0) null else RoomTotalsBefore(
+            myPv = mine.pvBefore, myAtk = mine.atkBefore, theirPv = theirs.pvBefore, theirAtk = theirs.atkBefore,
+            delayMillis = maxOf(mine.delayMillis, theirs.delayMillis),
+        ),
     )
 }
 
@@ -236,7 +245,8 @@ private fun handBonuses(effect: RoomEffect, hand: List<CardInstance>, config: Ba
         }
     }
 
-private class SideView(val faces: List<CardFaceUi>, val atk: Int, val pv: Int)
+/** [atkBefore] et [pvBefore] : totaux d'avant l'effet en cours ; [delayMillis] : instant où il touche ce camp (0 : aucun effet sur les stats). */
+private class SideView(val faces: List<CardFaceUi>, val atk: Int, val pv: Int, val atkBefore: Int = atk, val pvBefore: Int = pv, val delayMillis: Int = 0)
 
 /** Film factice sans lien de casting, pour le multiplicateur de base quand aucun film vivant n'est présent. */
 private val noFilm = FilmDef("", "", CardRarity.COMMON, 0, CardKind.MOVIE, 0, 0)
@@ -255,6 +265,9 @@ private fun sideView(
     val livingFilms = seats.mapNotNull { s -> (s.card.def as? FilmDef)?.takeIf { !s.flopped } }
     var totalAtk = 0
     var totalPv = 0
+    var totalAtkBefore = 0
+    var totalPvBefore = 0
+    var statsDelay = 0
     val faces = seats.mapIndexed { i, s ->
         val def = s.card.def
         val status = when {
@@ -276,12 +289,30 @@ private fun sideView(
                 val remaining = if (s.flopped) 0 else (pv[i] - s.damage).coerceAtLeast(0)
                 totalAtk += atk[i]
                 totalPv += remaining
+                val id = s.card.instanceId
+                val hit = hits[id] ?: 0
+                val boost = fx.boosts[id]
+                // Stats d'avant l'effet : la carte les montre jusqu'à l'arrivée de l'onde (dégâts) ou de la vague (bonus)
+                val pvBefore = when {
+                    hit > 0 && !s.flopped -> (pv[i] - (s.damage - hit)).coerceAtLeast(0)
+                    boost != null && boost.pv != 0 -> (remaining - boost.pv).coerceAtLeast(0)
+                    else -> null
+                }
+                val atkBefore = boost?.atk?.takeIf { it != 0 }?.let { atk[i] - it }
+                val statsDelayMillis = if (hit > 0) IMPACT_DELAY_MILLIS.toInt() else fx.boostDelays[id] ?: 0
+                totalAtkBefore += atkBefore ?: atk[i]
+                totalPvBefore += pvBefore ?: remaining
+                if (atkBefore != null || pvBefore != null) statsDelay = maxOf(statsDelay, statsDelayMillis)
                 CardFaceUi(
                     id = s.card.instanceId.toString(), title = displayName(def), posterPath = CardVisuals.find(def.id)?.imagePath,
                     cost = def.cost, kind = def.kind, rarity = def.rarity,
                     atk = atk[i], pv = remaining, pvMax = if (s.flopped) def.pv else pv[i], status = status,
                     hitAmount = hits[s.card.instanceId] ?: 0,
                     boostAtk = fx.boosts[s.card.instanceId]?.atk ?: 0, boostPv = fx.boosts[s.card.instanceId]?.pv ?: 0,
+                    boostDelayMillis = fx.boostDelays[id] ?: 0,
+                    atkBefore = atkBefore,
+                    pvBefore = pvBefore,
+                    statsDelayMillis = statsDelayMillis,
                     spotlight = s.card.instanceId == fx.spotlight,
                     spawned = s.card.instanceId in fx.spawned, movedFrom = fx.moved[s.card.instanceId] ?: 0,
                     igniting = s.card.instanceId in fx.ignited,
@@ -291,7 +322,7 @@ private fun sideView(
             }
         }
     }
-    return SideView(faces, totalAtk, totalPv)
+    return SideView(faces, totalAtk, totalPv, totalAtkBefore, totalPvBefore, statsDelay)
 }
 
 /** Face d'une carte adverse cachée : seul le coût est connu. */

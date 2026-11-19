@@ -65,6 +65,7 @@ import com.saturne.cut.ui.components.battle.ClapBurstOverlay
 import com.saturne.cut.ui.components.battle.IgniteBlastOverlay
 import com.saturne.cut.ui.components.battle.IgniteBlastState
 import com.saturne.cut.ui.components.battle.LocalIgniteBlast
+import com.saturne.cut.ui.components.battle.PandoraWaveOverlay
 import com.saturne.cut.ui.components.battle.SummerHeatOverlay
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.ui.components.battle.heatRefraction
@@ -288,7 +289,13 @@ fun BattleContent(
 
         IgniteBlastOverlay(blastState, Modifier.fillMaxSize())
         // Animation sur mesure de la capacité dont on voit les effets (Sortie estivale : vague de chaleur)
-        combat?.scene?.takeIf { it.ability == MythicAbility.SORTIE_ESTIVALE }?.let { SummerHeatOverlay(fromTop = it.mine, key = combat.index, modifier = Modifier.fillMaxSize()) }
+        combat?.scene?.let { scene ->
+            when (scene.ability) {
+                MythicAbility.SORTIE_ESTIVALE -> SummerHeatOverlay(fromTop = scene.mine, key = combat.index, modifier = Modifier.fillMaxSize())
+                MythicAbility.VAGUE_3D -> PandoraWaveOverlay(lower = scene.mine, key = combat.index, modifier = Modifier.fillMaxSize())
+                else -> Unit
+            }
+        }
 
         if (end != null && state.endGameVisible) {
             if (introDone) {

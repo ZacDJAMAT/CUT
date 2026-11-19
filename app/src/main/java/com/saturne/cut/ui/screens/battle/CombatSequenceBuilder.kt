@@ -6,6 +6,7 @@ import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomUi
+import com.saturne.cut.ui.components.battle.pandoraArrivalMillis
 
 /**
  * Prépare le déroulé visuel d'un tour : le moteur résout tout d'un coup (les deux attaques d'une salle sont calculées
@@ -114,8 +115,20 @@ object CombatSequenceBuilder {
     }
 
     /** Animation sur mesure de la capacité [trigger], si elle en a une et qu'il y a quelque chose à montrer ([hasEffects]). */
-    private fun sceneOf(trigger: AbilityTriggered, hasEffects: Boolean): AbilityScene? =
-        if (hasEffects && trigger.ability == MythicAbility.SORTIE_ESTIVALE) AbilityScene(trigger.ability, trigger.side == Side.A) else null
+    private fun sceneOf(trigger: AbilityTriggered, hasHits: Boolean, hasBoosts: Boolean): AbilityScene? {
+        val hasScene = when (trigger.ability) {
+            MythicAbility.SORTIE_ESTIVALE -> hasHits
+            MythicAbility.VAGUE_3D -> hasBoosts
+            else -> false
+        }
+        return if (hasScene) AbilityScene(trigger.ability, trigger.side == Side.A) else null
+    }
+
+    /** Vague 3D : le bonus de chaque carte jaillit quand la vague (de gauche à droite) atteint sa salle. */
+    private fun waveDelays(boosts: Map<Int, CardBoost>, state: BattleState): Map<Int, Int> = boosts.keys.associateWith { id ->
+        val room = state.rooms.firstOrNull { r -> Side.entries.any { s -> r.seats(s).any { it.card.instanceId == id } } }
+        if (room == null) 0 else pandoraArrivalMillis((room.index + 0.5f) / state.rooms.size)
+    }
 
     private fun signed(n: Int) = if (n > 0) "+$n" else "−${-n}"
 
@@ -205,8 +218,10 @@ object CombatSequenceBuilder {
             val hits = HashMap<Int, Int>()
             g.filterIsInstance<DamageDealt>().forEach { if (it.amount > 0) hits[it.targetInstanceId] = (hits[it.targetInstanceId] ?: 0) + it.amount }
             val boosts = boostsOf(previous, current, g)
+            val scene = sceneOf(trigger, hasHits = hits.isNotEmpty(), hasBoosts = boosts.isNotEmpty())
             val fx = CardFx(
-                boosts = boosts, spotlight = trigger.instanceId,
+                boosts = boosts, boostDelays = if (scene?.ability == MythicAbility.VAGUE_3D) waveDelays(boosts, current) else emptyMap(),
+                spotlight = trigger.instanceId,
                 spawned = g.filterIsInstance<TokenCreated>().mapTo(HashSet()) { it.card.instanceId },
                 moved = g.filterIsInstance<CardMoved>().associate { it.instanceId to it.fromRoom - it.toRoom },
             )
@@ -216,7 +231,6 @@ object CombatSequenceBuilder {
             val cue = cueOf(trigger, g, previous, rooms)
             frames.add(CombatFrame(announce, ABILITY_CUE_MILLIS, focusRoom = trigger.roomIndex, cue = cue, hand = handFaces()))
             if (g.any(::changesBoard)) {
-                val scene = sceneOf(trigger, hits.isNotEmpty())
                 frames.add(
                     CombatFrame(
                         rooms, if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS, focusRoom = trigger.roomIndex,

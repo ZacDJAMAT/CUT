@@ -122,6 +122,44 @@ class MythicUiTest {
         assertEquals(1, frames.count { it.scene != null })
     }
 
+    @Test fun vague3d_carriesItsSceneAndBoostsPopOnceTheWaveReachesEachRoom() {
+        val rooms = listOf(
+            Kit.room(0, a = listOf(seatAt(1, Kit.film("Left", 2, 5)))),
+            Kit.room(1, a = listOf(seatAt(2, Kit.film("Right", 2, 5)))),
+        )
+        val before = Kit.state(3, rooms, handA = listOf(Kit.card(0, myth("V3", MythicAbility.VAGUE_3D))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val effects = frames[frames.indexOfFirst { it.cue != null } + 1]
+        assertEquals(AbilityScene(MythicAbility.VAGUE_3D, mine = true), effects.scene)
+        assertEquals(CombatSequenceBuilder.ABILITY_SCENE_MILLIS, effects.holdMillis)
+        val delays = effects.rooms.flatMap { it.mySlots }.filterNotNull().filter { it.boostAtk > 0 }.map { it.boostDelayMillis }
+        // La vague va de la gauche vers la droite : la salle 0 est touchée avant la salle 1
+        assertTrue(delays.size >= 2)
+        assertEquals(delays.sorted(), delays)
+        assertTrue(delays.first() < delays.last())
+        // Chaque carte montre son ATK d'avant jusqu'à l'arrivée de la vague, et la stèle de sa salle aussi
+        val boosted = effects.rooms[0].mySlots.filterNotNull().filter { it.boostAtk > 0 }
+        val left = boosted.first { it.title == "Left" }
+        assertEquals(left.atk - 3, left.atkBefore)
+        assertEquals(left.boostDelayMillis, left.statsDelayMillis)
+        val totals = effects.rooms[0].totalsBefore!!
+        assertEquals(effects.rooms[0].myAtk - 3 * boosted.size, totals.myAtk)
+        assertEquals(left.statsDelayMillis, totals.delayMillis)
+    }
+
+    @Test fun sortieEstivale_cardsAndRoomTotalsKeepTheirOldPvUntilTheWaveHits() {
+        val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, Kit.film("Target", 1, 30)))))
+        val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("DM", MythicAbility.SORTIE_ESTIVALE))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val effects = frames[frames.indexOfFirst { it.cue != null } + 1]
+        val target = effects.rooms[0].theirSlots.filterNotNull().single()
+        assertTrue(target.hitAmount > 0)
+        assertEquals(target.pv + target.hitAmount, target.pvBefore)
+        assertEquals(effects.rooms[0].theirPv + target.hitAmount, effects.rooms[0].totalsBefore!!.theirPv)
+    }
+
     @Test fun actOne_alsoShowsAbilityFrames() {
         val before = Kit.state(2, handA = listOf(Kit.card(0, myth("RJ", MythicAbility.RECETTE_DU_JOUR))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 1))

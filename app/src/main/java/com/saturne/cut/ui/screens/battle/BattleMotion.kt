@@ -112,11 +112,17 @@ internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: Hap
     val shake = remember { ImpactShake(Animatable(1f)) }
     val attacking = combat != null && (combat.attack != RoomAttack.NONE || combat.scene != null) && combat.damage > 0
     val igniting = combat?.ignite == true
-    val slamming = combat?.scene?.ability == MythicAbility.PORTE_FERMEE
+    // Porte fermée : le cadenas claque ; Jeu mortel : la carte éclate. Dans les deux cas, un choc net à l'instant voulu
+    val slamAt = when (combat?.scene?.ability) {
+        MythicAbility.PORTE_FERMEE -> CHAIN_SLAM_MILLIS
+        MythicAbility.JEU_MORTEL -> combat.scene.shootMs.toLong()
+        else -> null
+    }
+    val slamming = slamAt != null
     LaunchedEffect(combat?.index, attacking, igniting, slamming, motion) {
         if (slamming && motion) {
             // Porte fermée : le cadenas claque, l'écran tressaute et le téléphone vibre
-            delay(CHAIN_SLAM_MILLIS)
+            delay(slamAt)
             shake.amplitudeDp = SLAM_SHAKE_DP
             shake.durationMs = IMPACT_SHAKE_MS
             shake.decay = IMPACT_DECAY

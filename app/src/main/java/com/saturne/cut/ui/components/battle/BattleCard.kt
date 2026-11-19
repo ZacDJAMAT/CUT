@@ -240,7 +240,15 @@ fun BattleCard(
     val height = width * (size.heightDp / size.widthDp)
     val shape = remember(m.corner) { RoundedCornerShape(m.corner) }
     val palette = remember(card.rarity) { card.rarity.toPalette() }
-    val flop = card.status == CardStatus.FLOP
+    // Jeu mortel : la carte éclate au tir du laser puis reparaît en flop classique (tampon compris), sans attendre l'image suivante
+    var shattered by remember(card.eliminatedAtMs) { mutableStateOf(false) }
+    LaunchedEffect(card.eliminatedAtMs, motion) {
+        if (card.eliminatedAtMs > 0 && motion) {
+            delay((card.eliminatedAtMs + SHATTER_DONE_MS).toLong())
+            shattered = true
+        }
+    }
+    val flop = card.status == CardStatus.FLOP || shattered || (card.eliminatedAtMs > 0 && !motion)
     val pending = card.status == CardStatus.PENDING
     val tooExpensive = energyAvailable != null && size != CardSize.BOARD && card.costsMoreThan(energyAvailable)
     val description = remember(card, tooExpensive) {
@@ -412,6 +420,7 @@ fun BattleCard(
                 HitNumber(card.hitAmount, motion, m.stampSp)
             }
             if (card.frozen) FrostOverlay(motion, m.corner, card.id.hashCode())
+            if (card.eliminatedAtMs > 0 && motion) EliminationOverlay(card.eliminatedAtMs, card.id.hashCode(), Modifier.matchParentSize())
             if (card.boostAtk != 0 || card.boostPv != 0) BoostNumbers(card.boostAtk, card.boostPv, card.boostDelayMillis, motion, m.stampSp)
 
             // Voile sombre subtil opaque si non jouable (sans découpe ni texte parasite)
@@ -638,6 +647,16 @@ private fun FrostOverlay(motion: Boolean, corner: Dp, seed: Int) {
         }
     }
     FrostShield({ elapsed.value }, corner, seed)
+}
+
+/** Jeu mortel : la carte éclate en pixels au tir du laser ([EliminationShatter]), à l'instant [shootMs] de la scène. */
+@Composable
+private fun EliminationOverlay(shootMs: Int, seed: Int, modifier: Modifier) {
+    val elapsed = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        elapsed.animateTo(deadlyTotalMs(shootMs).toFloat(), tween(deadlyTotalMs(shootMs), easing = LinearEasing))
+    }
+    EliminationShatter({ elapsed.value }, shootMs, seed, modifier)
 }
 
 /** Capacité mythique qui s'active sur cette carte : double cadre rouge qui pulse, pour que l'œil sache où regarder. */

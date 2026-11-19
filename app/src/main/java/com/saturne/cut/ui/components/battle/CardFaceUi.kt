@@ -56,6 +56,11 @@ data class CardFaceUi(
     /** Temps figé (rejeu du tour uniquement) : la carte se couvre d'un verre vert et d'une pause quand l'onde de gel l'atteint. */
     val frozen: Boolean = false,
     /**
+     * Jeu mortel (rejeu du tour uniquement) : instant (ms depuis le début de la scène) où le laser tire sur la carte et où elle éclate en pixels ;
+     * 0 = pas visée. Elle n'est marquée flop qu'à l'image suivante.
+     */
+    val eliminatedAtMs: Int = 0,
+    /**
      * Stats avant la capacité ou l'attaque qui vient de les changer (rejeu du tour uniquement) : la carte les garde affichées pendant
      * [statsDelayMillis], puis passe à [atk] et [pv] à l'instant où l'effet la touche. Null : la stat n'a pas bougé.
      */

@@ -42,15 +42,30 @@ class MythicUiTest {
         assertTrue(cue.card.spotlight)
         assertEquals(listOf("FLOP"), cue.chips.map { it.text })
         assertEquals(0, captioned.single().focusRoom)
-        // L'annonce montre le plateau d'avant ; le flop n'arrive qu'à l'image d'effets qui la suit
+        // L'annonce montre le plateau d'avant ; la scène de Jeu mortel montre la carte visée encore debout (éliminée à l'écran) ; le flop vient ensuite
         val announce = frames.indexOf(captioned.single())
         assertNotEquals(CardStatus.FLOP, captioned.single().rooms[0].theirSlots[1]!!.status)
-        assertNull(frames[announce + 1].cue)
-        assertEquals(CardStatus.FLOP, frames[announce + 1].rooms[0].theirSlots[1]!!.status)
+        val scene = frames[announce + 1]
+        assertNull(scene.cue)
+        assertEquals(MythicAbility.JEU_MORTEL, scene.scene!!.ability)
+        assertEquals(0, scene.scene!!.room)
+        // Le laser visite les deux cartes adverses, la victime en dernier ; la scène dure jusqu'à la fin de l'animation
+        val plan = scene.rooms[0].deadly!!
+        assertEquals(listOf(0, 1), plan.stops.sorted().let { listOf(it.first(), it.last()) })
+        assertEquals(1, plan.stops.last())
+        assertEquals(2, plan.stops.size)
+        assertEquals(plan.shootMs, scene.scene!!.shootMs)
+        assertEquals(plan.totalMs.toLong(), scene.holdMillis)
+        assertNotEquals(CardStatus.FLOP, scene.rooms[0].theirSlots[1]!!.status)
+        assertEquals(plan.shootMs, scene.rooms[0].theirSlots[1]!!.eliminatedAtMs)
+        assertEquals(0, scene.rooms[0].theirSlots[0]!!.eliminatedAtMs)
+        assertEquals(CardStatus.FLOP, frames[announce + 2].rooms[0].theirSlots[1]!!.status)
+        assertEquals(0, frames[announce + 2].rooms[0].theirSlots[1]!!.eliminatedAtMs)
+        assertNull(frames[announce + 2].rooms[0].deadly)
         // La carte passe une seule fois de vivante à flop dans le déroulé : avec la capacité, pas une seconde fois dans la salle
         val statuses = frames.map { it.rooms[0].theirSlots[1]?.status }
         assertEquals(1, statuses.zipWithNext().count { (a, b) -> a != CardStatus.FLOP && b == CardStatus.FLOP })
-        assertEquals(announce + 1, statuses.indexOfFirst { it == CardStatus.FLOP })
+        assertEquals(announce + 2, statuses.indexOfFirst { it == CardStatus.FLOP })
     }
 
     @Test fun infiltration_showsTheNavetsOnTheOpponentSide() {

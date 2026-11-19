@@ -141,6 +141,8 @@ internal class CardFx(
     val ignited: Set<Int> = emptySet(),
     /** Cartes de la salle figée par Temps figé. */
     val frozen: Set<Int> = emptySet(),
+    /** Carte éliminée par Jeu mortel (id vers instant du tir, ms) : brisée par l'animation, pas encore marquée flop. */
+    val eliminated: Map<Int, Int> = emptyMap(),
 ) {
     companion object { val NONE = CardFx() }
 }
@@ -327,7 +329,10 @@ private fun sideView(
         }
     }
     // Temps figé : toutes les cartes de la salle concernée, quel que soit leur type
-    val marked = if (fx.frozen.isEmpty()) faces else faces.map { if (it.id.toIntOrNull() in fx.frozen) it.copy(frozen = true) else it }
+    val marked = if (fx.frozen.isEmpty() && fx.eliminated.isEmpty()) faces else faces.map {
+        val id = it.id.toIntOrNull()
+        if (id in fx.frozen) it.copy(frozen = true) else fx.eliminated[id]?.let { shoot -> it.copy(eliminatedAtMs = shoot) } ?: it
+    }
     return SideView(marked, totalAtk, totalPv, totalAtkBefore, totalPvBefore, statsDelay)
 }
 

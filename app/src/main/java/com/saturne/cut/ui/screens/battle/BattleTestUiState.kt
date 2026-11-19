@@ -44,7 +44,7 @@ data class AbilityCueUi(
  * [room] et [roomCount] : la salle concernée et le nombre de salles, pour les animations qui se jouent sur une salle précise (Temps figé).
  */
 @Immutable
-data class AbilityScene(val ability: MythicAbility, val mine: Boolean, val room: Int = 0, val roomCount: Int = 3)
+data class AbilityScene(val ability: MythicAbility, val mine: Boolean, val room: Int = 0, val roomCount: Int = 3, val shootMs: Int = 0)
 
 /**
  * Image fixe du déroulé d'un tour : le plateau tel qu'il est à cet instant. [focusRoom] : la salle en train de se battre

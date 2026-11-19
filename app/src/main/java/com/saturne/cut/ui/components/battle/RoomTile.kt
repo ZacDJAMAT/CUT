@@ -50,6 +50,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
@@ -121,6 +123,8 @@ data class RoomUi(
     val chainsClosing: Boolean = false,
     /** Totaux d'avant un effet (rejeu du tour uniquement) : la stèle les garde jusqu'à l'arrivée de l'onde ou de la vague. Null : rien n'a bougé. */
     val totalsBefore: RoomTotalsBefore? = null,
+    /** Jeu mortel (rejeu du tour uniquement) : parcours du point laser sur les cartes adverses de cette salle, ou null. */
+    val deadly: DeadlyPlan? = null,
 ) {
     val lead: RoomLead get() = roomLead(myPv, theirPv)
     val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= SEATS_PER_SIDE
@@ -166,6 +170,7 @@ fun RoomTile(
     onCardUndo: (String) -> Unit = {},
 ) {
     val motion = rememberMotionEnabled()
+    val stelaReport = LocalStelaReport.current
     // Salle en cours : léger zoom, qui se fond en douceur d'une salle à la suivante
     val zoom by animateFloatAsState(if (focus == RoomFocus.ACTIVE) ACTIVE_ROOM_ZOOM else 1f, tween(if (motion) 250 else 0), label = "zoom")
     val frame by animateFloatAsState(
@@ -278,6 +283,7 @@ fun RoomTile(
                 showSlots = false,
                 mirrored = true,
                 onCardClick = onCardClick,
+                modifier = gridMeasure(stelaReport, room.deadly?.mySide == false),
             )
 
             // 2. Totem Central 3D de la Salle avec scores incrustés au sommet et à la base
@@ -294,7 +300,8 @@ fun RoomTile(
                     .padding(vertical = fit.stelaGapDp.dp)
                     .fillMaxWidth()
                     .height(fit.stelaHeightDp.dp)
-                    .padding(vertical = 4.dp),
+                    .padding(vertical = 4.dp)
+                    .then(stelaReport?.let { report -> Modifier.onGloballyPositioned { report(room.index, it.boundsInRoot()) } } ?: Modifier),
             )
 
             // 3. Grille 2×2 des cartes du joueur (Bas)
@@ -304,11 +311,14 @@ fun RoomTile(
                 showSlots = hover == DragHover.VALID,
                 onCardClick = onCardClick,
                 onCardUndo = onCardUndo,
+                modifier = gridMeasure(stelaReport, room.deadly?.mySide == true),
             )
         }
 
         // Salle fermée : deux chaînes croisées et un cadenas au centre, les cartes restent visibles dessous
         if (room.chained) RoomChains(room.chainsClosing, Modifier.matchParentSize().zIndex(2f))
+        // Jeu mortel : symboles du générique et point laser, dessinés ici pour tomber exactement sur les cartes de la salle
+        room.deadly?.let { DeadlyLaser(it, slotW, slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp), SlotGap, Modifier.matchParentSize().zIndex(3f)) }
         if (focus == RoomFocus.ACTIVE) ShockwaveOverlay(attack, Modifier.matchParentSize().zIndex(2f))
     }
 }
@@ -770,9 +780,10 @@ private fun SlotGrid(
     onCardClick: (CardFaceUi) -> Unit,
     onCardUndo: ((String) -> Unit)? = null,
     mirrored: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     val slotH = slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp)
-    Column(verticalArrangement = Arrangement.spacedBy(SlotGap)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(SlotGap)) {
         for (row in 0 until 2) {
             // Rangée des sièges affichée à cette position : inversée pour la grille adverse
             val logicalRow = if (mirrored) 1 - row else row
@@ -819,6 +830,10 @@ private fun SlotGrid(
         }
     }
 }
+
+/** Jeu mortel : la grille des cartes visées annonce sa position ([DEADLY_GRID_KEY]) quand la scène mesure l'écran ; [active] : c'est cette grille. */
+private fun gridMeasure(report: ((Int, androidx.compose.ui.geometry.Rect) -> Unit)?, active: Boolean): Modifier =
+    if (report != null && active) Modifier.onGloballyPositioned { report(DEADLY_GRID_KEY, it.boundsInRoot()) } else Modifier
 
 /**
  * Léger désordre figé par carte : rotation de ±2° et décalage vertical de ±1,5 dp, tirés de l'id de la carte

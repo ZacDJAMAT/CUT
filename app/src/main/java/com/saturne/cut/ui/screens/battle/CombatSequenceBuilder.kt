@@ -4,6 +4,10 @@ import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardFaceUi
+import com.saturne.cut.ui.components.battle.CardStatus
+import com.saturne.cut.ui.components.battle.DeadlyPlan
+import com.saturne.cut.ui.components.battle.deadlyPlan
+import com.saturne.cut.ui.components.battle.deadlyTotalMs
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomUi
 import com.saturne.cut.ui.components.battle.pandoraArrivalMillis
@@ -119,13 +123,26 @@ object CombatSequenceBuilder {
     }
 
     /** Animation sur mesure de la capacité [trigger], si elle en a une et qu'il y a quelque chose à montrer ([hasEffects]). */
-    private fun sceneOf(trigger: AbilityTriggered, hasHits: Boolean, hasBoosts: Boolean): AbilityScene? {
+    private fun sceneOf(trigger: AbilityTriggered, hasHits: Boolean, hasBoosts: Boolean, deadly: DeadlyPlan?, flopRoom: Int?, roomCount: Int): AbilityScene? {
         val hasScene = when (trigger.ability) {
             MythicAbility.SORTIE_ESTIVALE -> hasHits
             MythicAbility.VAGUE_3D -> hasBoosts
+            MythicAbility.JEU_MORTEL -> deadly != null
             else -> false
         }
-        return if (hasScene) AbilityScene(trigger.ability, trigger.side == Side.A) else null
+        if (!hasScene) return null
+        return if (deadly != null) AbilityScene(trigger.ability, trigger.side == Side.A, flopRoom ?: 0, roomCount, deadly.shootMs)
+        else AbilityScene(trigger.ability, trigger.side == Side.A)
+    }
+
+    /** Parcours du laser de Jeu mortel : les cartes encore debout du camp visé dans la salle de [flop], la carte éliminée en dernier ; null si introuvable. */
+    private fun deadlyPlanOf(rooms: List<RoomUi>, flop: CardFlopped): DeadlyPlan? {
+        val room = rooms.firstOrNull { it.index == flop.roomIndex } ?: return null
+        val mySide = flop.side == Side.A
+        val slots = if (mySide) room.mySlots else room.theirSlots
+        val target = slots.indexOfFirst { it?.id == flop.instanceId.toString() }.takeIf { it >= 0 } ?: return null
+        val alive = slots.indices.filter { slots[it] != null && slots[it]!!.status != CardStatus.FLOP }
+        return deadlyPlan(alive, target, seed = flop.instanceId, mySide = mySide)
     }
 
     /** Vague 3D : le bonus de chaque carte jaillit quand la vague (de gauche à droite) atteint sa salle. */
@@ -226,25 +243,35 @@ object CombatSequenceBuilder {
             val hits = HashMap<Int, Int>()
             g.filterIsInstance<DamageDealt>().forEach { if (it.amount > 0) hits[it.targetInstanceId] = (hits[it.targetInstanceId] ?: 0) + it.amount }
             val boosts = boostsOf(previous, current, g)
-            val scene = sceneOf(trigger, hasHits = hits.isNotEmpty(), hasBoosts = boosts.isNotEmpty())
+            val flop = g.filterIsInstance<CardFlopped>().firstOrNull()
+            val deadlyPlan = if (trigger.ability == MythicAbility.JEU_MORTEL && flop != null) deadlyPlanOf(roomsUi(previous, config), flop) else null
+            val scene = sceneOf(trigger, hasHits = hits.isNotEmpty(), hasBoosts = boosts.isNotEmpty(), deadly = deadlyPlan, flopRoom = flop?.roomIndex, roomCount = before.rooms.size)
+            val deadly = deadlyPlan != null
             val fx = CardFx(
                 boosts = boosts, boostDelays = if (scene?.ability == MythicAbility.VAGUE_3D) waveDelays(boosts, current) else emptyMap(),
                 spotlight = trigger.instanceId,
                 spawned = g.filterIsInstance<TokenCreated>().mapTo(HashSet()) { it.card.instanceId },
                 moved = g.filterIsInstance<CardMoved>().associate { it.instanceId to it.fromRoom - it.toRoom },
             )
-            val rooms = roomsUi(current, config, hits = hits, fx = fx)
+            // Jeu mortel : la scène montre la carte encore debout (verrouillée puis brisée), le flop vient à l'image suivante
+            val rooms = if (deadlyPlan != null && flop != null) {
+                roomsUi(previous, config, fx = CardFx(eliminated = mapOf(flop.instanceId to deadlyPlan.shootMs)))
+                    .map { if (it.index == flop.roomIndex) it.copy(deadly = deadlyPlan) else it }
+            } else roomsUi(current, config, hits = hits, fx = fx)
             // Image 1 : le panneau d'annonce sur le plateau d'avant ; image 2 : le plateau après, avec ses effets (seulement s'il y en a à voir)
             val announce = roomsUi(previous, config, fx = CardFx(spotlight = trigger.instanceId))
-            val cue = cueOf(trigger, g, previous, rooms)
+            val cue = cueOf(trigger, g, previous, if (deadly) roomsUi(current, config, hits = hits, fx = fx) else rooms)
             frames.add(CombatFrame(announce, ABILITY_CUE_MILLIS, focusRoom = trigger.roomIndex, cue = cue, hand = handFaces()))
             if (g.any(::changesBoard)) {
                 frames.add(
                     CombatFrame(
-                        rooms, if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS, focusRoom = trigger.roomIndex,
-                        damage = hits.values.sum(), hand = handFaces(), scene = scene,
+                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
+                        focusRoom = trigger.roomIndex, damage = hits.values.sum(), hand = handFaces(), scene = scene,
                     ),
                 )
+                if (deadly) {
+                    frames.add(CombatFrame(roomsUi(current, config, hits = hits, fx = fx), FLOP_MILLIS, focusRoom = trigger.roomIndex, hand = handFaces()))
+                }
             }
             // Pioche : les cartes arrivent dans la main l'une après l'autre, avant de passer à la suite
             val pool = before.playerA.deck + before.playerA.hand

@@ -25,6 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -68,6 +69,8 @@ import com.saturne.cut.ui.components.battle.IgniteBlastOverlay
 import com.saturne.cut.ui.components.battle.IgniteBlastState
 import com.saturne.cut.ui.components.battle.LocalIgniteBlast
 import com.saturne.cut.ui.components.battle.PandoraWaveOverlay
+import com.saturne.cut.ui.components.battle.DeadlyGameOverlay
+import com.saturne.cut.ui.components.battle.LocalStelaReport
 import com.saturne.cut.ui.components.battle.PsychoseOverlay
 import com.saturne.cut.ui.components.battle.desaturate
 import com.saturne.cut.ui.components.battle.SummerHeatOverlay
@@ -209,7 +212,11 @@ fun BattleContent(
     var containerTop by remember { mutableFloatStateOf(0f) }
     // Porte fermée (Psychose) : tout l'écran passe en noir et blanc le temps de l'animation
     val noir by animateFloatAsState(if (motion && combat?.scene?.ability == MythicAbility.PORTE_FERMEE) NOIR_AMOUNT else 0f, tween(500), label = "noir")
-    CompositionLocalProvider(LocalIgniteBlast provides blastState) {
+    // Jeu mortel : chaque salle annonce sa stèle, un symbole du générique y tombe (rien n'est mesuré le reste du temps)
+    val stelas = remember { mutableStateMapOf<Int, Rect>() }
+    val reportStela = remember { { room: Int, bounds: Rect -> if (stelas[room] != bounds) stelas[room] = bounds } }
+    val deadlyScene = combat?.scene?.ability == MythicAbility.JEU_MORTEL
+    CompositionLocalProvider(LocalIgniteBlast provides blastState, LocalStelaReport provides if (deadlyScene) reportStela else null) {
     Box(modifier.fillMaxSize().background(BattleColors.Ink).desaturate { noir }.onGloballyPositioned { containerTop = it.positionInRoot().y }) {
         // Fond animé (lueurs rose et bleue, fumée) : derrière le plateau, visible autour et à travers ses bords transparents
         BattleBackdrop(Modifier.fillMaxSize())
@@ -309,6 +316,10 @@ fun BattleContent(
                 )
                 MythicAbility.TEMPS_FIGE -> TimeFreezeOverlay(
                     centerX = (scene.room + 0.5f) / scene.roomCount, halfWidth = 0.5f / scene.roomCount, key = combat.index, modifier = Modifier.fillMaxSize(),
+                )
+                MythicAbility.JEU_MORTEL -> DeadlyGameOverlay(
+                    centerX = (scene.room + 0.5f) / scene.roomCount, halfWidth = 0.5f / scene.roomCount, mine = scene.mine, shootMs = scene.shootMs,
+                    key = combat.index, modifier = Modifier.fillMaxSize(), measures = stelas, targetRoom = scene.room, top = containerTop,
                 )
                 else -> Unit
             }

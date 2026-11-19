@@ -15,6 +15,7 @@ data class CutCardModel(
     val director: String? = null,
     val saga: String? = null,
     val mythRecord: String? = null, // Uniquement pour les cartes Mythe
+    val mythDescription: String? = null, // Uniquement pour les cartes Mythe : description du mythe, affichée quand la pellicule brûle
     val notorietyScore: Double? = null,
     val tmdbId: Int? = null,
     // Détails lus dans la base locale pour la révélation des cartes légendaires (voir LegendaryInfoRepository)

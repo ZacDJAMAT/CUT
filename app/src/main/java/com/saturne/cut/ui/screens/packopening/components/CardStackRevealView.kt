@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -64,6 +63,9 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.CutCard
+import com.saturne.cut.ui.components.battle.rememberMythicTime
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MythicCardSurge
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MythicCrawl
 import com.saturne.cut.ui.components.LegendaryRevealState
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LegendaryReelStrip
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.ReelCenterOffsetY
@@ -196,6 +198,21 @@ private const val MYTHIC_SHATTER_FADE_MS = 400
 /** Tremblement de tout l'écran à l'impact de la carte mythique. */
 private const val MYTHIC_SHAKE_MS = 1100
 
+/** Fondu de sortie du titre et de la description du mythe, quand la carte va tomber. */
+private const val MYTHIC_CRAWL_FADE_MS = 400
+
+/**
+ * Temps de lecture ajouté après la fin du feu, avant la chute de la carte : le texte continue de défiler lentement sur le fond noir.
+ * Il dépend de la longueur de la description (63 à 145 caractères dans la base), borné entre le minimum et le maximum.
+ */
+private const val MYTHIC_READ_BASE_MS = 1200
+private const val MYTHIC_READ_PER_CHAR_MS = 18
+private const val MYTHIC_READ_MIN_MS = 1500
+private const val MYTHIC_READ_MAX_MS = 4000
+
+/** Durée de l'embrasement de la carte mythique à l'atterrissage (flash et éclairs). */
+private const val MYTHIC_SURGE_MS = 1900
+
 /** Demi-hauteur d'une carte (436 dp), pour la placer juste hors de l'écran avant sa chute. */
 private const val MYTHIC_CARD_HALF_HEIGHT_DP = 218f
 
@@ -207,11 +224,11 @@ fun CardStackRevealView(
     ownedCounts: Map<String, Int>,
     newCardIds: Set<String>,
     onCardTapOrSwipe: () -> Unit,
+    modifier: Modifier = Modifier,
     onInteractionChange: (Boolean) -> Unit = {},
     onAnimationStateChange: (Boolean) -> Unit = {},
     /** Vrai pendant l'animation légendaire, qui prend tout l'écran (la barre de navigation se masque). */
-    onImmersiveChange: (Boolean) -> Unit = {},
-    modifier: Modifier = Modifier
+    onImmersiveChange: (Boolean) -> Unit = {}
 ) {
     val coroutineScope = rememberCoroutineScope()
     val dragRotationY = remember { Animatable(0f) }
@@ -238,6 +255,11 @@ fun CardStackRevealView(
     // Mythique : avancée du feu sur la pellicule (0..1), carte masquée entre la brûlure et sa chute, chute (0 = au-dessus de l'écran,
     // 1 = en place), tremblement à l'impact, puis vidéo de verre cassé
     val burnProgress = remember(currentIndex) { Animatable(0f) }
+    // Titre et description du mythe, qui défilent derrière la pellicule pendant qu'elle brûle. Invisible (0) tant que la brûlure n'a pas
+    // démarré : si on saute la pellicule, elle n'a jamais lieu et le texte ne doit pas apparaître ; 1 pendant la brûlure, puis fondu vers 0
+    val crawlAlpha = remember(currentIndex) { Animatable(1f) }
+    // Avancement du texte (0..1) : il dure la combustion plus le temps de lecture, donc plus que [burnProgress]
+    val crawlProgress = remember(currentIndex) { Animatable(0f) }
     var mythicHidden by remember(currentIndex) { mutableStateOf(false) }
     val mythicFall = remember(currentIndex) { Animatable(1f) }
     val mythicShake = remember(currentIndex) { Animatable(0f) }
@@ -246,6 +268,12 @@ fun CardStackRevealView(
     // Écran noir derrière la pellicule qui brûle (et jusqu'à la chute de la carte) : il cache tout le reste de l'écran
     var mythicBlackout by remember(currentIndex) { mutableStateOf(false) }
     val blackoutAlpha = remember(currentIndex) { Animatable(1f) }
+    // Décharge rubis (flash, éclairs rouges, lueur) de la carte mythique révélée : active dès que la carte tombe, puis permanente
+    // tant que la carte est affichée
+    var mythicAura by remember(currentIndex) { mutableStateOf(false) }
+    // Avancement de l'embrasement à l'atterrissage : 0 avant l'impact, 1 une fois terminé (les éclairs et la lueur continuent)
+    val surgeProgress = remember(currentIndex) { Animatable(0f) }
+    val auraTime = rememberMythicTime(active = currentCardIsMythic, motion = true)
     // 0 = carte masquée par la lumière, 1 = dévoilée : la lumière s'efface au début du dézoom de la pellicule
     val glowReveal = remember(currentIndex) { Animatable(0f) }
     var filmActive by remember(currentIndex, currentCardIsLegendary) { mutableStateOf(currentCardIsLegendary) }
@@ -286,6 +314,7 @@ fun CardStackRevealView(
                     if (currentCardIsMythic) {
                         mythicHidden = true
                         mythicBlackout = true
+                        coroutineScope.launch { crawlAlpha.animateTo(0f, tween(MYTHIC_CRAWL_FADE_MS, easing = LinearEasing)) }
                     }
                     if (currentCardIsMythic) {
                         // L'écran est noir : pas de dézoom visible, la carte doit tomber presque aussitôt après la brûlure
@@ -304,7 +333,12 @@ fun CardStackRevealView(
                         mythicBlackout = true
                         // Crépitement du feu pendant toute la combustion
                         vibrate(vibrator, LegendaryVibration.BURN) { }
+                        // Le texte du mythe défile pendant la combustion et continue ensuite le temps de le lire
+                        val readMs = (MYTHIC_READ_BASE_MS + MYTHIC_READ_PER_CHAR_MS * (pack.slots[currentIndex].card.mythDescription?.length ?: 0))
+                            .coerceIn(MYTHIC_READ_MIN_MS, MYTHIC_READ_MAX_MS)
+                        coroutineScope.launch { crawlProgress.animateTo(1f, tween(MYTHIC_BURN_MS + readMs, easing = LinearEasing)) }
                         burnProgress.animateTo(1f, tween(MYTHIC_BURN_MS, easing = LinearEasing))
+                        delay(readMs.toLong())
                     }
                 } else null,
                 playEpic = {
@@ -312,9 +346,11 @@ fun CardStackRevealView(
                         // La carte tombe du haut de l'écran sur le fond noir ; à l'impact, tout l'écran tremble, coup sec et verre qui éclate
                         mythicFall.snapTo(0f)
                         mythicHidden = false
+                        mythicAura = true
                         mythicFall.animateTo(1f, tween(MYTHIC_FALL_MS, easing = FastOutLinearInEasing))
                         vibrate(vibrator, LegendaryVibration.IMPACT) { haptic.performHapticFeedback(HapticFeedbackType.LongPress) }
                         shatterPlaying = true
+                        coroutineScope.launch { surgeProgress.animateTo(1f, tween(MYTHIC_SURGE_MS, easing = LinearEasing)) }
                         coroutineScope.launch {
                             mythicShake.snapTo(1f)
                             mythicShake.animateTo(0f, tween(MYTHIC_SHAKE_MS, easing = LinearEasing))
@@ -370,7 +406,7 @@ fun CardStackRevealView(
             isEjecting.value = true
             ejectOffsetX.animateTo(
                 targetValue = -screenWidth - 100f,
-                animationSpec = tween(durationMillis = 200, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+                animationSpec = tween(durationMillis = 200, easing = FastOutLinearInEasing)
             )
             onCardTapOrSwipe()
         }
@@ -561,6 +597,17 @@ fun CardStackRevealView(
                             .graphicsLayer { alpha = blackoutAlpha.value }
                             .background(Color.Black)
                     )
+                    // Titre et description du mythe (lus dans la base), en texte défilant : visibles par le trou que le feu perce
+                    slot.card.mythRecord?.takeIf { it.isNotBlank() }?.let { mythTitle ->
+                        MythicCrawl(
+                            title = mythTitle,
+                            description = slot.card.mythDescription,
+                            widthDp = screenWidthDp,
+                            progress = { crawlProgress.value },
+                            alpha = { crawlAlpha.value },
+                            modifier = Modifier.requiredSize(screenWidthDp.dp, screenHeightDp.dp),
+                        )
+                    }
                 }
 
                 Box(
@@ -605,6 +652,10 @@ fun CardStackRevealView(
                         )
                     }
 
+                    // Aura enflammée de la mythique révélée (flammes et braises dessinées plus bas, devant la carte)
+                    val auraSeed = (slot.card.id.hashCode() and 0xFFFF) / 65535f
+                    val showAura = isCurrentPage && currentCardIsMythic && mythicAura
+
                     // Pellicule derrière la carte (visible par la fenêtre de la bobine et au-delà des bords)
                     if (isCurrentPage && filmActive) {
                         LegendaryReelStrip(
@@ -640,6 +691,11 @@ fun CardStackRevealView(
                                 else -> null
                             }
                         )
+                    }
+
+                    // Embrasement puis décharge rubis de la carte : flash, éclairs rouges, lueur qui pulse (devant la carte)
+                    if (showAura) {
+                        MythicCardSurge(auraSeed, auraTime, { surgeProgress.value }, Modifier.size(240.dp, 436.dp))
                     }
 
                     // Lumière qui émane de la carte mythique/légendaire et la rend illisible, jusqu'au début du dézoom

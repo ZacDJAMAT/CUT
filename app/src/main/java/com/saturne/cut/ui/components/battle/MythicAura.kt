@@ -51,7 +51,7 @@ private val EmberOrange = Color(0xFFFFB27A)
 
 /** Temps de l'aura, en secondes. Sans animation (ou carte sans aura) : figé, l'aura n'est qu'une image fixe. */
 @Composable
-internal fun rememberMythicTime(active: Boolean, motion: Boolean): State<Float> {
+fun rememberMythicTime(active: Boolean, motion: Boolean): State<Float> {
     if (!active || !motion) return remember { mutableFloatStateOf(STATIC_TIME) }
     return rememberEffectTime()
 }
@@ -59,8 +59,8 @@ internal fun rememberMythicTime(active: Boolean, motion: Boolean): State<Float> 
 /** Flammes derrière la carte (shader sur Android 13+, halo Canvas sinon). [seed] décale les flammes d'une carte à l'autre. */
 @Composable
 internal fun MythicFlames(seed: Float, corner: Dp, time: State<Float>, modifier: Modifier = Modifier) {
-    val shader = remember { createMythicShader(FLAME_AURA_AGSL) }
-    val brush = remember(shader) { createMythicBrush(shader) }
+    val shader = remember<RuntimeShader?> { if (Build.VERSION.SDK_INT >= 33) createMythicShader(FLAME_AURA_AGSL) else null }
+    val brush = remember<ShaderBrush?>(shader) { if (Build.VERSION.SDK_INT >= 33 && shader != null) createMythicBrush(shader) else null }
     Box(
         modifier.drawBehind {
             if (Build.VERSION.SDK_INT >= 33 && shader != null && brush != null) {
@@ -75,8 +75,8 @@ internal fun MythicFlames(seed: Float, corner: Dp, time: State<Float>, modifier:
 /** Braises devant la carte (shader sur Android 13+, particules Canvas sinon). */
 @Composable
 internal fun MythicEmbers(seed: Float, count: Int, time: State<Float>, modifier: Modifier = Modifier) {
-    val shader = remember { createMythicShader(EMBER_AURA_AGSL) }
-    val brush = remember(shader) { createMythicBrush(shader) }
+    val shader = remember<RuntimeShader?> { if (Build.VERSION.SDK_INT >= 33) createMythicShader(EMBER_AURA_AGSL) else null }
+    val brush = remember<ShaderBrush?>(shader) { if (Build.VERSION.SDK_INT >= 33 && shader != null) createMythicBrush(shader) else null }
     Box(
         modifier.drawBehind {
             if (Build.VERSION.SDK_INT >= 33 && shader != null && brush != null) {

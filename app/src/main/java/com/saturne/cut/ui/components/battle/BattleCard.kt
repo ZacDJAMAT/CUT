@@ -1,7 +1,12 @@
 package com.saturne.cut.ui.components.battle
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -30,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import kotlinx.coroutines.delay
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
@@ -344,6 +350,7 @@ fun BattleCard(
             }
 
             if (card.hitAmount > 0) HitNumber(card.hitAmount, motion, m.stampSp)
+            if (card.boostAtk != 0 || card.boostPv != 0) BoostNumbers(card.boostAtk, card.boostPv, motion, m.stampSp)
 
             // Voile sombre subtil opaque si non jouable (sans découpe ni texte parasite)
             if (tooExpensive) {
@@ -370,6 +377,7 @@ fun BattleCard(
                     }
                 },
             )
+            if (card.spotlight) SpotlightHalo(motion, m.corner, m.border)
         }
 
         // --- COUCHE 2 : Pastilles 3D Pop-out (non rognées, débordant de la carte) ---
@@ -521,6 +529,68 @@ private fun BoxScope.HitNumber(amount: Int, motion: Boolean, sp: Float) {
     ) {
         Text("−$amount", color = Color.White, fontSize = (sp * 1.1f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
     }
+}
+
+/** Capacité mythique qui s'active sur cette carte : double cadre rouge qui pulse, pour que l'œil sache où regarder. */
+@Composable
+private fun SpotlightHalo(motion: Boolean, corner: Dp, border: Dp) {
+    val pulse = if (motion) {
+        rememberInfiniteTransition(label = "spotlight").animateFloat(
+            initialValue = 0.35f, targetValue = 1f,
+            animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse), label = "spotlightPulse",
+        ).value
+    } else 1f
+    Box(
+        Modifier.fillMaxSize().drawBehind {
+            val outer = border.toPx() * 3f
+            drawRoundRect(
+                color = BattleColors.MythicGlow.copy(alpha = 0.35f * pulse), style = Stroke(outer * 2f),
+                cornerRadius = CornerRadius(corner.toPx()),
+            )
+            drawRoundRect(
+                color = BattleColors.Mythic.copy(alpha = pulse), style = Stroke(outer),
+                topLeft = Offset(outer / 2f, outer / 2f), size = Size(size.width - outer, size.height - outer),
+                cornerRadius = CornerRadius((corner.toPx() - outer / 2f).coerceAtLeast(0f)),
+            )
+        },
+    )
+}
+
+/** Bonus donnés par une capacité : pastilles « +n ATK » / « +n PV » qui jaillissent puis montent en s'effaçant. */
+@Composable
+private fun BoxScope.BoostNumbers(atk: Int, pv: Int, motion: Boolean, sp: Float) {
+    val rise = remember(atk, pv) { Animatable(if (motion) 0f else 1f) }
+    LaunchedEffect(atk, pv) { if (motion) rise.animateTo(1f, tween(BOOST_RISE_MILLIS, easing = LinearEasing)) }
+    Column(
+        Modifier.align(Alignment.Center).graphicsLayer {
+            val t = rise.value
+            // Jaillit en rebondissant sur le premier quart, puis monte et s'efface sur la fin
+            val pop = (t / 0.25f).coerceIn(0f, 1f)
+            scaleX = 0.6f + 0.4f * pop; scaleY = scaleX
+            translationY = -t * 18.dp.toPx()
+            alpha = if (t < 0.7f) pop else (1f - (t - 0.7f) / 0.3f).coerceIn(0f, 1f)
+        },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        if (atk != 0) BoostPill("${signed(atk)} ATK", sp)
+        if (pv != 0) BoostPill("${signed(pv)} PV", sp)
+    }
+}
+
+private const val BOOST_RISE_MILLIS = 1100
+
+private fun signed(n: Int) = if (n > 0) "+$n" else "−${-n}"
+
+@Composable
+private fun BoostPill(text: String, sp: Float) {
+    Text(
+        text, color = Color.White, fontSize = (sp * 0.85f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false,
+        modifier = Modifier
+            .shadow(3.dp, RoundedCornerShape(50))
+            .background(Brush.horizontalGradient(listOf(BattleColors.MythicDeep, BattleColors.Mythic)), RoundedCornerShape(50))
+            .border(1.dp, BattleColors.MythicPale, RoundedCornerShape(50))
+            .padding(horizontal = 5.dp, vertical = 1.dp),
+    )
 }
 
 // --- Aperçus ------------------------------------------------------------------------------------

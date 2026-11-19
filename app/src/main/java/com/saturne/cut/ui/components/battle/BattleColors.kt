@@ -27,6 +27,12 @@ object BattleColors {
     val Gold = Color(0xFFFFD25A)
     val ValidDrop = Color(0xFF58D68D)
 
+    // --- Capacités mythiques : le rouge rubis de la carte mythique (CardRarity.MYTHIC), du plus sombre au plus lumineux ---
+    val MythicDeep = Color(0xFF8E2C27)
+    val Mythic = Color(0xFFE5483D)
+    val MythicGlow = Color(0xFFFF8A7A)
+    val MythicPale = Color(0xFFF0B8B0)
+
     // --- Palette Booster CUT (Cinéma & Métal) ---
     val CinemaPetrol = Color(0xFF09141B)
     val CinemaPetrolLight = Color(0xFF132832)

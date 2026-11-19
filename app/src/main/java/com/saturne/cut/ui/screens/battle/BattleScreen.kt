@@ -240,7 +240,6 @@ fun BattleContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
-                        combat?.caption != null -> AbilityCaption(combat.caption)
                         combat?.focusRoom != null -> CombatProgress(combat.focusRoom, state.rooms.size)
                         else -> StatusBanners(state)
                     }
@@ -290,6 +289,8 @@ fun BattleContent(
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
             })
         }
+        // Capacité mythique : panneau au centre de l'écran, par-dessus le plateau
+        AbilityCueHost(combat?.cue, Modifier.fillMaxSize())
         announcement?.let { BattleAnnouncementOverlay(it) }
         // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers
         ClapBurstOverlay(trigger = clapBurst, origin = clapCenter)

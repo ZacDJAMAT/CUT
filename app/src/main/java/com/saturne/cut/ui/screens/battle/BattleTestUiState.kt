@@ -21,6 +21,23 @@ data class DeckOption(
     val cards: List<String> = emptyList(),
 )
 
+/** Effet chiffré d'une capacité, affiché en puce sous son nom (« +3 ATK », « −5 PV », « 2 jetons »). */
+@Immutable
+data class AbilityChip(val text: String, val positive: Boolean = true)
+
+/**
+ * Capacité mythique qui se déclenche : tout ce que l'écran a besoin d'afficher. [card] : la carte qui s'active, telle qu'elle est sur
+ * le plateau ; [mine] : vrai si elle est de votre camp ; [chips] : effets constatés, calculés à partir des faits du moteur.
+ */
+@Immutable
+data class AbilityCueUi(
+    val card: CardFaceUi,
+    val abilityName: String,
+    val abilityText: String,
+    val mine: Boolean,
+    val chips: List<AbilityChip>,
+)
+
 /**
  * Image fixe du déroulé d'un tour : le plateau tel qu'il est à cet instant. [focusRoom] : la salle en train de se battre
  * (null pendant la révélation) ; [attack] : qui attaque à cet instant dans cette salle ; [damage] : total infligé par cette attaque.
@@ -32,8 +49,8 @@ data class CombatFrame(
     val focusRoom: Int? = null,
     val attack: RoomAttack = RoomAttack.NONE,
     val damage: Int = 0,
-    /** Légende d'une capacité mythique qui se déclenche (« Titre : Capacité ») ; null pour un combat. */
-    val caption: String? = null,
+    /** Capacité mythique qui se déclenche à cet instant ; null pour un combat. */
+    val cue: AbilityCueUi? = null,
 )
 
 /** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
@@ -45,7 +62,7 @@ data class CombatUi(
     val focusRoom: Int? = null,
     val attack: RoomAttack = RoomAttack.NONE,
     val damage: Int = 0,
-    val caption: String? = null,
+    val cue: AbilityCueUi? = null,
 )
 
 enum class GameResult { VICTORY, DEFEAT, DRAW }

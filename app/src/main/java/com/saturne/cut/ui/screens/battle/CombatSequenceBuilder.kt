@@ -2,13 +2,14 @@ package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.ui.components.battle.RoomAttack
+import com.saturne.cut.ui.components.battle.RoomUi
 
 /**
  * Prépare le déroulé visuel d'un tour : le moteur résout tout d'un coup (les deux attaques d'une salle sont calculées
  * ensemble sur l'état de début de combat), l'écran le montre en images fixes du plateau, dans cet ordre :
  * 1. la révélation des cartes posées ;
- * 2. une image par capacité mythique qui se déclenche (légende « Titre : Capacité »), avec ses effets : bonus, jetons,
- *    déplacements, dégâts, flops ;
+ * 2. une image par capacité mythique qui se déclenche (carte en halo, nom de la capacité et puces d'effets, voir [AbilityCueUi]),
+ *    avec ses effets : bonus, jetons, déplacements, dégâts, flops ;
  * 3. puis TOUTES les salles, une par une (1, 2, 3), même sans combat. Pour chacune : l'annonce de la salle, l'attaque de
  *    l'adversaire (dégâts sur nos cartes), notre attaque (dégâts sur ses cartes), puis les flops. Une étape vide est sautée.
  * Acte I (pas de combat) : la révélation et les capacités.
@@ -18,7 +19,9 @@ import com.saturne.cut.ui.components.battle.RoomAttack
 object CombatSequenceBuilder {
     /** Durées d'affichage de chaque étape, à ajuster au ressenti. */
     const val REVEAL_MILLIS = 1200L
-    const val ABILITY_MILLIS = 1400L
+    /** Annonce d'une capacité (plein écran, le temps de la lire), puis ses effets sur le plateau. */
+    const val ABILITY_CUE_MILLIS = 3200L
+    const val ABILITY_EFFECT_MILLIS = 1600L
     const val ROOM_INTRO_MILLIS = 1200L
     const val ATTACK_MILLIS = 2000L
     const val FLOP_MILLIS = 1200L
@@ -63,11 +66,73 @@ object CombatSequenceBuilder {
     private fun update(rooms: List<RoomState>, index: Int, side: Side, f: (List<SeatedCard>) -> List<SeatedCard>): List<RoomState> =
         rooms.map { if (it.index == index) it.withSeats(side, f(it.seats(side))) else it }
 
-    /** Titre de la carte [id], cherchée sur le plateau puis dans les deux mains. */
-    private fun nameOf(state: BattleState, id: Int): String {
-        val def = state.rooms.flatMap { it.seatsA + it.seatsB }.map { it.card }.firstOrNull { it.instanceId == id }?.def
-            ?: (state.playerA.hand + state.playerB.hand).firstOrNull { it.instanceId == id }?.def
-        return def?.let(::displayName) ?: "Une carte"
+    /**
+     * Bonus à faire flotter sur chaque carte après une capacité : écart entre les modificateurs avant ([previous]) et après ([current]) le groupe [g],
+     * plus le bonus d'ATK globale (Vague 3D) pour toutes les cartes vivantes du camp.
+     */
+    internal fun boostsOf(previous: BattleState, current: BattleState, g: List<BattleEvent>): Map<Int, CardBoost> {
+        val boosts = HashMap<Int, CardBoost>()
+        fun add(id: Int, atk: Int, pv: Int) {
+            val old = boosts[id]
+            boosts[id] = CardBoost((old?.atk ?: 0) + atk, (old?.pv ?: 0) + pv)
+        }
+        for (e in g) when (e) {
+            is SeatModified -> {
+                val old = previous.rooms.first { it.index == e.roomIndex }.seats(e.side).firstOrNull { it.card.instanceId == e.instanceId }
+                val dAtk = e.atkMod - (old?.atkMod ?: 0)
+                val dPv = e.pvMod - (old?.pvMod ?: 0)
+                if (dAtk != 0 || dPv != 0) add(e.instanceId, dAtk, dPv)
+            }
+            is GlobalAtkChanged -> {
+                val delta = e.total - previous.player(e.side).globalAtkBonus
+                if (delta != 0) current.rooms.flatMap { it.seats(e.side) }.filter { !it.flopped && it.card.def is FilmDef }.forEach { add(it.card.instanceId, delta, 0) }
+            }
+            else -> Unit
+        }
+        return boosts
+    }
+
+    /** Ce que l'écran affiche pour la capacité [trigger] : la carte (vue du plateau [rooms]), la capacité et ses effets constatés. */
+    private fun cueOf(trigger: AbilityTriggered, g: List<BattleEvent>, previous: BattleState, rooms: List<RoomUi>): AbilityCueUi? {
+        val id = trigger.instanceId.toString()
+        val card = rooms.flatMap { it.mySlots + it.theirSlots }.firstOrNull { it?.id == id } ?: return null
+        return AbilityCueUi(card, trigger.ability.label, trigger.ability.text, trigger.side == Side.A, chipsOf(g, previous))
+    }
+
+    private fun signed(n: Int) = if (n > 0) "+$n" else "−${-n}"
+
+    /** Puces d'effets, lues dans les faits du moteur : aucune règle ici, aucun texte écrit carte par carte. */
+    internal fun chipsOf(g: List<BattleEvent>, previous: BattleState): List<AbilityChip> {
+        val chips = ArrayList<AbilityChip>()
+        // Modificateurs : une puce par valeur et par stat (« +3 ATK ×2 » quand deux cartes reçoivent la même chose)
+        val atkDeltas = ArrayList<Int>()
+        val pvDeltas = ArrayList<Int>()
+        for (e in g.filterIsInstance<SeatModified>()) {
+            val old = previous.rooms.first { it.index == e.roomIndex }.seats(e.side).firstOrNull { it.card.instanceId == e.instanceId }
+            (e.atkMod - (old?.atkMod ?: 0)).takeIf { it != 0 }?.let(atkDeltas::add)
+            (e.pvMod - (old?.pvMod ?: 0)).takeIf { it != 0 }?.let(pvDeltas::add)
+        }
+        fun deltaChips(deltas: List<Int>, label: String) = deltas.groupingBy { it }.eachCount().forEach { (d, n) ->
+            chips += AbilityChip("${signed(d)} $label" + if (n > 1) " ×$n" else "", d > 0)
+        }
+        deltaChips(atkDeltas, "ATK")
+        deltaChips(pvDeltas, "PV")
+        g.filterIsInstance<GlobalAtkChanged>().forEach {
+            val d = it.total - previous.player(it.side).globalAtkBonus
+            if (d != 0) chips += AbilityChip("${signed(d)} ATK à tout le camp", d > 0)
+        }
+        val damage = g.filterIsInstance<DamageDealt>().filter { it.amount > 0 }
+        if (damage.isNotEmpty()) chips += AbilityChip("−${damage.sumOf { it.amount }} PV", false)
+        val flops = g.count { it is CardFlopped }
+        if (flops > 0) chips += AbilityChip(if (flops > 1) "FLOP ×$flops" else "FLOP", false)
+        val tokens = g.count { it is TokenCreated }
+        if (tokens > 0) chips += AbilityChip(if (tokens > 1) "$tokens jetons" else "1 jeton")
+        if (g.any { it is CardMoved }) chips += AbilityChip("Carte déplacée")
+        g.filterIsInstance<BonusEnergyGained>().forEach { chips += AbilityChip("+${it.amount} énergie au tour suivant") }
+        val drawn = g.count { it is CardDrawn }
+        if (drawn > 0) chips += AbilityChip("Pioche ×$drawn")
+        if (g.any { it is OpponentCardSeen }) chips += AbilityChip("Carte adverse révélée")
+        return chips
     }
 
     /**
@@ -99,15 +164,17 @@ object CombatSequenceBuilder {
         }
         for (g in groups) {
             val trigger = g.first() as AbilityTriggered
+            val previous = current
             current = apply(current, g, before)
             val hits = HashMap<Int, Int>()
             g.filterIsInstance<DamageDealt>().forEach { if (it.amount > 0) hits[it.targetInstanceId] = (hits[it.targetInstanceId] ?: 0) + it.amount }
-            frames.add(
-                CombatFrame(
-                    roomsUi(current, config, hits = hits), ABILITY_MILLIS, focusRoom = trigger.roomIndex,
-                    damage = hits.values.sum(), caption = "${nameOf(before, trigger.instanceId)} : ${trigger.ability.label}",
-                ),
-            )
+            val boosts = boostsOf(previous, current, g)
+            val rooms = roomsUi(current, config, hits = hits, boosts = boosts, spotlight = trigger.instanceId)
+            // Image 1 : le panneau d'annonce sur le plateau d'avant ; image 2 (s'il y a des effets) : le plateau après, avec leurs chiffres
+            val announce = roomsUi(previous, config, spotlight = trigger.instanceId)
+            val cue = cueOf(trigger, g, previous, rooms)
+            frames.add(CombatFrame(announce, ABILITY_CUE_MILLIS, focusRoom = trigger.roomIndex, cue = cue))
+            if (g.size > 1) frames.add(CombatFrame(rooms, ABILITY_EFFECT_MILLIS, focusRoom = trigger.roomIndex, damage = hits.values.sum()))
         }
         if (noCombat) return frames
 

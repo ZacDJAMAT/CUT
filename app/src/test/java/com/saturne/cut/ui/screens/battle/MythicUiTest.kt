@@ -29,25 +29,35 @@ class MythicUiTest {
         return before to sink.events
     }
 
-    @Test fun abilityGetsItsOwnCaptionedFrame_andTheFlopIsShownOnlyOnce() {
+    @Test fun abilityGetsItsOwnCueFrame_andTheFlopIsShownOnlyOnce() {
         val rooms = listOf(Kit.room(0, b = listOf(SeatedCard(CardInstance(12, Kit.film("Big", 1, 30))), SeatedCard(CardInstance(13, Kit.film("Small", 1, 10))))))
         val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("SQ", MythicAbility.JEU_MORTEL))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 0))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        val captioned = frames.filter { it.caption != null }
-        assertEquals(listOf("SQ : Jeu mortel"), captioned.map { it.caption })
+        val captioned = frames.filter { it.cue != null }
+        val cue = captioned.single().cue!!
+        assertEquals("SQ", cue.card.title)
+        assertEquals("Jeu mortel", cue.abilityName)
+        assertTrue(cue.mine)
+        assertTrue(cue.card.spotlight)
+        assertEquals(listOf("FLOP"), cue.chips.map { it.text })
         assertEquals(0, captioned.single().focusRoom)
-        assertEquals(CardStatus.FLOP, captioned.single().rooms[0].theirSlots[1]!!.status)
+        // L'annonce montre le plateau d'avant ; le flop n'arrive qu'à l'image d'effets qui la suit
+        val announce = frames.indexOf(captioned.single())
+        assertNotEquals(CardStatus.FLOP, captioned.single().rooms[0].theirSlots[1]!!.status)
+        assertNull(frames[announce + 1].cue)
+        assertEquals(CardStatus.FLOP, frames[announce + 1].rooms[0].theirSlots[1]!!.status)
         // La carte passe une seule fois de vivante à flop dans le déroulé : avec la capacité, pas une seconde fois dans la salle
         val statuses = frames.map { it.rooms[0].theirSlots[1]?.status }
         assertEquals(1, statuses.zipWithNext().count { (a, b) -> a != CardStatus.FLOP && b == CardStatus.FLOP })
-        assertEquals(frames.indexOf(captioned.single()), statuses.indexOfFirst { it == CardStatus.FLOP })
+        assertEquals(announce + 1, statuses.indexOfFirst { it == CardStatus.FLOP })
     }
 
     @Test fun infiltration_showsTheNavetsOnTheOpponentSide() {
         val before = Kit.state(4, handA = listOf(Kit.card(0, myth("PA", MythicAbility.INFILTRATION))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 0))
-        val frame = CombatSequenceBuilder.build(b, events, config).first { it.caption != null }
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val frame = frames[frames.indexOfFirst { it.cue != null } + 1]
         val theirs = frame.rooms[0].theirSlots.filterNotNull()
         assertEquals(2, theirs.size)
         assertTrue(theirs.all { it.status == CardStatus.FLOP && it.title == "Navet" })
@@ -57,8 +67,28 @@ class MythicUiTest {
         val before = Kit.state(2, handA = listOf(Kit.card(0, myth("RJ", MythicAbility.RECETTE_DU_JOUR))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 1))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        assertEquals(listOf(null, 1), frames.map { it.focusRoom })
-        assertEquals("RJ : Recette du jour", frames.last().caption)
+        // Révélation, annonce de la capacité, puis ses effets
+        assertEquals(listOf(null, 1, 1), frames.map { it.focusRoom })
+        val cue = frames.single { it.cue != null }.cue!!
+        assertEquals("Recette du jour", cue.abilityName)
+        assertEquals(listOf("+2 énergie au tour suivant"), cue.chips.map { it.text })
+    }
+
+    @Test fun statBonuses_becomeChipsAndFloatingNumbers() {
+        val rooms = listOf(
+            Kit.room(0, a = listOf(seatAt(1, Kit.film("Ally", 2, 5)))),
+            Kit.room(1, a = listOf(seatAt(2, Kit.film("Other", 2, 5)))),
+        )
+        val before = Kit.state(3, rooms, handA = listOf(Kit.card(0, myth("V3", MythicAbility.VAGUE_3D))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val announce = frames.indexOfFirst { it.cue != null }
+        val frame = frames[announce]
+        assertEquals(listOf("+3 ATK à tout le camp"), frame.cue!!.chips.map { it.text })
+        // Chaque film allié du plateau voit son +3 ATK flotter
+        val effects = frames[announce + 1]
+        assertEquals(3, effects.rooms[1].mySlots[0]!!.boostAtk)
+        assertEquals(3, effects.rooms[0].mySlots[0]!!.boostAtk)
     }
 
     @Test fun movedCard_followsItsNewRoom() {

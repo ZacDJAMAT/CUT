@@ -337,7 +337,7 @@ class BattleTestViewModel(
             rooms = frame?.rooms ?: base.rooms,
             errorText = errorText,
             isResolving = isResolving,
-            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.caption) },
+            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.cue) },
             choicePrompt = choiceFor?.let { id -> engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def?.let(::displayName) },
             endGameVisible = endGameVisible && shown == null,
             detail = detail,

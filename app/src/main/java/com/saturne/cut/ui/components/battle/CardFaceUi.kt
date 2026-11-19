@@ -48,6 +48,11 @@ data class CardFaceUi(
     val stickers: List<StickerKind> = emptyList(),
     /** Carte adverse cachée (Cassette retrouvée) : ni titre, ni stats, ni affiche. */
     val hidden: Boolean = false,
+    /** Bonus gagnés à l'instant par une capacité mythique (rejeu du tour uniquement) : chiffres flottants « +n ATK » / « +n PV ». 0 = rien. */
+    val boostAtk: Int = 0,
+    val boostPv: Int = 0,
+    /** Carte dont la capacité mythique s'active à cet instant (rejeu du tour uniquement) : halo rouge qui pulse. */
+    val spotlight: Boolean = false,
 ) {
     val damage: Int get() = (pvMax - pv).coerceAtLeast(0)
     val isPerson: Boolean get() = kind.isPerson

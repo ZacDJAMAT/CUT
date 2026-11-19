@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +68,8 @@ import com.saturne.cut.ui.components.battle.IgniteBlastOverlay
 import com.saturne.cut.ui.components.battle.IgniteBlastState
 import com.saturne.cut.ui.components.battle.LocalIgniteBlast
 import com.saturne.cut.ui.components.battle.PandoraWaveOverlay
+import com.saturne.cut.ui.components.battle.PsychoseOverlay
+import com.saturne.cut.ui.components.battle.desaturate
 import com.saturne.cut.ui.components.battle.SummerHeatOverlay
 import com.saturne.cut.ui.components.battle.TimeFreezeOverlay
 import com.saturne.cut.domain.battle.model.MythicAbility
@@ -127,6 +131,9 @@ private fun PreloadPosters(paths: List<String>) {
 /** Plateau de tournage (plateau_de_tournage.png) : ratio largeur / hauteur et position de son centre de jeu (fraction de la hauteur). */
 private const val BOARD_IMAGE_RATIO = 1408f / 2073f
 private const val BOARD_IMAGE_CENTER = 0.49f
+
+/** Part de couleur retirée pendant Porte fermée (1 : noir et blanc complet) : il reste une trace de couleur, comme un vieux tirage. */
+private const val NOIR_AMOUNT = 0.92f
 
 /** I3 : l'erreur disparaît seule, elle ne s'accumule pas. */
 private const val ERROR_VISIBLE_MILLIS = 4000L
@@ -200,8 +207,10 @@ fun BattleContent(
     // Hauteur du centre visuel des salles (repère de la fenêtre) et haut de cet écran : lues seulement à la mise en page du fond
     var boardCenterY by remember { mutableFloatStateOf(Float.NaN) }
     var containerTop by remember { mutableFloatStateOf(0f) }
+    // Porte fermée (Psychose) : tout l'écran passe en noir et blanc le temps de l'animation
+    val noir by animateFloatAsState(if (motion && combat?.scene?.ability == MythicAbility.PORTE_FERMEE) NOIR_AMOUNT else 0f, tween(500), label = "noir")
     CompositionLocalProvider(LocalIgniteBlast provides blastState) {
-    Box(modifier.fillMaxSize().background(BattleColors.Ink).onGloballyPositioned { containerTop = it.positionInRoot().y }) {
+    Box(modifier.fillMaxSize().background(BattleColors.Ink).desaturate { noir }.onGloballyPositioned { containerTop = it.positionInRoot().y }) {
         // Fond animé (lueurs rose et bleue, fumée) : derrière le plateau, visible autour et à travers ses bords transparents
         BattleBackdrop(Modifier.fillMaxSize())
         // Fumée épaisse : au fond, derrière le plateau (elle n'est visible qu'autour de lui et à travers ses bords transparents)
@@ -294,6 +303,10 @@ fun BattleContent(
             when (scene.ability) {
                 MythicAbility.SORTIE_ESTIVALE -> SummerHeatOverlay(fromTop = scene.mine, key = combat.index, modifier = Modifier.fillMaxSize())
                 MythicAbility.VAGUE_3D -> PandoraWaveOverlay(lower = scene.mine, key = combat.index, modifier = Modifier.fillMaxSize())
+                MythicAbility.PORTE_FERMEE -> PsychoseOverlay(
+                    centerX = (scene.room + 0.5f) / scene.roomCount, halfWidth = 0.5f / scene.roomCount, mine = scene.mine, key = combat.index,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 MythicAbility.TEMPS_FIGE -> TimeFreezeOverlay(
                     centerX = (scene.room + 0.5f) / scene.roomCount, halfWidth = 0.5f / scene.roomCount, key = combat.index, modifier = Modifier.fillMaxSize(),
                 )

@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import com.saturne.cut.domain.battle.model.MythicAbility
+import com.saturne.cut.ui.components.battle.CHAIN_SLAM_MILLIS
 import com.saturne.cut.ui.components.battle.IMPACT_DELAY_MILLIS
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.TurnAct
@@ -75,6 +77,8 @@ private const val IGNITE_SHAKE_MS = 1100
 private const val IGNITE_DECAY = 3.6f
 /** Vibration légère qui suit le choc quand l'onde traverse l'écran : le choc « roule ». */
 private const val IGNITE_ECHO_MILLIS = 260L
+/** Claquement du cadenas de Porte fermée : amplitude de la secousse (dp). */
+private const val SLAM_SHAKE_DP = 7f
 /** Sous ce seuil de dégâts, la vibration est légère. */
 private const val HEAVY_HIT_DAMAGE = 5
 
@@ -108,8 +112,18 @@ internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: Hap
     val shake = remember { ImpactShake(Animatable(1f)) }
     val attacking = combat != null && (combat.attack != RoomAttack.NONE || combat.scene != null) && combat.damage > 0
     val igniting = combat?.ignite == true
-    LaunchedEffect(combat?.index, attacking, igniting, motion) {
-        if (igniting && motion) {
+    val slamming = combat?.scene?.ability == MythicAbility.PORTE_FERMEE
+    LaunchedEffect(combat?.index, attacking, igniting, slamming, motion) {
+        if (slamming && motion) {
+            // Porte fermée : le cadenas claque, l'écran tressaute et le téléphone vibre
+            delay(CHAIN_SLAM_MILLIS)
+            shake.amplitudeDp = SLAM_SHAKE_DP
+            shake.durationMs = IMPACT_SHAKE_MS
+            shake.decay = IMPACT_DECAY
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            shake.progress.snapTo(0f)
+            shake.progress.animateTo(1f, tween(IMPACT_SHAKE_MS, easing = LinearEasing))
+        } else if (igniting && motion) {
             // Embrasement d'une mythique : le choc part au moment du flash, plus fort qu'une attaque ordinaire
             delay(IGNITE_IMPACT_MILLIS)
             shake.amplitudeDp = IGNITE_SHAKE_DP

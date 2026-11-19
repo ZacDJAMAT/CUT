@@ -163,6 +163,7 @@ internal fun roomsUi(
         roomUi(
             it, state.turn, config, pending.filter { p -> p.second == it.index }.map { p -> p.first }, hits, fx, hand, camps,
             locked = MoveValidator.isRoomLocked(state, Side.A, it.index),
+            chained = MoveValidator.isRoomLocked(state, Side.A, it.index) || MoveValidator.isRoomLocked(state, Side.B, it.index),
         )
     }
 }
@@ -182,7 +183,7 @@ private fun campWithPending(state: BattleState, pending: List<Pair<CardInstance,
 
 private fun roomUi(
     room: RoomState, turn: Int, config: BattleConfig, pending: List<CardInstance>, hits: Map<Int, Int>, fx: CardFx,
-    hand: List<CardInstance>, camps: Camps, locked: Boolean,
+    hand: List<CardInstance>, camps: Camps, locked: Boolean, chained: Boolean,
 ): RoomUi {
     val info = RoomInfo.of(room.effect, config.roomValues)
     val mine = sideView(room, Side.A, turn, config, emptyList(), hits, fx, camps.mine)
@@ -205,6 +206,7 @@ private fun roomUi(
         handBonuses = if (room.revealed) handBonuses(room.effect, hand, config) else emptyList(),
         synergyHints = synergyHints(room, turn, config, pending, hand),
         locked = locked,
+        chained = chained,
         totalsBefore = if (mine.delayMillis == 0 && theirs.delayMillis == 0) null else RoomTotalsBefore(
             myPv = mine.pvBefore, myAtk = mine.atkBefore, theirPv = theirs.pvBefore, theirAtk = theirs.atkBefore,
             delayMillis = maxOf(mine.delayMillis, theirs.delayMillis),

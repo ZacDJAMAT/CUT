@@ -34,9 +34,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -118,6 +115,10 @@ data class RoomUi(
     val synergyHints: List<HandBonusUi> = emptyList(),
     /** Porte fermée (Psychose adverse) : vous ne pouvez plus poser de carte dans cette salle. */
     val locked: Boolean = false,
+    /** Salle fermée par une Psychose (de l'un ou l'autre camp) : chaînes et cadenas restent sur la salle, cartes visibles. */
+    val chained: Boolean = false,
+    /** La fermeture a lieu à cet instant (rejeu du tour uniquement) : les chaînes glissent et le cadenas claque. */
+    val chainsClosing: Boolean = false,
     /** Totaux d'avant un effet (rejeu du tour uniquement) : la stèle les garde jusqu'à l'arrivée de l'onde ou de la vague. Null : rien n'a bougé. */
     val totalsBefore: RoomTotalsBefore? = null,
 ) {
@@ -306,12 +307,8 @@ fun RoomTile(
             )
         }
 
-        if (room.locked) {
-            Icon(
-                Icons.Filled.Lock, contentDescription = null, tint = BattleColors.Danger,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(20.dp).zIndex(2f),
-            )
-        }
+        // Salle fermée : deux chaînes croisées et un cadenas au centre, les cartes restent visibles dessous
+        if (room.chained) RoomChains(room.chainsClosing, Modifier.matchParentSize().zIndex(2f))
         if (focus == RoomFocus.ACTIVE) ShockwaveOverlay(attack, Modifier.matchParentSize().zIndex(2f))
     }
 }

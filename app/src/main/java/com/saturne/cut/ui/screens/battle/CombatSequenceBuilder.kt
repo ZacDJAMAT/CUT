@@ -32,6 +32,8 @@ object CombatSequenceBuilder {
     const val ABILITY_SCENE_MILLIS = 2600L
     /** Temps figé : la pluie de code, puis l'onde qui fige la salle, puis la légende. */
     const val FREEZE_SCENE_MILLIS = 4600L
+    /** Porte fermée : les chaînes se croisent et le cadenas claque, dans une ambiance noir et blanc. */
+    const val CHAINS_SCENE_MILLIS = 3400L
     /** Pioche par capacité : un temps d'arrivée par carte, pour voir chacune entrer dans la main. */
     const val DRAW_BASE_MILLIS = 800L
     const val DRAW_PER_CARD_MILLIS = 450L
@@ -252,7 +254,25 @@ object CombatSequenceBuilder {
                 frames.add(CombatFrame(roomsUi(current, config), DRAW_BASE_MILLIS + DRAW_PER_CARD_MILLIS * drawn.size, hand = handFaces(), drawn = drawn.mapTo(HashSet()) { it.instanceId.toString() }))
             }
         }
-        if (noCombat) return frames
+
+        // Porte fermée : une Psychose révélée ce tour-ci ferme sa salle dès le tour suivant. Les chaînes se posent maintenant (une image
+        // par Psychose) et restent sur la salle pour toutes les images qui suivent.
+        val closedRooms = HashSet<Int>()
+        for (p in resolution.filterIsInstance<CardPlaced>()) {
+            val seat = current.rooms.firstOrNull { it.index == p.roomIndex }?.seats(p.side)?.firstOrNull { it.card.instanceId == p.instanceId } ?: continue
+            if ((seat.card.def as? FilmDef)?.ability != MythicAbility.PORTE_FERMEE || seat.flopped) continue
+            closedRooms += p.roomIndex
+            frames.add(
+                CombatFrame(
+                    withChains(roomsUi(current, config), closedRooms, closing = p.roomIndex), CHAINS_SCENE_MILLIS, focusRoom = p.roomIndex,
+                    hand = handFaces(), scene = AbilityScene(MythicAbility.PORTE_FERMEE, p.side == Side.A, p.roomIndex, before.rooms.size),
+                ),
+            )
+        }
+        val chainsFrom = frames.size
+        fun finish(): List<CombatFrame> =
+            if (closedRooms.isEmpty()) frames else frames.mapIndexed { i, f -> if (i >= chainsFrom) f.copy(rooms = withChains(f.rooms, closedRooms)) else f }
+        if (noCombat) return finish()
 
         for (room in before.rooms.map { it.index }.sorted()) {
             fun step(events: List<BattleEvent>, hold: Long, attack: RoomAttack, hits: Boolean) {
@@ -284,6 +304,10 @@ object CombatSequenceBuilder {
             val flops = resolution.filterIsInstance<CardFlopped>().filter { it.roomIndex == room && it.instanceId !in abilityFlops }
             if (flops.isNotEmpty()) step(flops, FLOP_MILLIS, RoomAttack.NONE, hits = false)
         }
-        return frames
+        return finish()
     }
+
+    /** Salles fermées par une Psychose de ce tour : chaînes en place, et [closing] : la salle dont le cadenas se ferme à cet instant. */
+    private fun withChains(rooms: List<RoomUi>, closed: Set<Int>, closing: Int? = null): List<RoomUi> =
+        rooms.map { if (it.index in closed) it.copy(chained = true, chainsClosing = it.index == closing) else it }
 }

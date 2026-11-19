@@ -180,6 +180,42 @@ class MythicUiTest {
         assertEquals(1, frames.count { it.focusRoom == 1 && it.attack == com.saturne.cut.ui.components.battle.RoomAttack.NONE })
     }
 
+    @Test fun porteFermee_chainsTheRoomOnTheRevealTurn_andKeepsThemForTheRestOfTheTurn() {
+        val rooms = listOf(Kit.room(0), Kit.room(1, b = listOf(seatAt(12, Kit.film("Target", 1, 30)))))
+        val before = Kit.state(3, rooms, handA = listOf(Kit.card(0, myth("PS", MythicAbility.PORTE_FERMEE))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 1))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val sceneIndex = frames.indexOfFirst { it.scene?.ability == MythicAbility.PORTE_FERMEE }
+        assertTrue(sceneIndex >= 0)
+        val scene = frames[sceneIndex]
+        assertEquals(AbilityScene(MythicAbility.PORTE_FERMEE, mine = true, room = 1, roomCount = before.rooms.size), scene.scene)
+        assertEquals(CombatSequenceBuilder.CHAINS_SCENE_MILLIS, scene.holdMillis)
+        // La fermeture se joue dans la salle de la Psychose, pas dans les autres
+        assertTrue(scene.rooms[1].chained && scene.rooms[1].chainsClosing)
+        assertFalse(scene.rooms[0].chained)
+        // Les images suivantes montrent les chaînes en place, sans rejouer la fermeture
+        val later = frames.drop(sceneIndex + 1)
+        assertTrue(later.isNotEmpty())
+        assertTrue(later.all { it.rooms[1].chained && !it.rooms[1].chainsClosing })
+        // Avant la révélation d'une Psychose, rien n'est enchaîné
+        assertTrue(frames.take(sceneIndex).none { f -> f.rooms.any { it.chained } })
+    }
+
+    @Test fun chainedRoom_isShownForEitherCampWhosePsychoseIsInPlay() {
+        val psy = myth("PS", MythicAbility.PORTE_FERMEE)
+        val rooms = listOf(
+            Kit.room(0, b = listOf(seatAt(12, psy, placedTurn = 2))),
+            Kit.room(1, a = listOf(seatAt(1, psy, placedTurn = 2))),
+            Kit.room(2),
+        )
+        val ui = toUiState(Kit.state(3, rooms), TurnPlan.EMPTY, config, emptyList())
+        // La Psychose adverse vous ferme la salle 1 ; la vôtre ferme la salle 2 à l'adversaire : les deux portent les chaînes
+        assertTrue(ui.rooms[0].locked && ui.rooms[0].chained)
+        assertFalse(ui.rooms[1].locked)
+        assertTrue(ui.rooms[1].chained)
+        assertFalse(ui.rooms[2].chained)
+    }
+
     @Test fun actOne_alsoShowsAbilityFrames() {
         val before = Kit.state(2, handA = listOf(Kit.card(0, myth("RJ", MythicAbility.RECETTE_DU_JOUR))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 1))

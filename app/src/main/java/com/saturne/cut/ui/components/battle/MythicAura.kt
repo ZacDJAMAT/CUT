@@ -1,22 +1,25 @@
 package com.saturne.cut.ui.components.battle
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import android.graphics.RuntimeShader
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.PI
@@ -27,32 +30,88 @@ import kotlin.math.sin
 
 /**
  * Effets des cartes mythiques, tout en rouge rubis ([BattleColors.Mythic]) : une aura permanente de flammes et de braises
- * tant que la carte est en vie, et un embrasement (flash, ondes de choc, gerbe de braises) quand elle est révélée.
+ * tant que la carte est en vie, et un embrasement à sa révélation (le gros de l'effet est l'onde de choc plein écran, voir IgniteBlast.kt).
+ * Sur Android 13+ l'aura et l'onde sont des shaders AGSL (MythicShaders.kt) ; en dessous, un dessin Canvas plus simple.
  * Tout est dessiné en phase de rendu à partir d'un temps animé : aucune recomposition.
  */
 
-/** Durée d'un cycle de l'aura : lent, pour une respiration plutôt qu'un clignotement. */
-private const val AURA_CYCLE_MILLIS = 2600
-/** Durée de l'embrasement d'une carte révélée. */
+/** Durée d'un cycle de l'aura Canvas (repli), en secondes. */
+private const val AURA_CYCLE_SECONDS = 2.6f
+/** Temps figé quand les animations sont réduites : une image de flammes, sans mouvement. */
+private const val STATIC_TIME = 3.1f
+/** Durée de l'embrasement de la carte elle-même (flash et gonflement). */
 internal const val IGNITE_MILLIS = 1700
+
+/** Marges du rectangle des flammes autour de la carte, en fraction de sa largeur (côtés) et de sa hauteur (haut, bas). */
+private const val FLAME_PAD_SIDE = 0.65f
+private const val FLAME_PAD_TOP = 0.85f
+private const val FLAME_PAD_BOTTOM = 0.30f
 
 private val EmberOrange = Color(0xFFFFB27A)
 
-/** Temps de l'aura (0 à 1, en boucle). Sans animation (ou carte sans aura), reste figé à mi-cycle : lueur fixe, sans braises. */
+/** Temps de l'aura, en secondes. Sans animation (ou carte sans aura) : figé, l'aura n'est qu'une image fixe. */
 @Composable
-internal fun rememberAuraTime(active: Boolean, motion: Boolean): State<Float> {
-    if (!active || !motion) return remember { mutableFloatStateOf(0.25f) }
-    return rememberInfiniteTransition(label = "mythicAura").animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(AURA_CYCLE_MILLIS, easing = LinearEasing), RepeatMode.Restart), label = "mythicAuraTime",
+internal fun rememberMythicTime(active: Boolean, motion: Boolean): State<Float> {
+    if (!active || !motion) return remember { mutableFloatStateOf(STATIC_TIME) }
+    return rememberEffectTime()
+}
+
+/** Flammes derrière la carte (shader sur Android 13+, halo Canvas sinon). [seed] décale les flammes d'une carte à l'autre. */
+@Composable
+internal fun MythicFlames(seed: Float, corner: Dp, time: State<Float>, modifier: Modifier = Modifier) {
+    val shader = remember { createMythicShader(FLAME_AURA_AGSL) }
+    val brush = remember(shader) { createMythicBrush(shader) }
+    Box(
+        modifier.drawBehind {
+            if (Build.VERSION.SDK_INT >= 33 && shader != null && brush != null) {
+                drawAuraShader(shader, brush, seed, time.value, corner.toPx())
+            } else {
+                drawMythicGlow((time.value / AURA_CYCLE_SECONDS) % 1f, corner)
+            }
+        },
     )
 }
+
+/** Braises devant la carte (shader sur Android 13+, particules Canvas sinon). */
+@Composable
+internal fun MythicEmbers(seed: Float, count: Int, time: State<Float>, modifier: Modifier = Modifier) {
+    val shader = remember { createMythicShader(EMBER_AURA_AGSL) }
+    val brush = remember(shader) { createMythicBrush(shader) }
+    Box(
+        modifier.drawBehind {
+            if (Build.VERSION.SDK_INT >= 33 && shader != null && brush != null) {
+                drawAuraShader(shader, brush, seed, time.value, corner = null)
+            } else {
+                drawMythicEmbers((time.value / AURA_CYCLE_SECONDS) % 1f, count)
+            }
+        },
+    )
+}
+
+/** Dessine un shader d'aura dans un rectangle qui déborde de la carte (surtout vers le haut), additivement. */
+@RequiresApi(33)
+private fun DrawScope.drawAuraShader(shader: RuntimeShader, brush: ShaderBrush, seed: Float, time: Float, corner: Float?) {
+    val w = size.width
+    val h = size.height
+    val padX = w * FLAME_PAD_SIDE
+    val padTop = h * FLAME_PAD_TOP
+    shader.setFloatUniform("card", padX, padTop, padX + w, padTop + h)
+    corner?.let { shader.setFloatUniform("corner", it) }
+    shader.setFloatUniform("time", time)
+    shader.setFloatUniform("seed", seed)
+    shader.setFloatUniform("strength", 1f)
+    translate(-padX, -padTop) {
+        drawRect(brush, size = Size(w + 2f * padX, h + padTop + h * FLAME_PAD_BOTTOM), blendMode = BlendMode.Plus)
+    }
+}
+
+// --- Replis Canvas (Android 12 et moins, ou shader refusé) ---------------------------------------
 
 /** Pseudo-hasard stable (0 à 1) : chaque braise garde toujours la même trajectoire. */
 private fun rnd(i: Int, k: Int): Float = abs((sin(i * 12.9898 + k * 78.233) * 43758.5453) % 1.0).toFloat()
 
 /** Lueur derrière la carte : halo rouge en couches qui respire, plus un lit de flammes sous son pied. */
-internal fun DrawScope.drawMythicGlow(t: Float, corner: Dp) {
+private fun DrawScope.drawMythicGlow(t: Float, corner: Dp) {
     val breath = 0.5f + 0.5f * sin(t * 2f * PI.toFloat())
     val c = corner.toPx()
     for (k in 3 downTo 1) {
@@ -74,7 +133,7 @@ internal fun DrawScope.drawMythicGlow(t: Float, corner: Dp) {
 }
 
 /** Braises qui montent le long de la carte et s'éteignent en haut ; [count] selon la taille de la carte. */
-internal fun DrawScope.drawMythicEmbers(t: Float, count: Int) {
+private fun DrawScope.drawMythicEmbers(t: Float, count: Int) {
     val w = size.width
     val h = size.height
     for (i in 0 until count) {
@@ -102,16 +161,15 @@ private fun bell(t: Float, from: Float, to: Float): Float {
 internal fun ignitePunch(t: Float): Float = 1f + 0.25f * bell(t, 0.04f, 0.38f)
 
 /**
- * Embrasement de la révélation, [t] de 0 à 1 : flash blanc-rouge sur la carte, halo, deux ondes de choc qui s'élargissent
- * bien au-delà de la carte, puis une gerbe de braises projetées en rayons.
+ * Embrasement de la carte, [t] de 0 à 1 : halo de lumière et flash blanc-rouge sur la carte. Si [full] (pas d'onde de choc plein écran),
+ * il ajoute deux ondes de choc en anneaux et une gerbe de braises.
  */
-internal fun DrawScope.drawIgnite(t: Float, corner: Dp) {
+internal fun DrawScope.drawIgnite(t: Float, corner: Dp, full: Boolean) {
     val w = size.width
     val h = size.height
     val center = Offset(w / 2f, h / 2f)
     val reach = max(w, h)
 
-    // Halo : la lumière monte vite et retombe
     val halo = bell(t, 0f, 0.55f)
     if (halo > 0f) drawCircle(
         Brush.radialGradient(
@@ -121,14 +179,13 @@ internal fun DrawScope.drawIgnite(t: Float, corner: Dp) {
         radius = reach * 1.7f, center = center,
     )
 
-    // Flash sur la carte : blanc au plus fort, rouge en retombant
     val flash = bell(t, 0.02f, 0.30f)
     if (flash > 0f) drawRoundRect(
         color = lerpColor(Color.White, BattleColors.MythicGlow, (t - 0.02f) / 0.28f).copy(alpha = 0.9f * flash),
         cornerRadius = CornerRadius(corner.toPx()), size = size,
     )
+    if (!full) return
 
-    // Deux ondes de choc décalées
     for ((k, start) in listOf(0.08f, 0.2f).withIndex()) {
         val p = ((t - start) / 0.6f)
         if (p <= 0f || p >= 1f) continue
@@ -140,7 +197,6 @@ internal fun DrawScope.drawIgnite(t: Float, corner: Dp) {
         )
     }
 
-    // Gerbe de braises : projetées en rayons, ralenties par la traînée, éteintes en fin de course
     val burstP = ((t - 0.1f) / 0.75f)
     if (burstP > 0f && burstP < 1f) {
         val count = 16
@@ -148,7 +204,6 @@ internal fun DrawScope.drawIgnite(t: Float, corner: Dp) {
         for (i in 0 until count) {
             val angle = (i * 2f * PI.toFloat() / count) + rnd(i, 3) * 0.6f
             val dist = reach * (0.7f + 1.3f * rnd(i, 4)) * e
-            // La pesanteur tire les braises vers le bas en fin de vol
             val pos = Offset(center.x + cos(angle) * dist, center.y + sin(angle) * dist + reach * 0.35f * burstP * burstP)
             val r = (2.6f + 2f * rnd(i, 5)).dp.toPx() * (1f - 0.65f * burstP)
             val a = (1f - burstP).coerceIn(0f, 1f)
@@ -158,7 +213,7 @@ internal fun DrawScope.drawIgnite(t: Float, corner: Dp) {
     }
 }
 
-/** Nombre de braises de l'aura selon la taille de la carte. */
+/** Nombre de braises du repli Canvas selon la taille de la carte. */
 internal fun emberCount(size: CardSize): Int = when (size) {
     CardSize.BOARD -> 6
     CardSize.HAND -> 9

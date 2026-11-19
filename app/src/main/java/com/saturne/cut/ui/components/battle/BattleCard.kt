@@ -29,12 +29,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
@@ -42,6 +47,7 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -52,6 +58,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -253,16 +261,28 @@ fun BattleCard(
     val slideDp = ENTRY_SLIDE_DP_PER_ROOM
     // Mythique en vie (main ou plateau, jamais cachée) : aura rouge permanente, flammes et braises
     val aura = card.rarity == CardRarity.MYTHIC && card.status == CardStatus.ALIVE && !card.hidden && size != CardSize.DETAIL
-    val auraTime = rememberAuraTime(aura, motion)
-    // Révélation d'une mythique : embrasement (la carte gonfle brièvement au moment du choc)
+    val auraTime = rememberMythicTime(aura, motion)
+    // Chaque carte a ses propres flammes : la graine décale le bruit d'une carte à l'autre
+    val auraSeed = remember(card.id) { (card.id.hashCode() and 0xFFFF) / 65535f }
+    // Révélation d'une mythique : embrasement (la carte gonfle brièvement), et onde de choc plein écran quand l'écran en fournit une
     val igniting = card.igniting && motion
     val igniteT = remember(card.id, igniting) { Animatable(if (igniting) 0f else 1f) }
     LaunchedEffect(card.id, igniting) { if (igniting) igniteT.animateTo(1f, tween(IGNITE_MILLIS, easing = LinearEasing)) }
+    val blast = LocalIgniteBlast.current
+    val shaderBlast = blast?.shaderOk == true
+    var blastCenter by remember { mutableStateOf(Offset.Unspecified) }
+    LaunchedEffect(card.id, igniting) {
+        if (igniting && blast != null && shaderBlast) {
+            snapshotFlow { blastCenter }.first { it.isSpecified }
+            blast.fire(blastCenter)
+        }
+    }
 
     // Conteneur racine sans clip pour permettre l'effet Pop-out 3D des badges
     Box(
         modifier = modifier
             .size(width, height)
+            .onGloballyPositioned { if (igniting) blastCenter = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }
             .graphicsLayer {
                 val t = entry.value
                 if (t < 1f) {
@@ -275,8 +295,8 @@ fun BattleCard(
             .then(if (tooExpensive) Modifier.greyscale() else Modifier)
             .clearAndSetSemantics { contentDescription = description },
     ) {
-        // Lueur de l'aura : derrière la carte, déborde autour d'elle
-        if (aura) Box(Modifier.matchParentSize().drawBehind { drawMythicGlow(auraTime.value, m.corner) })
+        // Flammes de l'aura : derrière la carte, elles débordent autour d'elle (surtout vers le haut)
+        if (aura) MythicFlames(auraSeed, m.corner, auraTime, Modifier.matchParentSize())
 
         // --- COUCHE 1 : Corps de la carte (découpé avec coins arrondis) ---
         Box(
@@ -409,12 +429,9 @@ fun BattleCard(
             if (card.spotlight) SpotlightHalo(motion, m.corner, m.border)
         }
         // Braises de l'aura, devant la carte
-        if (aura && motion) {
-            val embers = emberCount(size)
-            Box(Modifier.matchParentSize().drawBehind { drawMythicEmbers(auraTime.value, embers) })
-        }
+        if (aura && motion) MythicEmbers(auraSeed, emberCount(size), auraTime, Modifier.matchParentSize())
         // Embrasement de la révélation : flash, ondes de choc et braises, dessinés bien au-delà de la carte
-        if (igniting) Box(Modifier.matchParentSize().drawBehind { if (igniteT.value < 1f) drawIgnite(igniteT.value, m.corner) })
+        if (igniting) Box(Modifier.matchParentSize().drawBehind { if (igniteT.value < 1f) drawIgnite(igniteT.value, m.corner, full = !shaderBlast) })
         // Anneau rouge qui s'élargit autour d'un jeton qui surgit ou d'une carte qui arrive (dessiné hors du clip de la carte)
         if (arriving && motion) Box(
             Modifier.matchParentSize().drawBehind {

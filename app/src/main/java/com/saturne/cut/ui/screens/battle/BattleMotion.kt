@@ -24,7 +24,9 @@ import com.saturne.cut.ui.components.battle.actTitle
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** Secousse de l'écran au claquement du clap : courte, amortie, de faible amplitude. */
 private const val CLAP_SHAKE_MS = 350
@@ -62,12 +64,17 @@ internal fun Modifier.clapShake(shake: Animatable<Float, AnimationVector1D>): Mo
 
 /** Secousse d'un impact de combat : amortie comme celle du clap, mais son amplitude (dp) dépend des dégâts de l'attaque. */
 private const val IMPACT_SHAKE_MS = 420
+private const val IMPACT_DECAY = 6f
 private const val IMPACT_MIN_DP = 2f
 private const val IMPACT_MAX_DP = 9f
 private const val IMPACT_DP_PER_DAMAGE = 0.3f
 /** Embrasement d'une mythique : instant du choc (après la montée du flash) et amplitude de la secousse. */
-private const val IGNITE_IMPACT_MILLIS = 380L
-private const val IGNITE_SHAKE_DP = 8f
+private const val IGNITE_IMPACT_MILLIS = 120L
+private const val IGNITE_SHAKE_DP = 12f
+private const val IGNITE_SHAKE_MS = 1100
+private const val IGNITE_DECAY = 3.6f
+/** Vibration légère qui suit le choc quand l'onde traverse l'écran : le choc « roule ». */
+private const val IGNITE_ECHO_MILLIS = 260L
 /** Sous ce seuil de dégâts, la vibration est légère. */
 private const val HEAVY_HIT_DAMAGE = 5
 
@@ -77,13 +84,16 @@ internal fun impactShakeDp(damage: Int): Float = (IMPACT_MIN_DP + damage * IMPAC
 /** Secousse de l'écran à l'impact d'une attaque : lue en phase de rendu, à enrouler après [rememberImpactShake]. */
 internal class ImpactShake(val progress: Animatable<Float, AnimationVector1D>) {
     var amplitudeDp by mutableFloatStateOf(0f)
+    /** Durée de la secousse et vitesse à laquelle elle s'amortit : une attaque est courte et sèche, un embrasement long et profond. */
+    var durationMs by mutableIntStateOf(IMPACT_SHAKE_MS)
+    var decay by mutableFloatStateOf(IMPACT_DECAY)
 }
 
 internal fun Modifier.impactShake(shake: ImpactShake): Modifier = graphicsLayer {
     val progress = shake.progress.value
     if (progress < 1f) {
-        val seconds = progress * IMPACT_SHAKE_MS / 1000f
-        val amplitude = shake.amplitudeDp * this.density * exp(-6f * seconds)
+        val seconds = progress * shake.durationMs / 1000f
+        val amplitude = shake.amplitudeDp * this.density * exp(-shake.decay * seconds)
         translationX = sin(seconds * 2f * PI.toFloat() * 19f) * amplitude
         translationY = sin(seconds * 2f * PI.toFloat() * 24f + 1f) * amplitude * 0.7f
     }
@@ -103,10 +113,21 @@ internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: Hap
             // Embrasement d'une mythique : le choc part au moment du flash, plus fort qu'une attaque ordinaire
             delay(IGNITE_IMPACT_MILLIS)
             shake.amplitudeDp = IGNITE_SHAKE_DP
+            shake.durationMs = IGNITE_SHAKE_MS
+            shake.decay = IGNITE_DECAY
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             shake.progress.snapTo(0f)
-            shake.progress.animateTo(1f, tween(IMPACT_SHAKE_MS, easing = LinearEasing))
+            // Le choc roule : une vibration légère suit pendant que la secousse s'amortit
+            coroutineScope {
+                launch {
+                    delay(IGNITE_ECHO_MILLIS)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                shake.progress.animateTo(1f, tween(IGNITE_SHAKE_MS, easing = LinearEasing))
+            }
         } else if (attacking && motion && combat != null) {
+            shake.durationMs = IMPACT_SHAKE_MS
+            shake.decay = IMPACT_DECAY
             delay(IMPACT_DELAY_MILLIS)
             shake.amplitudeDp = impactShakeDp(combat.damage)
             haptic.performHapticFeedback(if (combat.damage >= HEAVY_HIT_DAMAGE) HapticFeedbackType.LongPress else HapticFeedbackType.TextHandleMove)

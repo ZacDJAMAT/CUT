@@ -3,6 +3,7 @@ package com.saturne.cut.data.local
 import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Query
+import com.saturne.cut.domain.collection.CardGroupCount
 
 @Dao
 interface CardDao {
@@ -21,6 +22,13 @@ interface CardDao {
         rarityId: Int?,
         limit: Int = 50
     ): List<CardEntity>
+
+    /** Taille du catalogue par rareté et par type (total de la progression de la collection). */
+    @Query("""
+        SELECT rarity_id AS rarityId, media_type AS mediaType, COUNT(*) AS count
+        FROM cards GROUP BY rarity_id, media_type
+    """)
+    suspend fun catalogGroupCounts(): List<CardGroupCount>
 
     @Query("SELECT * FROM rarities ORDER BY id")
     suspend fun rarities(): List<RarityEntity>

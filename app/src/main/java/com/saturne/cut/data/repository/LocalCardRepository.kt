@@ -5,6 +5,7 @@ import com.saturne.cut.data.local.CardEntity
 import com.saturne.cut.data.local.CutDatabase
 import com.saturne.cut.data.local.MediaTypeCode
 import com.saturne.cut.data.remote.TmdbNetworkClient
+import com.saturne.cut.domain.collection.CardGroupCount
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.model.CutCardModel
@@ -83,6 +84,11 @@ class LocalCardRepository(context: Context) {
             CardKind.SERIES -> MediaTypeCode.TV
             CardKind.ACTOR, CardKind.DIRECTOR -> MediaTypeCode.PERSON
         }
+    }
+
+    /** Taille du catalogue par rareté et par type (total de la progression de la collection). */
+    suspend fun catalogGroupCounts(): List<CardGroupCount> = withContext(Dispatchers.IO) {
+        db.cardDao().catalogGroupCounts()
     }
 
     /** Nombre total de cartes du catalogue correspondant aux filtres. */

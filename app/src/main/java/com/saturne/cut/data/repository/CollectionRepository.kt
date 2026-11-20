@@ -5,11 +5,14 @@ import androidx.room.withTransaction
 import com.saturne.cut.data.local.MediaTypeCode
 import com.saturne.cut.data.local.user.CollectedCardEntity
 import com.saturne.cut.data.local.user.UserDatabase
+import com.saturne.cut.domain.collection.CardGroupCount
+import com.saturne.cut.domain.collection.CollectionProgress
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.model.CutCardModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 class CollectionRepository(context: Context) {
@@ -79,6 +82,10 @@ class CollectionRepository(context: Context) {
 
     /** Change à chaque ajout de carte (y compris les doublons) : sert de déclencheur de rafraîchissement. */
     fun observeTotalCardCount(): Flow<Int?> = userDao.observeTotalCardCount()
+
+    /** Progression de la collection (possédées / total, par rareté et par type), mise à jour à chaque ajout. */
+    fun observeProgress(catalogCounts: List<CardGroupCount>): Flow<CollectionProgress> =
+        userDao.observeOwnedGroupCounts().map { owned -> CollectionProgress.of(owned, catalogCounts) }
 
     fun observeFilteredCollection(
         query: String = "",

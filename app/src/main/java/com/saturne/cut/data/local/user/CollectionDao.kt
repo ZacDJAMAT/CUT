@@ -41,9 +41,15 @@ interface CollectionDao {
           AND (:hasTypes = 0 OR media_type IN (:mediaTypes))
           AND (:hasRarities = 0 OR rarity_id IN (:rarityIds))
         ORDER BY 
-          CASE WHEN :sortBy = 'score' THEN notoriety_score END DESC,
+          CASE WHEN :sortBy = 'score_desc' THEN notoriety_score END DESC,
+          CASE WHEN :sortBy = 'score_asc' THEN notoriety_score END ASC,
+          CASE WHEN :sortBy = 'rarity_desc' THEN rarity_id END DESC,
+          CASE WHEN :sortBy = 'rarity_asc' THEN rarity_id END ASC,
+          CASE WHEN :sortBy = 'alpha' THEN title END COLLATE NOCASE ASC,
+          CASE WHEN :sortBy = 'year' THEN release_year END DESC,
           CASE WHEN :sortBy = 'recent' THEN acquired_at END DESC,
-          CASE WHEN :sortBy = 'count' THEN count END DESC
+          CASE WHEN :sortBy = 'count' THEN count END DESC,
+          notoriety_score DESC, id ASC
     """)
     fun observeFilteredCards(
         query: String,

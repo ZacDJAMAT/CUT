@@ -130,29 +130,22 @@ class CardGalleryViewModel(
             cards.map { GalleryCard(card = it, count = owned[it.id] ?: 0) }
         }
 
-    private suspend fun fetchAndApplyFilters(query: String, filters: GalleryFilterState, forceFetch: Boolean = false) {
+    private suspend fun fetchAndApplyFilters(query: String, filters: GalleryFilterState) {
         _uiState.value = GalleryUiState.Loading
 
         collectionRepository.observeFilteredCollection(
             query = query,
             selectedKinds = filters.selectedKinds,
             selectedRarities = filters.selectedRarities,
-            sortBy = when (filters.sortOption) {
-                SortOption.ALPHABETICAL -> "recent" // Fallback pour simplifier
-                SortOption.RELEASE_YEAR -> "recent"
-                SortOption.NOTORIETY_SCORE_DESC -> "score"
-                SortOption.NOTORIETY_SCORE_ASC -> "score"
-                SortOption.RARITY_DESC -> "score"
-                SortOption.RARITY_ASC -> "score"
-            }
+            sortBy = filters.sortOption.toCatalogSort() // mêmes clés de tri que le catalogue complet
         ).collect { collectedEntities ->
             // Hydratation via le catalogue
             val ids = collectedEntities.map { it.id.toIntOrNull() ?: 0 }
-            val hydratedCards = catalogRepository.getCardsBySqlIds(ids)
+            val hydratedById = catalogRepository.getCardsBySqlIds(ids).associateBy { it.id }
             
             // Map pour la galerie (ajoute count et garde l'ordre)
             val finalCards = collectedEntities.mapNotNull { entity ->
-                val card = hydratedCards.find { it.id == entity.id }
+                val card = hydratedById[entity.id]
                 if (card != null) {
                     GalleryCard(
                         card = card,

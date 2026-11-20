@@ -1,6 +1,7 @@
 package com.saturne.cut.data.repository
 
 import android.content.Context
+import androidx.room.withTransaction
 import com.saturne.cut.data.local.MediaTypeCode
 import com.saturne.cut.data.local.user.CollectedCardEntity
 import com.saturne.cut.data.local.user.UserDatabase
@@ -12,46 +13,54 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 
 class CollectionRepository(context: Context) {
-    private val userDao = UserDatabase.getDatabase(context).collectionDao()
+    private val database = UserDatabase.getDatabase(context)
+    private val userDao = database.collectionDao()
     
     /**
      * Ajoute ou met à jour une liste de cartes obtenues dans un booster.
+     * Le tout est fait dans une seule transaction : un pack avec deux fois la même carte
+     * incrémente bien deux fois, et une écriture concurrente ne peut pas fausser les comptes.
      * @return L'ensemble des IDs (tmdbId) des cartes qui étaient NOUVELLES (count = 0 avant ajout).
      */
     suspend fun addCardsToCollection(cards: List<CutCardModel>): Set<String> = withContext(Dispatchers.IO) {
         val newCardIds = mutableSetOf<String>()
         val currentTime = System.currentTimeMillis()
         
-        cards.forEach { card ->
-            val existing = userDao.getCollectedCardById(card.id)
-            
-            if (existing == null) {
-                // Première fois qu'on obtient cette carte
-                newCardIds.add(card.id)
-                
-                val mediaType = when (card.kind) {
-                    CardKind.MOVIE -> MediaTypeCode.MOVIE
-                    CardKind.SERIES -> MediaTypeCode.TV
-                    else -> MediaTypeCode.PERSON
+        database.withTransaction {
+            cards.forEach { card ->
+                val existing = userDao.getCollectedCardById(card.id)
+
+                if (existing == null) {
+                    // Première fois qu'on obtient cette carte
+                    newCardIds.add(card.id)
+
+                    val mediaType = when (card.kind) {
+                        CardKind.MOVIE -> MediaTypeCode.MOVIE
+                        CardKind.SERIES -> MediaTypeCode.TV
+                        else -> MediaTypeCode.PERSON
+                    }
+
+                    userDao.insertOrUpdate(
+                        CollectedCardEntity(
+                            id = card.id,
+                            count = 1,
+                            acquiredAt = currentTime,
+                            mediaType = mediaType,
+                            rarityId = card.rarity.ordinal + 1,
+                            notorietyScore = card.notorietyScore ?: 0.0,
+                            title = card.name,
+                            // `subtitle` = année de sortie pour les films et séries uniquement
+                            releaseYear = if (mediaType == MediaTypeCode.PERSON) null else card.subtitle?.trim()?.toIntOrNull()
+                        )
+                    )
+                } else {
+                    // On l'avait déjà, on incrémente le compte
+                    userDao.update(existing.copy(count = existing.count + 1))
                 }
-                
-                val entity = CollectedCardEntity(
-                    id = card.id,
-                    count = 1,
-                    acquiredAt = currentTime,
-                    mediaType = mediaType,
-                    rarityId = card.rarity.ordinal + 1,
-                    notorietyScore = card.notorietyScore ?: 0.0,
-                    title = card.name
-                )
-                userDao.insertOrUpdate(entity)
-            } else {
-                // On l'avait déjà, on incrémente le compte
-                userDao.update(existing.copy(count = existing.count + 1))
             }
         }
-        
-        return@withContext newCardIds
+
+        newCardIds
     }
     
     /**
@@ -75,7 +84,7 @@ class CollectionRepository(context: Context) {
         query: String = "",
         selectedKinds: Set<CardKind> = emptySet(),
         selectedRarities: Set<CardRarity> = emptySet(),
-        sortBy: String = "score" // "score", "recent", "count"
+        sortBy: String = "score_desc" // score_desc, score_asc, rarity_desc, rarity_asc, alpha, year, recent, count
     ): Flow<List<CollectedCardEntity>> {
         val mediaTypesList = selectedKinds.map { kind ->
             when (kind) {

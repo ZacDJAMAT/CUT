@@ -34,6 +34,15 @@ private const val MYTHIC_READ_PER_CHAR_MS = 18
 private const val MYTHIC_READ_MIN_MS = 1500
 private const val MYTHIC_READ_MAX_MS = 4000
 
+/** Saut de la pellicule : montée de l'écran noir autour de la carte encore opaque. */
+private const val MYTHIC_SKIP_BLACK_IN_MS = 250
+
+/** Saut de la pellicule : disparition de la carte une fois l'écran noir total, sans rien de visible dessous. */
+private const val MYTHIC_SKIP_CARD_OUT_MS = 300
+
+/** Saut de la pellicule : le noir reste installé un instant avant la chute, comme après la brûlure. */
+private const val MYTHIC_SKIP_HOLD_MS = 200L
+
 /** Durée de l'embrasement de la carte mythique à l'atterrissage (flash et éclairs). */
 private const val MYTHIC_SURGE_MS = 1900
 
@@ -55,8 +64,11 @@ internal class MythicFallAnimation(private val scope: CoroutineScope) {
     /** Avancement du texte (0..1) : il dure la combustion plus le temps de lecture, donc plus que [burnProgress]. */
     val crawlProgress = Animatable(0f)
 
-    /** Carte masquée entre la brûlure et sa chute. */
-    var hidden by mutableStateOf(false)
+    /**
+     * Opacité de la carte actuelle et de sa pellicule : 0 entre la sortie de la pellicule et la chute. Animée (et non un
+     * booléen) pour que le saut puisse effacer la carte en fondu au lieu de la faire disparaître d'une image à l'autre.
+     */
+    val cardAlpha = Animatable(1f)
 
     /** Chute de la carte : 0 = au-dessus de l'écran, 1 = en place. */
     val fall = Animatable(1f)
@@ -67,8 +79,13 @@ internal class MythicFallAnimation(private val scope: CoroutineScope) {
     var shatterPlaying by mutableStateOf(false)
     val shatterAlpha = Animatable(1f)
 
-    /** Écran noir derrière la pellicule qui brûle (et jusqu'à la chute de la carte) : il cache tout le reste de l'écran. */
+    /**
+     * Écran noir derrière la carte actuelle (brûlure de la pellicule, ou fondu d'un saut) et jusqu'à la chute de la carte :
+     * il cache tout le reste de l'écran.
+     */
     var blackout by mutableStateOf(false)
+
+    /** Opacité de l'écran noir : 1 d'emblée (déroulé normal), sauf au saut où il monte depuis 0 ; redescend à l'éclat du verre. */
     val blackoutAlpha = Animatable(1f)
 
     /** Décharge rubis (flash, éclairs rouges, lueur) : active dès que la carte tombe, puis permanente tant qu'elle est affichée. */
@@ -78,10 +95,24 @@ internal class MythicFallAnimation(private val scope: CoroutineScope) {
     val surgeProgress = Animatable(0f)
 
     /** La pellicule est consumée : la carte disparaît le temps du dézoom, le mythe s'efface. */
-    fun hideCard() {
-        hidden = true
+    suspend fun hideCard() {
+        cardAlpha.snapTo(0f)
         blackout = true
         scope.launch { crawlAlpha.animateTo(0f, tween(MYTHIC_CRAWL_FADE_MS, easing = LinearEasing)) }
+    }
+
+    /**
+     * Saut de la pellicule : l'écran noir monte autour de la carte encore opaque, puis la carte et sa pellicule s'effacent
+     * sur le noir total, qui tient un instant avant la chute. Les deux fondus s'enchaînent (ils ne se superposent pas) :
+     * à chaque instant, soit le noir, soit la carte est opaque, et la pile ou le décor doré dessous ne transparaissent jamais.
+     */
+    suspend fun veilSkippedFilm() {
+        // Le noir repart de transparent AVANT d'être affiché : dans l'ordre inverse, une image noire opaque passerait
+        blackoutAlpha.snapTo(0f)
+        blackout = true
+        blackoutAlpha.animateTo(1f, tween(MYTHIC_SKIP_BLACK_IN_MS, easing = LinearEasing))
+        cardAlpha.animateTo(0f, tween(MYTHIC_SKIP_CARD_OUT_MS, easing = LinearEasing))
+        delay(MYTHIC_SKIP_HOLD_MS)
     }
 
     /** La pellicule brûle pendant que le mythe défile, puis on laisse le temps de finir de le lire. */
@@ -100,7 +131,7 @@ internal class MythicFallAnimation(private val scope: CoroutineScope) {
     /** La carte tombe sur le fond noir ; à l'impact, tout l'écran tremble, coup sec et verre qui éclate. */
     suspend fun fall(haptics: RevealHaptics) {
         fall.snapTo(0f)
-        hidden = false
+        cardAlpha.snapTo(1f)
         aura = true
         fall.animateTo(1f, tween(MYTHIC_FALL_MS, easing = FastOutLinearInEasing))
         haptics.play(LegendaryVibration.IMPACT)

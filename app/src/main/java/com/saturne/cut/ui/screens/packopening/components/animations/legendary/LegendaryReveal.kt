@@ -47,12 +47,15 @@ private const val BEFORE_FINALE_MS = 500L
  * 2. la pellicule défile sans s'arrêter, très vite entre les infos et lentement quand l'une d'elles la traverse ;
  *    l'info se pose sur la carte quand elle passe au milieu ;
  * 2b. [burnFilm] (mythique seulement, jamais si on saute) : la pellicule prend feu et se consume juste avant le dézoom ;
+ * 2c. [veilFilm] (mythique seulement, uniquement si on saute) : la carte et sa pellicule s'effacent en fondu vers
+ *     l'écran noir, pour que le saut rejoigne la chute de la carte sans coupure brutale ;
  * 3. [filmOut] : la caméra dézoome vers la carte, dont l'affiche et le titre sont dévoilés en même temps ;
  *    la pellicule continue de défiler jusqu'à la fin du dézoom ;
  * 4. [playEpic] : séquence épique dorée sur la carte complète.
  *
  * Quand [skip] est complété pendant les étapes 1 et 2, on saute directement à la séquence épique : les infos
- * sont toutes posées d'un coup et le dézoom est écourté (`filmOut(true)`).
+ * sont toutes posées d'un coup et le dézoom est écourté (`filmOut(true)`). Pour une mythique, [veilFilm] joue d'abord un
+ * fondu vers le noir, sous lequel les infos sont posées.
  * Les détails sont chargés en parallèle ; la fonction retourne quand la séquence est terminée.
  */
 suspend fun playLegendaryReveal(
@@ -63,6 +66,7 @@ suspend fun playLegendaryReveal(
     filmOut: suspend (fast: Boolean) -> Unit,
     playEpic: suspend () -> Unit,
     burnFilm: (suspend () -> Unit)? = null,
+    veilFilm: (suspend () -> Unit)? = null,
     onVibrate: (LegendaryVibration) -> Unit,
     onState: (LegendaryRevealState) -> Unit,
 ) = coroutineScope {
@@ -80,6 +84,8 @@ suspend fun playLegendaryReveal(
     // Elle continue de défiler jusqu'à la fin du dézoom (lancée hors de la phase annulable)
     val coastJob = launch { scroller.coast() }
     if (skipped) {
+        // Mythique : fondu vers le noir AVANT de poser les infos et l'affiche, qui se mettent ainsi en place sous le noir
+        veilFilm?.invoke()
         // Toutes les infos sont posées d'un coup
         if (tracker.items.isEmpty()) tracker.items = loadedItems.await()
         tracker.revealed = tracker.items

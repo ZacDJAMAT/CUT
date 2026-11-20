@@ -60,6 +60,7 @@ private suspend fun CardRevealController.playLegendary(
             filmIn = film::zoomIn,
             filmOut = { fast -> leaveFilm(film, fast) },
             burnFilm = if (mythic != null) ({ mythic.burn(film.card.mythDescription, haptics) }) else null,
+            veilFilm = if (mythic != null) ({ mythic.veilSkippedFilm() }) else null,
             playEpic = { if (mythic != null) mythic.fall(haptics) else playGoldenEpic(film) },
             onVibrate = haptics::play,
             onState = { film.revealState = it },

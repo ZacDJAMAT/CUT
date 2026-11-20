@@ -96,7 +96,7 @@ private class StackCardTransform(private val scene: RevealScene, depth: Int, pri
     /** Départ juste au-dessus du bord haut de l'écran (carte entièrement hors champ) : elle apparaît tout de suite. */
     private fun GraphicsLayerScope.applyMythicFall() {
         val mythic = controller.mythic ?: return
-        alpha = if (mythic.hidden) 0f else 1f
+        alpha = mythic.cardAlpha.value
         val startDistanceDp = scene.metrics.heightDp / 2f + CardDimensions.Height.value / 2f + MYTHIC_FALL_MARGIN_DP
         translationY = -(1f - mythic.fall.value) * startDistanceDp * density
     }

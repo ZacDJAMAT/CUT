@@ -17,5 +17,5 @@ local.properties
 # Documentation privee du jeu CineClap (bible, regles, workflow)
 /CineClap/
 
-# Agents, skills et commandes Claude prives (non partages)
-/.claude/
+# Réglages Claude Code personnels (les agents, skills et règles de .claude/ sont partagés)
+/.claude/settings.local.json

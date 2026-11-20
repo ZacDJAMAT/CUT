@@ -233,28 +233,19 @@ fun CardGalleryScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("CUT · Collection", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            // Le mode se change dans les filtres : on le rappelle ici
+            Text(
+                text = if (filters.showAllCards) "Toutes les cartes" else "Mes cartes",
+                color = Color(0xFFBF9A4A),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
 
         CollectionProgressHeader(
             progress = progress,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
         )
-
-        // --- MODE : mes cartes / toutes les cartes du jeu ---
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-            SegmentedButton(
-                selected = !filters.showAllCards,
-                onClick = { viewModel.setShowAllCards(false) },
-                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFFBF9A4A).copy(0.25f), activeContentColor = Color(0xFFBF9A4A), inactiveContentColor = Color.White)
-            ) { Text("Mes cartes") }
-            SegmentedButton(
-                selected = filters.showAllCards,
-                onClick = { viewModel.setShowAllCards(true) },
-                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFFBF9A4A).copy(0.25f), activeContentColor = Color(0xFFBF9A4A), inactiveContentColor = Color.White)
-            ) { Text("Toutes les cartes") }
-        }
 
         // --- 2. BARRE DE RECHERCHE ---
         OutlinedTextField(
@@ -305,6 +296,7 @@ fun CardGalleryScreen(
                 Spacer(Modifier.width(6.dp))
                 Text("Filtres")
             }
+
 
             // Bouton Tri
             OutlinedButton(
@@ -383,75 +375,15 @@ fun CardGalleryScreen(
             Column(modifier = Modifier.padding(16.dp).fillMaxWidth().padding(bottom = 32.dp)) {
 
                 when (activeSheet) {
-                    ActiveBottomSheet.FILTERS -> {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Text("Filtres", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                            TextButton(onClick = { viewModel.clearFilters() }) {
-                                Text("Réinitialiser", color = Color(0xFFF0B8B0))
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
-
-                        // Banderole 1 : Types de médias
-                        Text("Types de cartes", color = Color.White.copy(0.7f), fontSize = 14.sp)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CardKind.entries.forEach { kind ->
-                                FilterChip(
-                                    selected = filters.selectedKinds.contains(kind),
-                                    onClick = { viewModel.toggleKindFilter(kind) },
-                                    label = { Text(kind.name) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = Color(0xFFBF9A4A),
-                                        selectedLabelColor = Color.Black,
-                                        labelColor = Color.White
-                                    )
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-
-                        // Banderole 2 : Raretés
-                        Text("Rareté", color = Color.White.copy(0.7f), fontSize = 14.sp)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CardRarity.entries.forEach { rarity ->
-                                FilterChip(
-                                    selected = filters.selectedRarities.contains(rarity),
-                                    onClick = { viewModel.toggleRarityFilter(rarity) },
-                                    label = { Text(rarity.name) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = Color.White.copy(0.3f),
-                                        selectedLabelColor = Color.White,
-                                        labelColor = Color.White
-                                    )
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-                        HorizontalDivider(color = Color.White.copy(0.1f))
-                        Spacer(Modifier.height(16.dp))
-
-                        // Option Score Caché
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Afficher le Notoriety Score", color = Color.White)
-                            Switch(
-                                checked = filters.showNotorietyScore,
-                                onCheckedChange = { viewModel.toggleNotorietyScore() },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFFBF9A4A), checkedTrackColor = Color(0xFFBF9A4A).copy(0.4f))
-                            )
-                        }
-                    }
+                    ActiveBottomSheet.FILTERS -> GalleryFilterSheetContent(
+                        filters = filters,
+                        onShowAllCardsChange = viewModel::setShowAllCards,
+                        onToggleKind = viewModel::toggleKindFilter,
+                        onToggleRarity = viewModel::toggleRarityFilter,
+                        onToggleNotorietyScore = viewModel::toggleNotorietyScore,
+                        onClear = viewModel::clearFilters,
+                        onDone = { activeSheet = ActiveBottomSheet.NONE }
+                    )
 
                     ActiveBottomSheet.SORT -> {
                         Text("Trier par", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)

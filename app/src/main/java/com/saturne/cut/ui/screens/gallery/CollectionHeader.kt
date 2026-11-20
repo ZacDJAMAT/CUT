@@ -23,6 +23,7 @@ import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Style
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -159,21 +160,29 @@ private fun CollectionTitleRow(progress: CollectionProgress?) {
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
         Row(
             modifier = Modifier
+                .fillMaxWidth()
                 .clip(FieldShape)
                 .clickable { expanded = true }
                 .padding(vertical = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Collection", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            progress?.overall?.let {
-                Spacer(Modifier.width(12.dp))
-                Text("${it.owned} / ${it.total}", color = Gold, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Collection", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+                Icon(
+                    Icons.Default.KeyboardArrowDown,
+                    contentDescription = "Détails de la collection",
+                    tint = Color.White.copy(0.7f)
+                )
             }
-            Icon(
-                Icons.Default.KeyboardArrowDown,
-                contentDescription = "Détails de la collection",
-                tint = Color.White.copy(0.7f)
-            )
+            // Cartes possédées sur le total, en haut à droite
+            progress?.overall?.let {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Style, contentDescription = null, tint = Gold, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("${it.owned} / ${it.total}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                }
+            }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, containerColor = FieldBackground) {
             CollectionProgressMenuContent(progress)

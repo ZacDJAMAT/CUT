@@ -2,4 +2,11 @@
 <resources>
 
     <style name="Theme.CUT" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- Thème de lancement (écran de démarrage), remplacé par Theme.CUT dès que l'activité est prête -->
+    <style name="Theme.CUT.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/black</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.CUT</item>
+    </style>
 </resources>

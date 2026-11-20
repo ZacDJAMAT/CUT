@@ -14,6 +14,11 @@ cd tools/data_pipeline
 python3 build_cut_database.py \
   --room-schema ../../app/schemas/com.saturne.cut.data.local.CutDatabase/2.json
 
+# 3. Détails des pack openings (genres, dates, lieu de naissance) : enrichit la base existante
+#    (pas besoin de relancer l'étape 2 ; `--min-rarity 4` = Légendaire et Mythique, ~540 appels, ~1 min)
+python3 enrich_card_details.py \
+  --room-schema ../../app/schemas/com.saturne.cut.data.local.CutDatabase/2.json
+
 # Tests (sans réseau)
 PYTHONPATH=.:tests python3 -m unittest discover -s tests
 ```
@@ -61,6 +66,16 @@ vérifie la base contre le dernier schéma Room et échoue s'il manque une colon
 
 L'hydratation (~50 000 appels API à 30 req/s ≈ 30 min) est mise en cache dans `.cache/` : une
 relance est quasi instantanée et un arrêt en cours de route est reprenable.
+
+### Détails d'ouverture de pack (`enrich_card_details.py`)
+
+L'animation d'une carte Légendaire/Mythique affiche des infos (genres, date de sortie, pays/naissance/décès) lues
+dans la base locale, **sans réseau** : seules les images viennent de TMDB. Les colonnes `release_date`, `genres`
+(séparés par `|`), `birth_date`, `death_date`, `birth_place` sont ajoutées par `schema.sql` (régénération complète)
+ou par `enrich_card_details.py` (base existante, lignes et ids inchangés) qui les remplit pour les cartes de rareté
+≥ `--min-rarity`. Une carte d'une rareté inférieure qui deviendrait Légendaire devra être enrichie en relançant le script.
+Sur macOS, si Python échoue avec `CERTIFICATE_VERIFY_FAILED` (le client réessaie en silence), lancer avec
+`SSL_CERT_FILE=/etc/ssl/cert.pem`.
 
 ## Étapes
 

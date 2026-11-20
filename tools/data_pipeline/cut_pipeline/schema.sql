@@ -35,6 +35,12 @@ CREATE TABLE cards (
     saga_id INTEGER,
     saga_name TEXT,
     person_role INTEGER,
+    -- Détails d'ouverture de pack (genres séparés par '|'), laissés à NULL ici, écrits par enrich_card_details.py.
+    release_date TEXT,
+    genres TEXT,
+    birth_date TEXT,
+    death_date TEXT,
+    birth_place TEXT,
     FOREIGN KEY (rarity_id) REFERENCES rarities (id) ON UPDATE NO ACTION ON DELETE NO ACTION
 );
 

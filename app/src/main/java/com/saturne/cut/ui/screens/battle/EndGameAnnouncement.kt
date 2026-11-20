@@ -121,7 +121,9 @@ internal fun EndGameAnnouncement(end: EndGameUi, motion: Boolean, onDone: () -> 
     val plateBottom = lerp(plateBase, Color.Black, 0.82f)
     val plateEdge = if (victory) BattleColors.Gold else theme.outline
     val shader = remember { createEndShader(REEL_BACKDROP_AGSL) }
-    val brush = remember(shader) { shader?.let { ShaderBrush(it) } }
+    val brush = remember(shader) {
+        if (Build.VERSION.SDK_INT >= 33 && shader != null) ShaderBrush(shader) else null
+    }
 
     BoxWithConstraints(
         modifier.fillMaxSize()

@@ -8,20 +8,43 @@ import android.view.TextureView
 import androidx.annotation.RawRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.max
 
 /**
  * Lit en boucle et sans son une vidéo de `res/raw`, recadrée pour remplir toute la zone (center-crop).
  * Basé sur TextureView (et non SurfaceView) pour suivre les rotations 3D et les clips de la carte.
+ *
+ * Avec [loop] = false la vidéo ne se joue qu'une fois (puis reste sur sa dernière image). Avec [screenBlend] = true elle est
+ * fusionnée en mode « Screen » avec ce qu'il y a derrière : son noir est sans effet, seules les parties claires s'ajoutent
+ * (la carte reste visible dessous). [alpha] règle alors son opacité (lue au dessin).
  */
 @Composable
 fun LoopingRawVideo(
     @RawRes resId: Int,
     modifier: Modifier = Modifier,
+    loop: Boolean = true,
+    screenBlend: Boolean = false,
+    alpha: () -> Float = { 1f },
 ) {
+    val blendModifier = if (!screenBlend) Modifier else Modifier.drawWithContent {
+        val paint = Paint().apply {
+            blendMode = BlendMode.Screen
+            this.alpha = alpha()
+        }
+        drawIntoCanvas { canvas ->
+            canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
+            drawContent()
+            canvas.restore()
+        }
+    }
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.then(blendModifier),
         factory = { context ->
             val textureView = TextureView(context)
             textureView.surfaceTextureListener = object : TextureView.SurfaceTextureListener {
@@ -38,7 +61,7 @@ fun LoopingRawVideo(
                             setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
                         }
                         setSurface(newSurface)
-                        isLooping = true
+                        isLooping = loop
                         setVolume(0f, 0f)
                         setOnVideoSizeChangedListener { _, w, h ->
                             sourceWidth = w

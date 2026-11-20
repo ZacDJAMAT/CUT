@@ -168,60 +168,66 @@ fun LegendaryGoldBackdrop(
     Canvas(modifier = modifier) {
         val reach = size.maxDimension * 1.6f
         val breathe = 0.85f + 0.15f * sin(pulse * 2f * PI.toFloat())
-
-        // Halo doré
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    LegendaryGold.copy(alpha = 0.55f * intensity * breathe),
-                    Color(0xFFB8860B).copy(alpha = 0.22f * intensity),
-                    Color.Transparent,
-                ),
-                center = center,
-                radius = reach * 0.5f,
-            ),
-            radius = reach * 0.5f,
-            center = center,
-        )
-
-        // Rayons qui tournent lentement
-        val rayCount = 14
-        rotate(degrees = rays * 360f, pivot = center) {
-            for (i in 0 until rayCount) {
-                val angle = i * 2f * PI.toFloat() / rayCount
-                val spread = 0.07f
-                val path = Path().apply {
-                    moveTo(center.x, center.y)
-                    lineTo(center.x + cos(angle - spread) * reach, center.y + sin(angle - spread) * reach)
-                    lineTo(center.x + cos(angle + spread) * reach, center.y + sin(angle + spread) * reach)
-                    close()
-                }
-                drawPath(
-                    path = path,
-                    brush = Brush.radialGradient(
-                        listOf(GoldPale.copy(alpha = 0.2f * intensity), Color.Transparent),
-                        center = center,
-                        radius = reach * 0.7f,
-                    ),
-                )
-            }
-        }
-
+        drawGoldHalo(reach, intensity, breathe)
+        drawRotatingRays(reach, intensity, rotation = rays * 360f)
         drawGoldDust(particles, dust)
+        drawFinalBurst(reach, burst.value)
+    }
+}
 
-        // Explosion finale : onde dorée qui s'élargit et s'éteint
-        if (burst.value in 0.001f..0.999f) {
-            val fade = 1f - burst.value
-            val radius = reach * 0.15f + reach * 0.6f * burst.value
-            drawCircle(
+private fun DrawScope.drawGoldHalo(reach: Float, intensity: Float, breathe: Float) {
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(
+                LegendaryGold.copy(alpha = 0.55f * intensity * breathe),
+                Color(0xFFB8860B).copy(alpha = 0.22f * intensity),
+                Color.Transparent,
+            ),
+            center = center,
+            radius = reach * 0.5f,
+        ),
+        radius = reach * 0.5f,
+        center = center,
+    )
+}
+
+/** Rayons qui tournent lentement autour de la carte. */
+private fun DrawScope.drawRotatingRays(reach: Float, intensity: Float, rotation: Float) {
+    val rayCount = 14
+    val spread = 0.07f
+    rotate(degrees = rotation, pivot = center) {
+        for (i in 0 until rayCount) {
+            val angle = i * 2f * PI.toFloat() / rayCount
+            val path = Path().apply {
+                moveTo(center.x, center.y)
+                lineTo(center.x + cos(angle - spread) * reach, center.y + sin(angle - spread) * reach)
+                lineTo(center.x + cos(angle + spread) * reach, center.y + sin(angle + spread) * reach)
+                close()
+            }
+            drawPath(
+                path = path,
                 brush = Brush.radialGradient(
-                    listOf(GoldPale.copy(alpha = 0.85f * fade), LegendaryGold.copy(alpha = 0.4f * fade), Color.Transparent),
+                    listOf(GoldPale.copy(alpha = 0.2f * intensity), Color.Transparent),
                     center = center,
-                    radius = radius,
+                    radius = reach * 0.7f,
                 ),
-                radius = radius,
-                center = center,
             )
         }
     }
+}
+
+/** Explosion finale : onde dorée qui s'élargit et s'éteint. */
+private fun DrawScope.drawFinalBurst(reach: Float, burst: Float) {
+    if (burst !in 0.001f..0.999f) return
+    val fade = 1f - burst
+    val radius = reach * 0.15f + reach * 0.6f * burst
+    drawCircle(
+        brush = Brush.radialGradient(
+            listOf(GoldPale.copy(alpha = 0.85f * fade), LegendaryGold.copy(alpha = 0.4f * fade), Color.Transparent),
+            center = center,
+            radius = radius,
+        ),
+        radius = radius,
+        center = center,
+    )
 }

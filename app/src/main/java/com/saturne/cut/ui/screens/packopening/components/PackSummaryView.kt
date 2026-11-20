@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,16 +28,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
+import com.saturne.cut.domain.model.CutCardModel
 import com.saturne.cut.ui.components.CutCard
+import com.saturne.cut.ui.screens.packopening.PackOpeningColors
 
 @Composable
 fun PackSummaryView(
@@ -57,102 +61,103 @@ fun PackSummaryView(
     ) {
         // En-tête : Bilan du Booster (taille réduite, défile avec la page, masqué pendant l'animation finale)
         if (!hideCards) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "header") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (pack.isGodPack) "🔥 GOD PACK LÉGENDAIRE !" else "Bilan du Booster (5 cartes)",
-                        color = Color.White.copy(alpha = 0.9f),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "header") { SummaryHeader(pack.isGodPack) }
         }
 
         // Cartes en grille 2 colonnes
-        items(pack.slots, key = { it.card.id }) { slot ->
-            val isNew = newCardIds.contains(slot.card.id)
-            val count = ownedCounts[slot.card.id] ?: 1
-
-            AnimatedVisibility(
-                visible = true,
-                enter = fadeIn() + scaleIn(initialScale = 0.85f)
-            ) {
-                Box(
-                    contentAlignment = Alignment.TopCenter,
-                    modifier = if (hideCards) {
-                        Modifier
-                    } else {
-                        Modifier.onGloballyPositioned { coordinates ->
-                            val position = coordinates.positionInRoot()
-                            onCardBoundsChanged(
-                                slot.card.id,
-                                Rect(
-                                    left = position.x,
-                                    top = position.y,
-                                    right = position.x + coordinates.size.width,
-                                    bottom = position.y + coordinates.size.height,
-                                ),
-                            )
-                        }
-                    },
-                ) {
-                    if (!hideCards) {
-                        CutCard(
-                            card = slot.card,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        if (isNew) {
-                            SummaryNewBadge(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 2.dp, y = (-2).dp),
-                            )
-                        } else {
-                            SummaryDuplicateBadge(
-                                count = count,
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .offset(x = 2.dp, y = (-2).dp),
-                            )
-                        }
-                    }
-                }
-            }
+        items(pack.cards, key = { it.id }) { card ->
+            SummaryCard(
+                card = card,
+                isNew = card.id in newCardIds,
+                ownedCount = ownedCounts[card.id] ?: 1,
+                hidden = hideCards,
+                onBoundsChanged = onCardBoundsChanged,
+            )
         }
 
         // Bouton Ouvrir un autre pack en bas de page (masqué pendant l'animation finale)
         if (!hideCards) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "open_another_button") {
-                Button(
-                    onClick = onOpenAnother,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFFBF9A4A),
-                        contentColor = Color(0xFF0A090F)
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp, bottom = 0.dp)
-                        .height(56.dp),
-                    enabled = true,
-                ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "OUVRIR UN AUTRE PACK",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 1.sp
-                    )
-                }
+            item(span = { GridItemSpan(maxLineSpan) }, key = "open_another_button") { OpenAnotherButton(onOpenAnother) }
+        }
+    }
+}
+
+@Composable
+private fun SummaryHeader(isGodPack: Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp, bottom = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = if (isGodPack) "🔥 GOD PACK LÉGENDAIRE !" else "Bilan du Booster (5 cartes)",
+            color = Color.White.copy(alpha = 0.9f),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+/** Carte du bilan ; sa position est remontée pour que l'animation vers le catalogue parte de là. */
+@Composable
+private fun SummaryCard(
+    card: CutCardModel,
+    isNew: Boolean,
+    ownedCount: Int,
+    hidden: Boolean,
+    onBoundsChanged: (String, Rect) -> Unit,
+) {
+    AnimatedVisibility(visible = true, enter = fadeIn() + scaleIn(initialScale = 0.85f)) {
+        Box(
+            contentAlignment = Alignment.TopCenter,
+            modifier = if (hidden) Modifier else Modifier.onGloballyPositioned { onBoundsChanged(card.id, it.rectInRoot()) },
+        ) {
+            if (!hidden) {
+                CutCard(card = card, modifier = Modifier.fillMaxWidth())
+                OwnershipCornerBadge(isNew = isNew, ownedCount = ownedCount)
             }
         }
     }
+}
+
+/** Pastille verte des nouvelles cartes, ou nombre d'exemplaires possédés pour un doublon. */
+@Composable
+private fun BoxScope.OwnershipCornerBadge(isNew: Boolean, ownedCount: Int) {
+    val badgeModifier = Modifier
+        .align(Alignment.TopEnd)
+        .offset(x = 2.dp, y = (-2).dp)
+    if (isNew) SummaryNewBadge(modifier = badgeModifier) else SummaryDuplicateBadge(count = ownedCount, modifier = badgeModifier)
+}
+
+@Composable
+private fun OpenAnotherButton(onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = PackOpeningColors.Gold,
+            contentColor = PackOpeningColors.Background
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp, bottom = 0.dp)
+            .height(56.dp),
+    ) {
+        Icon(Icons.Default.AutoAwesome, contentDescription = null)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(text = "OUVRIR UN AUTRE PACK", fontSize = 16.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+    }
+}
+
+/** Rectangle occupé dans la racine (position + taille, sans rognage par les parents). */
+private fun LayoutCoordinates.rectInRoot(): Rect {
+    val position = positionInRoot()
+    return Rect(
+        left = position.x,
+        top = position.y,
+        right = position.x + size.width,
+        bottom = position.y + size.height,
+    )
 }

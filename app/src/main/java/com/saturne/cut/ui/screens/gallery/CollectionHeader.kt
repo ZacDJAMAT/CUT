@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,15 +14,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.ViewModule
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -31,14 +30,12 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -52,8 +49,8 @@ private val FieldBackground = Color(0xFF1A1724)
 private val FieldShape = RoundedCornerShape(12.dp)
 
 /**
- * En-tête de la collection : titre, progression, recherche, mode d'affichage (menu déroulant),
- * tri, filtres et raccourci par rareté.
+ * En-tête de la collection : titre avec le bouton « Mes cartes / Toutes les cartes », recherche,
+ * progression par rareté, tri, filtres et initiales de rareté.
  */
 @Composable
 fun CollectionHeader(
@@ -68,15 +65,17 @@ fun CollectionHeader(
     onOpenFilters: () -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
-        Text(
-            "Collection",
-            color = Color.White,
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-        )
-
-        CollectionProgressHeader(progress = progress, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Collection", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            ModeToggleButton(
+                showAllCards = filters.showAllCards,
+                onToggle = { onShowAllCardsChange(!filters.showAllCards) }
+            )
+        }
 
         OutlinedTextField(
             value = searchQuery,
@@ -100,24 +99,22 @@ fun CollectionHeader(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
         )
 
+        // « Collection » : nombre de cartes possédées, au total et pour chaque rareté
+        CollectionProgressHeader(progress = progress, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            ModeDropdown(
-                showAllCards = filters.showAllCards,
-                onShowAllCardsChange = onShowAllCardsChange,
-                modifier = Modifier.weight(1.4f)
-            )
-            DropdownField(label = "Trier", onClick = onOpenSort, modifier = Modifier.weight(1f))
+            SortField(onClick = onOpenSort, modifier = Modifier.weight(1f))
             FiltersButton(active = filters.selectedKinds.isNotEmpty(), onClick = onOpenFilters)
         }
 
-        RarityChips(
+        RarityInitials(
             selected = filters.selectedRarities,
             onToggle = onToggleRarity,
-            modifier = Modifier.padding(horizontal = 16.dp)
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
         )
         if (filters.selectedRarities.isNotEmpty()) {
             TextButton(onClick = onClearRarities, modifier = Modifier.padding(horizontal = 8.dp)) {
@@ -131,9 +128,36 @@ fun CollectionHeader(
     }
 }
 
-/** Champ à l'aspect d'un menu déroulant ; [onClick] ouvre ce qu'il contrôle. */
+/** Bouton en haut à droite : bascule entre ses cartes et toutes les cartes du jeu. */
 @Composable
-private fun DropdownField(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun ModeToggleButton(showAllCards: Boolean, onToggle: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .clip(FieldShape)
+            .border(BorderStroke(1.dp, Color.White.copy(0.25f)), FieldShape)
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            imageVector = if (showAllCards) Icons.Default.ViewModule else Icons.Default.Style,
+            contentDescription = null,
+            tint = Gold,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = if (showAllCards) "Toutes les cartes" else "Mes cartes",
+            color = Color.White,
+            fontSize = 14.sp,
+            maxLines = 1
+        )
+    }
+}
+
+/** Champ à l'aspect d'un menu déroulant, qui ouvre la feuille de tri. */
+@Composable
+private fun SortField(onClick: () -> Unit, modifier: Modifier = Modifier) {
     Row(
         modifier = modifier
             .clip(FieldShape)
@@ -144,7 +168,7 @@ private fun DropdownField(label: String, onClick: () -> Unit, modifier: Modifier
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = label,
+            text = "Trier",
             color = Color.White,
             fontSize = 15.sp,
             maxLines = 1,
@@ -155,33 +179,8 @@ private fun DropdownField(label: String, onClick: () -> Unit, modifier: Modifier
     }
 }
 
-/** Menu déroulant du mode : « Mes cartes » ou « Toutes les cartes ». */
-@Composable
-private fun ModeDropdown(showAllCards: Boolean, onShowAllCardsChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    var expanded by remember { mutableStateOf(false) }
-    Box(modifier) {
-        DropdownField(
-            label = if (showAllCards) "Toutes les cartes" else "Mes cartes",
-            onClick = { expanded = true },
-            modifier = Modifier.fillMaxWidth()
-        )
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, containerColor = FieldBackground) {
-            listOf(false to "Mes cartes", true to "Toutes les cartes").forEach { (all, label) ->
-                DropdownMenuItem(
-                    text = { Text(label, color = if (all == showAllCards) Gold else Color.White) },
-                    onClick = {
-                        expanded = false
-                        onShowAllCardsChange(all)
-                    }
-                )
-            }
-        }
-    }
-}
-
 @Composable
 private fun FiltersButton(active: Boolean, onClick: () -> Unit) {
-    val tint = if (active) Gold else Color.White
     Box(
         modifier = Modifier
             .size(50.dp)
@@ -191,33 +190,34 @@ private fun FiltersButton(active: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Default.FilterList, contentDescription = "Filtres", tint = tint)
+        Icon(Icons.Default.FilterList, contentDescription = "Filtres", tint = if (active) Gold else Color.White)
     }
 }
 
-/** Une pastille par rareté, à la couleur de la rareté ; entourée quand elle est sélectionnée. */
+/** Une pastille par rareté, avec sa seule initiale, à la couleur de la rareté ; entourée quand elle est sélectionnée. */
 @Composable
-private fun RarityChips(selected: Set<CardRarity>, onToggle: (CardRarity) -> Unit, modifier: Modifier = Modifier) {
-    Row(
-        modifier = modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
+private fun RarityInitials(selected: Set<CardRarity>, onToggle: (CardRarity) -> Unit, modifier: Modifier = Modifier) {
+    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         CardRarity.entries.forEach { rarity ->
             val palette = rarity.toPalette()
             val isSelected = rarity in selected
-            val shape = RoundedCornerShape(50)
-            Text(
-                text = rarity.label,
-                color = if (isSelected) palette.accent else palette.accent.copy(alpha = 0.7f),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
+            Box(
                 modifier = Modifier
-                    .clip(shape)
+                    .size(44.dp)
+                    .clip(CircleShape)
                     .background(if (isSelected) palette.background.copy(alpha = 0.35f) else Color.Transparent)
-                    .border(BorderStroke(1.5.dp, if (isSelected) palette.accent else Color.Transparent), shape)
+                    .border(BorderStroke(1.5.dp, if (isSelected) palette.accent else Color.White.copy(0.12f)), CircleShape)
                     .clickable { onToggle(rarity) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp)
-            )
+                    .semantics { contentDescription = rarity.label },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = rarity.label.first().toString(),
+                    color = if (isSelected) palette.accent else palette.accent.copy(alpha = 0.75f),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
     }
 }

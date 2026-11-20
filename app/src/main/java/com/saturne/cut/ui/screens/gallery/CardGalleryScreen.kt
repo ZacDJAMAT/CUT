@@ -233,92 +233,17 @@ fun CardGalleryScreen(
             }
       ) {
        Column(Modifier.onSizeChanged { headerHeightPx = it.height }) {
-        // --- 1. EN-TÊTE ---
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("CUT · Collection", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            // Le mode se change dans les filtres : on le rappelle ici
-            Text(
-                text = if (filters.showAllCards) "Toutes les cartes" else "Mes cartes",
-                color = Color(0xFFBF9A4A),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-
-        CollectionProgressHeader(
+        CollectionHeader(
             progress = progress,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+            filters = filters,
+            searchQuery = searchQuery,
+            onSearchQueryChange = viewModel::onSearchQueryChange,
+            onShowAllCardsChange = viewModel::setShowAllCards,
+            onToggleRarity = viewModel::toggleRarityFilter,
+            onClearRarities = viewModel::clearRarityFilters,
+            onOpenSort = { activeSheet = ActiveBottomSheet.SORT },
+            onOpenFilters = { activeSheet = ActiveBottomSheet.FILTERS }
         )
-
-        // --- 2. BARRE DE RECHERCHE ---
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { viewModel.onSearchQueryChange(it) },
-            placeholder = { Text("Rechercher un film, une série...", color = Color.White.copy(0.5f), fontSize = 14.sp) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFFBF9A4A)) },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = null, tint = Color.White.copy(0.7f))
-                    }
-                }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                focusedContainerColor = Color(0xFF1A1724), unfocusedContainerColor = Color(0xFF1A1724),
-                focusedBorderColor = Color(0xFFBF9A4A), unfocusedBorderColor = Color.White.copy(0.15f)
-            ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-        )
-
-        // --- 3. BARRE D'ACTIONS (Filtres, Tri, Refresh) ---
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val buttonPadding = PaddingValues(horizontal = 8.dp)
-            val filterActive = filters.selectedKinds.isNotEmpty() || filters.selectedRarities.isNotEmpty()
-
-            // Bouton Filtres
-            OutlinedButton(
-                onClick = { activeSheet = ActiveBottomSheet.FILTERS },
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (filterActive) Color(0xFFBF9A4A).copy(alpha = 0.2f) else Color.Transparent,
-                    contentColor = if (filterActive) Color(0xFFBF9A4A) else Color.White
-                ),
-                border = ButtonDefaults.outlinedButtonBorder.copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(if (filterActive) Color(0xFFBF9A4A) else Color.White.copy(0.3f))
-                ),
-                contentPadding = buttonPadding,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.FilterList, contentDescription = "Filtres", modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Filtres")
-            }
-
-
-            // Bouton Tri
-            OutlinedButton(
-                onClick = { activeSheet = ActiveBottomSheet.SORT },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(Color.White.copy(0.3f))),
-                contentPadding = buttonPadding,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Sort, contentDescription = "Trier", modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Trier")
-            }
-
-        }
        }
       }
 
@@ -387,9 +312,7 @@ fun CardGalleryScreen(
                 when (activeSheet) {
                     ActiveBottomSheet.FILTERS -> GalleryFilterSheetContent(
                         filters = filters,
-                        onShowAllCardsChange = viewModel::setShowAllCards,
                         onToggleKind = viewModel::toggleKindFilter,
-                        onToggleRarity = viewModel::toggleRarityFilter,
                         onToggleNotorietyScore = viewModel::toggleNotorietyScore,
                         onClear = viewModel::clearFilters,
                         onDone = { activeSheet = ActiveBottomSheet.NONE }

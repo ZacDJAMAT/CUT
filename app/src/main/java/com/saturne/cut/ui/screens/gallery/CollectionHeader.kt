@@ -153,39 +153,41 @@ fun CollectionHeader(
     }
 }
 
-/** Ligne « Collection » tout en haut : un tap déroule le détail des cartes possédées (total, rareté, type). */
+/** Ligne du haut : titre à gauche ; à droite, le nombre de cartes possédées dont le tap déroule le détail (total, rareté, type). */
 @Composable
 private fun CollectionTitleRow(progress: CollectionProgress?) {
     var expanded by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(FieldShape)
-                .clickable { expanded = true }
-                .padding(vertical = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Collection", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        // Le titre seul : il n'ouvre rien
+        Text("Collection", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+
+        // Cartes possédées sur le total, avec la flèche : seule cette zone ouvre le détail
+        Box {
+            Row(
+                modifier = Modifier
+                    .clip(FieldShape)
+                    .clickable { expanded = true }
+                    .padding(start = 10.dp, top = 6.dp, bottom = 6.dp, end = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Style, contentDescription = null, tint = Gold, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                progress?.overall?.let {
+                    Text("${it.owned} / ${it.total}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                }
                 Icon(
                     Icons.Default.KeyboardArrowDown,
                     contentDescription = "Détails de la collection",
                     tint = Color.White.copy(0.7f)
                 )
             }
-            // Cartes possédées sur le total, en haut à droite
-            progress?.overall?.let {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.Style, contentDescription = null, tint = Gold, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("${it.owned} / ${it.total}", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, containerColor = FieldBackground) {
+                CollectionProgressMenuContent(progress)
             }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, containerColor = FieldBackground) {
-            CollectionProgressMenuContent(progress)
         }
     }
 }

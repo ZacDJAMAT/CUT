@@ -17,8 +17,6 @@ data class PackOpeningUiState(
     val playerState: PlayerGachaState = PlayerGachaState(),
     val currentPack: BoosterPackResult? = null,
     val currentCardIndex: Int = 0,
-    val isCurrentCardFaceDown: Boolean = false,
-    val isGlitchUpgrading: Boolean = false,
     val isAutoSkipping: Boolean = false,
     val ownedCounts: Map<String, Int> = emptyMap(), // Compte les doublons
     val newCardIdsInCurrentPack: Set<String> = emptySet()

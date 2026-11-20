@@ -24,21 +24,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.ui.components.CardDimensions
 import com.saturne.cut.ui.theme.toPalette
 
 @Composable
-fun CutCardBack(
-    rarity: CardRarity,
-    isGlitching: Boolean = false
-) {
+fun CutCardBack(rarity: CardRarity) {
     val palette = rarity.toPalette()
 
     Box(
         modifier = Modifier
-            .width(240.dp)
-            .aspectRatio(240f / 436f)
-            .shadow(18.dp, RoundedCornerShape(12.dp))
-            .clip(RoundedCornerShape(12.dp))
+            .width(CardDimensions.Width)
+            .aspectRatio(CardDimensions.ASPECT_RATIO)
+            .shadow(18.dp, RoundedCornerShape(CardDimensions.Corner))
+            .clip(RoundedCornerShape(CardDimensions.Corner))
             .background(palette.background)
             .padding(6.dp)
     ) {
@@ -53,7 +51,7 @@ fun CutCardBack(
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = if (isGlitching) "SURCHARGE !" else "CARTE MYSTÈRE",
+                text = "CARTE MYSTÈRE",
                 color = palette.accent,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,

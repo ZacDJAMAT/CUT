@@ -1,18 +1,20 @@
 package com.saturne.cut.ui.screens.packopening
 
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.saturne.cut.data.repository.CollectionRepository
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.gacha.BoosterGachaEngine
+import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.model.CardRarity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class PackOpeningViewModel(
-    application: android.app.Application
-) : androidx.lifecycle.AndroidViewModel(application) {
+class PackOpeningViewModel(application: Application) : AndroidViewModel(application) {
 
     private val localRepository = LocalCardRepository(application)
     private val collectionRepository = CollectionRepository(application)
@@ -29,100 +31,79 @@ class PackOpeningViewModel(
 
     fun initializePool() {
         viewModelScope.launch {
-            _uiState.value = _uiState.value.copy(phase = PackPhase.LOADING_POOL, errorMessage = null)
+            _uiState.update { it.copy(phase = PackPhase.LOADING_POOL, errorMessage = null) }
             localRepository.getOrLoadRarityIdPool()
                 .onSuccess { pool ->
                     idPoolByRarity = pool
                     prepareNextPack()
                 }
-                .onFailure { err ->
-                    _uiState.value = _uiState.value.copy(
-                        phase = PackPhase.ERROR,
-                        errorMessage = err.localizedMessage ?: "Erreur base SQLite CUT"
-                    )
-                }
+                .onFailure { error -> showError(error) }
         }
     }
 
-    /**
-     * Tire les 5 cartes instantanément en mémoire et prépare le sachet scellé.
-     */
+    /** Tire les 5 cartes instantanément en mémoire, les ajoute à la collection et prépare le sachet scellé. */
     fun prepareNextPack() {
         if (idPoolByRarity.isEmpty()) return
         viewModelScope.launch {
             val currentState = _uiState.value
-            val result = engine.openBoosterFromSqlPool(
+            val pack = engine.openBoosterFromSqlPool(
                 state = currentState.playerState,
                 idPoolByRarity = idPoolByRarity,
-                hydrateCards = { ids: List<Int> -> localRepository.getCardsBySqlIds(ids) }
+                hydrateCards = localRepository::getCardsBySqlIds
             )
-
-            // Insertion réelle dans la base de données de collection du joueur
-            val drawnCards = result.slots.map { it.card }
-            val newlyDiscoveredIds = collectionRepository.addCardsToCollection(drawnCards)
-            
-            // Mise à jour du compte (UI) via ce qui a été persisté
-            val cardIdsInPack = drawnCards.map { it.id }
-            val updatedCounts = collectionRepository.getOwnedCountsForIds(cardIdsInPack)
-
-            _uiState.value = currentState.copy(
-                phase = PackPhase.SEALED_PACK,
-                playerState = result.updatedState,
-                currentPack = result,
-                currentCardIndex = 0,
-                isCurrentCardFaceDown = false,
-                isGlitchUpgrading = false,
-                isAutoSkipping = false,
-                ownedCounts = updatedCounts,
-                newCardIdsInCurrentPack = newlyDiscoveredIds
-            )
+            _uiState.value = currentState.withNewPack(pack, persist(pack))
         }
     }
 
-    /**
-     * Appelé quand le joueur a déchiré le booster.
-     */
+    /** Appelé quand le joueur a déchiré le booster. */
     fun onPackTornOpen() {
         if (_uiState.value.currentPack == null) return
-        _uiState.value = _uiState.value.copy(
-            phase = PackPhase.CARD_REVEAL,
-            currentCardIndex = 0,
-            isCurrentCardFaceDown = false,
-            isGlitchUpgrading = false,
-            isAutoSkipping = false
-        )
+        _uiState.update { it.copy(phase = PackPhase.CARD_REVEAL, currentCardIndex = 0, isAutoSkipping = false) }
     }
 
-    /**
-     * Passe à la carte suivante de la pile (ou au récapitulatif après la 5ème).
-     */
+    /** Passe à la carte suivante de la pile (ou au récapitulatif après la 5ème). */
     fun nextCardOrSummary() {
         val state = _uiState.value
         val pack = state.currentPack ?: return
-
-        val nextIdx = state.currentCardIndex + 1
-        if (nextIdx < pack.slots.size) {
-            _uiState.value = state.copy(
-                currentCardIndex = nextIdx,
-                isCurrentCardFaceDown = false,
-                isGlitchUpgrading = false
-            )
+        val nextIndex = state.currentCardIndex + 1
+        _uiState.value = if (nextIndex < pack.cards.size) {
+            state.copy(currentCardIndex = nextIndex)
         } else {
-            _uiState.value = state.copy(
-                phase = PackPhase.SUMMARY,
-                isAutoSkipping = false
-            )
+            state.copy(phase = PackPhase.SUMMARY, isAutoSkipping = false)
         }
     }
 
-    /**
-     * Bouton Skip Rapide : va directement au récapitulatif des 5 cartes avec une animation d'éjection.
-     */
+    /** Bouton Skip Rapide : va directement au récapitulatif des 5 cartes avec une animation d'éjection. */
     fun skipToSummary() {
-        if (_uiState.value.phase == PackPhase.CARD_REVEAL) {
-            _uiState.value = _uiState.value.copy(isAutoSkipping = true)
-        } else {
-            _uiState.value = _uiState.value.copy(phase = PackPhase.SUMMARY)
+        _uiState.update { state ->
+            if (state.phase == PackPhase.CARD_REVEAL) state.copy(isAutoSkipping = true)
+            else state.copy(phase = PackPhase.SUMMARY)
         }
     }
+
+    /** Insertion réelle dans la collection du joueur, puis lecture des comptes persistés. */
+    private suspend fun persist(pack: BoosterPackResult): PersistedPack {
+        val cards = pack.cards
+        val newIds = collectionRepository.addCardsToCollection(cards)
+        val counts = collectionRepository.getOwnedCountsForIds(cards.map { it.id })
+        return PersistedPack(newIds, counts)
+    }
+
+    private fun showError(error: Throwable) {
+        _uiState.update {
+            it.copy(phase = PackPhase.ERROR, errorMessage = error.localizedMessage ?: "Erreur base SQLite CUT")
+        }
+    }
+
+    private fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, persisted: PersistedPack) = copy(
+        phase = PackPhase.SEALED_PACK,
+        playerState = pack.updatedState,
+        currentPack = pack,
+        currentCardIndex = 0,
+        isAutoSkipping = false,
+        ownedCounts = persisted.ownedCounts,
+        newCardIdsInCurrentPack = persisted.newCardIds
+    )
+
+    private class PersistedPack(val newCardIds: Set<String>, val ownedCounts: Map<String, Int>)
 }

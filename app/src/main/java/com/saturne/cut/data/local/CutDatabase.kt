@@ -16,8 +16,10 @@ import androidx.room.RoomDatabase
  * Version 3 : stats des mythiques (le schéma ne change pas, la version monte pour que les installations existantes
  * recopient l'asset).
  * Version 4 : saga (`saga_id`, `saga_name`), spécialité des personnes (`person_role`) et table des liens de casting `card_links`.
+ * Version 5 : détails d'ouverture de pack lus en local (`release_date`, `genres`, `birth_date`, `death_date`, `birth_place`),
+ * remplis par `tools/data_pipeline/enrich_card_details.py`.
  */
-@Database(entities = [CardEntity::class, RarityEntity::class, CardLinkEntity::class], version = 4, exportSchema = true)
+@Database(entities = [CardEntity::class, RarityEntity::class, CardLinkEntity::class], version = 5, exportSchema = true)
 abstract class CutDatabase : RoomDatabase() {
     abstract fun cardDao(): CardDao
 

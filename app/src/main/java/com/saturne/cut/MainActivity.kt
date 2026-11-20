@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
@@ -22,16 +23,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
-import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.saturne.cut.ui.screens.PackOpeningScreen
+import com.saturne.cut.ui.screens.packopening.PackOpeningScreen
 import com.saturne.cut.ui.screens.battle.BattleScreen
 import com.saturne.cut.ui.screens.battle.BattleTestViewModel
 import com.saturne.cut.ui.screens.battle.CombatMenuScreen
 import com.saturne.cut.ui.screens.battle.DeckPickerDialog
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.splash.CutSplashScreen
-import com.saturne.cut.ui.simulator.GachaSimulatorScreen
+import com.saturne.cut.ui.screens.simulator.GachaSimulatorScreen
 import com.saturne.cut.ui.theme.CUTTheme
 
 class MainActivity : ComponentActivity() {

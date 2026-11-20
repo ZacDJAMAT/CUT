@@ -73,4 +73,14 @@ data class CardEntity(
     @ColumnInfo(name = "saga_name") val sagaName: String? = null,
     /** Spécialité d'une personne (voir [PersonRoleCode]) ; nul pour un film ou une série. */
     @ColumnInfo(name = "person_role") val personRole: Int? = null,
+    // Détails affichés à l'ouverture d'un pack (légendaires et mythiques), remplis par tools/data_pipeline/enrich_card_details.py.
+    /** Film / série : date ISO `yyyy-MM-dd` de sortie. */
+    @ColumnInfo(name = "release_date") val releaseDate: String? = null,
+    /** Film / série : noms de genres séparés par `|` (ex. `Drame|Crime`), en français. */
+    @ColumnInfo(name = "genres") val genres: String? = null,
+    /** Personne : dates ISO `yyyy-MM-dd` de naissance et de décès (null si vivante ou inconnue). */
+    @ColumnInfo(name = "birth_date") val birthDate: String? = null,
+    @ColumnInfo(name = "death_date") val deathDate: String? = null,
+    /** Personne : lieu de naissance libre fourni par TMDB (ex. `Brooklyn, New York, USA`). */
+    @ColumnInfo(name = "birth_place") val birthPlace: String? = null,
 )

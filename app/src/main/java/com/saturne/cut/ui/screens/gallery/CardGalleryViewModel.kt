@@ -104,6 +104,15 @@ class CardGalleryViewModel(
         SortOption.NOTORIETY_SCORE_ASC -> "score_asc"
         SortOption.RARITY_DESC -> "rarity_desc"
         SortOption.RARITY_ASC -> "rarity_asc"
+        // Pas de date d'obtention dans le catalogue : on retombe sur la notoriété
+        SortOption.ACQUIRED_RECENT, SortOption.ACQUIRED_OLDEST -> "score_desc"
+    }
+
+    /** Clé de tri de la collection : celles du catalogue, plus les dates d'obtention. */
+    private fun SortOption.toCollectionSort(): String = when (this) {
+        SortOption.ACQUIRED_RECENT -> "recent"
+        SortOption.ACQUIRED_OLDEST -> "oldest"
+        else -> toCatalogSort()
     }
 
     /** Mode "toutes les cartes" : on ne charge que le total, les pages sont chargées à la demande. */
@@ -148,7 +157,7 @@ class CardGalleryViewModel(
             query = query,
             selectedKinds = filters.selectedKinds,
             selectedRarities = filters.selectedRarities,
-            sortBy = filters.sortOption.toCatalogSort() // mêmes clés de tri que le catalogue complet
+            sortBy = filters.sortOption.toCollectionSort()
         ).collect { collectedEntities ->
             // Hydratation via le catalogue
             val ids = collectedEntities.map { it.id.toIntOrNull() ?: 0 }

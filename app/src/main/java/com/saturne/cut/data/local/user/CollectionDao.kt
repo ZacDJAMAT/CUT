@@ -49,6 +49,7 @@ interface CollectionDao {
           CASE WHEN :sortBy = 'alpha' THEN title END COLLATE NOCASE ASC,
           CASE WHEN :sortBy = 'year' THEN release_year END DESC,
           CASE WHEN :sortBy = 'recent' THEN acquired_at END DESC,
+          CASE WHEN :sortBy = 'oldest' THEN acquired_at END ASC,
           CASE WHEN :sortBy = 'count' THEN count END DESC,
           notoriety_score DESC, id ASC
     """)
@@ -59,7 +60,7 @@ interface CollectionDao {
         hasTypes: Int,
         rarityIds: List<Int>,
         hasRarities: Int,
-        sortBy: String // 'score', 'recent', 'count'
+        sortBy: String // score_desc, score_asc, rarity_desc, rarity_asc, alpha, year, recent, oldest, count
     ): Flow<List<CollectedCardEntity>>
     
     /** Cartes distinctes possédées, par rareté et par type : alimente la progression de la collection. */

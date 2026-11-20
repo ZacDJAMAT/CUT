@@ -389,7 +389,8 @@ fun CardGalleryScreen(
                         Text("Trier par", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         Spacer(Modifier.height(16.dp))
 
-                        SortOption.entries.forEach { option ->
+                        // Les tris par date d'obtention n'existent que pour les cartes possédées
+                        SortOption.entries.filter { !it.needsCollection || !filters.showAllCards }.forEach { option ->
                             Row(
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     viewModel.setSortOption(option)
@@ -414,6 +415,8 @@ fun CardGalleryScreen(
                                         SortOption.NOTORIETY_SCORE_ASC -> "Notoriété (Moins bons en premier)"
                                         SortOption.RARITY_DESC -> "Rareté (Mythiques en premier)"
                                         SortOption.RARITY_ASC -> "Rareté (Communes en premier)"
+                                        SortOption.ACQUIRED_RECENT -> "Obtenues récemment (plus récentes en premier)"
+                                        SortOption.ACQUIRED_OLDEST -> "Obtenues il y a longtemps (plus anciennes en premier)"
                                     },
                                     color = Color.White
                                 )

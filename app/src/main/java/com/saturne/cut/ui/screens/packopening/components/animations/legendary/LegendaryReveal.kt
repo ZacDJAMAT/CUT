@@ -5,6 +5,7 @@ import com.saturne.cut.domain.model.CutCardModel
 import com.saturne.cut.domain.model.LegendaryInfoItem
 import com.saturne.cut.ui.components.LegendaryRevealState
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -65,77 +66,29 @@ suspend fun playLegendaryReveal(
     onVibrate: (LegendaryVibration) -> Unit,
     onState: (LegendaryRevealState) -> Unit,
 ) = coroutineScope {
-    val outerScope = this
     val loadedItems = async { LegendaryInfoRepository.load(card) }
-    var impact = 0
-    var confetti = 0
-    var revealed = emptyList<LegendaryInfoItem>()
-    var items = emptyList<LegendaryInfoItem>()
-    // La carte reste vide et sans lecteur vidéo : la pellicule (derrière la carte) a le sien
-    fun state(finished: Boolean = false) =
-        LegendaryRevealState(revealed, items, finished, playVideo = false, impact = impact, confetti = confetti)
+    val tracker = RevealTracker(onState)
 
-    onState(state())
+    tracker.publish()
     // Longue vibration de plus en plus forte à l'apparition de la carte ; le premier impact d'info la relaie
     onVibrate(LegendaryVibration.START)
 
-    // Toute la partie pellicule est annulable d'un coup (triple appui)
-    val filmPhase = launch {
-        delay(CARD_HOLD_MS)
-        items = loadedItems.await()
-        onState(state())
-        // Le zoom de la caméra et la première course de la pellicule se font en même temps
-        launch { filmIn() }
-
-        items.forEachIndexed { index, item ->
-            // L'info se pose sur la carte au moment où elle passe au milieu de la pellicule
-            scroller.passInfo(
-                frame = infoFrameIndex(index).toFloat(),
-                // Les confettis tombent dès que le texte apparaît en haut de l'écran
-                onAppear = {
-                    confetti++
-                    onState(state())
-                },
-                // Vibration et rebond du texte quand il atteint son zoom maximal, juste avant la pose sur la carte
-                onNear = {
-                    impact++
-                    onState(state())
-                    onVibrate(LegendaryVibration.IMPACT)
-                },
-                onCenter = {
-                    revealed = revealed + item
-                    onState(state())
-                }
-            )
-            // Entre deux infos : exactement la même longue vibration croissante qu'avant la première,
-            // jusqu'au prochain impact
-            if (index < items.lastIndex) onVibrate(LegendaryVibration.START)
-        }
-        // La dernière info quitte l'écran en défilant (jamais figée), puis la pellicule continue sur des images vides
-        if (items.isNotEmpty()) scroller.flyOut(infoFrameIndex(items.lastIndex).toFloat())
-    }
-    val skipWatcher = launch {
-        skip.await()
-        filmPhase.cancel()
-    }
-    filmPhase.join()
-    skipWatcher.cancel()
-    val skipped = skip.isCompleted
+    val skipped = runSkippableFilm(skip) { playFilm(tracker, scroller, loadedItems, filmIn, onVibrate) }
     // Saut : plus aucun retour haptique de la pellicule, on passe directement à celui de la séquence épique
     if (skipped) onVibrate(LegendaryVibration.STOP)
 
     // Elle continue de défiler jusqu'à la fin du dézoom (lancée hors de la phase annulable)
-    val coastJob = outerScope.launch { scroller.coast() }
+    val coastJob = launch { scroller.coast() }
     if (skipped) {
         // Toutes les infos sont posées d'un coup
-        if (items.isEmpty()) items = loadedItems.await()
-        revealed = items
+        if (tracker.items.isEmpty()) tracker.items = loadedItems.await()
+        tracker.revealed = tracker.items
     } else {
         delay(BEFORE_FINALE_MS)
         burnFilm?.invoke()
     }
     // L'affiche se prépare sous la fenêtre de la bobine, qui se referme à la fin du dézoom
-    onState(state(finished = true))
+    tracker.publish(finished = true)
     filmOut(skipped)
     coastJob.cancel()
     onVibrate(LegendaryVibration.EPIC)
@@ -143,4 +96,80 @@ suspend fun playLegendaryReveal(
     // « Poc » final, pile à la fin de la séquence épique : le même coup sec que quand une info atteint son zoom
     onVibrate(LegendaryVibration.IMPACT)
     delay(FINAL_IMPACT_MS)
+}
+
+/** Ce qui est affiché sur la carte pendant la révélation ; chaque [publish] envoie l'état courant à l'écran. */
+private class RevealTracker(private val onState: (LegendaryRevealState) -> Unit) {
+    var impact = 0
+    var confetti = 0
+    var revealed = emptyList<LegendaryInfoItem>()
+    var items = emptyList<LegendaryInfoItem>()
+
+    // La carte reste vide et sans lecteur vidéo : la pellicule (derrière la carte) a le sien
+    fun publish(finished: Boolean = false) =
+        onState(LegendaryRevealState(revealed, items, finished, playVideo = false, impact = impact, confetti = confetti))
+}
+
+/** Lance [film], annulable d'un coup par [skip] (triple appui) ; retourne vrai si on l'a sautée. */
+private suspend fun runSkippableFilm(skip: CompletableDeferred<Unit>, film: suspend () -> Unit): Boolean = coroutineScope {
+    val filmPhase = launch { film() }
+    val skipWatcher = launch {
+        skip.await()
+        filmPhase.cancel()
+    }
+    filmPhase.join()
+    skipWatcher.cancel()
+    skip.isCompleted
+}
+
+/** Zoom sur la pellicule puis défilement de toutes les infos, avec confettis, impacts et vibrations. */
+private suspend fun playFilm(
+    tracker: RevealTracker,
+    scroller: ReelScroller,
+    loadedItems: Deferred<List<LegendaryInfoItem>>,
+    filmIn: suspend () -> Unit,
+    onVibrate: (LegendaryVibration) -> Unit,
+) = coroutineScope {
+    delay(CARD_HOLD_MS)
+    tracker.items = loadedItems.await()
+    tracker.publish()
+    // Le zoom de la caméra et la première course de la pellicule se font en même temps
+    launch { filmIn() }
+
+    val items = tracker.items
+    items.forEachIndexed { index, item ->
+        passInfo(tracker, scroller, index, item, onVibrate)
+        // Entre deux infos : exactement la même longue vibration croissante qu'avant la première, jusqu'au prochain impact
+        if (index < items.lastIndex) onVibrate(LegendaryVibration.START)
+    }
+    // La dernière info quitte l'écran en défilant (jamais figée), puis la pellicule continue sur des images vides
+    if (items.isNotEmpty()) scroller.flyOut(infoFrameIndex(items.lastIndex).toFloat())
+}
+
+/** L'info se pose sur la carte au moment où elle passe au milieu de la pellicule. */
+private suspend fun passInfo(
+    tracker: RevealTracker,
+    scroller: ReelScroller,
+    index: Int,
+    item: LegendaryInfoItem,
+    onVibrate: (LegendaryVibration) -> Unit,
+) {
+    scroller.passInfo(
+        frame = infoFrameIndex(index).toFloat(),
+        // Les confettis tombent dès que le texte apparaît en haut de l'écran
+        onAppear = {
+            tracker.confetti++
+            tracker.publish()
+        },
+        // Vibration et rebond du texte quand il atteint son zoom maximal, juste avant la pose sur la carte
+        onNear = {
+            tracker.impact++
+            tracker.publish()
+            onVibrate(LegendaryVibration.IMPACT)
+        },
+        onCenter = {
+            tracker.revealed = tracker.revealed + item
+            tracker.publish()
+        }
+    )
 }

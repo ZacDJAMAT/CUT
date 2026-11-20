@@ -82,7 +82,6 @@ fun PackOpeningScreen(
                 val pack = state.currentPack ?: return@Box
                 SealedBoosterPackView(
                     glowRarity = pack.packGlowRarity,
-                    isGodPack = pack.isGodPack,
                     onTearOpen = haptic.then(HapticFeedbackType.LongPress, viewModel::onPackTornOpen),
                     modifier = Modifier.align(Alignment.Center)
                 )

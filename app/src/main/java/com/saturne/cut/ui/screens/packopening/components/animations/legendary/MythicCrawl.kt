@@ -26,8 +26,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import kotlin.math.abs
-import kotlin.math.floor
+import com.saturne.cut.ui.screens.packopening.components.animations.hash01
 import kotlin.math.pow
 import kotlin.math.sin
 
@@ -105,31 +104,32 @@ private fun buildLayout(measurer: TextMeasurer, density: Density, title: String,
     val textWidth = TEXT_WIDTH * widthPx
     val constraints = Constraints.fixedWidth(textWidth.toInt())
 
-    val titleLayout = measurer.measure(
-        title.uppercase(),
-        TextStyle(
-            fontSize = sp(0.105f), fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic,
-            letterSpacing = (-0.01).em, lineHeight = 1.05.em, textAlign = TextAlign.Start,
-            // Capitales condensées et penchées comme dans la vidéo
-            textGeometricTransform = TextGeometricTransform(scaleX = 0.74f, skewX = -0.12f),
-        ),
-        constraints = constraints,
-    )
+    val titleLayout = measurer.measure(title.uppercase(), titleStyle(sp(0.105f)), constraints = constraints)
     val body = description?.takeIf { it.isNotBlank() }?.let {
-        measurer.measure(
-            it,
-            TextStyle(
-                fontSize = sp(0.056f), fontFamily = FontFamily.SansSerif, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic,
-                letterSpacing = 0.04.em, lineHeight = 1.55.em, textAlign = TextAlign.Start,
-            ),
-            constraints = constraints,
-        )
+        measurer.measure(it, bodyStyle(sp(0.056f)), constraints = constraints)
     }
 
     // Le titre est en haut du bloc ; la description vient après lui, à une distance proportionnelle à sa hauteur
     val bodyY = titleLayout.size.height * 1.8f
     return CrawlLayout(textWidth, titleLayout, body, bodyY)
 }
+
+/** Titre en capitales italiques condensées et penchées, comme dans la vidéo. */
+private fun titleStyle(fontSize: TextUnit) = crawlStyle(fontSize).copy(
+    letterSpacing = (-0.01).em,
+    lineHeight = 1.05.em,
+    textGeometricTransform = TextGeometricTransform(scaleX = 0.74f, skewX = -0.12f),
+)
+
+private fun bodyStyle(fontSize: TextUnit) = crawlStyle(fontSize).copy(letterSpacing = 0.04.em, lineHeight = 1.55.em)
+
+private fun crawlStyle(fontSize: TextUnit) = TextStyle(
+    fontSize = fontSize,
+    fontFamily = FontFamily.SansSerif,
+    fontWeight = FontWeight.Bold,
+    fontStyle = FontStyle.Italic,
+    textAlign = TextAlign.Start,
+)
 
 /**
  * Homographie du plan du texte (x centré, y vers le bas depuis le pivot) vers l'écran : x' = cx + x / w, y' = (y_v w + P) / w avec
@@ -150,13 +150,7 @@ private fun DrawScope.drawCrawl(layout: CrawlLayout, progress: Float, alpha: Flo
     val w = size.width
     val h = size.height
 
-    // Fond étoilé : petits points fixes, plus nombreux et plus pâles que brillants, comme dans la vidéo
-    for (i in 0 until STAR_COUNT) {
-        val x = hash01(i, 1) * w
-        val y = hash01(i, 2) * h
-        val twinkle = 0.55f + 0.45f * sin(hash01(i, 3) * 6.2832f)
-        drawCircle(Color.White.copy(alpha = (0.15f + 0.45f * hash01(i, 4)) * twinkle * alpha), radius = (0.4f + 1.1f * hash01(i, 5)) * density, center = Offset(x, y))
-    }
+    drawStarfield(alpha)
 
     val pivot = PIVOT * h
     val horizon = HORIZON * h
@@ -175,8 +169,16 @@ private fun DrawScope.drawCrawl(layout: CrawlLayout, progress: Float, alpha: Flo
     }
 }
 
-/** Pseudo-hasard stable entre 0 et 1. */
-private fun hash01(a: Int, b: Int): Float {
-    val v = sin(a * 12.9898 + b * 78.233) * 43758.5453
-    return abs((v - floor(v)).toFloat())
+/** Fond étoilé : petits points fixes, plus nombreux et plus pâles que brillants, comme dans la vidéo. */
+private fun DrawScope.drawStarfield(alpha: Float) {
+    for (i in 0 until STAR_COUNT) {
+        val x = hash01(i, 1) * size.width
+        val y = hash01(i, 2) * size.height
+        val twinkle = 0.55f + 0.45f * sin(hash01(i, 3) * 6.2832f)
+        drawCircle(
+            Color.White.copy(alpha = (0.15f + 0.45f * hash01(i, 4)) * twinkle * alpha),
+            radius = (0.4f + 1.1f * hash01(i, 5)) * density,
+            center = Offset(x, y),
+        )
+    }
 }

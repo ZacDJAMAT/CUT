@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.BlendMode
@@ -19,10 +20,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
+import com.saturne.cut.ui.components.CardDimensions
 
 /**
  * Animation de brillance holographique pour carte RARE.
@@ -41,8 +45,8 @@ fun RareCardShineAnimation(
     glowColor: Color = Color(0xFFCFE0F3),
 ) {
     val cardModifier = modifier
-        .requiredSize(width = 240.dp, height = 436.dp)
-        .clip(RoundedCornerShape(12.dp))
+        .requiredSize(width = CardDimensions.Width, height = CardDimensions.Height)
+        .clip(RoundedCornerShape(CardDimensions.Corner))
 
     Box(modifier = cardModifier) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -79,11 +83,6 @@ private fun RareCardHoloShader(
     }
 }
 
-private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
-    val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}
-
 /**
  * Repli Canvas (API < 33) reproduisant le reflet satiné translucide.
  */
@@ -94,64 +93,53 @@ private fun RareCardHoloFallback(
     modifier: Modifier,
 ) {
     Canvas(modifier = modifier) {
-        val cornerRadius = 12.dp.toPx()
+        val cornerRadius = CardDimensions.Corner.toPx()
         val clip = Path().apply {
-            addRoundRect(
-                RoundRect(
-                    left = 0f,
-                    top = 0f,
-                    right = size.width,
-                    bottom = size.height,
-                    radiusX = cornerRadius,
-                    radiusY = cornerRadius,
-                ),
-            )
+            addRoundRect(RoundRect(0f, 0f, size.width, size.height, cornerRadius, cornerRadius))
         }
-
         // L'effet apparaît doucement puis s'éteint complètement dès 0.85 pour être prêt à glisser
-        val enterFade = smoothstep(0f, 0.18f, progress)
-        val exitFade = 1f - smoothstep(0.68f, 0.86f, progress)
-        val envelope = enterFade * exitFade
-
-        // Couleurs translucides bleu saphir / nacre
-        val sheenColor = lerp(glowColor, Color.White, 0.45f)
-        val sheenGlow = glowColor.copy(alpha = 0.12f * envelope)
-        val sheenCore = sheenColor.copy(alpha = 0.24f * envelope)
-        val borderHighlight = glowColor.copy(alpha = 0.18f * envelope)
-
-        // Balayage fluide traversant la carte
-        val sweepT = smoothstep(0f, 1f, progress)
-        val sweepSpan = size.width * 2.6f + size.height * 1.5f
-        val sweepX = (sweepT * sweepSpan) - (size.width * 0.95f)
-
+        val envelope = smoothstep(0f, 0.18f, progress) * (1f - smoothstep(0.68f, 0.86f, progress))
         clipPath(clip) {
-            // 1. Fine lueur sur la bordure de la carte
-            drawRoundRect(
-                color = borderHighlight,
-                cornerRadius = androidx.compose.ui.geometry.CornerRadius(cornerRadius, cornerRadius),
-                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx()),
-                blendMode = BlendMode.Screen,
-            )
-
-            // 2. Faisceau satiné translucide (aucune cassure, très doux)
-            rotate(degrees = -30f, pivot = Offset(size.width / 2f, size.height / 2f)) {
-                drawRect(
-                    brush = Brush.horizontalGradient(
-                        0.0f to Color.Transparent,
-                        0.25f to sheenGlow.copy(alpha = sheenGlow.alpha * 0.2f),
-                        0.42f to sheenGlow,
-                        0.49f to sheenCore,
-                        0.51f to sheenCore,
-                        0.58f to sheenGlow,
-                        0.75f to sheenGlow.copy(alpha = sheenGlow.alpha * 0.2f),
-                        1.0f to Color.Transparent,
-                        startX = sweepX - (size.width * 0.50f),
-                        endX = sweepX + (size.width * 0.50f),
-                    ),
-                    blendMode = BlendMode.Screen,
-                )
-            }
+            drawBorderSheen(glowColor.copy(alpha = 0.18f * envelope), cornerRadius)
+            drawSatinBeam(progress, glowColor, envelope)
         }
+    }
+}
+
+/** Fine lueur sur la bordure de la carte. */
+private fun DrawScope.drawBorderSheen(color: Color, cornerRadius: Float) {
+    drawRoundRect(
+        color = color,
+        cornerRadius = CornerRadius(cornerRadius, cornerRadius),
+        style = Stroke(width = 1.5.dp.toPx()),
+        blendMode = BlendMode.Screen,
+    )
+}
+
+/** Faisceau satiné translucide (aucune cassure, très doux) qui traverse la carte en diagonale. */
+private fun DrawScope.drawSatinBeam(progress: Float, glowColor: Color, envelope: Float) {
+    // Couleurs translucides bleu saphir / nacre
+    val sheenGlow = glowColor.copy(alpha = 0.12f * envelope)
+    val sheenCore = lerp(glowColor, Color.White, 0.45f).copy(alpha = 0.24f * envelope)
+    val sweepSpan = size.width * 2.6f + size.height * 1.5f
+    val sweepX = (smoothstep(0f, 1f, progress) * sweepSpan) - (size.width * 0.95f)
+
+    rotate(degrees = -30f, pivot = Offset(size.width / 2f, size.height / 2f)) {
+        drawRect(
+            brush = Brush.horizontalGradient(
+                0.0f to Color.Transparent,
+                0.25f to sheenGlow.copy(alpha = sheenGlow.alpha * 0.2f),
+                0.42f to sheenGlow,
+                0.49f to sheenCore,
+                0.51f to sheenCore,
+                0.58f to sheenGlow,
+                0.75f to sheenGlow.copy(alpha = sheenGlow.alpha * 0.2f),
+                1.0f to Color.Transparent,
+                startX = sweepX - (size.width * 0.50f),
+                endX = sweepX + (size.width * 0.50f),
+            ),
+            blendMode = BlendMode.Screen,
+        )
     }
 }
 

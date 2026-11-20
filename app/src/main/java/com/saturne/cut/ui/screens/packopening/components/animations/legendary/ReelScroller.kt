@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.util.lerp
+import com.saturne.cut.ui.screens.packopening.components.animations.smoothstep
 
 /** Vitesse maximale entre deux infos, en images de pellicule par seconde. */
 private const val MAX_SPEED = 80f
@@ -30,6 +31,8 @@ private const val LEAVE_FRAMES = 1.5f
  */
 private const val ACCELERATION = 30f
 private const val ACCELERATION_RAMP_S = 1.2f
+/** Pas de temps maximal pris en compte pour une image (évite un saut après un ralentissement). */
+private const val MAX_FRAME_SECONDS = 0.05f
 
 /**
  * Défilement de la pellicule, intégré image par image. La vitesse est bornée par une fonction lisse de la distance
@@ -52,38 +55,19 @@ class ReelScroller {
      * et [onCenter] quand elle passe au milieu.
      */
     suspend fun passInfo(frame: Float, onAppear: () -> Unit, onNear: () -> Unit, onCenter: () -> Unit) {
-        var appeared = false
-        var near = false
-        var centered = false
+        val appear = OneShot(onAppear)
+        val near = OneShot(onNear)
+        val center = OneShot(onCenter)
         var accelerationTime = 0f
-        var last = withFrameNanos { it }
-        while (position < frame + LEAVE_FRAMES) {
-            val now = withFrameNanos { it }
-            val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
-            last = now
-
+        runFrames(whileTrue = { position < frame + LEAVE_FRAMES }) { dt ->
             val distance = frame - position
-            if (!appeared && distance <= APPEAR_FRAMES) {
-                appeared = true
-                onAppear()
-            }
-            if (!near && distance <= NEAR_TRIGGER_FRAMES) {
-                near = true
-                onNear()
-            }
-            val ceiling = if (distance > 0f) {
-                lerp(SLOW_SPEED, MAX_SPEED, smoothstep(NEAR_FRAMES, FAR_FRAMES, distance))
-            } else SLOW_SPEED
+            if (distance <= APPEAR_FRAMES) appear()
+            if (distance <= NEAR_TRIGGER_FRAMES) near()
             // L'accélération repart de zéro après chaque info et monte en douceur
             accelerationTime = if (distance > 0f) accelerationTime + dt else 0f
             val acceleration = ACCELERATION * smoothstep(0f, ACCELERATION_RAMP_S, accelerationTime)
-            speed = minOf(speed + acceleration * dt, ceiling)
-            position += speed * dt
-
-            if (!centered && position >= frame) {
-                centered = true
-                onCenter()
-            }
+            advance(acceleration, ceiling = approachCeiling(distance), dt = dt)
+            if (position >= frame) center()
         }
     }
 
@@ -92,16 +76,10 @@ class ReelScroller {
      * (elle ne reste jamais figée), puis ralentit jusqu'à l'arrêt sur des images vides.
      */
     suspend fun flyOut(lastFrame: Float) {
-        var last = withFrameNanos { it }
         var elapsed = 0f
-        while (position < lastFrame + EXIT_FRAMES) {
-            val now = withFrameNanos { it }
-            val dt = ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
-            last = now
+        runFrames(whileTrue = { position < lastFrame + EXIT_FRAMES }) { dt ->
             elapsed += dt
-            val acceleration = EXIT_ACCELERATION * smoothstep(0f, 0.5f, elapsed)
-            speed = minOf(speed + acceleration * dt, EXIT_MAX_SPEED)
-            position += speed * dt
+            advance(EXIT_ACCELERATION * smoothstep(0f, 0.5f, elapsed), ceiling = EXIT_MAX_SPEED, dt = dt)
         }
     }
 
@@ -110,16 +88,36 @@ class ReelScroller {
      * (la pellicule ne doit pas se figer avant la fin du dézoom).
      */
     suspend fun coast() {
-        var last = withFrameNanos { it }
-        while (true) {
-            val now = withFrameNanos { it }
-            position += speed * ((now - last) / 1_000_000_000f).coerceAtMost(0.05f)
-            last = now
-        }
+        runFrames(whileTrue = { true }) { dt -> position += speed * dt }
     }
 
-    private fun smoothstep(edge0: Float, edge1: Float, x: Float): Float {
-        val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
-        return t * t * (3f - 2f * t)
+    /** Vitesse maximale autorisée à [distance] images de la prochaine info : ralenti complet en arrivant dessus. */
+    private fun approachCeiling(distance: Float): Float =
+        if (distance > 0f) lerp(SLOW_SPEED, MAX_SPEED, smoothstep(NEAR_FRAMES, FAR_FRAMES, distance)) else SLOW_SPEED
+
+    private fun advance(acceleration: Float, ceiling: Float, dt: Float) {
+        speed = minOf(speed + acceleration * dt, ceiling)
+        position += speed * dt
+    }
+}
+
+/** Appelle [onFrame] à chaque image, avec le temps écoulé (s, borné), tant que [whileTrue] est vrai. */
+private suspend inline fun runFrames(whileTrue: () -> Boolean, onFrame: (dt: Float) -> Unit) {
+    var last = withFrameNanos { it }
+    while (whileTrue()) {
+        val now = withFrameNanos { it }
+        val dt = ((now - last) / 1_000_000_000f).coerceAtMost(MAX_FRAME_SECONDS)
+        last = now
+        onFrame(dt)
+    }
+}
+
+/** Action qui ne s'exécute qu'au premier appel. */
+private class OneShot(private val action: () -> Unit) {
+    private var done = false
+    operator fun invoke() {
+        if (done) return
+        done = true
+        action()
     }
 }

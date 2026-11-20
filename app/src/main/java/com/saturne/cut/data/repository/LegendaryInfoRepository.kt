@@ -46,7 +46,7 @@ object LegendaryInfoRepository {
     /** Date complète pour la carte, année seule pour la pellicule qui défile. */
     private fun dateItem(label: String, iso: String?): LegendaryInfoItem? {
         val full = formatDate(iso) ?: return null
-        val year = full.takeLast(4).takeIf { it.length == 4 && it.all(Char::isDigit) } ?: full
+        val year = full.takeLast(4).asYearOrNull() ?: full
         return LegendaryInfoItem(label, full, shortValue = year)
     }
 
@@ -57,9 +57,11 @@ object LegendaryInfoRepository {
     private fun formatDate(iso: String?): String? {
         if (iso.isNullOrBlank()) return null
         val date = runCatching { LocalDate.parse(iso) }.getOrNull()
-            ?: return iso.take(4).takeIf { it.length == 4 && it.all(Char::isDigit) } ?: iso
+            ?: return iso.take(4).asYearOrNull() ?: iso
         return date.format(dayAndMonthFormatter) + NO_BREAK_SPACE + date.year
     }
+
+    private fun String.asYearOrNull(): String? = takeIf { it.length == 4 && it.all(Char::isDigit) }
 
     /** Deux genres maximum pour tenir sur la carte. */
     private fun formatGenres(names: List<String>): LegendaryInfoItem? =

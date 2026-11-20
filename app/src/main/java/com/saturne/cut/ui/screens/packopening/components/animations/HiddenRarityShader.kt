@@ -1,38 +1,18 @@
 package com.saturne.cut.ui.screens.packopening.components.animations
 
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.RuntimeShader
 import android.graphics.Shader
-import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import com.saturne.cut.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlin.random.Random
 
 /**
  * Shader AGSL d'une carte mythique ou légendaire encore cachée : le dessin du booster (les icônes de cinéma au trait)
@@ -159,17 +139,17 @@ half4 main(float2 fc) {
 """
 
 @RequiresApi(33)
-private fun shaderBrush(shader: RuntimeShader) = ShaderBrush(shader)
+internal fun shaderBrush(shader: RuntimeShader) = ShaderBrush(shader)
 
 /** Dessin du booster, décodé une seule fois (demi-résolution : le trait reste net sur une carte de 240 dp). */
-private object BoosterArt {
+internal object BoosterArt {
     @Volatile
     private var bitmap: Bitmap? = null
     private val lock = Mutex()
 
     fun cached(): Bitmap? = bitmap
 
-    suspend fun load(context: android.content.Context): Bitmap? = lock.withLock {
+    suspend fun load(context: Context): Bitmap? = lock.withLock {
         bitmap ?: withContext(Dispatchers.IO) {
             val options = BitmapFactory.Options().apply { inSampleSize = 2 }
             BitmapFactory.decodeResource(context.resources, R.drawable.bg_booster_cinema, options)
@@ -181,97 +161,14 @@ private object BoosterArt {
  * Décode d'avance le dessin du chrome. Sans ça, la première carte légendaire/mythique affichée après le lancement de l'app
  * montre une plaque unie pendant le décodage (~0,5 s) avant que le chrome n'apparaisse.
  */
-suspend fun preloadHiddenRarityArt(context: android.content.Context) {
+suspend fun preloadHiddenRarityArt(context: Context) {
     BoosterArt.load(context.applicationContext)
 }
 
 @RequiresApi(33)
-private fun createShader(art: Bitmap): RuntimeShader? = runCatching {
+internal fun createHiddenRarityShader(art: Bitmap): RuntimeShader? = runCatching {
     RuntimeShader(HIDDEN_RARITY_AGSL).also {
         it.setInputShader("tex", BitmapShader(art, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP))
         it.setFloatUniform("texSize", art.width.toFloat(), art.height.toFloat())
     }
 }.getOrNull()
-
-private val CARD_WIDTH = 240.dp
-private val CARD_HEIGHT = 436.dp
-private val CARD_CORNER = 12.dp
-
-/** Marge autour de la carte (conservée pour ne pas changer la zone de dessin). */
-private val GLOW_SPILL = 170.dp
-
-/**
- * Face chromée qui masque une carte mythique ou légendaire. [alpha] est lu au dessin (aucune recomposition) :
- * 1 = carte totalement masquée, 0 = carte dévoilée.
- */
-@Composable
-fun HiddenRarityGlow(
-    alpha: () -> Float,
-    modifier: Modifier = Modifier,
-    /** Rotation du paquet, de -1 à 1 : biseau, bandes de reflets et teintes glissent avec elle. */
-    tilt: () -> Float = { 0f },
-    /** Légère atténuation pour les cartes de la pile. */
-    spillScale: Float = 1f,
-    /** Change à chaque carte : détermine le cadrage et les couleurs (aléatoire, tiré une fois par carte affichée). */
-    seedKey: Any? = null,
-) {
-    val context = LocalContext.current
-    val seed = remember(seedKey) { Random.nextFloat() * 1000f }
-    val art by produceState(initialValue = BoosterArt.cached()) {
-        if (value == null) value = BoosterArt.load(context)
-    }
-    val shader = remember(art) {
-        val bitmap = art
-        if (Build.VERSION.SDK_INT >= 33 && bitmap != null) createShader(bitmap) else null
-    }
-    val brush = remember(shader) {
-        if (Build.VERSION.SDK_INT >= 33 && shader != null) shaderBrush(shader) else null
-    }
-    var seconds by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        val start = withFrameNanos { it }
-        while (true) withFrameNanos { seconds = (it - start) / 1_000_000_000f }
-    }
-
-    Box(
-        modifier = modifier
-            .requiredSize(CARD_WIDTH + GLOW_SPILL * 2, CARD_HEIGHT + GLOW_SPILL * 2)
-            .drawBehind {
-                val a = alpha().coerceIn(0f, 1f)
-                if (a <= 0f) return@drawBehind
-                val cardW = CARD_WIDTH.toPx()
-                val cardH = CARD_HEIGHT.toPx()
-                val corner = CARD_CORNER.toPx()
-                if (shader != null && brush != null && Build.VERSION.SDK_INT >= 33) {
-                    shader.setFloatUniform("size", size.width, size.height)
-                    shader.setFloatUniform("cardSize", cardW, cardH)
-                    shader.setFloatUniform("corner", corner)
-                    shader.setFloatUniform("seconds", seconds)
-                    shader.setFloatUniform("alpha", a)
-                    shader.setFloatUniform("tilt", tilt().coerceIn(-1f, 1f))
-                    shader.setFloatUniform("spillScale", spillScale)
-                    shader.setFloatUniform("seed", seed)
-                    drawRect(brush)
-                } else {
-                    // Android 12 et moins (ou dessin pas encore chargé) : plaque de chrome sombre unie
-                    drawRoundRect(
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF8B8E96), Color(0xFF2A2C32), Color(0xFF6E717A)),
-                            startY = (size.height - cardH) / 2f,
-                            endY = (size.height + cardH) / 2f,
-                        ),
-                        topLeft = Offset((size.width - cardW) / 2f, (size.height - cardH) / 2f),
-                        size = Size(cardW, cardH),
-                        cornerRadius = CornerRadius(corner),
-                        alpha = a,
-                    )
-                }
-            }
-    )
-}
-
-/** Interpolation douce entre [edge0] et [edge1]. */
-fun glowSmoothstep(edge0: Float, edge1: Float, x: Float): Float {
-    val t = ((x - edge0) / (edge1 - edge0)).coerceIn(0f, 1f)
-    return t * t * (3f - 2f * t)
-}

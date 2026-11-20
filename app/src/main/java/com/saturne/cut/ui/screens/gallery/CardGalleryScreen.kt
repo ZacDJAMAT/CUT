@@ -194,7 +194,11 @@ fun CardGalleryScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("CUT · Galerie", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                com.saturne.cut.ui.components.CutLogo(height = 36.dp)
+                Spacer(modifier = Modifier.width(10.dp))
+                Text("Galerie", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
         }
 
         // --- 2. BARRE DE RECHERCHE ---

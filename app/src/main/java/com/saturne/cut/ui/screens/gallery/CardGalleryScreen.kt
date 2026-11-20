@@ -24,6 +24,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -35,6 +42,7 @@ import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.CutCard
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Une carte de la galerie. Si elle n'est pas possédée, elle est assombrie. */
 @Composable
@@ -182,12 +190,42 @@ fun CardGalleryScreen(
     var activeSheet by remember { mutableStateOf(ActiveBottomSheet.NONE) }
     var selectedCard by remember { mutableStateOf<GalleryCard?>(null) }
 
+    // L'en-tête (titre, progression, mode, recherche, filtres) se replie quand on descend dans les cartes
+    // et réapparaît dès qu'on remonte : plus de place pour les cartes.
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    var headerOffsetPx by remember { mutableFloatStateOf(0f) }
+    val collapseConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val newOffset = (headerOffsetPx + available.y).coerceIn(-headerHeightPx.toFloat(), 0f)
+                val consumed = newOffset - headerOffsetPx
+                headerOffsetPx = newOffset
+                return Offset(0f, consumed)
+            }
+        }
+    }
+    // Changer de mode ou de liste repart avec l'en-tête déployé
+    LaunchedEffect(filters.showAllCards) { headerOffsetPx = 0f }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0E0C14))
             .statusBarsPadding()
+            .nestedScroll(collapseConnection)
     ) {
+      Box(
+        Modifier
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val offset = headerOffsetPx.roundToInt()
+                layout(placeable.width, (placeable.height + offset).coerceAtLeast(0)) {
+                    placeable.placeRelative(0, offset)
+                }
+            }
+      ) {
+       Column(Modifier.onSizeChanged { headerHeightPx = it.height }) {
         // --- 1. EN-TÊTE ---
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -282,6 +320,8 @@ fun CardGalleryScreen(
             }
 
         }
+       }
+      }
 
         // --- 4. RÉSULTATS (20 Max) ---
         when (val currentState = state) {

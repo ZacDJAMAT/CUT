@@ -164,7 +164,8 @@ class CardGalleryViewModel(
                         acquiredAt = entity.acquiredAt
                     )
                 } else null
-            }
+            }.filter { filters.selectedKinds.isEmpty() || it.card.kind in filters.selectedKinds }
+            // ^ la base utilisateur ne distingue pas acteur et réalisateur (même media_type) : on affine ici sur le type hydraté
             
             _uiState.value = GalleryUiState.Success(finalCards)
         }

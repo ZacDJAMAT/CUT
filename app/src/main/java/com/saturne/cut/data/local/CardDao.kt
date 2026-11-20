@@ -72,7 +72,7 @@ interface CardDao {
     @Query("""
         SELECT * FROM cards 
         WHERE (:hasQuery = 0 OR title LIKE '%' || :query || '%')
-          AND (:hasTypes = 0 OR media_type IN (:mediaTypes))
+          AND (:hasTypes = 0 OR (CASE WHEN media_type = 2 THEN 10 + COALESCE(person_role, 0) ELSE media_type END) IN (:mediaTypes))
           AND (:hasRarities = 0 OR rarity_id IN (:rarityIds))
         ORDER BY notoriety_score DESC 
         LIMIT :limit
@@ -91,7 +91,7 @@ interface CardDao {
     @Query("""
         SELECT COUNT(*) FROM cards 
         WHERE (:hasQuery = 0 OR title LIKE '%' || :query || '%')
-          AND (:hasTypes = 0 OR media_type IN (:mediaTypes))
+          AND (:hasTypes = 0 OR (CASE WHEN media_type = 2 THEN 10 + COALESCE(person_role, 0) ELSE media_type END) IN (:mediaTypes))
           AND (:hasRarities = 0 OR rarity_id IN (:rarityIds))
     """)
     suspend fun countFilteredCards(
@@ -107,7 +107,7 @@ interface CardDao {
     @Query("""
         SELECT * FROM cards 
         WHERE (:hasQuery = 0 OR title LIKE '%' || :query || '%')
-          AND (:hasTypes = 0 OR media_type IN (:mediaTypes))
+          AND (:hasTypes = 0 OR (CASE WHEN media_type = 2 THEN 10 + COALESCE(person_role, 0) ELSE media_type END) IN (:mediaTypes))
           AND (:hasRarities = 0 OR rarity_id IN (:rarityIds))
         ORDER BY 
           CASE WHEN :sortBy = 'score_desc' THEN notoriety_score END DESC,

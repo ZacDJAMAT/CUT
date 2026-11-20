@@ -2,17 +2,17 @@ package com.saturne.cut.ui.screens.gallery
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.saturne.cut.data.local.user.CollectedCardEntity
 import com.saturne.cut.data.repository.CollectionRepository
 import com.saturne.cut.data.repository.LocalCardRepository
+import com.saturne.cut.domain.collection.CollectionProgress
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.domain.model.CutCardModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
-@OptIn(FlowPreview::class)
+@OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class CardGalleryViewModel(
     application: android.app.Application
 ) : androidx.lifecycle.AndroidViewModel(application) {
@@ -29,14 +29,25 @@ class CardGalleryViewModel(
     private val _uiState = MutableStateFlow<GalleryUiState>(GalleryUiState.Loading)
     val uiState = _uiState.asStateFlow()
 
-    private var lastRawResult: List<CutCardModel> = emptyList()
+    /** Incrémenté par [refresh] pour relancer le chargement (bouton « Réessayer »). */
+    private val _reloadTrigger = MutableStateFlow(0)
+
+    /** Progression de la collection ; null tant que le catalogue n'a pas été compté. */
+    val progress: StateFlow<CollectionProgress?> = _reloadTrigger
+        .flatMapLatest {
+            flow { emit(catalogRepository.catalogGroupCounts()) }
+                .flatMapLatest { catalogCounts -> collectionRepository.observeProgress(catalogCounts) }
+                .catch { emit(CollectionProgress.EMPTY) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
         viewModelScope.launch {
             combine(
                 _searchQuery.debounce(400L).distinctUntilChanged(),
-                _filterState
-            ) { query, filters -> query to filters }
+                _filterState,
+                _reloadTrigger
+            ) { query, filters, _ -> query to filters }
                 .collectLatest { (query, filters) ->
                     if (filters.showAllCards) {
                         loadAllCardsMode(query, filters)
@@ -70,10 +81,6 @@ class CardGalleryViewModel(
         _filterState.value = _filterState.value.copy(showNotorietyScore = !current)
     }
 
-    fun toggleShowAllCards() {
-        _filterState.value = _filterState.value.copy(showAllCards = !_filterState.value.showAllCards)
-    }
-
     fun clearFilters() {
         _filterState.value = _filterState.value.copy(
             selectedKinds = emptySet(),
@@ -81,9 +88,13 @@ class CardGalleryViewModel(
         )
     }
 
-    // Force une ré-interrogation de la base de données
+    /** Relance le chargement après une erreur. */
     fun refresh() {
-        // Obsolete
+        _reloadTrigger.value++
+    }
+
+    fun setShowAllCards(showAll: Boolean) {
+        _filterState.value = _filterState.value.copy(showAllCards = showAll)
     }
 
     private fun SortOption.toCatalogSort(): String = when (this) {

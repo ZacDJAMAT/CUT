@@ -17,11 +17,8 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -179,6 +176,7 @@ fun CardGalleryScreen(
     val state by viewModel.uiState.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val filters by viewModel.filterState.collectAsState()
+    val progress by viewModel.progress.collectAsState()
 
     var activeSheet by remember { mutableStateOf(ActiveBottomSheet.NONE) }
 
@@ -194,7 +192,28 @@ fun CardGalleryScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("CUT · Galerie", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("CUT · Collection", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+
+        CollectionProgressHeader(
+            progress = progress,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        )
+
+        // --- MODE : mes cartes / toutes les cartes du jeu ---
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+            SegmentedButton(
+                selected = !filters.showAllCards,
+                onClick = { viewModel.setShowAllCards(false) },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFFBF9A4A).copy(0.25f), activeContentColor = Color(0xFFBF9A4A), inactiveContentColor = Color.White)
+            ) { Text("Mes cartes") }
+            SegmentedButton(
+                selected = filters.showAllCards,
+                onClick = { viewModel.setShowAllCards(true) },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                colors = SegmentedButtonDefaults.colors(activeContainerColor = Color(0xFFBF9A4A).copy(0.25f), activeContentColor = Color(0xFFBF9A4A), inactiveContentColor = Color.White)
+            ) { Text("Toutes les cartes") }
         }
 
         // --- 2. BARRE DE RECHERCHE ---
@@ -260,33 +279,6 @@ fun CardGalleryScreen(
                 Text("Trier")
             }
 
-            // Bouton Afficher toutes les cartes du jeu
-            OutlinedButton(
-                onClick = { viewModel.toggleShowAllCards() },
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (filters.showAllCards) Color(0xFFBF9A4A).copy(alpha = 0.2f) else Color.Transparent,
-                    contentColor = if (filters.showAllCards) Color(0xFFBF9A4A) else Color.White
-                ),
-                border = ButtonDefaults.outlinedButtonBorder.copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(if (filters.showAllCards) Color(0xFFBF9A4A) else Color.White.copy(0.3f))
-                ),
-                contentPadding = buttonPadding,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    if (filters.showAllCards) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                    contentDescription = "Afficher toutes les cartes",
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            // Bouton Rafraîchir
-            IconButton(
-                onClick = { viewModel.refresh() },
-                modifier = Modifier.background(Color(0xFF1A1724), RoundedCornerShape(12.dp))
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = "Actualiser", tint = Color.White)
-            }
         }
 
         // --- 4. RÉSULTATS (20 Max) ---
@@ -304,7 +296,11 @@ fun CardGalleryScreen(
             is GalleryUiState.Success -> {
                 if (currentState.cards.isEmpty()) {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Text("Aucun résultat.", color = Color.White.copy(0.6f))
+                        val noFilter = searchQuery.isBlank() && filters.selectedKinds.isEmpty() && filters.selectedRarities.isEmpty()
+                        Text(
+                            if (noFilter) "Aucune carte pour l'instant : ouvre un booster !" else "Aucun résultat.",
+                            color = Color.White.copy(0.6f)
+                        )
                     }
                 } else {
                     LazyVerticalGrid(

@@ -103,7 +103,6 @@ fun SealedBoosterPackView(
             // Modèle de Booster Pack dynamique (Image de fond Cinema + Métal)
             BoosterPackTemplate(
                 style = BoosterStyle.Silver,
-                subtitle = "CINÉ ULTIMATE TEAM",
                 modifier = Modifier
             )
         }

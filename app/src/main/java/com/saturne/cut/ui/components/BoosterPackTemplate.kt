@@ -13,15 +13,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -34,12 +34,12 @@ import com.saturne.cut.R
 
 /**
  * Configuration visuelle d'un Booster Pack.
- * Teinte le cadre 3D aluminium, le texte principal et l'aura lumineuse.
+ * Teinte le cadre 3D aluminium, le logo et l'aura lumineuse.
  */
 data class BoosterStyle(
     val name: String,
     val tintColor: Color?,           // Teinte appliquée au cadre 3D aluminium (null = Argenté d'origine)
-    val metallicBrush: Brush,        // Pinceau dégradé pour le titre central "CUT"
+    val metallicBrush: Brush,        // Pinceau dégradé appliqué au logo CUT
     val glowColor: Color             // Couleur de l'aura lumineuse derrière le paquet
 ) {
     companion object {

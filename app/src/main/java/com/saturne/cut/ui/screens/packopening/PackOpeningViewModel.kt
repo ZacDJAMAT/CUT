@@ -8,6 +8,7 @@ import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.gacha.BoosterGachaEngine
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.model.CardRarity
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,9 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
 
     private var idPoolByRarity: Map<CardRarity, List<Int>> = emptyMap()
 
+    /** Écriture en cours des cartes du dernier pack déchiré. */
+    private var persistJob: Job? = null
+
     init {
         initializePool()
     }
@@ -41,24 +45,32 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    /** Tire les 5 cartes instantanément en mémoire, les ajoute à la collection et prépare le sachet scellé. */
+    /**
+     * Tire les 5 cartes instantanément en mémoire et prépare le sachet scellé. Les cartes ne sont PAS encore dans la
+     * collection : elles n'y entrent qu'au déchirement du sachet ([onPackTornOpen]).
+     */
     fun prepareNextPack() {
         if (idPoolByRarity.isEmpty()) return
         viewModelScope.launch {
+            // Le pack précédent doit être entièrement écrit avant de calculer les compteurs de celui-ci
+            persistJob?.join()
             val currentState = _uiState.value
             val pack = engine.openBoosterFromSqlPool(
                 state = currentState.playerState,
                 idPoolByRarity = idPoolByRarity,
                 hydrateCards = localRepository::getCardsBySqlIds
             )
-            _uiState.value = currentState.withNewPack(pack, persist(pack))
+            _uiState.value = currentState.withNewPack(pack, previewOwnership(pack))
         }
     }
 
-    /** Appelé quand le joueur a déchiré le booster. */
+    /** Appelé quand le joueur a déchiré le booster : c'est ici que les cartes entrent dans la collection. */
     fun onPackTornOpen() {
-        if (_uiState.value.currentPack == null) return
+        val state = _uiState.value
+        val pack = state.currentPack ?: return
+        if (state.phase != PackPhase.SEALED_PACK) return // déjà déchiré : on n'écrit qu'une fois
         _uiState.update { it.copy(phase = PackPhase.CARD_REVEAL, currentCardIndex = 0, isAutoSkipping = false) }
+        persistJob = viewModelScope.launch { collectionRepository.addCardsToCollection(pack.cards) }
     }
 
     /** Passe à la carte suivante de la pile (ou au récapitulatif après la 5ème). */
@@ -81,12 +93,17 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    /** Insertion réelle dans la collection du joueur, puis lecture des comptes persistés. */
-    private suspend fun persist(pack: BoosterPackResult): PersistedPack {
+    /**
+     * Ce que la collection contiendra une fois le pack déchiré (badges NEW et ×N), calculé sans rien écrire :
+     * une carte est nouvelle si elle n'est pas encore possédée, et son compteur gagne un par exemplaire du pack.
+     */
+    private suspend fun previewOwnership(pack: BoosterPackResult): PreviewedOwnership {
         val cards = pack.cards
-        val newIds = collectionRepository.addCardsToCollection(cards)
-        val counts = collectionRepository.getOwnedCountsForIds(cards.map { it.id })
-        return PersistedPack(newIds, counts)
+        val before = collectionRepository.getOwnedCountsForIds(cards.map { it.id })
+        val after = before.toMutableMap()
+        cards.forEach { after[it.id] = (after[it.id] ?: 0) + 1 }
+        val newIds = cards.map { it.id }.filter { (before[it] ?: 0) == 0 }.toSet()
+        return PreviewedOwnership(newIds, after)
     }
 
     private fun showError(error: Throwable) {
@@ -95,7 +112,7 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    private fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, persisted: PersistedPack) = copy(
+    private fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, persisted: PreviewedOwnership) = copy(
         phase = PackPhase.SEALED_PACK,
         playerState = pack.updatedState,
         currentPack = pack,
@@ -105,5 +122,5 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
         newCardIdsInCurrentPack = persisted.newCardIds
     )
 
-    private class PersistedPack(val newCardIds: Set<String>, val ownedCounts: Map<String, Int>)
+    private class PreviewedOwnership(val newCardIds: Set<String>, val ownedCounts: Map<String, Int>)
 }

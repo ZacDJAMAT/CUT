@@ -122,8 +122,13 @@ internal object AbilityResolver {
         val enemy = side.opponent
         val eff = effective(st, room, enemy, config)
         val target = pick(room.seats(enemy), eff, strongest = true) ?: return st
-        val dest = st.rooms.firstOrNull { it.index != room.index && it.seats(enemy).size < config.seatsPerSide } ?: return st
-        return move(st, enemy, room.index, dest.index, room.seats(enemy)[target].card.instanceId, sink)
+        val id = room.seats(enemy)[target].card.instanceId
+        val dest = st.rooms.firstOrNull { it.index != room.index && it.seats(enemy).size < config.seatsPerSide }
+        if (dest == null) {
+            sink.emitLazy { AbilityFizzled(enemy, id, room.index) }
+            return st
+        }
+        return move(st, enemy, room.index, dest.index, id, sink)
     }
 
     /** Déplace votre film vivant le plus fort d'une autre salle vers un siège libre de la salle de La Corde. */

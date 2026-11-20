@@ -12,6 +12,9 @@ import com.saturne.cut.ui.components.battle.deadlyPlan
 import com.saturne.cut.ui.components.battle.deadlyTotalMs
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomUi
+import com.saturne.cut.ui.components.battle.TRUCAGE_FIZZLE_MILLIS
+import com.saturne.cut.ui.components.battle.TRUCAGE_MILLIS
+import com.saturne.cut.ui.components.battle.TrickMove
 import com.saturne.cut.ui.components.battle.pandoraArrivalMillis
 
 /**
@@ -89,7 +92,7 @@ object CombatSequenceBuilder {
 
     /** Vrai si l'événement change ce qu'on voit sur le plateau (énergie, pioche et information n'y changent rien : l'annonce suffit). */
     private fun changesBoard(e: BattleEvent) =
-        e is SeatModified || e is DamageDealt || e is CardFlopped || e is TokenCreated || e is CardMoved || e is GlobalAtkChanged
+        e is SeatModified || e is DamageDealt || e is CardFlopped || e is TokenCreated || e is CardMoved || e is GlobalAtkChanged || e is AbilityFizzled
 
     /**
      * Bonus à faire flotter sur chaque carte après une capacité : écart entre les modificateurs avant ([previous]) et après ([current]) le groupe [g],
@@ -125,17 +128,45 @@ object CombatSequenceBuilder {
     }
 
     /** Animation sur mesure de la capacité [trigger], si elle en a une et qu'il y a quelque chose à montrer ([hasEffects]). */
-    private fun sceneOf(trigger: AbilityTriggered, hasHits: Boolean, hasBoosts: Boolean, deadly: DeadlyPlan?, flopRoom: Int?, roomCount: Int): AbilityScene? {
+    private fun sceneOf(
+        trigger: AbilityTriggered, hasHits: Boolean, hasBoosts: Boolean, deadly: DeadlyPlan?, flopRoom: Int?, roomCount: Int, trick: TrickMove?,
+    ): AbilityScene? {
         val hasScene = when (trigger.ability) {
             MythicAbility.SORTIE_ESTIVALE -> hasHits
             MythicAbility.VAGUE_3D -> hasBoosts
             MythicAbility.SATIRE -> hasBoosts
             MythicAbility.JEU_MORTEL -> deadly != null
+            MythicAbility.TRUCAGE -> trick != null
             else -> false
         }
         if (!hasScene) return null
-        return if (deadly != null) AbilityScene(trigger.ability, trigger.side == Side.A, flopRoom ?: 0, roomCount, deadly.shootMs)
-        else AbilityScene(trigger.ability, trigger.side == Side.A)
+        return when {
+            deadly != null -> AbilityScene(trigger.ability, trigger.side == Side.A, flopRoom ?: 0, roomCount, deadly.shootMs)
+            trick != null -> AbilityScene(trigger.ability, trigger.side == Side.A, trigger.roomIndex, roomCount, trick = trick)
+            else -> AbilityScene(trigger.ability, trigger.side == Side.A)
+        }
+    }
+
+    /**
+     * Trucage : la carte visée (déplacée, ou restée en place faute de siège libre), ses sièges de départ et d'arrivée et son visage avant le déplacement ;
+     * null s'il n'y a rien à montrer. Les sièges se lisent dans l'état d'avant ([previous]) et d'après ([current]) la capacité.
+     */
+    private fun trickOf(g: List<BattleEvent>, previous: BattleState, current: BattleState, config: BattleConfig): TrickMove? {
+        val moved = g.filterIsInstance<CardMoved>().firstOrNull()
+        val fizzled = g.filterIsInstance<AbilityFizzled>().firstOrNull()
+        val side = moved?.side ?: fizzled?.side ?: return null
+        val id = moved?.instanceId ?: fizzled?.targetInstanceId ?: return null
+        val fromRoom = moved?.fromRoom ?: fizzled?.roomIndex ?: return null
+        val fromSeat = previous.rooms.firstOrNull { it.index == fromRoom }?.seats(side)?.indexOfFirst { it.card.instanceId == id } ?: -1
+        if (fromSeat < 0) return null
+        val toSeat = if (moved == null) fromSeat
+        else current.rooms.firstOrNull { it.index == moved.toRoom }?.seats(side)?.indexOfFirst { it.card.instanceId == id } ?: -1
+        if (toSeat < 0) return null
+        // Le plateau vu du joueur : le camp adverse est en haut
+        val inTop = side == Side.B
+        val room = roomsUi(previous, config).firstOrNull { it.index == fromRoom } ?: return null
+        val face = (if (inTop) room.theirSlots else room.mySlots).getOrNull(fromSeat) ?: return null
+        return TrickMove(fromRoom, fromSeat, moved?.toRoom, toSeat, inTop, face)
     }
 
     /** Parcours du laser de Jeu mortel : les cartes encore debout du camp visé dans la salle de [flop], la carte éliminée en dernier ; null si introuvable. */
@@ -203,6 +234,7 @@ object CombatSequenceBuilder {
         val tokens = g.count { it is TokenCreated }
         if (tokens > 0) chips += AbilityChip(if (tokens > 1) "$tokens jetons" else "1 jeton")
         if (g.any { it is CardMoved }) chips += AbilityChip("Carte déplacée")
+        if (g.any { it is AbilityFizzled }) chips += AbilityChip("Aucun siège libre", false)
         g.filterIsInstance<BonusEnergyGained>().forEach { chips += AbilityChip("+${it.amount} énergie au tour suivant") }
         val drawn = g.count { it is CardDrawn }
         if (drawn > 0) chips += AbilityChip("Pioche ×$drawn")
@@ -264,7 +296,11 @@ object CombatSequenceBuilder {
             val boosts = boostsOf(previous, current, g)
             val flop = g.filterIsInstance<CardFlopped>().firstOrNull()
             val deadlyPlan = if (trigger.ability == MythicAbility.JEU_MORTEL && flop != null) deadlyPlanOf(roomsUi(previous, config), flop) else null
-            val scene = sceneOf(trigger, hasHits = hits.isNotEmpty(), hasBoosts = boosts.isNotEmpty(), deadly = deadlyPlan, flopRoom = flop?.roomIndex, roomCount = before.rooms.size)
+            val trick = if (trigger.ability == MythicAbility.TRUCAGE) trickOf(g, previous, current, config) else null
+            val scene = sceneOf(
+                trigger, hasHits = hits.isNotEmpty(), hasBoosts = boosts.isNotEmpty(), deadly = deadlyPlan, flopRoom = flop?.roomIndex,
+                roomCount = before.rooms.size, trick = trick,
+            )
             val deadly = deadlyPlan != null
             val fx = CardFx(
                 boosts = boosts,
@@ -282,6 +318,9 @@ object CombatSequenceBuilder {
             val rooms = if (deadlyPlan != null && flop != null) {
                 roomsUi(previous, config, fx = CardFx(eliminated = mapOf(flop.instanceId to deadlyPlan.shootMs)))
                     .map { if (it.index == flop.roomIndex) it.copy(deadly = deadlyPlan) else it }
+            } else if (trick != null) {
+                // Trucage : la scène joue sur le plateau d'avant, le siège de la carte visée vide (c'est la scène qui la dessine, puis la dépose ailleurs)
+                withoutTrickCard(roomsUi(previous, config), trick)
             } else roomsUi(current, config, hits = hits, fx = fx)
             // Image 1 : le panneau d'annonce sur le plateau d'avant ; image 2 : le plateau après, avec ses effets (seulement s'il y en a à voir)
             val announce = roomsUi(previous, config, fx = CardFx(spotlight = trigger.instanceId))
@@ -290,7 +329,7 @@ object CombatSequenceBuilder {
             if (g.any(::changesBoard)) {
                 frames.add(
                     CombatFrame(
-                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
+                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (trick != null) (if (trick.toRoom != null) TRUCAGE_MILLIS else TRUCAGE_FIZZLE_MILLIS).toLong() else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
                         focusRoom = trigger.roomIndex, damage = hits.values.sum(), hand = handFaces(), scene = scene,
                     ),
                 )
@@ -357,6 +396,13 @@ object CombatSequenceBuilder {
             if (flops.isNotEmpty()) step(flops, FLOP_MILLIS, RoomAttack.NONE, hits = false)
         }
         return finish()
+    }
+
+    /** Le plateau de la scène de Trucage : le siège de la carte visée est vide, les autres cartes gardent leur place. */
+    internal fun withoutTrickCard(rooms: List<RoomUi>, trick: TrickMove): List<RoomUi> = rooms.map { room ->
+        if (room.index != trick.fromRoom) room
+        else if (trick.inTopGrid) room.copy(theirSlots = room.theirSlots.mapIndexed { i, card -> if (i == trick.fromSeat) null else card })
+        else room.copy(mySlots = room.mySlots.mapIndexed { i, card -> if (i == trick.fromSeat) null else card })
     }
 
     /** Salles fermées par une Psychose de ce tour : chaînes en place, et [closing] : la salle dont le cadenas se ferme à cet instant. */

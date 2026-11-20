@@ -10,6 +10,8 @@ import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardStatus
 import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
+import com.saturne.cut.ui.components.battle.TRUCAGE_FIZZLE_MILLIS
+import com.saturne.cut.ui.components.battle.TRUCAGE_MILLIS
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -115,14 +117,46 @@ class MythicUiTest {
         assertEquals(CombatSequenceBuilder.REVEAL_MYTHIC_MILLIS, reveal.holdMillis)
     }
 
-    @Test fun movedCard_slidesFromItsOriginRoom() {
-        val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, Kit.film("Strong", 30, 9)))))
-        val before = Kit.state(2, rooms, handA = listOf(Kit.card(0, myth("VL", MythicAbility.TRUCAGE))), energyA = 6)
+    @Test fun trucage_carriesItsScene_onTheBoardBeforeTheMove_withTheTargetSeatEmpty() {
+        val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, Kit.film("Weak", 5, 9)), seatAt(13, Kit.film("Strong", 30, 9)))))
+        val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("VL", MythicAbility.TRUCAGE))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 0))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        val effects = frames[frames.indexOfFirst { it.cue != null } + 1]
-        // Partie de la salle 0 vers la salle 1 : origine moins arrivée = -1 (elle arrive de la gauche)
-        assertEquals(-1, effects.rooms[1].theirSlots.filterNotNull().single().movedFrom)
+        val scene = frames.single { it.scene?.ability == MythicAbility.TRUCAGE }
+        val trick = scene.scene!!.trick!!
+        // La carte la plus forte (2e siège adverse, grille du haut) part de la salle 0 vers le premier siège libre de la salle 1
+        assertEquals(0, trick.fromRoom)
+        assertEquals(1, trick.fromSeat)
+        assertEquals(1, trick.toRoom)
+        assertEquals(0, trick.toSeat)
+        assertTrue(trick.inTopGrid)
+        assertEquals("Strong", trick.face.title)
+        assertEquals(TRUCAGE_MILLIS.toLong(), scene.holdMillis)
+        // La scène joue sur le plateau d'avant : le siège de la carte visée est vide (la scène la dessine), les autres cartes restent en place
+        assertNull(scene.rooms[0].theirSlots[1])
+        assertEquals("Weak", scene.rooms[0].theirSlots[0]!!.title)
+        assertTrue(scene.rooms[1].theirSlots.all { it == null })
+        // Les images suivantes montrent le plateau d'après, sans animation d'arrivée en plus
+        val afterScene = frames[frames.indexOf(scene) + 1]
+        assertEquals("Strong", afterScene.rooms[1].theirSlots[0]!!.title)
+        assertEquals(0, afterScene.rooms[1].theirSlots[0]!!.movedFrom)
+    }
+
+    @Test fun trucage_withoutAFreeSeat_stillGetsAShortSceneWhereTheCardStaysPut() {
+        val full = (0..3).map { seatAt(20 + it, Kit.film("F$it", 1, 9)) }
+        val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, Kit.film("Strong", 30, 9)))), Kit.room(1, b = full), Kit.room(2, b = full))
+        val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("VL", MythicAbility.TRUCAGE))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val scene = frames.single { it.scene?.ability == MythicAbility.TRUCAGE }
+        val trick = scene.scene!!.trick!!
+        assertNull(trick.toRoom)
+        assertEquals(0, trick.fromSeat)
+        assertEquals(TRUCAGE_FIZZLE_MILLIS.toLong(), scene.holdMillis)
+        assertEquals(listOf("Aucun siège libre"), frames.single { it.cue != null }.cue!!.chips.map { it.text })
+        // La carte visée n'a pas bougé : elle est toujours dans la salle 0 après la scène
+        val afterScene = frames[frames.indexOf(scene) + 1]
+        assertEquals("Strong", afterScene.rooms[0].theirSlots[0]!!.title)
     }
 
     @Test fun satire_carriesItsScene_andEveryEnemyCardLosesItsAtkWhenTheDonutRollsOverIt() {

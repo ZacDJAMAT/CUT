@@ -20,6 +20,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.ui.components.battle.CHAIN_SLAM_MILLIS
 import com.saturne.cut.ui.components.battle.SATIRE_LAND_MS
+import com.saturne.cut.ui.components.battle.TRUCAGE_LAND_MS
 import com.saturne.cut.ui.components.battle.IMPACT_DELAY_MILLIS
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.TurnAct
@@ -118,6 +119,8 @@ internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: Hap
         MythicAbility.PORTE_FERMEE -> CHAIN_SLAM_MILLIS
         MythicAbility.JEU_MORTEL -> combat.scene.shootMs.toLong()
         MythicAbility.SATIRE -> SATIRE_LAND_MS.toLong()
+        // Trucage : la fusée se pose dans la salle d'arrivée (rien ne tremble si la carte reste en place)
+        MythicAbility.TRUCAGE -> if (combat.scene.trick?.toRoom != null) TRUCAGE_LAND_MS.toLong() else null
         else -> null
     }
     val slamming = slamAt != null

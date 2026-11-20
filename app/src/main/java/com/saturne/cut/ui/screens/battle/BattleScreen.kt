@@ -76,6 +76,7 @@ import com.saturne.cut.ui.components.battle.SatireOverlay
 import com.saturne.cut.ui.components.battle.desaturate
 import com.saturne.cut.ui.components.battle.SummerHeatOverlay
 import com.saturne.cut.ui.components.battle.TimeFreezeOverlay
+import com.saturne.cut.ui.components.battle.TrucageOverlay
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.ui.components.battle.heatRefraction
 import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
@@ -150,6 +151,8 @@ fun BattleContent(
     modifier: Modifier = Modifier,
     /** Outils de test (graine, choix des decks, journal complet) : build de débogage seulement. */
     debugTools: Boolean = false,
+    /** Aperçus seulement : fige l'animation de la capacité à cet instant (0 à 1), sur le vrai plateau mesuré. */
+    scenePreviewProgress: Float? = null,
 ) {
     val dropState = remember { BattleDropState() }
     // Ondes de choc enflammées des mythiques révélées : les cartes les déclenchent, l'overlay les dessine, le plateau se déforme à leur passage
@@ -216,7 +219,7 @@ fun BattleContent(
     // Jeu mortel : chaque salle annonce sa stèle, un symbole du générique y tombe (rien n'est mesuré le reste du temps)
     val stelas = remember { mutableStateMapOf<Int, Rect>() }
     val reportStela = remember { { room: Int, bounds: Rect -> if (stelas[room] != bounds) stelas[room] = bounds } }
-    val measuring = combat?.scene?.ability.let { it == MythicAbility.JEU_MORTEL || it == MythicAbility.SATIRE }
+    val measuring = combat?.scene?.ability.let { it == MythicAbility.JEU_MORTEL || it == MythicAbility.SATIRE || it == MythicAbility.TRUCAGE }
     CompositionLocalProvider(LocalIgniteBlast provides blastState, LocalStelaReport provides if (measuring) reportStela else null) {
     Box(modifier.fillMaxSize().background(BattleColors.Ink).desaturate { noir }.onGloballyPositioned { containerTop = it.positionInRoot().y }) {
         // Fond animé (lueurs rose et bleue, fumée) : derrière le plateau, visible autour et à travers ses bords transparents
@@ -320,6 +323,10 @@ fun BattleContent(
                 )
                 MythicAbility.SATIRE -> SatireOverlay(
                     key = combat.index, modifier = Modifier.fillMaxSize(), hitTop = scene.mine, measures = stelas, top = containerTop,
+                )
+                MythicAbility.TRUCAGE -> TrucageOverlay(
+                    trick = scene.trick, key = combat.index, modifier = Modifier.fillMaxSize(), frozenProgress = scenePreviewProgress,
+                    measures = stelas, top = containerTop, roomCount = scene.roomCount,
                 )
                 MythicAbility.JEU_MORTEL -> DeadlyGameOverlay(
                     centerX = (scene.room + 0.5f) / scene.roomCount, halfWidth = 0.5f / scene.roomCount, mine = scene.mine, shootMs = scene.shootMs,

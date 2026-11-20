@@ -22,6 +22,7 @@ internal object BattleLogFormatter {
                 is CardFlopped -> "Flop : ${n(e.instanceId)} (${room(e.roomIndex)})"
                 is AbilityTriggered -> "${side(e.side)} : ${n(e.instanceId)}, ${e.ability.label}"
                 is CardMoved -> "${n(e.instanceId)} passe de la ${room(e.fromRoom)} à la ${room(e.toRoom)}"
+                is AbilityFizzled -> "${n(e.targetInstanceId)} reste en ${room(e.roomIndex)} : aucun siège libre ailleurs"
                 is TokenCreated -> "${side(e.side)} : jeton ${e.card.def.name} en ${room(e.roomIndex)}"
                 is GlobalAtkChanged -> "${side(e.side)} : tous les films ont +${e.total} ATK"
                 is BonusEnergyGained -> if (e.side == Side.A) "Vous gagnez +${e.amount} énergie au tour suivant" else null

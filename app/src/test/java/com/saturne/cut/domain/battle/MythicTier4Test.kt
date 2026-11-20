@@ -37,8 +37,12 @@ class MythicTier4Test {
         val rooms = listOf(
             Kit.room(0, b = listOf(seatAt(12, film("Strong", 30, 9)))), Kit.room(1, b = full), Kit.room(2, b = full),
         )
-        val after = placeA(myth("VL", MythicAbility.TRUCAGE), rooms)
+        val sink = ListSinkHelper()
+        val after = placeA(myth("VL", MythicAbility.TRUCAGE), rooms, sink = sink)
         assertEquals(1, seats(after, 0, Side.B).size)
+        // Le trucage échoue sans bruit dans le moteur, mais l'écran en est informé pour jouer son repli (la carte visée reste en place)
+        assertEquals(AbilityFizzled(Side.B, 12, 0), sink.of<AbilityFizzled>().single())
+        assertTrue(sink.of<CardMoved>().isEmpty())
     }
 
     @Test fun raccordInvisible_pullsStrongestAllyFromAnotherRoom() {

@@ -43,6 +43,9 @@ data class SeatModified(
 /** Une carte change de salle (Trucage, Raccord invisible) ; elle prend le dernier siège de la salle d'arrivée. */
 data class CardMoved(val side: Side, val instanceId: Int, val fromRoom: Int, val toRoom: Int) : BattleEvent
 
+/** Une capacité avait une cible mais n'a rien pu faire (Trucage sans siège libre) : la carte [targetInstanceId] de [side] reste en place en salle [roomIndex]. */
+data class AbilityFizzled(val side: Side, val targetInstanceId: Int, val roomIndex: Int) : BattleEvent
+
 /** Jeton créé sur le plateau ([flopped] pour un Navet). */
 data class TokenCreated(val side: Side, val roomIndex: Int, val card: CardInstance, val flopped: Boolean) : BattleEvent
 

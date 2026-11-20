@@ -7,6 +7,7 @@ import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomArt
 import com.saturne.cut.ui.components.battle.RoomUi
+import com.saturne.cut.ui.components.battle.TrickMove
 import com.saturne.cut.ui.components.battle.TurnAct
 
 /**
@@ -42,9 +43,13 @@ data class AbilityCueUi(
 /**
  * Animation sur mesure d'une capacité mythique, jouée sur tout l'écran pendant l'image de ses effets. [mine] : la capacité est de votre camp.
  * [room] et [roomCount] : la salle concernée et le nombre de salles, pour les animations qui se jouent sur une salle précise (Temps figé).
+ * [trick] : la carte que Trucage déplace (sièges de départ et d'arrivée).
  */
 @Immutable
-data class AbilityScene(val ability: MythicAbility, val mine: Boolean, val room: Int = 0, val roomCount: Int = 3, val shootMs: Int = 0)
+data class AbilityScene(
+    val ability: MythicAbility, val mine: Boolean, val room: Int = 0, val roomCount: Int = 3, val shootMs: Int = 0,
+    val trick: TrickMove? = null,
+)
 
 /**
  * Image fixe du déroulé d'un tour : le plateau tel qu'il est à cet instant. [focusRoom] : la salle en train de se battre

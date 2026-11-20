@@ -218,7 +218,8 @@ private fun FiltersButton(active: Boolean, onClick: () -> Unit) {
 @Composable
 private fun RarityInitials(selected: Set<CardRarity>, onToggle: (CardRarity) -> Unit, modifier: Modifier = Modifier) {
     Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        CardRarity.entries.forEach { rarity ->
+        // De la plus rare à la plus commune
+        CardRarity.entries.reversed().forEach { rarity ->
             val palette = rarity.toPalette()
             val isSelected = rarity in selected
             Box(

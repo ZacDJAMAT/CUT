@@ -45,7 +45,7 @@ fun CollectionProgressMenuContent(progress: CollectionProgress?, modifier: Modif
         ProgressBar(overall.fraction, Gold)
 
         MenuSection("Par rareté")
-        CardRarity.entries.forEach { rarity ->
+        CardRarity.entries.reversed().forEach { rarity ->
             val palette = rarity.toPalette()
             TallyRow(rarity.label, progress.byRarity.getValue(rarity), palette.accent, palette.background)
         }

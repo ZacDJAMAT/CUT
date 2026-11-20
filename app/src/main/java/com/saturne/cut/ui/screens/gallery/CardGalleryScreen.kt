@@ -38,8 +38,8 @@ import kotlinx.coroutines.launch
 
 /** Une carte de la galerie. Si elle n'est pas possédée, elle est assombrie. */
 @Composable
-private fun GalleryCardItem(galleryCard: GalleryCard, showNotorietyScore: Boolean) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+private fun GalleryCardItem(galleryCard: GalleryCard, showNotorietyScore: Boolean, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
         CutCard(
             card = galleryCard.card,
             modifier = Modifier
@@ -71,7 +71,8 @@ private fun GalleryCardItem(galleryCard: GalleryCard, showNotorietyScore: Boolea
 private fun AllCardsPager(
     viewModel: CardGalleryViewModel,
     state: GalleryUiState.AllCards,
-    showNotorietyScore: Boolean
+    showNotorietyScore: Boolean,
+    onCardClick: (GalleryCard) -> Unit
 ) {
     if (state.totalCount == 0) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -109,7 +110,7 @@ private fun AllCardsPager(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(items = pageCards, key = { it.card.id }) { galleryCard ->
-                        GalleryCardItem(galleryCard, showNotorietyScore)
+                        GalleryCardItem(galleryCard, showNotorietyScore) { onCardClick(galleryCard) }
                     }
                     // Barre de navigation : tout en bas de la liste, visible une fois descendu
                     item(key = "page_navigation", span = { GridItemSpan(maxLineSpan) }) {
@@ -179,6 +180,7 @@ fun CardGalleryScreen(
     val progress by viewModel.progress.collectAsState()
 
     var activeSheet by remember { mutableStateOf(ActiveBottomSheet.NONE) }
+    var selectedCard by remember { mutableStateOf<GalleryCard?>(null) }
 
     Column(
         modifier = Modifier
@@ -314,7 +316,7 @@ fun CardGalleryScreen(
                             items = currentState.cards,
                             key = { it.card.id }
                         ) { galleryCard ->
-                            GalleryCardItem(galleryCard, filters.showNotorietyScore)
+                            GalleryCardItem(galleryCard, filters.showNotorietyScore) { selectedCard = galleryCard }
                         }
                     }
                 }
@@ -323,11 +325,14 @@ fun CardGalleryScreen(
                 AllCardsPager(
                     viewModel = viewModel,
                     state = currentState,
-                    showNotorietyScore = filters.showNotorietyScore
+                    showNotorietyScore = filters.showNotorietyScore,
+                    onCardClick = { selectedCard = it }
                 )
             }
         }
     }
+
+    selectedCard?.let { CollectionCardSheet(it, onDismiss = { selectedCard = null }) }
 
     // --- 5. BOTTOM SHEETS DYNAMIQUES ---
     if (activeSheet != ActiveBottomSheet.NONE) {

@@ -69,9 +69,12 @@ class CollectionRepository(context: Context) {
     /**
      * Récupère le compte actuel pour un set d'IDs donné (utile pour l'UI du pack opening)
      */
-    suspend fun getOwnedCountsForIds(cardIds: List<String>): Map<String, Int> = withContext(Dispatchers.IO) {
-        val collected = userDao.getCollectedCardsByIds(cardIds)
-        return@withContext collected.associate { it.id to it.count }
+    suspend fun getOwnedCountsForIds(cardIds: List<String>): Map<String, Int> =
+        getOwnedForIds(cardIds).mapValues { it.value.count }
+
+    /** Entrées de collection (exemplaires, date d'obtention) des IDs donnés ; les cartes non possédées sont absentes. */
+    suspend fun getOwnedForIds(cardIds: List<String>): Map<String, CollectedCardEntity> = withContext(Dispatchers.IO) {
+        userDao.getCollectedCardsByIds(cardIds).associateBy { it.id }
     }
     
     // =========================================================================

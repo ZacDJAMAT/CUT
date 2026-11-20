@@ -32,7 +32,9 @@ data class GalleryFilterState(
 
 data class GalleryCard(
     val card: CutCardModel,
-    val count: Int
+    val count: Int,
+    /** Date d'obtention (ms), null si la carte n'est pas possédée. */
+    val acquiredAt: Long? = null
 ) {
     val owned: Boolean get() = count > 0
 }

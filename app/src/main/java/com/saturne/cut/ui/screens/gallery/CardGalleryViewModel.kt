@@ -137,8 +137,8 @@ class CardGalleryViewModel(
                 limit = ALL_CARDS_PAGE_SIZE,
                 offset = page * ALL_CARDS_PAGE_SIZE
             )
-            val owned = collectionRepository.getOwnedCountsForIds(cards.map { it.id })
-            cards.map { GalleryCard(card = it, count = owned[it.id] ?: 0) }
+            val owned = collectionRepository.getOwnedForIds(cards.map { it.id })
+            cards.map { GalleryCard(card = it, count = owned[it.id]?.count ?: 0, acquiredAt = owned[it.id]?.acquiredAt) }
         }
 
     private suspend fun fetchAndApplyFilters(query: String, filters: GalleryFilterState) {
@@ -160,7 +160,8 @@ class CardGalleryViewModel(
                 if (card != null) {
                     GalleryCard(
                         card = card,
-                        count = entity.count
+                        count = entity.count,
+                        acquiredAt = entity.acquiredAt
                     )
                 } else null
             }

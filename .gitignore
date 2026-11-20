@@ -1,5 +1,7 @@
 *.iml
 .gradle
+# Dossiers de build déplacés hors de la synchro iCloud (lien symbolique build -> build.nosync)
+*.nosync
 /local.properties
 /.idea/caches
 /.idea/libraries

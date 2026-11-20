@@ -50,7 +50,7 @@ import kotlin.math.roundToInt
 
 /** Une carte de la galerie. Si elle n'est pas possédée, elle est assombrie. */
 @Composable
-private fun GalleryCardItem(galleryCard: GalleryCard, showNotorietyScore: Boolean, onClick: (Rect) -> Unit) {
+private fun GalleryCardItem(galleryCard: GalleryCard, onClick: (Rect) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         CutCard(
             card = galleryCard.card,
@@ -59,15 +59,6 @@ private fun GalleryCardItem(galleryCard: GalleryCard, showNotorietyScore: Boolea
                 .alpha(if (galleryCard.owned) 1f else 0.3f)
                 .clickableWithBounds(onClick)
         )
-        if (showNotorietyScore && galleryCard.card.notorietyScore != null) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Score : ${String.format("%.2f", galleryCard.card.notorietyScore)}",
-                color = Color.White.copy(alpha = 0.5f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
         // Nombre d'exemplaires possédés
         Spacer(modifier = Modifier.height(2.dp))
         Text(
@@ -84,7 +75,6 @@ private fun GalleryCardItem(galleryCard: GalleryCard, showNotorietyScore: Boolea
 private fun AllCardsPager(
     viewModel: CardGalleryViewModel,
     state: GalleryUiState.AllCards,
-    showNotorietyScore: Boolean,
     onCardClick: (GalleryCard, Rect) -> Unit
 ) {
     if (state.totalCount == 0) {
@@ -123,7 +113,7 @@ private fun AllCardsPager(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(items = pageCards, key = { it.card.id }) { galleryCard ->
-                        GalleryCardItem(galleryCard, showNotorietyScore) { bounds -> onCardClick(galleryCard, bounds) }
+                        GalleryCardItem(galleryCard) { bounds -> onCardClick(galleryCard, bounds) }
                     }
                     // Barre de navigation : tout en bas de la liste, visible une fois descendu
                     item(key = "page_navigation", span = { GridItemSpan(maxLineSpan) }) {
@@ -280,7 +270,7 @@ fun CardGalleryScreen(
                             items = currentState.cards,
                             key = { it.card.id }
                         ) { galleryCard ->
-                            GalleryCardItem(galleryCard, filters.showNotorietyScore) { bounds -> zoomedCard = ZoomedCard(galleryCard.card, bounds) }
+                            GalleryCardItem(galleryCard) { bounds -> zoomedCard = ZoomedCard(galleryCard.card, bounds) }
                         }
                     }
                 }
@@ -289,7 +279,6 @@ fun CardGalleryScreen(
                 AllCardsPager(
                     viewModel = viewModel,
                     state = currentState,
-                    showNotorietyScore = filters.showNotorietyScore,
                     onCardClick = { galleryCard, bounds -> zoomedCard = ZoomedCard(galleryCard.card, bounds) }
                 )
             }
@@ -346,20 +335,6 @@ fun CardGalleryScreen(
                                     color = Color.White
                                 )
                             }
-                        }
-
-                        HorizontalDivider(color = Color.White.copy(0.1f), modifier = Modifier.padding(vertical = 8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Afficher le score de notoriété", color = Color.White)
-                            Switch(
-                                checked = filters.showNotorietyScore,
-                                onCheckedChange = { viewModel.toggleNotorietyScore() },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFFBF9A4A), checkedTrackColor = Color(0xFFBF9A4A).copy(0.4f))
-                            )
                         }
                     }
                     ActiveBottomSheet.NONE -> {}

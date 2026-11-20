@@ -31,7 +31,6 @@ data class GalleryFilterState(
     val selectedKinds: Set<CardKind> = emptySet(),
     val selectedRarities: Set<CardRarity> = emptySet(),
     val sortOption: SortOption = SortOption.NOTORIETY_SCORE_DESC,
-    val showNotorietyScore: Boolean = false,
     /** Si vrai, affiche toutes les cartes du jeu (les non possédées sont assombries). */
     val showAllCards: Boolean = false
 )

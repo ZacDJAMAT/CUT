@@ -76,11 +76,6 @@ class CardGalleryViewModel(
         _filterState.value = _filterState.value.copy(sortOption = option)
     }
 
-    fun toggleNotorietyScore() {
-        val current = _filterState.value.showNotorietyScore
-        _filterState.value = _filterState.value.copy(showNotorietyScore = !current)
-    }
-
     fun clearFilters() {
         _filterState.value = _filterState.value.copy(
             selectedKinds = emptySet(),

@@ -82,6 +82,8 @@ private fun ProgressBar(fraction: Float, color: Color) {
         progress = { fraction },
         color = color,
         trackColor = Color.White.copy(0.1f),
+        gapSize = 0.dp,
+        drawStopIndicator = {}, // pas de point au bout de la barre,
         modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(3.dp))
     )
 }

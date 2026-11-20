@@ -24,7 +24,6 @@ enum class SortOption {
 
 enum class ActiveBottomSheet {
     NONE,
-    FILTERS,
     SORT
 }
 

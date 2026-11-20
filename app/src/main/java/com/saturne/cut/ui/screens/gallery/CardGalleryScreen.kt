@@ -239,10 +239,10 @@ fun CardGalleryScreen(
             searchQuery = searchQuery,
             onSearchQueryChange = viewModel::onSearchQueryChange,
             onShowAllCardsChange = viewModel::setShowAllCards,
+            onToggleKind = viewModel::toggleKindFilter,
             onToggleRarity = viewModel::toggleRarityFilter,
-            onClearRarities = viewModel::clearRarityFilters,
-            onOpenSort = { activeSheet = ActiveBottomSheet.SORT },
-            onOpenFilters = { activeSheet = ActiveBottomSheet.FILTERS }
+            onClearFilters = viewModel::clearFilters,
+            onOpenSort = { activeSheet = ActiveBottomSheet.SORT }
         )
        }
       }
@@ -310,14 +310,6 @@ fun CardGalleryScreen(
             Column(modifier = Modifier.padding(16.dp).fillMaxWidth().padding(bottom = 32.dp)) {
 
                 when (activeSheet) {
-                    ActiveBottomSheet.FILTERS -> GalleryFilterSheetContent(
-                        filters = filters,
-                        onToggleKind = viewModel::toggleKindFilter,
-                        onToggleNotorietyScore = viewModel::toggleNotorietyScore,
-                        onClear = viewModel::clearFilters,
-                        onDone = { activeSheet = ActiveBottomSheet.NONE }
-                    )
-
                     ActiveBottomSheet.SORT -> {
                         Text("Trier par", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         Spacer(Modifier.height(16.dp))
@@ -354,6 +346,20 @@ fun CardGalleryScreen(
                                     color = Color.White
                                 )
                             }
+                        }
+
+                        HorizontalDivider(color = Color.White.copy(0.1f), modifier = Modifier.padding(vertical = 8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Afficher le score de notoriété", color = Color.White)
+                            Switch(
+                                checked = filters.showNotorietyScore,
+                                onCheckedChange = { viewModel.toggleNotorietyScore() },
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFFBF9A4A), checkedTrackColor = Color(0xFFBF9A4A).copy(0.4f))
+                            )
                         }
                     }
                     ActiveBottomSheet.NONE -> {}

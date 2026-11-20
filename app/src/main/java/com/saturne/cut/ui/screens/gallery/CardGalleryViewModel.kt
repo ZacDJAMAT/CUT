@@ -81,10 +81,6 @@ class CardGalleryViewModel(
         _filterState.value = _filterState.value.copy(showNotorietyScore = !current)
     }
 
-    fun clearRarityFilters() {
-        _filterState.value = _filterState.value.copy(selectedRarities = emptySet())
-    }
-
     fun clearFilters() {
         _filterState.value = _filterState.value.copy(
             selectedKinds = emptySet(),

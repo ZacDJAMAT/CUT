@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -109,30 +111,30 @@ fun CollectionHeader(
             SortButton(onClick = onOpenSort)
         }
 
-        // Types de cartes, puis raretés (de la plus rare à la plus commune) : une pastille par valeur
-        InitialChips(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        // Types de cartes (nom complet), puis raretés de la plus rare à la plus commune (initiale)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             CardKind.entries.forEach { kind ->
-                InitialChip(
-                    letter = kind.label.first().toString(),
-                    description = kind.label,
+                TypePill(
+                    label = kind.label,
                     selected = kind in filters.selectedKinds,
-                    accent = Gold,
                     onClick = { onToggleKind(kind) }
                 )
             }
         }
-        InitialChips(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             CardRarity.entries.reversed().forEach { rarity ->
-                InitialChip(
-                    letter = rarity.label.first().toString(),
-                    description = rarity.label,
+                RarityChip(
+                    rarity = rarity,
                     selected = rarity in filters.selectedRarities,
-                    accent = rarity.toPalette().accent,
-                    selectedBackground = rarity.toPalette().background,
                     onClick = { onToggleRarity(rarity) }
                 )
             }
@@ -225,36 +227,47 @@ private fun SortButton(onClick: () -> Unit) {
     }
 }
 
+/** Type de carte écrit en entier ; doré plein quand il est sélectionné. */
 @Composable
-private fun InitialChips(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Row(modifier = modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+private fun TypePill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
+    Text(
+        text = label,
+        color = if (selected) Color.Black else Color.White,
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1,
+        modifier = Modifier
+            .clip(shape)
+            .background(if (selected) Gold else Color.Transparent)
+            .border(BorderStroke(1.dp, if (selected) Gold else Color.White.copy(0.25f)), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp)
+    )
 }
 
-/** Pastille ronde avec l'initiale d'une valeur de filtre ; entourée quand elle est sélectionnée. */
+/**
+ * Pastille ronde avec l'initiale d'une rareté, aux couleurs franches de la rareté : liseré et teinté dès le repos,
+ * remplie quand elle est sélectionnée.
+ */
 @Composable
-private fun InitialChip(
-    letter: String,
-    description: String,
-    selected: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
-    selectedBackground: Color = accent,
-) {
+private fun RarityChip(rarity: CardRarity, selected: Boolean, onClick: () -> Unit) {
+    val palette = rarity.toPalette()
     Box(
         modifier = Modifier
             .size(44.dp)
             .clip(CircleShape)
-            .background(if (selected) selectedBackground.copy(alpha = 0.35f) else Color.Transparent)
-            .border(BorderStroke(1.5.dp, if (selected) accent else Color.White.copy(0.12f)), CircleShape)
+            .background(palette.background.copy(alpha = if (selected) 0.9f else 0.28f))
+            .border(BorderStroke(if (selected) 2.dp else 1.5.dp, if (selected) palette.accent else palette.background), CircleShape)
             .clickable(onClick = onClick)
-            .semantics { contentDescription = description },
+            .semantics { contentDescription = rarity.label },
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = letter,
-            color = if (selected) accent else accent.copy(alpha = 0.75f),
+            text = rarity.label.first().toString(),
+            color = if (selected) Color.White else palette.accent,
             fontSize = 17.sp,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.ExtraBold
         )
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -40,19 +41,23 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.ui.components.CardZoomOverlay
 import com.saturne.cut.ui.components.CutCard
+import com.saturne.cut.ui.components.ZoomedCard
+import com.saturne.cut.ui.components.clickableWithBounds
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** Une carte de la galerie. Si elle n'est pas possédée, elle est assombrie. */
 @Composable
-private fun GalleryCardItem(galleryCard: GalleryCard, showNotorietyScore: Boolean, onClick: () -> Unit) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable(onClick = onClick)) {
+private fun GalleryCardItem(galleryCard: GalleryCard, showNotorietyScore: Boolean, onClick: (Rect) -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
         CutCard(
             card = galleryCard.card,
             modifier = Modifier
                 .fillMaxWidth()
                 .alpha(if (galleryCard.owned) 1f else 0.3f)
+                .clickableWithBounds(onClick)
         )
         if (showNotorietyScore && galleryCard.card.notorietyScore != null) {
             Spacer(modifier = Modifier.height(4.dp))
@@ -80,7 +85,7 @@ private fun AllCardsPager(
     viewModel: CardGalleryViewModel,
     state: GalleryUiState.AllCards,
     showNotorietyScore: Boolean,
-    onCardClick: (GalleryCard) -> Unit
+    onCardClick: (GalleryCard, Rect) -> Unit
 ) {
     if (state.totalCount == 0) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -118,7 +123,7 @@ private fun AllCardsPager(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(items = pageCards, key = { it.card.id }) { galleryCard ->
-                        GalleryCardItem(galleryCard, showNotorietyScore) { onCardClick(galleryCard) }
+                        GalleryCardItem(galleryCard, showNotorietyScore) { bounds -> onCardClick(galleryCard, bounds) }
                     }
                     // Barre de navigation : tout en bas de la liste, visible une fois descendu
                     item(key = "page_navigation", span = { GridItemSpan(maxLineSpan) }) {
@@ -188,7 +193,7 @@ fun CardGalleryScreen(
     val progress by viewModel.progress.collectAsState()
 
     var activeSheet by remember { mutableStateOf(ActiveBottomSheet.NONE) }
-    var selectedCard by remember { mutableStateOf<GalleryCard?>(null) }
+    var zoomedCard by remember { mutableStateOf<ZoomedCard?>(null) }
 
     // L'en-tête (titre, progression, mode, recherche, filtres) se replie quand on descend dans les cartes
     // et réapparaît dès qu'on remonte : plus de place pour les cartes.
@@ -207,6 +212,8 @@ fun CardGalleryScreen(
     // Changer de mode ou de liste repart avec l'en-tête déployé
     LaunchedEffect(filters.showAllCards) { headerOffsetPx = 0f }
 
+    // L'aperçu en grand d'une carte se superpose à tout l'écran
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -348,7 +355,7 @@ fun CardGalleryScreen(
                             items = currentState.cards,
                             key = { it.card.id }
                         ) { galleryCard ->
-                            GalleryCardItem(galleryCard, filters.showNotorietyScore) { selectedCard = galleryCard }
+                            GalleryCardItem(galleryCard, filters.showNotorietyScore) { bounds -> zoomedCard = ZoomedCard(galleryCard.card, bounds) }
                         }
                     }
                 }
@@ -358,13 +365,16 @@ fun CardGalleryScreen(
                     viewModel = viewModel,
                     state = currentState,
                     showNotorietyScore = filters.showNotorietyScore,
-                    onCardClick = { selectedCard = it }
+                    onCardClick = { galleryCard, bounds -> zoomedCard = ZoomedCard(galleryCard.card, bounds) }
                 )
             }
         }
     }
 
-    selectedCard?.let { CollectionCardSheet(it, onDismiss = { selectedCard = null }) }
+        zoomedCard?.let { zoomed ->
+            CardZoomOverlay(zoomed = zoomed, onDismiss = { zoomedCard = null })
+        }
+    }
 
     // --- 5. BOTTOM SHEETS DYNAMIQUES ---
     if (activeSheet != ActiveBottomSheet.NONE) {

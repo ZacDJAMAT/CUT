@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Icône (invisible) de l'écran de démarrage système : fond noir et aucun logo, pour que l'animation Compose
+    (CutSplashScreen) prenne le relais sans coupure, en partant d'un écran noir de salle de cinéma.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <size
+        android:width="288dp"
+        android:height="288dp" />
+    <solid android:color="@android:color/transparent" />
+</shape>

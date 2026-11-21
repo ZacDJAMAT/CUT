@@ -16,6 +16,8 @@ import com.saturne.cut.ui.components.battle.premiersMotsReveal
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.premiersMotsBreath
 import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
+import com.saturne.cut.ui.components.battle.PRODUITS_FIZZLE_MILLIS
+import com.saturne.cut.ui.components.battle.PRODUITS_MILLIS
 import com.saturne.cut.ui.components.battle.RACCORD_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.RACCORD_MILLIS
 import com.saturne.cut.ui.components.battle.TRUCAGE_FIZZLE_MILLIS
@@ -212,6 +214,50 @@ class MythicUiTest {
         // Le film visé n'a pas bougé : il est toujours dans la salle 1 après la scène
         val afterScene = frames[frames.indexOf(scene) + 1]
         assertEquals("Strong", afterScene.rooms[1].mySlots[0]!!.title)
+    }
+
+    @Test fun produitsDerives_carriesItsScene_onTheBoardBeforeTheFigurines_withTheirSeatsEmpty() {
+        val rooms = listOf(Kit.room(0, a = listOf(seatAt(5, Kit.film("Hulk", 2, 3)))))
+        val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("SW", MythicAbility.PRODUITS_DERIVES))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val scene = frames.single { it.scene?.ability == MythicAbility.PRODUITS_DERIVES }
+        val s = scene.scene!!
+        // La Guerre des étoiles est le 2e siège de la salle 0 ; les deux Figurines arrivent aux sièges 2 et 3, de notre camp
+        assertTrue(s.mine)
+        assertEquals(0, s.room)
+        assertEquals(1, s.originSeat)
+        assertEquals(listOf(2, 3), s.spawns.map { it.seat })
+        assertTrue(s.spawns.all { it.face.figurine && it.face.title == "Figurine" && it.face.atkBase == 3 && it.face.pvBase == 5 })
+        assertEquals(PRODUITS_MILLIS.toLong(), scene.holdMillis)
+        // La scène joue sur le plateau d'avant : les sièges des Figurines sont vides, puis elles sont là
+        assertNull(scene.rooms[0].mySlots[2])
+        assertNull(scene.rooms[0].mySlots[3])
+        val afterScene = frames[frames.indexOf(scene) + 1]
+        assertEquals("Figurine", afterScene.rooms[0].mySlots[2]!!.title)
+        assertTrue(afterScene.rooms[0].mySlots[3]!!.figurine)
+    }
+
+    @Test fun produitsDerives_withASingleFreeSeat_createsOneFigurine() {
+        val rooms = listOf(Kit.room(0, a = listOf(seatAt(5, Kit.film("A", 2, 3)), seatAt(6, Kit.film("B", 2, 3)))))
+        val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("SW", MythicAbility.PRODUITS_DERIVES))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val scene = CombatSequenceBuilder.build(b, events, config).single { it.scene?.ability == MythicAbility.PRODUITS_DERIVES }
+        assertEquals(listOf(3), scene.scene!!.spawns.map { it.seat })
+        assertEquals(PRODUITS_MILLIS.toLong(), scene.holdMillis)
+    }
+
+    @Test fun produitsDerives_withAFullRoom_getsAShortSceneWithoutFigurines() {
+        val full = (0..2).map { seatAt(30 + it, Kit.film("F$it", 1, 9)) }
+        val before = Kit.state(4, listOf(Kit.room(0, a = full)), handA = listOf(Kit.card(0, myth("SW", MythicAbility.PRODUITS_DERIVES))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val scene = frames.single { it.scene?.ability == MythicAbility.PRODUITS_DERIVES }
+        assertTrue(scene.scene!!.spawns.isEmpty())
+        // La Guerre des étoiles est le dernier siège de la salle pleine (4e), d'où sort le blister
+        assertEquals(3, scene.scene!!.originSeat)
+        assertEquals(PRODUITS_FIZZLE_MILLIS.toLong(), scene.holdMillis)
+        assertEquals(listOf("Aucun siège libre"), frames.single { it.cue != null }.cue!!.chips.map { it.text })
     }
 
     @Test fun satire_carriesItsScene_andEveryEnemyCardLosesItsAtkWhenTheDonutRollsOverIt() {

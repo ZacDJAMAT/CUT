@@ -325,17 +325,22 @@ fun BattleCard(
                 .clip(shape)
                 .background(BattleColors.CinemaPetrol),
         ) {
-            PosterImage(
-                posterPath = card.posterPath,
-                title = card.title,
-                rarity = card.rarity,
-                kind = card.kind,
-                displayWidth = width,
-                displayHeight = height,
-                tmdbSize = size.tmdbSize(),
-                modifier = Modifier.fillMaxSize(),
-                desaturate = flop || tooExpensive,
-            )
+            if (card.figurine) {
+                // Figurine : le stormtrooper sur un fond d'espace, au lieu d'une affiche
+                FigurinePoster(Modifier.fillMaxSize())
+            } else {
+                PosterImage(
+                    posterPath = card.posterPath,
+                    title = card.title,
+                    rarity = card.rarity,
+                    kind = card.kind,
+                    displayWidth = width,
+                    displayHeight = height,
+                    tmdbSize = size.tmdbSize(),
+                    modifier = Modifier.fillMaxSize(),
+                    desaturate = flop || tooExpensive,
+                )
+            }
 
             // Dégradé sombre cinématique inférieur pour faire ressortir le titre
             Box(

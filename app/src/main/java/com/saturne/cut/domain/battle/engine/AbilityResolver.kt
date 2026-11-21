@@ -80,7 +80,7 @@ internal object AbilityResolver {
             MythicAbility.TRUCAGE -> trucage(st, side, room, config, sink)
             MythicAbility.RACCORD_INVISIBLE -> raccordInvisible(st, side, room, id, config, sink)
             MythicAbility.SORTIE_ESTIVALE -> sortieEstivale(st, side, id, config, sink)
-            MythicAbility.PRODUITS_DERIVES -> addTokens(st, room.index, side, TokenDefs.FIGURINE, FIGURINES, flopped = false, config, sink)
+            MythicAbility.PRODUITS_DERIVES -> produitsDerives(st, room.index, side, id, config, sink)
             MythicAbility.INFILTRATION -> addTokens(st, room.index, side.opponent, TokenDefs.NAVET, NAVETS, flopped = true, config, sink)
             MythicAbility.FIN_DU_STOP_MOTION -> finDuStopMotion(st, side, room, sink)
             MythicAbility.SALAIRE_EGAL -> salaireEgal(st, side, room, config, sink)
@@ -182,6 +182,19 @@ internal object AbilityResolver {
                 .copy(nextTokenId = next.nextTokenId + 1)
         }
         return next
+    }
+
+    /**
+     * Crée jusqu'à 2 Figurines dans les sièges libres du camp de La Guerre des étoiles. Si la salle est pleine, rien n'est créé,
+     * mais l'écran en est informé ([AbilityFizzled]) pour jouer son repli.
+     */
+    private fun produitsDerives(st: BattleState, roomIndex: Int, side: Side, selfId: Int, config: BattleConfig, sink: EventSink): BattleState {
+        val seated = st.rooms.first { it.index == roomIndex }.seats(side).size
+        if (seated >= config.seatsPerSide) {
+            sink.emitLazy { AbilityFizzled(side, selfId, roomIndex) }
+            return st
+        }
+        return addTokens(st, roomIndex, side, TokenDefs.FIGURINE, FIGURINES, flopped = false, config, sink)
     }
 
     /** Les films adverses de la salle sortis avant 1993 perdent des PV. */

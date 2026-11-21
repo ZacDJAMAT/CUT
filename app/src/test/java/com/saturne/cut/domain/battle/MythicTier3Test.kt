@@ -136,6 +136,22 @@ class MythicTier3Test {
         assertEquals(4, seats(placeA(myth("SW", MythicAbility.PRODUITS_DERIVES), rooms = crowded), 0, Side.A).size)
     }
 
+    @Test fun produitsDerives_tellsTheScreenWhenTheRoomIsFull_andOnlyThen() {
+        val full = listOf(Kit.room(0, a = (0..2).map { seatAt(30 + it, film("F$it", 1, 9)) }))
+        val fullSink = ListSinkHelper()
+        val after = seats(placeA(myth("SW", MythicAbility.PRODUITS_DERIVES), rooms = full, sink = fullSink), 0, Side.A)
+        assertEquals(4, after.size)
+        assertTrue(after.none { it.card.def === TokenDefs.FIGURINE })
+        assertEquals(AbilityFizzled(Side.A, 0, 0), fullSink.of<AbilityFizzled>().single())
+        assertTrue(fullSink.of<TokenCreated>().isEmpty())
+        // Un siège libre : une seule Figurine, rien à signaler
+        val oneFree = listOf(Kit.room(0, a = listOf(seatAt(5, film("F", 1, 9)), seatAt(6, film("G", 1, 9)))))
+        val freeSink = ListSinkHelper()
+        placeA(myth("SW", MythicAbility.PRODUITS_DERIVES), rooms = oneFree, sink = freeSink)
+        assertEquals(1, freeSink.of<TokenCreated>().size)
+        assertTrue(freeSink.of<AbilityFizzled>().isEmpty())
+    }
+
     @Test fun sortieEstivale_hitsEveryEnemyRoomButNotFrozenOnes() {
         val rooms = listOf(
             Kit.room(0, b = listOf(seatAt(12, film("B0", 1, 100)))),

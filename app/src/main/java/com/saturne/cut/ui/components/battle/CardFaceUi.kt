@@ -75,6 +75,8 @@ data class CardFaceUi(
     val movedFrom: Int = 0,
     /** Mythique qui vient d'être révélée (rejeu du tour uniquement) : embrasement (flash, ondes de choc, braises). */
     val igniting: Boolean = false,
+    /** Jeton Figurine (Produits dérivés) : pas d'affiche, la carte montre un stormtrooper sur fond d'espace ([FigurinePoster]). */
+    val figurine: Boolean = false,
 ) {
     val damage: Int get() = (pvMax - pv).coerceAtLeast(0)
     val isPerson: Boolean get() = kind.isPerson

@@ -14,6 +14,9 @@ import com.saturne.cut.ui.components.battle.deadlyPlan
 import com.saturne.cut.ui.components.battle.deadlyTotalMs
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomUi
+import com.saturne.cut.ui.components.battle.FigurineSpawn
+import com.saturne.cut.ui.components.battle.PRODUITS_FIZZLE_MILLIS
+import com.saturne.cut.ui.components.battle.PRODUITS_MILLIS
 import com.saturne.cut.ui.components.battle.RACCORD_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.RACCORD_MILLIS
 import com.saturne.cut.ui.components.battle.TRUCAGE_FIZZLE_MILLIS
@@ -134,7 +137,7 @@ object CombatSequenceBuilder {
     /** Animation sur mesure de la capacité [trigger], si elle en a une et qu'il y a quelque chose à montrer ([hasEffects]). */
     private fun sceneOf(
         trigger: AbilityTriggered, hasHits: Boolean, hasBoosts: Boolean, deadly: DeadlyPlan?, flopRoom: Int?, roomCount: Int, trick: TrickMove?,
-        seen: SeenCard? = null, originSeat: Int = 0,
+        seen: SeenCard? = null, originSeat: Int = 0, spawns: List<FigurineSpawn>? = null,
     ): AbilityScene? {
         val hasScene = when (trigger.ability) {
             MythicAbility.SORTIE_ESTIVALE -> hasHits
@@ -143,6 +146,7 @@ object CombatSequenceBuilder {
             MythicAbility.JEU_MORTEL -> deadly != null
             MythicAbility.TRUCAGE, MythicAbility.RACCORD_INVISIBLE -> trick != null
             MythicAbility.PREMIERS_MOTS -> seen != null
+            MythicAbility.PRODUITS_DERIVES -> spawns != null
             else -> false
         }
         if (!hasScene) return null
@@ -152,8 +156,25 @@ object CombatSequenceBuilder {
             seen != null -> AbilityScene(
                 trigger.ability, trigger.side == Side.A, seen = seen.face, handIndex = seen.index, handSize = seen.handSize, mythic = seen.mythic,
             )
+            spawns != null -> AbilityScene(trigger.ability, trigger.side == Side.A, trigger.roomIndex, roomCount, originSeat = originSeat, spawns = spawns)
             else -> AbilityScene(trigger.ability, trigger.side == Side.A)
         }
+    }
+
+    /**
+     * Produits dérivés : les Figurines créées (siège et visage, lus sur le plateau d'après [current]) ; liste vide si la salle est pleine (repli) ;
+     * null pour une autre capacité ou s'il n'y a rien à montrer.
+     */
+    private fun spawnsOf(trigger: AbilityTriggered, g: List<BattleEvent>, current: BattleState, config: BattleConfig): List<FigurineSpawn>? {
+        if (trigger.ability != MythicAbility.PRODUITS_DERIVES) return null
+        val created = g.filterIsInstance<TokenCreated>()
+        if (created.isEmpty()) return if (g.any { it is AbilityFizzled }) emptyList() else null
+        val room = roomsUi(current, config).firstOrNull { it.index == trigger.roomIndex } ?: return null
+        val slots = if (trigger.side == Side.A) room.mySlots else room.theirSlots
+        return created.mapNotNull { c ->
+            val seat = slots.indexOfFirst { it?.id == c.card.instanceId.toString() }
+            if (seat < 0) null else FigurineSpawn(seat, slots[seat]!!)
+        }.takeIf { it.isNotEmpty() }
     }
 
     /**
@@ -325,12 +346,13 @@ object CombatSequenceBuilder {
             val deadlyPlan = if (trigger.ability == MythicAbility.JEU_MORTEL && flop != null) deadlyPlanOf(roomsUi(previous, config), flop) else null
             val trick = if (trigger.ability == MythicAbility.TRUCAGE || trigger.ability == MythicAbility.RACCORD_INVISIBLE) trickOf(g, previous, current, config) else null
             val seenCard = seenOf(trigger, g, before, resolution)
+            val spawns = spawnsOf(trigger, g, current, config)
             // Raccord invisible : la corde part de La Corde, dont on lit le siège sur le plateau d'avant le déplacement
             val originSeat = previous.rooms.firstOrNull { it.index == trigger.roomIndex }?.seats(trigger.side)
                 ?.indexOfFirst { it.card.instanceId == trigger.instanceId }?.coerceAtLeast(0) ?: 0
             val scene = sceneOf(
                 trigger, hasHits = hits.isNotEmpty(), hasBoosts = boosts.isNotEmpty(), deadly = deadlyPlan, flopRoom = flop?.roomIndex,
-                roomCount = before.rooms.size, trick = trick, seen = seenCard, originSeat = originSeat,
+                roomCount = before.rooms.size, trick = trick, seen = seenCard, originSeat = originSeat, spawns = spawns,
             )
             val deadly = deadlyPlan != null
             val fx = CardFx(
@@ -352,6 +374,9 @@ object CombatSequenceBuilder {
             } else if (trick != null) {
                 // Trucage : la scène joue sur le plateau d'avant, le siège de la carte visée vide (c'est la scène qui la dessine, puis la dépose ailleurs)
                 withoutTrickCard(roomsUi(previous, config), trick)
+            } else if (spawns != null) {
+                // Produits dérivés : la scène joue sur le plateau d'avant, les sièges des Figurines vides (ce sont les blisters qui les amènent)
+                roomsUi(previous, config)
             } else roomsUi(current, config, hits = hits, fx = fx)
             // Image 1 : le panneau d'annonce sur le plateau d'avant ; image 2 : le plateau après, avec ses effets (seulement s'il y en a à voir)
             val announce = roomsUi(previous, config, fx = CardFx(spotlight = trigger.instanceId))
@@ -360,7 +385,7 @@ object CombatSequenceBuilder {
             if (g.any(::changesBoard) || seenCard != null) {
                 frames.add(
                     CombatFrame(
-                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.PREMIERS_MOTS) PREMIERS_MOTS_MILLIS.toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (trick != null) trickMillis(trigger.ability, trick) else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
+                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.PREMIERS_MOTS) PREMIERS_MOTS_MILLIS.toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (spawns != null) (if (spawns.isEmpty()) PRODUITS_FIZZLE_MILLIS else PRODUITS_MILLIS).toLong() else if (trick != null) trickMillis(trigger.ability, trick) else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
                         focusRoom = trigger.roomIndex, damage = hits.values.sum(), hand = handFaces(), scene = scene,
                     ),
                 )

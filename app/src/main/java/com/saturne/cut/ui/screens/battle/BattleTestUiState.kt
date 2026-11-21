@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.ui.components.battle.CardDetailUi
 import com.saturne.cut.ui.components.battle.CardFaceUi
+import com.saturne.cut.ui.components.battle.FigurineSpawn
 import com.saturne.cut.ui.components.battle.MythicDetailUi
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomArt
@@ -56,6 +57,8 @@ data class AbilityScene(
     val handIndex: Int = 0, val handSize: Int = 1,
     /** Premiers mots : si la carte vue est mythique, son mythe et sa capacité (null sinon). */
     val mythic: MythicDetailUi? = null,
+    /** Produits dérivés : les Figurines créées ([originSeat] : siège de La Guerre des étoiles dans [room]) ; vide si la salle est pleine (repli). */
+    val spawns: List<FigurineSpawn> = emptyList(),
 )
 
 /**

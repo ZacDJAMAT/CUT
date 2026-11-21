@@ -20,6 +20,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.ui.components.battle.CHAIN_SLAM_MILLIS
 import com.saturne.cut.ui.components.battle.SATIRE_LAND_MS
+import com.saturne.cut.ui.components.battle.PRODUITS_LAND_MS
 import com.saturne.cut.ui.components.battle.RACCORD_LAND_MS
 import com.saturne.cut.ui.components.battle.TRUCAGE_LAND_MS
 import com.saturne.cut.ui.components.battle.IMPACT_DELAY_MILLIS
@@ -124,6 +125,8 @@ internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: Hap
         MythicAbility.TRUCAGE -> if (combat.scene.trick?.toRoom != null) TRUCAGE_LAND_MS.toLong() else null
         // Raccord invisible : la carte tirée par la corde se pose dans son siège (rien ne tremble si la salle est pleine)
         MythicAbility.RACCORD_INVISIBLE -> if (combat.scene.trick?.toRoom != null) RACCORD_LAND_MS.toLong() else null
+        // Produits dérivés : le premier blister touche son siège (rien ne tremble si la salle est pleine)
+        MythicAbility.PRODUITS_DERIVES -> if (combat.scene.spawns.isNotEmpty()) PRODUITS_LAND_MS.toLong() else null
         else -> null
     }
     val slamming = slamAt != null

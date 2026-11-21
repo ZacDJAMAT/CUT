@@ -311,6 +311,7 @@ private fun sideView(
                 if (atkBefore != null || pvBefore != null) statsDelay = maxOf(statsDelay, statsDelayMillis)
                 CardFaceUi(
                     id = s.card.instanceId.toString(), title = displayName(def), posterPath = CardVisuals.find(def.id)?.imagePath,
+                    figurine = def === TokenDefs.FIGURINE,
                     cost = def.cost, kind = def.kind, rarity = def.rarity,
                     atk = atk[i], pv = remaining, pvMax = if (s.flopped) def.pv else pv[i], status = status,
                     hitAmount = hits[s.card.instanceId] ?: 0,

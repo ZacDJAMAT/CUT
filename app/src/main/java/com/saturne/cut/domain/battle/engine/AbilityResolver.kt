@@ -131,9 +131,11 @@ internal object AbilityResolver {
         return move(st, enemy, room.index, dest.index, id, sink)
     }
 
-    /** Déplace votre film vivant le plus fort d'une autre salle vers un siège libre de la salle de La Corde. */
+    /**
+     * Déplace votre film vivant le plus fort d'une autre salle vers un siège libre de la salle de La Corde. Si la salle est pleine, rien ne bouge,
+     * mais l'écran en est informé ([AbilityFizzled]) pour jouer son repli : le film visé reste dans sa salle.
+     */
     private fun raccordInvisible(st: BattleState, side: Side, room: RoomState, selfId: Int, config: BattleConfig, sink: EventSink): BattleState {
-        if (room.seats(side).size >= config.seatsPerSide) return st
         var bestAtk = Int.MIN_VALUE
         var bestId = -1
         var bestRoom = -1
@@ -144,6 +146,10 @@ internal object AbilityResolver {
             if (eff.atk[i] > bestAtk) { bestAtk = eff.atk[i]; bestId = other.seats(side)[i].card.instanceId; bestRoom = other.index }
         }
         if (bestId < 0 || bestId == selfId) return st
+        if (room.seats(side).size >= config.seatsPerSide) {
+            sink.emitLazy { AbilityFizzled(side, bestId, bestRoom) }
+            return st
+        }
         return move(st, side, bestRoom, room.index, bestId, sink)
     }
 

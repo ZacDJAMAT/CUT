@@ -44,13 +44,15 @@ data class AbilityCueUi(
 /**
  * Animation sur mesure d'une capacité mythique, jouée sur tout l'écran pendant l'image de ses effets. [mine] : la capacité est de votre camp.
  * [room] et [roomCount] : la salle concernée et le nombre de salles, pour les animations qui se jouent sur une salle précise (Temps figé).
- * [trick] : la carte que Trucage déplace (sièges de départ et d'arrivée). [seen] : la carte que Premiers mots révèle, avec son rang
+ * [trick] : la carte que Trucage ou Raccord invisible déplace (sièges de départ et d'arrivée). [seen] : la carte que Premiers mots révèle, avec son rang
  * ([handIndex] sur [handSize] cartes) dans la main d'où elle sort : la main adverse si [mine], la nôtre sinon.
  */
 @Immutable
 data class AbilityScene(
     val ability: MythicAbility, val mine: Boolean, val room: Int = 0, val roomCount: Int = 3, val shootMs: Int = 0,
     val trick: TrickMove? = null, val seen: CardFaceUi? = null,
+    /** Raccord invisible : siège de La Corde dans sa salle ([room]), d'où part la corde. */
+    val originSeat: Int = 0,
     val handIndex: Int = 0, val handSize: Int = 1,
     /** Premiers mots : si la carte vue est mythique, son mythe et sa capacité (null sinon). */
     val mythic: MythicDetailUi? = null,

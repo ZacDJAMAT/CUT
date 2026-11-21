@@ -99,19 +99,19 @@ private val MoonCraters = listOf(
 )
 
 /**
- * La carte que Trucage déplace, vue par l'écran : [fromRoom] et [fromSeat] (siège de départ), [toRoom] et [toSeat] (siège d'arrivée, [toRoom] null
+ * La carte que Trucage ou Raccord invisible déplace, vue par l'écran : [fromRoom] et [fromSeat] (siège de départ), [toRoom] et [toSeat] (siège d'arrivée, [toRoom] null
  * si aucun siège n'est libre : la carte reste en place), [inTopGrid] : la carte est dans la grille du haut (camp adverse), [face] : son visage.
  */
 @Immutable
 data class TrickMove(val fromRoom: Int, val fromSeat: Int, val toRoom: Int?, val toSeat: Int, val inTopGrid: Boolean, val face: CardFaceUi)
 
-private fun gridKey(top: Boolean, room: Int) = (if (top) TOP_GRID_KEY_BASE else BOTTOM_GRID_KEY_BASE) - room
+internal fun gridKey(top: Boolean, room: Int) = (if (top) TOP_GRID_KEY_BASE else BOTTOM_GRID_KEY_BASE) - room
 
 /**
  * Emplacement du siège [seat] dans la grille 2×2 [grid] (rectangle mesuré, dans le repère de l'écran). Largeur et hauteur de la grille donnent
  * à la fois la taille d'un siège et l'écart, même si la salle est agrandie : l = 2s + g et h = 2sr + g, où r est le rapport d'une carte.
  */
-private fun slotRect(grid: Rect, seat: Int, top: Boolean, gapFallbackPx: Float): Rect {
+internal fun slotRect(grid: Rect, seat: Int, top: Boolean, gapFallbackPx: Float): Rect {
     val ratio = CardSize.BOARD.heightDp / CardSize.BOARD.widthDp
     var slotW = (grid.height - grid.width) / (2f * (ratio - 1f))
     var gap = grid.width - 2f * slotW
@@ -127,22 +127,22 @@ private fun slotRect(grid: Rect, seat: Int, top: Boolean, gapFallbackPx: Float):
     return Rect(left, topY, left + slotW, topY + slotH)
 }
 
-private fun trickSmooth(x: Float): Float {
+internal fun trickSmooth(x: Float): Float {
     val t = x.coerceIn(0f, 1f)
     return t * t * (3f - 2f * t)
 }
 
-private fun trickEaseOutBack(x: Float): Float {
+internal fun trickEaseOutBack(x: Float): Float {
     val t = x.coerceIn(0f, 1f) - 1f
     val c = 1.6f
     return 1f + (c + 1f) * t * t * t + c * t * t
 }
 
 /** Avancement (0 à 1) de la plage qui commence à [start] et dure [len] ms. */
-private fun trickSeg(t: Float, start: Float, len: Float) = ((t - start) / len).coerceIn(0f, 1f)
+internal fun trickSeg(t: Float, start: Float, len: Float) = ((t - start) / len).coerceIn(0f, 1f)
 
 /** Bruit déterministe sans allocation : un nombre entre 0 et 1 pour chaque entier. */
-private fun trickHash(n: Int): Float {
+internal fun trickHash(n: Int): Float {
     var x = n * 374761393 + 668265263
     x = (x xor (x ushr 13)) * 1274126177
     x = x xor (x ushr 16)
@@ -225,7 +225,7 @@ internal fun TrucageOverlay(
 }
 
 /** Estimation du siège quand la salle n'a pas encore mesuré sa grille : colonnes des salles réparties sur la largeur, rangées des deux grilles au tiers et à la moitié de la hauteur. */
-private fun guessedSeatRect(room: Int, seat: Int, top: Boolean, roomCount: Int, w: Float, h: Float): Rect {
+internal fun guessedSeatRect(room: Int, seat: Int, top: Boolean, roomCount: Int, w: Float, h: Float): Rect {
     val slotW = w * 0.142f
     val slotH = slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp)
     val cx = (room + 0.5f) / roomCount * w + (if (seat % 2 == 0) -0.082f else 0.082f) * w
@@ -235,7 +235,7 @@ private fun guessedSeatRect(room: Int, seat: Int, top: Boolean, roomCount: Int, 
 
 /** Une vraie carte posée sur [rect], dont [look] règle l'apparence à chaque image ([time] : instant de la scène, en ms). */
 @Composable
-private fun GhostCard(face: CardFaceUi, rect: Rect, time: () -> Float, look: GraphicsLayerScope.(Float) -> Unit) {
+internal fun GhostCard(face: CardFaceUi, rect: Rect, time: () -> Float, look: GraphicsLayerScope.(Float) -> Unit) {
     val density = LocalDensity.current
     BattleCard(
         card = face, size = CardSize.BOARD, width = with(density) { rect.width.toDp() },

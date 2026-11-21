@@ -16,6 +16,8 @@ import com.saturne.cut.ui.components.battle.premiersMotsReveal
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.premiersMotsBreath
 import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
+import com.saturne.cut.ui.components.battle.RACCORD_FIZZLE_MILLIS
+import com.saturne.cut.ui.components.battle.RACCORD_MILLIS
 import com.saturne.cut.ui.components.battle.TRUCAGE_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.TRUCAGE_MILLIS
 import org.junit.Assert.*
@@ -163,6 +165,53 @@ class MythicUiTest {
         // La carte visée n'a pas bougé : elle est toujours dans la salle 0 après la scène
         val afterScene = frames[frames.indexOf(scene) + 1]
         assertEquals("Strong", afterScene.rooms[0].theirSlots[0]!!.title)
+    }
+
+    @Test fun raccordInvisible_carriesItsScene_onTheBoardBeforeTheMove_withTheArrivalSeatEmpty() {
+        val rooms = listOf(Kit.room(0), Kit.room(1, a = listOf(seatAt(5, Kit.film("Weak", 5, 9)), seatAt(6, Kit.film("Strong", 30, 9)))))
+        val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("LC", MythicAbility.RACCORD_INVISIBLE))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val scene = frames.single { it.scene?.ability == MythicAbility.RACCORD_INVISIBLE }
+        val move = scene.scene!!.trick!!
+        // Notre film le plus fort (2e siège de la salle 1, grille du bas) rejoint la salle 0, derrière La Corde (siège 1)
+        assertEquals(1, move.fromRoom)
+        assertEquals(1, move.fromSeat)
+        assertEquals(0, move.toRoom)
+        assertEquals(1, move.toSeat)
+        assertFalse(move.inTopGrid)
+        assertEquals("Strong", move.face.title)
+        // La corde part de La Corde : salle 0, premier siège
+        assertEquals(0, scene.scene!!.room)
+        assertEquals(0, scene.scene!!.originSeat)
+        assertEquals(RACCORD_MILLIS.toLong(), scene.holdMillis)
+        // La scène joue sur le plateau d'avant : le siège de la carte visée est vide, celui d'arrivée aussi
+        assertNull(scene.rooms[1].mySlots[1])
+        assertEquals("Weak", scene.rooms[1].mySlots[0]!!.title)
+        assertNull(scene.rooms[0].mySlots[1])
+        val afterScene = frames[frames.indexOf(scene) + 1]
+        assertEquals("Strong", afterScene.rooms[0].mySlots[1]!!.title)
+    }
+
+    @Test fun raccordInvisible_withAFullRoom_getsAShortSceneWhereTheCardStaysPut() {
+        val full = (0..2).map { seatAt(30 + it, Kit.film("F$it", 1, 9)) }
+        val rooms = listOf(Kit.room(0, a = full), Kit.room(1, a = listOf(seatAt(6, Kit.film("Strong", 30, 9)))))
+        val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("LC", MythicAbility.RACCORD_INVISIBLE))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val scene = frames.single { it.scene?.ability == MythicAbility.RACCORD_INVISIBLE }
+        val move = scene.scene!!.trick!!
+        assertNull(move.toRoom)
+        assertEquals(1, move.fromRoom)
+        assertEquals(0, move.fromSeat)
+        // La Corde est le dernier siège de la salle pleine (4e), d'où part la corde
+        assertEquals(0, scene.scene!!.room)
+        assertEquals(3, scene.scene!!.originSeat)
+        assertEquals(RACCORD_FIZZLE_MILLIS.toLong(), scene.holdMillis)
+        assertEquals(listOf("Aucun siège libre"), frames.single { it.cue != null }.cue!!.chips.map { it.text })
+        // Le film visé n'a pas bougé : il est toujours dans la salle 1 après la scène
+        val afterScene = frames[frames.indexOf(scene) + 1]
+        assertEquals("Strong", afterScene.rooms[1].mySlots[0]!!.title)
     }
 
     @Test fun satire_carriesItsScene_andEveryEnemyCardLosesItsAtkWhenTheDonutRollsOverIt() {

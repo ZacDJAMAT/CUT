@@ -56,6 +56,18 @@ class MythicTier4Test {
         assertEquals(1, seats(after, 1, Side.A).size)
     }
 
+    @Test fun raccordInvisible_withAFullRoom_movesNothingButTellsTheScreen() {
+        // La Corde prend le dernier siège de la salle 0 : plus aucun siège libre pour le film le plus fort de la salle 1
+        val full = (0..2).map { seatAt(30 + it, film("F$it", 1, 9)) }
+        val rooms = listOf(Kit.room(0, a = full), Kit.room(1, a = listOf(seatAt(6, film("High", 9, 9)))))
+        val sink = ListSinkHelper()
+        val after = placeA(myth("LC", MythicAbility.RACCORD_INVISIBLE), rooms, sink = sink)
+        assertEquals(listOf(6), seats(after, 1, Side.A).map { it.card.instanceId })
+        assertEquals(4, seats(after, 0, Side.A).size)
+        assertEquals(AbilityFizzled(Side.A, 6, 1), sink.of<AbilityFizzled>().single())
+        assertTrue(sink.of<CardMoved>().isEmpty())
+    }
+
     @Test fun premiersMots_revealsMostExpensiveCardOfOpponentHand() {
         val handB = listOf(
             Kit.card(12, film("A", 1, 1, cost = 2)), Kit.card(13, film("B", 1, 1, cost = 5)), Kit.card(14, film("C", 1, 1, cost = 3)),

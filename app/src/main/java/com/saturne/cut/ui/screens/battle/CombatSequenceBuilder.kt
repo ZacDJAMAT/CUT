@@ -14,6 +14,8 @@ import com.saturne.cut.ui.components.battle.deadlyPlan
 import com.saturne.cut.ui.components.battle.deadlyTotalMs
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomUi
+import com.saturne.cut.ui.components.battle.RACCORD_FIZZLE_MILLIS
+import com.saturne.cut.ui.components.battle.RACCORD_MILLIS
 import com.saturne.cut.ui.components.battle.TRUCAGE_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.TRUCAGE_MILLIS
 import com.saturne.cut.ui.components.battle.TrickMove
@@ -132,21 +134,21 @@ object CombatSequenceBuilder {
     /** Animation sur mesure de la capacité [trigger], si elle en a une et qu'il y a quelque chose à montrer ([hasEffects]). */
     private fun sceneOf(
         trigger: AbilityTriggered, hasHits: Boolean, hasBoosts: Boolean, deadly: DeadlyPlan?, flopRoom: Int?, roomCount: Int, trick: TrickMove?,
-        seen: SeenCard? = null,
+        seen: SeenCard? = null, originSeat: Int = 0,
     ): AbilityScene? {
         val hasScene = when (trigger.ability) {
             MythicAbility.SORTIE_ESTIVALE -> hasHits
             MythicAbility.VAGUE_3D -> hasBoosts
             MythicAbility.SATIRE -> hasBoosts
             MythicAbility.JEU_MORTEL -> deadly != null
-            MythicAbility.TRUCAGE -> trick != null
+            MythicAbility.TRUCAGE, MythicAbility.RACCORD_INVISIBLE -> trick != null
             MythicAbility.PREMIERS_MOTS -> seen != null
             else -> false
         }
         if (!hasScene) return null
         return when {
             deadly != null -> AbilityScene(trigger.ability, trigger.side == Side.A, flopRoom ?: 0, roomCount, deadly.shootMs)
-            trick != null -> AbilityScene(trigger.ability, trigger.side == Side.A, trigger.roomIndex, roomCount, trick = trick)
+            trick != null -> AbilityScene(trigger.ability, trigger.side == Side.A, trigger.roomIndex, roomCount, trick = trick, originSeat = originSeat)
             seen != null -> AbilityScene(
                 trigger.ability, trigger.side == Side.A, seen = seen.face, handIndex = seen.index, handSize = seen.handSize, mythic = seen.mythic,
             )
@@ -155,7 +157,7 @@ object CombatSequenceBuilder {
     }
 
     /**
-     * Trucage : la carte visée (déplacée, ou restée en place faute de siège libre), ses sièges de départ et d'arrivée et son visage avant le déplacement ;
+     * Trucage ou Raccord invisible : la carte visée (déplacée, ou restée en place faute de siège libre), ses sièges de départ et d'arrivée et son visage avant le déplacement ;
      * null s'il n'y a rien à montrer. Les sièges se lisent dans l'état d'avant ([previous]) et d'après ([current]) la capacité.
      */
     private fun trickOf(g: List<BattleEvent>, previous: BattleState, current: BattleState, config: BattleConfig): TrickMove? {
@@ -321,11 +323,14 @@ object CombatSequenceBuilder {
             val boosts = boostsOf(previous, current, g)
             val flop = g.filterIsInstance<CardFlopped>().firstOrNull()
             val deadlyPlan = if (trigger.ability == MythicAbility.JEU_MORTEL && flop != null) deadlyPlanOf(roomsUi(previous, config), flop) else null
-            val trick = if (trigger.ability == MythicAbility.TRUCAGE) trickOf(g, previous, current, config) else null
+            val trick = if (trigger.ability == MythicAbility.TRUCAGE || trigger.ability == MythicAbility.RACCORD_INVISIBLE) trickOf(g, previous, current, config) else null
             val seenCard = seenOf(trigger, g, before, resolution)
+            // Raccord invisible : la corde part de La Corde, dont on lit le siège sur le plateau d'avant le déplacement
+            val originSeat = previous.rooms.firstOrNull { it.index == trigger.roomIndex }?.seats(trigger.side)
+                ?.indexOfFirst { it.card.instanceId == trigger.instanceId }?.coerceAtLeast(0) ?: 0
             val scene = sceneOf(
                 trigger, hasHits = hits.isNotEmpty(), hasBoosts = boosts.isNotEmpty(), deadly = deadlyPlan, flopRoom = flop?.roomIndex,
-                roomCount = before.rooms.size, trick = trick, seen = seenCard,
+                roomCount = before.rooms.size, trick = trick, seen = seenCard, originSeat = originSeat,
             )
             val deadly = deadlyPlan != null
             val fx = CardFx(
@@ -355,7 +360,7 @@ object CombatSequenceBuilder {
             if (g.any(::changesBoard) || seenCard != null) {
                 frames.add(
                     CombatFrame(
-                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.PREMIERS_MOTS) PREMIERS_MOTS_MILLIS.toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (trick != null) (if (trick.toRoom != null) TRUCAGE_MILLIS else TRUCAGE_FIZZLE_MILLIS).toLong() else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
+                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.PREMIERS_MOTS) PREMIERS_MOTS_MILLIS.toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (trick != null) trickMillis(trigger.ability, trick) else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
                         focusRoom = trigger.roomIndex, damage = hits.values.sum(), hand = handFaces(), scene = scene,
                     ),
                 )
@@ -423,6 +428,13 @@ object CombatSequenceBuilder {
         }
         return finish()
     }
+
+    /** Durée de la scène d'un déplacement de carte : Trucage ou Raccord invisible, avec ou sans siège libre. */
+    private fun trickMillis(ability: MythicAbility, trick: TrickMove): Long = when {
+        ability == MythicAbility.RACCORD_INVISIBLE -> if (trick.toRoom != null) RACCORD_MILLIS else RACCORD_FIZZLE_MILLIS
+        trick.toRoom != null -> TRUCAGE_MILLIS
+        else -> TRUCAGE_FIZZLE_MILLIS
+    }.toLong()
 
     /** Le plateau de la scène de Trucage : le siège de la carte visée est vide, les autres cartes gardent leur place. */
     internal fun withoutTrickCard(rooms: List<RoomUi>, trick: TrickMove): List<RoomUi> = rooms.map { room ->

@@ -69,7 +69,10 @@ import com.saturne.cut.ui.components.battle.IgniteBlastOverlay
 import com.saturne.cut.ui.components.battle.IgniteBlastState
 import com.saturne.cut.ui.components.battle.LocalIgniteBlast
 import com.saturne.cut.ui.components.battle.PandoraWaveOverlay
+import com.saturne.cut.ui.components.battle.PremiersMotsOverlay
 import com.saturne.cut.ui.components.battle.DeadlyGameOverlay
+import com.saturne.cut.ui.components.battle.HandCardSpot
+import com.saturne.cut.ui.components.battle.HandCardSpots
 import com.saturne.cut.ui.components.battle.LocalStelaReport
 import com.saturne.cut.ui.components.battle.PsychoseOverlay
 import com.saturne.cut.ui.components.battle.SatireOverlay
@@ -220,6 +223,10 @@ fun BattleContent(
     val stelas = remember { mutableStateMapOf<Int, Rect>() }
     val reportStela = remember { { room: Int, bounds: Rect -> if (stelas[room] != bounds) stelas[room] = bounds } }
     val measuring = combat?.scene?.ability.let { it == MythicAbility.JEU_MORTEL || it == MythicAbility.SATIRE || it == MythicAbility.TRUCAGE }
+    // Premiers mots adverse : notre carte quitte vraiment notre main, elle est cachée dans l'éventail le temps que l'animation la montre
+    val handSpots = remember { HandCardSpots() }
+    val motionOn = rememberMotionEnabled()
+    val lentCardId = combat?.scene?.takeIf { motionOn && it.ability == MythicAbility.PREMIERS_MOTS && !it.mine }?.seen?.id
     CompositionLocalProvider(LocalIgniteBlast provides blastState, LocalStelaReport provides if (measuring) reportStela else null) {
     Box(modifier.fillMaxSize().background(BattleColors.Ink).desaturate { noir }.onGloballyPositioned { containerTop = it.positionInRoot().y }) {
         // Fond animé (lueurs rose et bleue, fumée) : derrière le plateau, visible autour et à travers ses bords transparents
@@ -303,7 +310,7 @@ fun BattleContent(
                 )
 
                 // Main puis barre du bas en colonne : jamais l'une par-dessus l'autre
-                HandArea(state, dropState, density, actions, showEndMessage = endPanelShown)
+                HandArea(state, dropState, density, actions, showEndMessage = endPanelShown, spots = handSpots, hiddenCardId = lentCardId)
                 if (!endPanelShown) BottomBar(state, shownTurn, compact, tight, turnClockRunning, confirmAbandon = { confirmAbandon = true }, actions)
             }
         }
@@ -327,6 +334,13 @@ fun BattleContent(
                 MythicAbility.TRUCAGE -> TrucageOverlay(
                     trick = scene.trick, key = combat.index, modifier = Modifier.fillMaxSize(), frozenProgress = scenePreviewProgress,
                     measures = stelas, top = containerTop, roomCount = scene.roomCount,
+                )
+                MythicAbility.PREMIERS_MOTS -> PremiersMotsOverlay(
+                    seen = scene.seen, key = combat.index, modifier = Modifier.fillMaxSize(), fromTop = scene.mine,
+                    handIndex = scene.handIndex, handSize = scene.handSize, frozenProgress = scenePreviewProgress, mythic = scene.mythic,
+                    // Notre carte : sa place réelle dans la main, dans le repère de l'écran (la main n'est pas mesurée pour la capacité adverse)
+                    from = scene.seen?.takeIf { !scene.mine }?.let { seen -> handSpots[seen.id] }
+                        ?.let { HandCardSpot(it.bounds.translate(0f, -containerTop), it.rotationDeg) },
                 )
                 MythicAbility.JEU_MORTEL -> DeadlyGameOverlay(
                     centerX = (scene.room + 0.5f) / scene.roomCount, halfWidth = 0.5f / scene.roomCount, mine = scene.mine, shootMs = scene.shootMs,

@@ -27,14 +27,14 @@ import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.CardDimensions
 import com.saturne.cut.ui.theme.toPalette
 
+/** [modifier] : si [sized] est faux, l'appelant impose la taille (la taille de booster n'est plus appliquée). */
 @Composable
-fun CutCardBack(rarity: CardRarity) {
+fun CutCardBack(rarity: CardRarity, modifier: Modifier = Modifier, sized: Boolean = true) {
     val palette = rarity.toPalette()
 
     Box(
-        modifier = Modifier
-            .width(CardDimensions.Width)
-            .aspectRatio(CardDimensions.ASPECT_RATIO)
+        modifier = modifier
+            .then(if (sized) Modifier.width(CardDimensions.Width).aspectRatio(CardDimensions.ASPECT_RATIO) else Modifier)
             .shadow(18.dp, RoundedCornerShape(CardDimensions.Corner))
             .clip(RoundedCornerShape(CardDimensions.Corner))
             .background(palette.background)

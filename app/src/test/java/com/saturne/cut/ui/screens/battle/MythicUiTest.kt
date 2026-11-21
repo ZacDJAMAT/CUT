@@ -9,6 +9,11 @@ import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardStatus
+import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_HOLD_MS
+import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_IN_MS
+import com.saturne.cut.ui.components.battle.handCardX
+import com.saturne.cut.ui.components.battle.premiersMotsReveal
+import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
 import com.saturne.cut.ui.components.battle.TRUCAGE_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.TRUCAGE_MILLIS
@@ -395,6 +400,89 @@ class MythicUiTest {
         assertEquals("Costly", toUiState(state, TurnPlan.EMPTY, config, emptyList()).seenOpponentCard?.title)
         assertNotNull(cardDetail(state, config, TurnPlan.EMPTY, 13))
         assertNull(toUiState(base, TurnPlan.EMPTY, config, emptyList()).seenOpponentCard)
+    }
+
+    @Test fun premiersMots_getsItsScene_withTheMostExpensiveCardOfTheOpponentHand() {
+        val handB = listOf(Kit.card(12, Kit.film("Cheap", 1, 1, cost = 2)), Kit.card(13, Kit.film("Costly", 1, 1, cost = 5)))
+        val before = Kit.state(4, listOf(Kit.room(0)), handA = listOf(Kit.card(0, myth("CJ", MythicAbility.PREMIERS_MOTS, cost = 2))), handB = handB, energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        // Aucun changement de plateau, mais la scène est jouée quand même : l'annonce, puis la carte qui sort de la main adverse
+        val scene = frames.single { it.scene?.ability == MythicAbility.PREMIERS_MOTS }
+        assertEquals("Costly", scene.scene!!.seen!!.title)
+        assertTrue(scene.scene!!.mine)
+        // La carte sort de sa place dans la main adverse : 2e carte sur 2
+        assertEquals(1, scene.scene!!.handIndex)
+        assertEquals(2, scene.scene!!.handSize)
+        assertEquals(PREMIERS_MOTS_MILLIS.toLong(), scene.holdMillis)
+        assertTrue(frames.indexOf(frames.single { it.cue != null }) < frames.indexOf(scene))
+    }
+
+    @Test fun premiersMots_sceneStaysOnScreen_forTwoSeconds() {
+        assertEquals(4000, PREMIERS_MOTS_HOLD_MS)
+        val inMs = PREMIERS_MOTS_IN_MS.toFloat()
+        val outMs = inMs + PREMIERS_MOTS_HOLD_MS
+        // Dans la main au début et à la fin, révélée à pleine taille pendant toute la lecture, aller et retour symétriques
+        assertEquals(0f, premiersMotsReveal(0f), 0.001f)
+        assertEquals(1f, premiersMotsReveal(inMs), 0.001f)
+        assertEquals(1f, premiersMotsReveal(inMs + PREMIERS_MOTS_HOLD_MS / 2f), 0.001f)
+        assertEquals(1f, premiersMotsReveal(outMs), 0.001f)
+        assertEquals(0f, premiersMotsReveal(PREMIERS_MOTS_MILLIS.toFloat()), 0.001f)
+        assertEquals(premiersMotsReveal(inMs / 3f), premiersMotsReveal(PREMIERS_MOTS_MILLIS - inMs / 3f), 0.001f)
+    }
+
+    @Test fun premiersMots_revealingAMythicCard_carriesItsAbilityNameAndPower() {
+        val handB = listOf(Kit.card(12, Kit.film("Cheap", 1, 1, cost = 2)), Kit.card(13, myth("Costly", MythicAbility.TRUCAGE, cost = 5)))
+        val before = Kit.state(4, listOf(Kit.room(0)), handA = listOf(Kit.card(0, myth("CJ", MythicAbility.PREMIERS_MOTS, cost = 2))), handB = handB, energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val scene = CombatSequenceBuilder.build(b, events, config).single { it.scene?.ability == MythicAbility.PREMIERS_MOTS }.scene!!
+        // La carte la plus chère est mythique : son nom de capacité et son pouvoir sont montrés
+        assertEquals(MythicAbility.TRUCAGE.label, scene.mythic!!.abilityName)
+        assertEquals(MythicAbility.TRUCAGE.text, scene.mythic!!.abilityText)
+    }
+
+    @Test fun premiersMots_revealingANormalCard_hasNoMythicCaption() {
+        val handB = listOf(Kit.card(12, Kit.film("Cheap", 1, 1, cost = 2)), Kit.card(13, Kit.film("Costly", 1, 1, cost = 5)))
+        val before = Kit.state(4, listOf(Kit.room(0)), handA = listOf(Kit.card(0, myth("CJ", MythicAbility.PREMIERS_MOTS, cost = 2))), handB = handB, energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val scene = CombatSequenceBuilder.build(b, events, config).single { it.scene?.ability == MythicAbility.PREMIERS_MOTS }.scene!!
+        assertNull(scene.mythic)
+    }
+
+    @Test fun premiersMots_ofTheOpponent_showsOurOwnCardLeavingOurHand() {
+        val handB = listOf(Kit.card(21, myth("CJ", MythicAbility.PREMIERS_MOTS, cost = 2)))
+        val handA = listOf(Kit.card(1, Kit.film("Cheap", 1, 1, cost = 1)), Kit.card(2, Kit.film("Mine", 1, 1, cost = 5)), Kit.card(3, Kit.film("Other", 1, 1, cost = 3)))
+        val before = Kit.state(4, listOf(Kit.room(0)), handA = handA, handB = handB, energyB = 6)
+        val (b, events) = run(before, TurnPlan.EMPTY, Kit.plan(21 to 0))
+        val scene = CombatSequenceBuilder.build(b, events, config).single { it.scene?.ability == MythicAbility.PREMIERS_MOTS }.scene!!
+        // C'est notre carte (que nous connaissons) qui sort de notre main, à sa place : 2e carte sur 3
+        assertFalse(scene.mine)
+        assertEquals("Mine", scene.seen!!.title)
+        assertEquals(1, scene.handIndex)
+        assertEquals(3, scene.handSize)
+    }
+
+    @Test fun premiersMots_handRank_ignoresCardsPlacedThisTurn() {
+        val handB = listOf(Kit.card(11, Kit.film("Played", 1, 1, cost = 1)), Kit.card(12, Kit.film("Costly", 1, 1, cost = 5)))
+        val before = Kit.state(4, listOf(Kit.room(0)), handA = listOf(Kit.card(0, myth("CJ", MythicAbility.PREMIERS_MOTS, cost = 2))), handB = handB, energyA = 6, energyB = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0), Kit.plan(11 to 0))
+        val scene = CombatSequenceBuilder.build(b, events, config).single { it.scene?.ability == MythicAbility.PREMIERS_MOTS }.scene!!
+        // La carte posée par l'adversaire n'est plus dans sa main : il reste une seule carte, c'est la vue
+        assertEquals(0, scene.handIndex)
+        assertEquals(1, scene.handSize)
+    }
+
+    @Test fun handCardX_spreadsTheHandAroundTheCenter() {
+        assertEquals(0.5f, handCardX(0, 1), 0.001f)
+        assertEquals(0.5f, handCardX(1, 3), 0.001f)
+        assertTrue(handCardX(0, 3) < 0.5f && handCardX(2, 3) > 0.5f)
+        assertEquals(1f, handCardX(0, 5) + handCardX(4, 5), 0.001f)
+    }
+
+    @Test fun premiersMots_withAnEmptyOpponentHand_hasNoScene() {
+        val before = Kit.state(4, listOf(Kit.room(0)), handA = listOf(Kit.card(0, myth("CJ", MythicAbility.PREMIERS_MOTS, cost = 2))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        assertTrue(CombatSequenceBuilder.build(b, events, config).none { it.scene?.ability == MythicAbility.PREMIERS_MOTS })
     }
 
     @Test fun globalAtkBonus_showsOnTheCardsOfTheBoard() {

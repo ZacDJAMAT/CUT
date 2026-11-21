@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.ui.components.battle.CardDetailUi
 import com.saturne.cut.ui.components.battle.CardFaceUi
+import com.saturne.cut.ui.components.battle.MythicDetailUi
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomArt
 import com.saturne.cut.ui.components.battle.RoomUi
@@ -43,12 +44,16 @@ data class AbilityCueUi(
 /**
  * Animation sur mesure d'une capacité mythique, jouée sur tout l'écran pendant l'image de ses effets. [mine] : la capacité est de votre camp.
  * [room] et [roomCount] : la salle concernée et le nombre de salles, pour les animations qui se jouent sur une salle précise (Temps figé).
- * [trick] : la carte que Trucage déplace (sièges de départ et d'arrivée).
+ * [trick] : la carte que Trucage déplace (sièges de départ et d'arrivée). [seen] : la carte que Premiers mots révèle, avec son rang
+ * ([handIndex] sur [handSize] cartes) dans la main d'où elle sort : la main adverse si [mine], la nôtre sinon.
  */
 @Immutable
 data class AbilityScene(
     val ability: MythicAbility, val mine: Boolean, val room: Int = 0, val roomCount: Int = 3, val shootMs: Int = 0,
-    val trick: TrickMove? = null,
+    val trick: TrickMove? = null, val seen: CardFaceUi? = null,
+    val handIndex: Int = 0, val handSize: Int = 1,
+    /** Premiers mots : si la carte vue est mythique, son mythe et sa capacité (null sinon). */
+    val mythic: MythicDetailUi? = null,
 )
 
 /**

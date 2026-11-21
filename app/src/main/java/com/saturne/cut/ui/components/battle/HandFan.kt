@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -106,6 +107,25 @@ fun Modifier.roomDropTarget(state: BattleDropState, roomIndex: Int): Modifier =
         state.registerRoom(roomIndex, Bounds(b.left, b.top, b.right, b.bottom))
     }
 
+/** Place d'une carte de la main à l'écran : zone en coordonnées racine et inclinaison de l'éventail. */
+class HandCardSpot(val bounds: Rect, val rotationDeg: Float)
+
+/**
+ * Registre des places des cartes de la main, lu par les animations qui partent de la main (Premiers mots). Ce n'est pas un état observé :
+ * écrire dans le registre ne recompose rien, il est relu quand une animation commence.
+ */
+class HandCardSpots {
+    private val spots = HashMap<String, HandCardSpot>()
+
+    /** Ne réalloue que si la place a changé. */
+    fun report(id: String, bounds: Rect, rotationDeg: Float) {
+        val old = spots[id]
+        if (old == null || old.bounds != bounds || old.rotationDeg != rotationDeg) spots[id] = HandCardSpot(bounds, rotationDeg)
+    }
+
+    operator fun get(id: String): HandCardSpot? = spots[id]
+}
+
 @Stable
 private class FanCardState(enterFrom: Float = 1f) {
     /** Arrivée dans la main (pioche par capacité) : 0 = hors de la main, 1 = à sa place. */
@@ -155,6 +175,10 @@ fun HandFan(
     onLongPress: (CardFaceUi) -> Unit = {},
     /** Cartes qui viennent d'être piochées (capacité) : elles entrent dans la main l'une après l'autre. */
     drawn: Set<String> = emptySet(),
+    /** Où chaque carte est à l'écran, pour qu'une capacité la fasse sortir de sa place exacte. */
+    spots: HandCardSpots? = null,
+    /** Carte sortie de la main par une capacité : invisible dans l'éventail le temps que l'animation la montre. */
+    hiddenCardId: String? = null,
 ) {
     val motion = rememberMotionEnabled()
     val scope = rememberCoroutineScope()
@@ -227,13 +251,16 @@ fun HandFan(
                                 },
                             )
                         }
-                        .onGloballyPositioned { st.coords = it }
+                        .onGloballyPositioned {
+                            st.coords = it
+                            spots?.report(card.id, it.boundsInRoot(), slot.rotationDeg)
+                        }
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
                             onClick("Sélectionner la carte") { onTapS(card); true }
                             onLongClick("Voir la fiche") { onLongS(card); true }
                         }
-                        .fanLayer(slot, st),
+                        .fanLayer(slot, st, hidden = card.id == hiddenCardId),
                 ) {
                     BattleCard(
                         card, CardSize.HAND, selected = selected, dragging = st.dragging,
@@ -249,10 +276,10 @@ private fun Modifier.fanPlacement(slot: FanSlot, topPad: Float): Modifier = this
     // 12 dp de marge de chaque côté (la largeur donnée à fanLayout est celle de l'écran moins 24 dp) : la rotation ne rogne pas la première carte
     .offset { IntOffset((slot.leftDp + FAN_SIDE_MARGIN_DP).dp.roundToPx(), (topPad + slot.dropDp).dp.roundToPx()) }
 
-private fun Modifier.fanLayer(slot: FanSlot, st: FanCardState): Modifier = this
+private fun Modifier.fanLayer(slot: FanSlot, st: FanCardState, hidden: Boolean): Modifier = this
     .graphicsLayer {
         val away = 1f - st.enter.value
-        alpha = (st.enter.value * 3f).coerceIn(0f, 1f)
+        alpha = if (hidden) 0f else (st.enter.value * 3f).coerceIn(0f, 1f)
         translationX = st.drag.x + away * DRAW_FROM_X_DP.dp.toPx()
         translationY = st.drag.y + st.lift.value.dp.toPx() + away * DRAW_FROM_Y_DP.dp.toPx()
         rotationZ = slot.rotationDeg * (1f - st.straighten.value)

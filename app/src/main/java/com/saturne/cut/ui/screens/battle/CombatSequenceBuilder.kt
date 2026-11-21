@@ -5,7 +5,9 @@ import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.CardStatus
+import com.saturne.cut.ui.components.battle.MythicDetailUi
 import com.saturne.cut.ui.components.battle.donutArrivalMillis
+import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
 import com.saturne.cut.ui.components.battle.DeadlyPlan
 import com.saturne.cut.ui.components.battle.deadlyPlan
@@ -130,6 +132,7 @@ object CombatSequenceBuilder {
     /** Animation sur mesure de la capacité [trigger], si elle en a une et qu'il y a quelque chose à montrer ([hasEffects]). */
     private fun sceneOf(
         trigger: AbilityTriggered, hasHits: Boolean, hasBoosts: Boolean, deadly: DeadlyPlan?, flopRoom: Int?, roomCount: Int, trick: TrickMove?,
+        seen: SeenCard? = null,
     ): AbilityScene? {
         val hasScene = when (trigger.ability) {
             MythicAbility.SORTIE_ESTIVALE -> hasHits
@@ -137,12 +140,16 @@ object CombatSequenceBuilder {
             MythicAbility.SATIRE -> hasBoosts
             MythicAbility.JEU_MORTEL -> deadly != null
             MythicAbility.TRUCAGE -> trick != null
+            MythicAbility.PREMIERS_MOTS -> seen != null
             else -> false
         }
         if (!hasScene) return null
         return when {
             deadly != null -> AbilityScene(trigger.ability, trigger.side == Side.A, flopRoom ?: 0, roomCount, deadly.shootMs)
             trick != null -> AbilityScene(trigger.ability, trigger.side == Side.A, trigger.roomIndex, roomCount, trick = trick)
+            seen != null -> AbilityScene(
+                trigger.ability, trigger.side == Side.A, seen = seen.face, handIndex = seen.index, handSize = seen.handSize, mythic = seen.mythic,
+            )
             else -> AbilityScene(trigger.ability, trigger.side == Side.A)
         }
     }
@@ -177,6 +184,24 @@ object CombatSequenceBuilder {
         val target = slots.indexOfFirst { it?.id == flop.instanceId.toString() }.takeIf { it >= 0 } ?: return null
         val alive = slots.indices.filter { slots[it] != null && slots[it]!!.status != CardStatus.FLOP }
         return deadlyPlan(alive, target, seed = flop.instanceId, mySide = mySide)
+    }
+
+    /** Premiers mots : le visage de la carte vue, son rang et la taille de la main d'où elle sort. */
+    internal class SeenCard(val face: CardFaceUi, val index: Int, val handSize: Int, val mythic: MythicDetailUi? = null)
+
+    /**
+     * Premiers mots : la carte vue par [trigger], dans la main de l'autre camp telle qu'elle était à cet instant (cartes posées ce tour-ci retirées) ;
+     * null si la capacité n'a rien vu. Si la capacité est adverse, c'est notre propre carte (que l'on connaît) : rien de caché n'est montré.
+     */
+    private fun seenOf(trigger: AbilityTriggered, g: List<BattleEvent>, before: BattleState, resolution: List<BattleEvent>): SeenCard? {
+        if (trigger.ability != MythicAbility.PREMIERS_MOTS) return null
+        val seen = g.filterIsInstance<OpponentCardSeen>().firstOrNull { it.viewer == trigger.side } ?: return null
+        val owner = trigger.side.opponent
+        val placed = resolution.filterIsInstance<CardPlaced>().filter { it.side == owner }.mapTo(HashSet()) { it.instanceId }
+        val hand = before.player(owner).hand.filter { it.instanceId !in placed }
+        val index = hand.indexOfFirst { it.instanceId == seen.instanceId }.takeIf { it >= 0 } ?: return null
+        // Si la carte vue est mythique, son mythe et sa capacité s'affichent avec elle
+        return SeenCard(handFace(hand[index]), index, hand.size, mythicDetail(before, seen.instanceId))
     }
 
     /**
@@ -297,9 +322,10 @@ object CombatSequenceBuilder {
             val flop = g.filterIsInstance<CardFlopped>().firstOrNull()
             val deadlyPlan = if (trigger.ability == MythicAbility.JEU_MORTEL && flop != null) deadlyPlanOf(roomsUi(previous, config), flop) else null
             val trick = if (trigger.ability == MythicAbility.TRUCAGE) trickOf(g, previous, current, config) else null
+            val seenCard = seenOf(trigger, g, before, resolution)
             val scene = sceneOf(
                 trigger, hasHits = hits.isNotEmpty(), hasBoosts = boosts.isNotEmpty(), deadly = deadlyPlan, flopRoom = flop?.roomIndex,
-                roomCount = before.rooms.size, trick = trick,
+                roomCount = before.rooms.size, trick = trick, seen = seenCard,
             )
             val deadly = deadlyPlan != null
             val fx = CardFx(
@@ -326,10 +352,10 @@ object CombatSequenceBuilder {
             val announce = roomsUi(previous, config, fx = CardFx(spotlight = trigger.instanceId))
             val cue = cueOf(trigger, g, previous, if (deadly) roomsUi(current, config, hits = hits, fx = fx) else rooms)
             frames.add(CombatFrame(announce, ABILITY_CUE_MILLIS, focusRoom = trigger.roomIndex, cue = cue, hand = handFaces()))
-            if (g.any(::changesBoard)) {
+            if (g.any(::changesBoard) || seenCard != null) {
                 frames.add(
                     CombatFrame(
-                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (trick != null) (if (trick.toRoom != null) TRUCAGE_MILLIS else TRUCAGE_FIZZLE_MILLIS).toLong() else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
+                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.PREMIERS_MOTS) PREMIERS_MOTS_MILLIS.toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (trick != null) (if (trick.toRoom != null) TRUCAGE_MILLIS else TRUCAGE_FIZZLE_MILLIS).toLong() else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
                         focusRoom = trigger.roomIndex, damage = hits.values.sum(), hand = handFaces(), scene = scene,
                     ),
                 )

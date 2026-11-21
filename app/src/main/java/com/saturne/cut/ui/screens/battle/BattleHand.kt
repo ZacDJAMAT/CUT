@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattleDensity
 import com.saturne.cut.ui.components.battle.BattleDropState
+import com.saturne.cut.ui.components.battle.HandCardSpots
 import com.saturne.cut.ui.components.battle.HandFan
 import com.saturne.cut.ui.components.battle.handAreaHeight
 
@@ -25,7 +26,10 @@ import com.saturne.cut.ui.components.battle.handAreaHeight
  * ([showEndMessage]), le titre de la partie avec le bouton pour le revoir.
  */
 @Composable
-internal fun HandArea(state: BattleTestUiState, dropState: BattleDropState, density: BattleDensity, actions: BattleActions, showEndMessage: Boolean) {
+internal fun HandArea(
+    state: BattleTestUiState, dropState: BattleDropState, density: BattleDensity, actions: BattleActions, showEndMessage: Boolean,
+    spots: HandCardSpots? = null, hiddenCardId: String? = null,
+) {
     val areaHeight = handAreaHeight(density)
     when {
         showEndMessage -> Column(
@@ -49,6 +53,8 @@ internal fun HandArea(state: BattleTestUiState, dropState: BattleDropState, dens
             onDrop = { card, room -> actions.onDropCard(card.id, room) },
             onLongPress = { actions.onShowDetail(it.id) },
             drawn = state.drawnIds,
+            spots = spots,
+            hiddenCardId = hiddenCardId,
         )
     }
 }

@@ -529,7 +529,7 @@ private fun cardDetailVisible(state: BattleState, config: BattleConfig, plan: Tu
     )
 
 /** Mythe et capacité d'une carte mythique (sur le plateau, en main ou en attente de pose) ; nul pour les autres. */
-private fun mythicDetail(state: BattleState, instanceId: Int): MythicDetailUi? {
+internal fun mythicDetail(state: BattleState, instanceId: Int): MythicDetailUi? {
     val card = state.rooms.flatMap { it.seatsA + it.seatsB }.map { it.card }.firstOrNull { it.instanceId == instanceId }
         ?: (state.playerA.hand + state.playerB.hand).firstOrNull { it.instanceId == instanceId }
     val def = card?.def as? FilmDef ?: return null

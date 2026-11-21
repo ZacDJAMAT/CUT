@@ -69,6 +69,8 @@ import com.saturne.cut.ui.components.battle.IgniteBlastOverlay
 import com.saturne.cut.ui.components.battle.IgniteBlastState
 import com.saturne.cut.ui.components.battle.LocalIgniteBlast
 import com.saturne.cut.ui.components.battle.PandoraWaveOverlay
+import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_LIFT_MS
+import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.PremiersMotsOverlay
 import com.saturne.cut.ui.components.battle.DeadlyGameOverlay
 import com.saturne.cut.ui.components.battle.HandCardSpot
@@ -226,7 +228,10 @@ fun BattleContent(
     // Premiers mots adverse : notre carte quitte vraiment notre main, elle est cachée dans l'éventail le temps que l'animation la montre
     val handSpots = remember { HandCardSpots() }
     val motionOn = rememberMotionEnabled()
-    val lentCardId = combat?.scene?.takeIf { motionOn && it.ability == MythicAbility.PREMIERS_MOTS && !it.mine }?.seen?.id
+    // La vraie carte revient dans la main un instant avant la fin, pendant que celle de l'animation se pose et s'efface (fondu enchaîné)
+    var lentCardLanded by remember(combat?.index) { mutableStateOf(false) }
+    val previewLanded = scenePreviewProgress?.let { it * PREMIERS_MOTS_MILLIS >= PREMIERS_MOTS_MILLIS - PREMIERS_MOTS_LIFT_MS } == true
+    val lentCardId = combat?.scene?.takeIf { motionOn && !lentCardLanded && !previewLanded && it.ability == MythicAbility.PREMIERS_MOTS && !it.mine }?.seen?.id
     CompositionLocalProvider(LocalIgniteBlast provides blastState, LocalStelaReport provides if (measuring) reportStela else null) {
     Box(modifier.fillMaxSize().background(BattleColors.Ink).desaturate { noir }.onGloballyPositioned { containerTop = it.positionInRoot().y }) {
         // Fond animé (lueurs rose et bleue, fumée) : derrière le plateau, visible autour et à travers ses bords transparents
@@ -338,6 +343,7 @@ fun BattleContent(
                 MythicAbility.PREMIERS_MOTS -> PremiersMotsOverlay(
                     seen = scene.seen, key = combat.index, modifier = Modifier.fillMaxSize(), fromTop = scene.mine,
                     handIndex = scene.handIndex, handSize = scene.handSize, frozenProgress = scenePreviewProgress, mythic = scene.mythic,
+                    onLanding = { lentCardLanded = true },
                     // Notre carte : sa place réelle dans la main, dans le repère de l'écran (la main n'est pas mesurée pour la capacité adverse)
                     from = scene.seen?.takeIf { !scene.mine }?.let { seen -> handSpots[seen.id] }
                         ?.let { HandCardSpot(it.bounds.translate(0f, -containerTop), it.rotationDeg) },

@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.components.battle
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -35,6 +37,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -47,6 +50,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -107,23 +112,44 @@ fun Modifier.roomDropTarget(state: BattleDropState, roomIndex: Int): Modifier =
         state.registerRoom(roomIndex, Bounds(b.left, b.top, b.right, b.bottom))
     }
 
-/** Place d'une carte de la main à l'écran : zone en coordonnées racine et inclinaison de l'éventail. */
-class HandCardSpot(val bounds: Rect, val rotationDeg: Float)
+/**
+ * Place d'une carte de la main à l'écran : [bounds], son cadre au repos avant inclinaison (coordonnées racine), et [rotationDeg], l'inclinaison de
+ * l'éventail. L'éventail incline la carte autour du milieu de son bord bas : [center] est donc le centre visuel de la carte inclinée, celui d'où
+ * une animation doit la faire partir pour ne pas la décaler.
+ */
+class HandCardSpot(val bounds: Rect, val rotationDeg: Float) {
+    val center: Offset = run {
+        val angle = Math.toRadians(rotationDeg.toDouble())
+        val halfH = bounds.height / 2f
+        Offset(bounds.center.x + halfH * sin(angle).toFloat(), bounds.center.y + halfH - halfH * cos(angle).toFloat())
+    }
+}
 
 /**
  * Registre des places des cartes de la main, lu par les animations qui partent de la main (Premiers mots). Ce n'est pas un état observé :
- * écrire dans le registre ne recompose rien, il est relu quand une animation commence.
+ * écrire dans le registre ne recompose rien, il est relu quand une animation commence. Les places viennent de la géométrie de l'éventail (décalage
+ * de chaque carte dans sa zone) et de l'origine de la zone à l'écran, jamais d'une mesure de la carte inclinée.
  */
 class HandCardSpots {
-    private val spots = HashMap<String, HandCardSpot>()
+    private class Local(val left: Float, val top: Float, val width: Float, val height: Float, val rotationDeg: Float)
+
+    private val locals = HashMap<String, Local>()
+    private var originX = 0f
+    private var originY = 0f
+
+    fun reportOrigin(x: Float, y: Float) { originX = x; originY = y }
 
     /** Ne réalloue que si la place a changé. */
-    fun report(id: String, bounds: Rect, rotationDeg: Float) {
-        val old = spots[id]
-        if (old == null || old.bounds != bounds || old.rotationDeg != rotationDeg) spots[id] = HandCardSpot(bounds, rotationDeg)
+    fun report(id: String, left: Float, top: Float, width: Float, height: Float, rotationDeg: Float) {
+        val old = locals[id]
+        if (old == null || old.left != left || old.top != top || old.width != width || old.height != height || old.rotationDeg != rotationDeg) {
+            locals[id] = Local(left, top, width, height, rotationDeg)
+        }
     }
 
-    operator fun get(id: String): HandCardSpot? = spots[id]
+    operator fun get(id: String): HandCardSpot? = locals[id]?.let {
+        HandCardSpot(Rect(originX + it.left, originY + it.top, originX + it.left + it.width, originY + it.top + it.height), it.rotationDeg)
+    }
 }
 
 @Stable
@@ -192,7 +218,10 @@ fun HandFan(
     val onLongS by rememberUpdatedState(onLongPress)
     val canDropS by rememberUpdatedState(canDropOn)
 
-    BoxWithConstraints(modifier.fillMaxWidth().height(handAreaHeight(density))) {
+    val pixels = LocalDensity.current
+    BoxWithConstraints(
+        modifier.fillMaxWidth().height(handAreaHeight(density)).onGloballyPositioned { spots?.reportOrigin(it.positionInRoot().x, it.positionInRoot().y) },
+    ) {
         val fan = remember(cards.size, maxWidth, density) {
             val baseW = CardSize.HAND.widthDp * scale
             fanLayout(cards.size, maxWidth.value - 24f, baseW, arcDp = if (compact) 1.2f else 2.5f, minCardWidthDp = baseW * 0.9f)
@@ -204,6 +233,13 @@ fun HandFan(
             key(card.id) {
                 val arriving = motion && card.id in drawn
                 val st = remember { FanCardState(if (arriving) 0f else 1f) }
+                // Carte sortie de la main par une capacité : elle s'efface (et revient) en fondu, pendant que l'animation prend le relais (ou le rend)
+                val hidden = card.id == hiddenCardId
+                val presence = remember { Animatable(1f) }
+                LaunchedEffect(hidden) {
+                    val target = if (hidden) 0f else 1f
+                    if (motion) presence.animateTo(target, tween(PREMIERS_MOTS_LIFT_MS, easing = LinearEasing)) else presence.snapTo(target)
+                }
                 val rank = if (arriving) cards.filter { it.id in drawn }.indexOfFirst { it.id == card.id } else 0
                 LaunchedEffect(arriving) {
                     if (arriving) {
@@ -212,6 +248,15 @@ fun HandFan(
                     } else if (st.enter.value < 1f) st.enter.snapTo(1f) // l'image de pioche est passée : la carte est à sa place
                 }
                 val slot = fan.slots[i]
+                // Place de la carte au repos, déduite du même décalage que [fanPlacement] : une animation peut la faire sortir de là
+                if (spots != null) SideEffect {
+                    with(pixels) {
+                        spots.report(
+                            card.id, (slot.leftDp + FAN_SIDE_MARGIN_DP).dp.roundToPx().toFloat(), (topPad + slot.dropDp).dp.roundToPx().toFloat(),
+                            cardW.dp.toPx(), cardH.dp.toPx(), slot.rotationDeg,
+                        )
+                    }
+                }
                 val selected = card.id == selectedCardId
                 // Coût supérieur à l'énergie : carte grisée et non glissable (le toucher reste possible)
                 val tooExpensive = card.costsMoreThan(energyAvailable)
@@ -251,16 +296,13 @@ fun HandFan(
                                 },
                             )
                         }
-                        .onGloballyPositioned {
-                            st.coords = it
-                            spots?.report(card.id, it.boundsInRoot(), slot.rotationDeg)
-                        }
+                        .onGloballyPositioned { st.coords = it }
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
                             onClick("Sélectionner la carte") { onTapS(card); true }
                             onLongClick("Voir la fiche") { onLongS(card); true }
                         }
-                        .fanLayer(slot, st, hidden = card.id == hiddenCardId),
+                        .fanLayer(slot, st, presence),
                 ) {
                     BattleCard(
                         card, CardSize.HAND, selected = selected, dragging = st.dragging,
@@ -276,10 +318,10 @@ private fun Modifier.fanPlacement(slot: FanSlot, topPad: Float): Modifier = this
     // 12 dp de marge de chaque côté (la largeur donnée à fanLayout est celle de l'écran moins 24 dp) : la rotation ne rogne pas la première carte
     .offset { IntOffset((slot.leftDp + FAN_SIDE_MARGIN_DP).dp.roundToPx(), (topPad + slot.dropDp).dp.roundToPx()) }
 
-private fun Modifier.fanLayer(slot: FanSlot, st: FanCardState, hidden: Boolean): Modifier = this
+private fun Modifier.fanLayer(slot: FanSlot, st: FanCardState, presence: Animatable<Float, *>): Modifier = this
     .graphicsLayer {
         val away = 1f - st.enter.value
-        alpha = if (hidden) 0f else (st.enter.value * 3f).coerceIn(0f, 1f)
+        alpha = presence.value * (st.enter.value * 3f).coerceIn(0f, 1f)
         translationX = st.drag.x + away * DRAW_FROM_X_DP.dp.toPx()
         translationY = st.drag.y + st.lift.value.dp.toPx() + away * DRAW_FROM_Y_DP.dp.toPx()
         rotationZ = slot.rotationDeg * (1f - st.straighten.value)

@@ -14,6 +14,7 @@ import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_IN_MS
 import com.saturne.cut.ui.components.battle.handCardX
 import com.saturne.cut.ui.components.battle.premiersMotsReveal
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
+import com.saturne.cut.ui.components.battle.premiersMotsBreath
 import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
 import com.saturne.cut.ui.components.battle.TRUCAGE_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.TRUCAGE_MILLIS
@@ -447,6 +448,34 @@ class MythicUiTest {
         val (b, events) = run(before, Kit.plan(0 to 0))
         val scene = CombatSequenceBuilder.build(b, events, config).single { it.scene?.ability == MythicAbility.PREMIERS_MOTS }.scene!!
         assertNull(scene.mythic)
+    }
+
+    @Test fun premiersMots_breath_isExactlyOneWhenTravellingAndMovesWhileHolding() {
+        val inMs = PREMIERS_MOTS_IN_MS.toFloat()
+        // Aucun saut : 1 dans la main, pendant le trajet, à l'arrivée et au départ du maintien
+        assertEquals(1f, premiersMotsBreath(0f), 0f)
+        assertEquals(1f, premiersMotsBreath(inMs), 0.0001f)
+        assertEquals(1f, premiersMotsBreath(inMs + PREMIERS_MOTS_HOLD_MS), 0.0001f)
+        assertEquals(1f, premiersMotsBreath(PREMIERS_MOTS_MILLIS.toFloat()), 0f)
+        // Pendant le maintien, la carte respire : légèrement plus grande, puis légèrement plus petite
+        assertTrue(premiersMotsBreath(inMs + PREMIERS_MOTS_HOLD_MS / 4f) > 1f)
+        assertTrue(premiersMotsBreath(inMs + PREMIERS_MOTS_HOLD_MS * 3f / 4f) < 1f)
+        assertTrue(premiersMotsBreath(inMs + PREMIERS_MOTS_HOLD_MS / 4f) < 1.05f)
+    }
+
+    @Test fun handCardSpot_centerFollowsTheBottomPivotOfTheFan() {
+        val bounds = androidx.compose.ui.geometry.Rect(100f, 200f, 188f, 326f)
+        // Sans inclinaison : le centre est celui du cadre
+        assertEquals(bounds.center.x, com.saturne.cut.ui.components.battle.HandCardSpot(bounds, 0f).center.x, 0.001f)
+        assertEquals(bounds.center.y, com.saturne.cut.ui.components.battle.HandCardSpot(bounds, 0f).center.y, 0.001f)
+        // Inclinée vers la droite autour du bord bas : le centre passe à droite et descend un peu
+        val tilted = com.saturne.cut.ui.components.battle.HandCardSpot(bounds, 10f).center
+        assertTrue(tilted.x > bounds.center.x)
+        assertTrue(tilted.y > bounds.center.y)
+        // Le bas de la carte (le pivot) ne bouge pas : distance du centre au pivot = demi-hauteur
+        val pivotX = bounds.center.x
+        val pivotY = bounds.bottom
+        assertEquals(bounds.height / 2f, kotlin.math.hypot(tilted.x - pivotX, tilted.y - pivotY), 0.01f)
     }
 
     @Test fun premiersMots_ofTheOpponent_showsOurOwnCardLeavingOurHand() {

@@ -462,6 +462,8 @@ fun BattleCard(
         if (aura && motion) MythicEmbers(auraSeed, emberCount(size), auraTime, Modifier.matchParentSize())
         // Embrasement de la révélation : flash, ondes de choc et braises, dessinés bien au-delà de la carte
         if (igniting) Box(Modifier.matchParentSize().drawBehind { if (igniteT.value < 1f) drawIgnite(igniteT.value, m.corner, full = !shaderBlast) })
+        // Sans pellicule : le champ de force de la carte, dessiné un peu au-delà de ses bords
+        if (card.shielded) ForceField(motion, m.corner, card.shieldDelayMillis, Modifier.matchParentSize())
         // Anneau rouge qui s'élargit autour d'un jeton qui surgit ou d'une carte qui arrive (dessiné hors du clip de la carte)
         if (arriving && motion) Box(
             Modifier.matchParentSize().drawBehind {

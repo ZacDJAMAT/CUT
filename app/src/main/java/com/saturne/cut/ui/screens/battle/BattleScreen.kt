@@ -82,6 +82,7 @@ import com.saturne.cut.ui.components.battle.desaturate
 import com.saturne.cut.ui.components.battle.SummerHeatOverlay
 import com.saturne.cut.ui.components.battle.TimeFreezeOverlay
 import com.saturne.cut.ui.components.battle.CliffhangerOverlay
+import com.saturne.cut.ui.components.battle.SansPelliculeOverlay
 import com.saturne.cut.ui.components.battle.InfiltrationOverlay
 import com.saturne.cut.ui.components.battle.ProduitsDerivesOverlay
 import com.saturne.cut.ui.components.battle.RaccordInvisibleOverlay
@@ -228,7 +229,7 @@ fun BattleContent(
     // Jeu mortel : chaque salle annonce sa stèle, un symbole du générique y tombe (rien n'est mesuré le reste du temps)
     val stelas = remember { mutableStateMapOf<Int, Rect>() }
     val reportStela = remember { { room: Int, bounds: Rect -> if (stelas[room] != bounds) stelas[room] = bounds } }
-    val measuring = combat?.scene?.ability.let { it == MythicAbility.JEU_MORTEL || it == MythicAbility.SATIRE || it == MythicAbility.TRUCAGE || it == MythicAbility.RACCORD_INVISIBLE || it == MythicAbility.PRODUITS_DERIVES || it == MythicAbility.INFILTRATION || it == MythicAbility.CLIFFHANGER }
+    val measuring = combat?.scene?.ability.let { it == MythicAbility.JEU_MORTEL || it == MythicAbility.SATIRE || it == MythicAbility.TRUCAGE || it == MythicAbility.RACCORD_INVISIBLE || it == MythicAbility.PRODUITS_DERIVES || it == MythicAbility.INFILTRATION || it == MythicAbility.CLIFFHANGER || it == MythicAbility.SANS_PELLICULE }
     // Premiers mots adverse : notre carte quitte vraiment notre main, elle est cachée dans l'éventail le temps que l'animation la montre
     val handSpots = remember { HandCardSpots() }
     val motionOn = rememberMotionEnabled()
@@ -360,6 +361,10 @@ fun BattleContent(
                 )
                 MythicAbility.CLIFFHANGER -> CliffhangerOverlay(
                     resume = scene.resume, key = combat.index, modifier = Modifier.fillMaxSize(), frozenProgress = scenePreviewProgress,
+                    measures = stelas, top = containerTop, roomCount = scene.roomCount, room = scene.room, seat = scene.originSeat, inTop = !scene.mine,
+                )
+                MythicAbility.SANS_PELLICULE -> SansPelliculeOverlay(
+                    key = combat.index, modifier = Modifier.fillMaxSize(), frozenProgress = scenePreviewProgress,
                     measures = stelas, top = containerTop, roomCount = scene.roomCount, room = scene.room, seat = scene.originSeat, inTop = !scene.mine,
                 )
                 MythicAbility.PREMIERS_MOTS -> PremiersMotsOverlay(

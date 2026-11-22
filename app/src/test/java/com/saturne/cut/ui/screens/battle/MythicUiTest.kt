@@ -26,6 +26,8 @@ import com.saturne.cut.ui.components.battle.PRODUITS_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.PRODUITS_MILLIS
 import com.saturne.cut.ui.components.battle.RACCORD_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.RACCORD_MILLIS
+import com.saturne.cut.ui.components.battle.SANS_PELLICULE_MILLIS
+import com.saturne.cut.ui.components.battle.SANS_PELLICULE_SHIELD_MS
 import com.saturne.cut.ui.components.battle.TRUCAGE_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.TRUCAGE_MILLIS
 import org.junit.Assert.*
@@ -151,6 +153,66 @@ class MythicUiTest {
         assertEquals(7, card.atkBefore)
         assertEquals(14, card.boostAtk)
         assertEquals(CLIFFHANGER_BOOST_MS, card.statsDelayMillis)
+    }
+
+    @Test fun sansPellicule_arrival_showsItsScene_andTheShieldDeploysDuringIt() {
+        val before = Kit.state(
+            4, listOf(Kit.room(0, effect = RoomEffect.IMAX)),
+            handA = listOf(Kit.card(0, myth("SW", MythicAbility.SANS_PELLICULE, atk = 19, pv = 16))), energyA = 6,
+        )
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val scene = frames.single { it.scene?.ability == MythicAbility.SANS_PELLICULE }
+        val s = scene.scene!!
+        assertTrue(s.mine)
+        assertEquals(0, s.room)
+        assertEquals(0, s.originSeat)
+        assertEquals(SANS_PELLICULE_MILLIS.toLong(), scene.holdMillis)
+        // La carte garde sa place, avec son champ de force qui se déploie à l'instant voulu
+        val card = scene.rooms[0].mySlots[0]!!
+        assertEquals("SW", card.title)
+        assertTrue(card.shielded)
+        assertEquals(SANS_PELLICULE_SHIELD_MS, card.shieldDelayMillis)
+        // Avant la scène, pas de champ de force ; après, il est en place (sans délai) jusqu'à la fin du tour
+        val at = frames.indexOf(scene)
+        assertTrue(at > 0)
+        assertTrue(frames.take(at).all { f -> f.rooms.flatMap { it.mySlots + it.theirSlots }.filterNotNull().none { it.shielded } })
+        val after = frames.drop(at + 1).flatMap { f -> f.rooms.flatMap { it.mySlots } }.filterNotNull().filter { it.title == "SW" }
+        assertTrue(after.isNotEmpty())
+        assertTrue(after.all { it.shielded && it.shieldDelayMillis == 0 })
+    }
+
+    @Test fun sansPellicule_playsInAnyRoom_evenWithoutEffect() {
+        val before = Kit.state(4, listOf(Kit.room(0)), handA = listOf(Kit.card(0, myth("SW", MythicAbility.SANS_PELLICULE))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        assertTrue(CombatSequenceBuilder.build(b, events, config).any { it.scene?.ability == MythicAbility.SANS_PELLICULE })
+    }
+
+    @Test fun sansPellicule_adverseCard_isInTheOtherCamp() {
+        val before = Kit.state(4, listOf(Kit.room(0, effect = RoomEffect.ART_HOUSE)), handB = listOf(Kit.card(0, myth("SW", MythicAbility.SANS_PELLICULE))), energyB = 6)
+        val (b, events) = run(before, TurnPlan.EMPTY, Kit.plan(0 to 0))
+        val scene = CombatSequenceBuilder.build(b, events, config).single { it.scene?.ability == MythicAbility.SANS_PELLICULE }
+        assertFalse(scene.scene!!.mine)
+        assertTrue(scene.rooms[0].theirSlots[0]!!.shielded)
+    }
+
+    @Test fun sansPellicule_theTurnAfter_hasNoAnimation_butTheShieldStays() {
+        val sw = myth("SW", MythicAbility.SANS_PELLICULE)
+        val before = Kit.state(4, listOf(Kit.room(0, a = listOf(seatAt(0, sw, placedTurn = 3)), effect = RoomEffect.IMAX)))
+        val (b, events) = run(before, Kit.plan())
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        assertTrue(frames.none { it.scene?.ability == MythicAbility.SANS_PELLICULE })
+        val cards = frames.flatMap { f -> f.rooms.flatMap { it.mySlots } }.filterNotNull()
+        assertTrue(cards.isNotEmpty())
+        assertTrue(cards.all { it.shielded && it.shieldDelayMillis == 0 })
+    }
+
+    @Test fun sansPellicule_aFloppedCard_loosesItsShield() {
+        val sw = myth("SW", MythicAbility.SANS_PELLICULE)
+        val before = Kit.state(4, listOf(Kit.room(0, a = listOf(SeatedCard(CardInstance(1, sw), 0, true, 3)))))
+        val (b, events) = run(before, Kit.plan())
+        val cards = CombatSequenceBuilder.build(b, events, config).flatMap { f -> f.rooms.flatMap { it.mySlots } }.filterNotNull()
+        assertTrue(cards.none { it.shielded })
     }
 
     @Test fun cliffhanger_theTurnAfter_hasNoAnimation() {

@@ -312,6 +312,7 @@ private fun sideView(
                 CardFaceUi(
                     id = s.card.instanceId.toString(), title = displayName(def), posterPath = CardVisuals.find(def.id)?.imagePath,
                     figurine = def === TokenDefs.FIGURINE, navet = def === TokenDefs.NAVET,
+                    shielded = def.ability == MythicAbility.SANS_PELLICULE && !s.flopped,
                     cost = def.cost, kind = def.kind, rarity = def.rarity,
                     atk = atk[i], pv = remaining, pvMax = if (s.flopped) def.pv else pv[i], status = status,
                     hitAmount = hits[s.card.instanceId] ?: 0,

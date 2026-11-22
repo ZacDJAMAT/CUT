@@ -58,13 +58,16 @@ const val PRODUITS_FIZZLE_MILLIS = 2400
 /** Instant (ms depuis le début de la scène) où le premier blister touche son siège : le léger choc de l'écran et la vibration partent là. */
 const val PRODUITS_LAND_MS = 1770
 
+/** Instant du flash blanc de l'hyperespace ([drawHyperspace]) : le saut, après lequel la scène (blisters, bouclier) commence. */
+internal const val HYPERSPACE_JUMP_MS = 1090
+
 /** Une Figurine créée : son [seat] (siège dans la salle de la carte) et son visage, une fois posée. */
 @Immutable
 data class FigurineSpawn(val seat: Int, val face: CardFaceUi)
 
 /** Hyperespace : les étoiles s'étirent et accélèrent ([HYPER_LEN_MS]), puis un flash blanc (le saut) autour de [JUMP_MS] fait place aux blisters. */
 private const val HYPER_LEN_MS = 1150f
-private const val JUMP_MS = 1090f
+private const val JUMP_MS = HYPERSPACE_JUMP_MS.toFloat()
 private const val LAUNCH_AT_MS = 1150f
 private const val FLY_LEN_MS = 620f
 private const val BOUNCE_LEN_MS = 260f
@@ -213,8 +216,11 @@ internal fun ProduitsDerivesOverlay(
     }
 }
 
-/** Derrière les cartes : la vignette, l'éclair puis les étoiles de l'hyperespace autour de la carte source, et (repli) le halo rouge de la carte. */
-private fun DrawScope.drawStage(t: Float, total: Float, src: Rect, fizzle: Boolean, dp1: Float) {
+/**
+ * Derrière les cartes : la vignette, la carte [src] qui s'illumine et les étoiles de l'hyperespace qui partent de son contour, puis le flash blanc du saut
+ * ([HYPERSPACE_JUMP_MS]). Partagé par Produits dérivés et Sans pellicule ; [total] : durée de la scène, la vignette s'efface à la fin.
+ */
+internal fun DrawScope.drawHyperspace(t: Float, total: Float, src: Rect, dp1: Float) {
     val dim = trickSmooth(trickSeg(t, 0f, 220f)) * (1f - trickSmooth(trickSeg(t, total - 300f, 300f)))
     val w = size.width
     val h = size.height
@@ -273,6 +279,11 @@ private fun DrawScope.drawStage(t: Float, total: Float, src: Rect, fizzle: Boole
     // Le saut : un flash blanc recouvre l'écran, les blisters en sortent
     val jump = trickSmooth(trickSeg(t, JUMP_MS - 140f, 140f)) * (1f - trickSmooth(trickSeg(t, JUMP_MS, 260f)))
     if (jump > 0f) drawRect(HyperWhite.copy(alpha = 0.92f * jump))
+}
+
+/** Derrière les cartes : l'hyperespace et, en repli (salle pleine), le halo rouge de la carte. */
+private fun DrawScope.drawStage(t: Float, total: Float, src: Rect, fizzle: Boolean, dp1: Float) {
+    drawHyperspace(t, total, src, dp1)
     if (fizzle) {
         // La carte rougit quand le blister se heurte à une salle pleine
         val red = trickSmooth(trickSeg(t, FIZZLE_RED_AT_MS, 150f)) * (1f - trickSmooth(trickSeg(t, FIZZLE_MELT_AT_MS - 100f, 200f)))

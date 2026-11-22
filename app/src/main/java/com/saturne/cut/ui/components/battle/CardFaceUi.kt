@@ -79,6 +79,10 @@ data class CardFaceUi(
     val figurine: Boolean = false,
     /** Jeton Navet (Infiltration) : pas d'affiche, la carte montre le logo des Razzie Awards sur fond or ([NavetPoster]). */
     val navet: Boolean = false,
+    /** Sans pellicule : la carte est immunisée aux effets de salle, un champ de force l'entoure tant qu'elle est en jeu. */
+    val shielded: Boolean = false,
+    /** Rejeu du tour uniquement : instant (ms depuis le début de la scène) où le champ de force se déploie ; 0 = déjà en place. */
+    val shieldDelayMillis: Int = 0,
 ) {
     val damage: Int get() = (pvMax - pv).coerceAtLeast(0)
     val isPerson: Boolean get() = kind.isPerson

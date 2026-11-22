@@ -26,6 +26,8 @@ import com.saturne.cut.ui.components.battle.PRODUITS_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.PRODUITS_MILLIS
 import com.saturne.cut.ui.components.battle.RACCORD_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.RACCORD_MILLIS
+import com.saturne.cut.ui.components.battle.SANS_PELLICULE_MILLIS
+import com.saturne.cut.ui.components.battle.SANS_PELLICULE_SHIELD_MS
 import com.saturne.cut.ui.components.battle.TRUCAGE_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.TRUCAGE_MILLIS
 import com.saturne.cut.ui.components.battle.TrickMove
@@ -427,6 +429,11 @@ object CombatSequenceBuilder {
         }
         val chainsFrom = frames.size
         frames += cliffhangerFrames(before, current, config, ::handFaces)
+        // Sans pellicule : le champ de force ne se voit qu'à partir de la scène qui le déploie, jamais dans les images d'avant
+        val shieldFrom = frames.size
+        val shielded = ArrayList<String>()
+        frames += sansPelliculeFrames(before, current, config, ::handFaces, shielded)
+        if (shielded.isNotEmpty()) for (i in 0 until shieldFrom) frames[i] = frames[i].copy(rooms = withoutShield(frames[i].rooms, shielded))
         fun finish(): List<CombatFrame> =
             if (closedRooms.isEmpty()) frames else frames.mapIndexed { i, f -> if (i >= chainsFrom) f.copy(rooms = withChains(f.rooms, closedRooms)) else f }
         if (noCombat) return finish()
@@ -495,6 +502,43 @@ object CombatSequenceBuilder {
             }
         }
         return frames
+    }
+
+    /**
+     * Sans pellicule : une image par carte arrivée ce tour-ci, quel que soit l'effet de sa salle (le champ de force est là pour le reste de la partie). Capacité
+     * passive : aucun événement, la scène se lit sur le plateau. [current] : le plateau après les capacités ; la carte garde sa place pendant toute la scène, son
+     * champ de force se déploie à [SANS_PELLICULE_SHIELD_MS]. Les identifiants des cartes concernées sont ajoutés à [arrivals].
+     */
+    private fun sansPelliculeFrames(
+        before: BattleState, current: BattleState, config: BattleConfig, handFaces: () -> List<CardFaceUi>?, arrivals: MutableList<String>,
+    ): List<CombatFrame> {
+        val frames = ArrayList<CombatFrame>()
+        for (room in current.rooms) for (side in Side.entries) for ((i, seat) in room.seats(side).withIndex()) {
+            if (seat.flopped || seat.placedTurn != before.turn || (seat.card.def as? FilmDef)?.ability != MythicAbility.SANS_PELLICULE) continue
+            val id = seat.card.instanceId.toString()
+            arrivals += id
+            val rooms = roomsUi(current, config).map { r ->
+                r.copy(
+                    mySlots = r.mySlots.map { c -> if (c?.id == id) c.copy(shieldDelayMillis = SANS_PELLICULE_SHIELD_MS) else c },
+                    theirSlots = r.theirSlots.map { c -> if (c?.id == id) c.copy(shieldDelayMillis = SANS_PELLICULE_SHIELD_MS) else c },
+                )
+            }
+            frames.add(
+                CombatFrame(
+                    rooms, SANS_PELLICULE_MILLIS.toLong(), focusRoom = room.index, hand = handFaces(),
+                    scene = AbilityScene(MythicAbility.SANS_PELLICULE, side == Side.A, room.index, before.rooms.size, originSeat = i),
+                ),
+            )
+        }
+        return frames
+    }
+
+    /** Les cartes [ids] sans leur champ de force : le plateau d'avant la scène qui le déploie. */
+    private fun withoutShield(rooms: List<RoomUi>, ids: List<String>): List<RoomUi> = rooms.map { r ->
+        r.copy(
+            mySlots = r.mySlots.map { c -> if (c != null && c.shielded && c.id in ids) c.copy(shielded = false) else c },
+            theirSlots = r.theirSlots.map { c -> if (c != null && c.shielded && c.id in ids) c.copy(shielded = false) else c },
+        )
     }
 
     /** ATK de la carte du siège [index] dans [room] au tour [turn], avec ([swing]) ou sans le 0 d'arrivée et le triple du Cliffhanger. */

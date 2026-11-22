@@ -10,7 +10,7 @@ enum class StatChoice { ATK, PV }
 
 /**
  * Poses d'un joueur pour un tour. L'ordre des poses fixe l'ordre des sièges.
- * [choices] : choix par instanceId de carte posée (Bandersnatch) ; sans choix, ATK.
+ * [choices] : choix par instanceId de carte posée (Bandersnatch) ; sans choix, PV.
  */
 data class TurnPlan(val placements: List<PlaceCard>, val choices: Map<Int, StatChoice> = emptyMap()) {
     companion object {

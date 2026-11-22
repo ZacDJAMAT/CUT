@@ -129,13 +129,13 @@ class BattleTestViewModel(
         if (MoveValidator.validate(engineState, Side.A, TurnPlan(candidate), config) != null) return
         pending = candidate
         selectedId = null
-        // Une carte à choix (Bandersnatch) ouvre son dialogue tout de suite
+        // Une carte à choix (Bandersnatch) ouvre son panneau de choix tout de suite
         val placed = engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def as? FilmDef
         if (placed?.ability == MythicAbility.CHOISIS_TON_HISTOIRE) choiceFor = id
         publish()
     }
 
-    /** Réponse au dialogue « Choisis ton histoire » ; sans réponse (dialogue refermé), l'ATK est choisie. */
+    /** Réponse au dialogue « Choisis ton histoire » ; sans réponse (temps écoulé), les PV sont choisis. */
     fun onChooseStat(choice: StatChoice) {
         val id = choiceFor ?: return
         choices = choices + (id to choice)

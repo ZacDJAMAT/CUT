@@ -11,6 +11,8 @@ import com.saturne.cut.ui.components.battle.MythicDetailUi
 import com.saturne.cut.ui.components.battle.donutArrivalMillis
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
+import com.saturne.cut.ui.components.battle.BANDERSNATCH_LAND_MS
+import com.saturne.cut.ui.components.battle.BANDERSNATCH_MILLIS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_BOOST_MS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_DROP_MS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_MILLIS
@@ -65,6 +67,14 @@ object CombatSequenceBuilder {
     const val ROOM_INTRO_MILLIS = 1200L
     const val ATTACK_MILLIS = 2000L
     const val FLOP_MILLIS = 1200L
+
+    /** Le bonus que Choisis ton histoire a donné, lu sur le gain constaté : de l'ATK, sinon des PV (le choix par défaut) ; null s'il n'y a rien à montrer. */
+    internal fun bandersnatchChoice(boost: CardBoost?): StatChoice? = when {
+        boost == null -> null
+        boost.atk > 0 -> StatChoice.ATK
+        boost.pv > 0 -> StatChoice.PV
+        else -> null
+    }
 
     /** Applique poses, effets de capacités, dégâts et flops de [events] (jusqu'au prochain [TurnStarted]) sur [state]. */
     fun apply(state: BattleState, events: List<BattleEvent>, hands: BattleState = state): BattleState {
@@ -146,7 +156,7 @@ object CombatSequenceBuilder {
     /** Animation sur mesure de la capacité [trigger], si elle en a une et qu'il y a quelque chose à montrer ([hasEffects]). */
     private fun sceneOf(
         trigger: AbilityTriggered, hasHits: Boolean, hasBoosts: Boolean, deadly: DeadlyPlan?, flopRoom: Int?, roomCount: Int, trick: TrickMove?,
-        seen: SeenCard? = null, originSeat: Int = 0, spawns: List<FigurineSpawn>? = null,
+        seen: SeenCard? = null, originSeat: Int = 0, spawns: List<FigurineSpawn>? = null, choice: StatChoice? = null,
     ): AbilityScene? {
         val hasScene = when (trigger.ability) {
             MythicAbility.SORTIE_ESTIVALE -> hasHits
@@ -156,6 +166,7 @@ object CombatSequenceBuilder {
             MythicAbility.TRUCAGE, MythicAbility.RACCORD_INVISIBLE -> trick != null
             MythicAbility.PREMIERS_MOTS -> seen != null
             MythicAbility.PRODUITS_DERIVES, MythicAbility.INFILTRATION -> spawns != null
+            MythicAbility.CHOISIS_TON_HISTOIRE -> choice != null
             else -> false
         }
         if (!hasScene) return null
@@ -166,6 +177,7 @@ object CombatSequenceBuilder {
                 trigger.ability, trigger.side == Side.A, seen = seen.face, handIndex = seen.index, handSize = seen.handSize, mythic = seen.mythic,
             )
             spawns != null -> AbilityScene(trigger.ability, trigger.side == Side.A, trigger.roomIndex, roomCount, originSeat = originSeat, spawns = spawns)
+            choice != null -> AbilityScene(trigger.ability, trigger.side == Side.A, trigger.roomIndex, roomCount, originSeat = originSeat, choice = choice)
             else -> AbilityScene(trigger.ability, trigger.side == Side.A)
         }
     }
@@ -364,6 +376,7 @@ object CombatSequenceBuilder {
             val scene = sceneOf(
                 trigger, hasHits = hits.isNotEmpty(), hasBoosts = boosts.isNotEmpty(), deadly = deadlyPlan, flopRoom = flop?.roomIndex,
                 roomCount = before.rooms.size, trick = trick, seen = seenCard, originSeat = originSeat, spawns = spawns,
+                choice = if (trigger.ability == MythicAbility.CHOISIS_TON_HISTOIRE) bandersnatchChoice(boosts[trigger.instanceId]) else null,
             )
             val deadly = deadlyPlan != null
             val fx = CardFx(
@@ -372,6 +385,8 @@ object CombatSequenceBuilder {
                     MythicAbility.VAGUE_3D -> waveDelays(boosts, current)
                     // Satire : l'ATK de chaque carte tombe à l'instant où le donut géant roule dessus
                     MythicAbility.SATIRE -> donutDelays(boosts, current)
+                    // Bandersnatch : le bonus de la carte apparaît quand le chemin gardé la touche
+                    MythicAbility.CHOISIS_TON_HISTOIRE -> boosts.keys.associateWith { BANDERSNATCH_LAND_MS }
                     else -> emptyMap()
                 },
                 spotlight = trigger.instanceId,
@@ -396,7 +411,7 @@ object CombatSequenceBuilder {
             if (g.any(::changesBoard) || seenCard != null) {
                 frames.add(
                     CombatFrame(
-                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.PREMIERS_MOTS) PREMIERS_MOTS_MILLIS.toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (spawns != null) (if (trigger.ability == MythicAbility.INFILTRATION) INFILTRATION_MILLIS else if (spawns.isEmpty()) PRODUITS_FIZZLE_MILLIS else PRODUITS_MILLIS).toLong() else if (trick != null) trickMillis(trigger.ability, trick) else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
+                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.PREMIERS_MOTS) PREMIERS_MOTS_MILLIS.toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (scene?.ability == MythicAbility.CHOISIS_TON_HISTOIRE) BANDERSNATCH_MILLIS.toLong() else if (spawns != null) (if (trigger.ability == MythicAbility.INFILTRATION) INFILTRATION_MILLIS else if (spawns.isEmpty()) PRODUITS_FIZZLE_MILLIS else PRODUITS_MILLIS).toLong() else if (trick != null) trickMillis(trigger.ability, trick) else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
                         focusRoom = trigger.roomIndex, damage = hits.values.sum(), hand = handFaces(), scene = scene,
                     ),
                 )

@@ -8,6 +8,8 @@ import com.saturne.cut.domain.battle.fixtures.RealDecks
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.ui.components.battle.BANDERSNATCH_LAND_MS
+import com.saturne.cut.ui.components.battle.BANDERSNATCH_MILLIS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_BOOST_MS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_DROP_MS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_MILLIS
@@ -773,5 +775,40 @@ class MythicUiTest {
         vm.onChooseStat(StatChoice.PV)
         assertNull(vm.uiState.value.choicePrompt)
         assertEquals(1, vm.uiState.value.pendingCount)
+    }
+
+    // --- Animation de Choisis ton histoire ------------------------------------------------------
+
+    private fun bandersnatchScene(plan: TurnPlan): CombatFrame {
+        val before = Kit.state(4, handA = listOf(Kit.card(0, myth("BM", MythicAbility.CHOISIS_TON_HISTOIRE, atk = 10, pv = 8, cost = 4))), energyA = 6)
+        val (b, events) = run(before, plan)
+        return CombatSequenceBuilder.build(b, events, config).single { it.scene?.ability == MythicAbility.CHOISIS_TON_HISTOIRE }
+    }
+
+    @Test fun bandersnatch_withoutAnswer_playsThePvPath() {
+        val frame = bandersnatchScene(Kit.plan(0 to 0))
+        val s = frame.scene!!
+        assertEquals(StatChoice.PV, s.choice)
+        assertTrue(s.mine)
+        assertEquals(0, s.room)
+        assertEquals(0, s.originSeat)
+        assertEquals(BANDERSNATCH_MILLIS.toLong(), frame.holdMillis)
+    }
+
+    @Test fun bandersnatch_withTheAtkChoice_playsTheAtkPath_andDelaysTheBonusUntilTheLanding() {
+        val frame = bandersnatchScene(TurnPlan(listOf(PlaceCard(0, 0)), mapOf(0 to StatChoice.ATK)))
+        assertEquals(StatChoice.ATK, frame.scene!!.choice)
+        val card = frame.rooms[0].mySlots.filterNotNull().single()
+        assertEquals(8, card.boostAtk)
+        assertEquals(0, card.boostPv)
+        assertEquals(BANDERSNATCH_LAND_MS, card.boostDelayMillis)
+        assertEquals(10, card.atkBefore)
+    }
+
+    @Test fun bandersnatchChoice_readsTheGainThatWasMade() {
+        assertEquals(StatChoice.ATK, CombatSequenceBuilder.bandersnatchChoice(CardBoost(8, 0)))
+        assertEquals(StatChoice.PV, CombatSequenceBuilder.bandersnatchChoice(CardBoost(0, 8)))
+        assertNull(CombatSequenceBuilder.bandersnatchChoice(CardBoost(0, 0)))
+        assertNull(CombatSequenceBuilder.bandersnatchChoice(null))
     }
 }

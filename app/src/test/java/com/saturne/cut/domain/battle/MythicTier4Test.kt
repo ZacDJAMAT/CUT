@@ -91,13 +91,13 @@ class MythicTier4Test {
         assertEquals(bw, PlayerView.of(state(6), Side.B, Kit.config).rooms[0].theirs[0].card.def)
     }
 
-    @Test fun choisisTonHistoire_defaultsToAtkAndHonoursChoice() {
+    @Test fun choisisTonHistoire_defaultsToPvAndHonoursChoice() {
         val card = myth("BM", MythicAbility.CHOISIS_TON_HISTOIRE, cost = 4)
         val rooms = listOf(Kit.room(0))
         fun run(plan: TurnPlan) = Kit.resolve(Kit.state(2, rooms, handA = listOf(Kit.card(0, card)), energyA = 6), plan)
         val byDefault = seats(run(Kit.plan(0 to 0)), 0, Side.A)[0]
-        assertEquals(8, byDefault.atkMod); assertEquals(0, byDefault.pvMod)
-        val pv = seats(run(TurnPlan(listOf(PlaceCard(0, 0)), mapOf(0 to StatChoice.PV))), 0, Side.A)[0]
-        assertEquals(0, pv.atkMod); assertEquals(8, pv.pvMod)
+        assertEquals(0, byDefault.atkMod); assertEquals(8, byDefault.pvMod)
+        val atk = seats(run(TurnPlan(listOf(PlaceCard(0, 0)), mapOf(0 to StatChoice.ATK))), 0, Side.A)[0]
+        assertEquals(8, atk.atkMod); assertEquals(0, atk.pvMod)
     }
 }

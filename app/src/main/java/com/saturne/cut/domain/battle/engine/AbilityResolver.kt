@@ -71,7 +71,7 @@ internal object AbilityResolver {
             }
             MythicAbility.PREMIERS_MOTS -> premiersMots(st, side, sink)
             MythicAbility.CHOISIS_TON_HISTOIRE -> {
-                val choice = plan.choices[id] ?: StatChoice.ATK
+                val choice = plan.choices[id] ?: StatChoice.PV
                 if (choice == StatChoice.ATK) modify(st, room.index, side, id, BANDERSNATCH_BONUS, 0, sink)
                 else modify(st, room.index, side, id, 0, BANDERSNATCH_BONUS, sink)
             }

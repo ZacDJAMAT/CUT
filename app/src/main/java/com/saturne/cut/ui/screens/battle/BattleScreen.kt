@@ -56,7 +56,9 @@ import coil.size.Size
 import com.saturne.cut.R
 import com.saturne.cut.data.remote.TmdbImageSize
 import com.saturne.cut.data.remote.TmdbNetworkClient
+import com.saturne.cut.ui.components.battle.BandersnatchOverlay
 import com.saturne.cut.ui.components.battle.BattleColors
+import com.saturne.cut.ui.components.battle.StoryChoiceLayer
 import com.saturne.cut.ui.components.battle.BattleBackdrop
 import com.saturne.cut.ui.components.battle.BattleDensity
 import com.saturne.cut.ui.components.battle.BattleSmoke
@@ -229,7 +231,7 @@ fun BattleContent(
     // Jeu mortel : chaque salle annonce sa stèle, un symbole du générique y tombe (rien n'est mesuré le reste du temps)
     val stelas = remember { mutableStateMapOf<Int, Rect>() }
     val reportStela = remember { { room: Int, bounds: Rect -> if (stelas[room] != bounds) stelas[room] = bounds } }
-    val measuring = combat?.scene?.ability.let { it == MythicAbility.JEU_MORTEL || it == MythicAbility.SATIRE || it == MythicAbility.TRUCAGE || it == MythicAbility.RACCORD_INVISIBLE || it == MythicAbility.PRODUITS_DERIVES || it == MythicAbility.INFILTRATION || it == MythicAbility.CLIFFHANGER || it == MythicAbility.SANS_PELLICULE }
+    val measuring = combat?.scene?.ability.let { it == MythicAbility.JEU_MORTEL || it == MythicAbility.SATIRE || it == MythicAbility.TRUCAGE || it == MythicAbility.RACCORD_INVISIBLE || it == MythicAbility.PRODUITS_DERIVES || it == MythicAbility.INFILTRATION || it == MythicAbility.CLIFFHANGER || it == MythicAbility.SANS_PELLICULE || it == MythicAbility.CHOISIS_TON_HISTOIRE }
     // Premiers mots adverse : notre carte quitte vraiment notre main, elle est cachée dans l'éventail le temps que l'animation la montre
     val handSpots = remember { HandCardSpots() }
     val motionOn = rememberMotionEnabled()
@@ -367,6 +369,11 @@ fun BattleContent(
                     key = combat.index, modifier = Modifier.fillMaxSize(), frozenProgress = scenePreviewProgress,
                     measures = stelas, top = containerTop, roomCount = scene.roomCount, room = scene.room, seat = scene.originSeat, inTop = !scene.mine,
                 )
+                MythicAbility.CHOISIS_TON_HISTOIRE -> BandersnatchOverlay(
+                    choice = scene.choice, key = combat.index, modifier = Modifier.fillMaxSize(), frozenProgress = scenePreviewProgress,
+                    measures = stelas, top = containerTop, roomCount = scene.roomCount, room = scene.room, seat = scene.originSeat, inTop = !scene.mine,
+                    showPanel = scene.mine,
+                )
                 MythicAbility.PREMIERS_MOTS -> PremiersMotsOverlay(
                     seen = scene.seen, key = combat.index, modifier = Modifier.fillMaxSize(), fromTop = scene.mine,
                     handIndex = scene.handIndex, handSize = scene.handSize, frozenProgress = scenePreviewProgress, mythic = scene.mythic,
@@ -396,6 +403,8 @@ fun BattleContent(
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
             })
         }
+        // Choisis ton histoire : le panneau noir du choix monte du bas, par-dessus le plateau et la main
+        state.choicePrompt?.let { title -> StoryChoiceLayer(title, onChoose = actions.onChooseStat) }
         // Capacité mythique : panneau au centre de l'écran, par-dessus le plateau
         AbilityCueHost(combat?.cue, Modifier.fillMaxSize())
         announcement?.let { BattleAnnouncementOverlay(it) }
@@ -405,7 +414,6 @@ fun BattleContent(
     }
 
     CardDetailSheet(state.detail, onDismiss = actions.onDismissDetail)
-    state.choicePrompt?.let { title -> ChooseStatDialog(title, onChoose = actions.onChooseStat) }
 
     if (confirmAbandon) AbandonDialog(onConfirm = { confirmAbandon = false; actions.onExit() }, onDismiss = { confirmAbandon = false })
     if (confirmNewGame) NewGameDialog(onConfirm = { confirmNewGame = false; actions.onNewGame() }, onDismiss = { confirmNewGame = false })

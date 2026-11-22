@@ -2,6 +2,7 @@ package com.saturne.cut.ui.screens.battle
 
 import androidx.compose.runtime.Immutable
 import com.saturne.cut.domain.battle.model.MythicAbility
+import com.saturne.cut.domain.battle.model.StatChoice
 import com.saturne.cut.ui.components.battle.CardDetailUi
 import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.FigurineSpawn
@@ -67,6 +68,8 @@ data class AbilityScene(
      * (l'ATK triple), sinon celle de l'arrivée (l'ATK tombe à 0).
      */
     val resume: Boolean = false,
+    /** Choisis ton histoire : le bonus gardé ([originSeat] : siège de la carte dans [room]). */
+    val choice: StatChoice = StatChoice.PV,
 )
 
 /**

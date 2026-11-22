@@ -10,7 +10,7 @@ sealed interface PlanError {
     data class RoomFull(val roomIndex: Int) : PlanError
     data class InvalidRoom(val roomIndex: Int) : PlanError
 
-    /** Salle fermée par Porte fermée (Psychose adverse). */
+    /** Salle fermée par Porte fermée (Psychose, quel que soit son camp). */
     data class RoomLocked(val roomIndex: Int) : PlanError
 }
 

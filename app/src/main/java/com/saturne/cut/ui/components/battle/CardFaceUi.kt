@@ -75,6 +75,8 @@ data class CardFaceUi(
     val movedFrom: Int = 0,
     /** Mythique qui vient d'être révélée (rejeu du tour uniquement) : embrasement (flash, ondes de choc, braises). */
     val igniting: Boolean = false,
+    /** Le pouvoir de la mythique agit en ce moment (voir `MythicPower`) : seul cas où ses flammes brûlent, avec la révélation et l'annonce de la capacité. */
+    val powerActive: Boolean = false,
     /** Jeton Figurine (Produits dérivés) : pas d'affiche, la carte montre un stormtrooper sur fond d'espace ([FigurinePoster]). */
     val figurine: Boolean = false,
     /** Jeton Navet (Infiltration) : pas d'affiche, la carte montre le logo des Razzie Awards sur fond or ([NavetPoster]). */

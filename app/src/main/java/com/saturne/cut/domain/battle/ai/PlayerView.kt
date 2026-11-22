@@ -7,7 +7,7 @@ import com.saturne.cut.domain.model.CardRarity
 
 /**
  * Vue d'une salle pour un joueur. [effect] vaut NEUTRAL tant que la salle n'est pas révélée.
- * [locked] : l'adversaire y a une Psychose qui interdit toute pose (Porte fermée).
+ * [locked] : une Psychose y est en jeu et interdit toute pose, aux deux camps (Porte fermée).
  */
 data class RoomView(
     val index: Int,

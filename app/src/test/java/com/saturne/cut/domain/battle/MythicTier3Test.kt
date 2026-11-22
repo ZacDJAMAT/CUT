@@ -28,18 +28,18 @@ class MythicTier3Test {
         return Kit.resolve(st, Kit.plan(0 to roomIndex), cfg = cfg, sink = sink.sink)
     }
 
-    @Test fun recetteDuJour_grantsTwoEnergyNextTurn() {
+    @Test fun recetteDuJour_grantsFourEnergyNextTurn() {
         val after = placeA(myth("RJ", MythicAbility.RECETTE_DU_JOUR))
-        assertEquals(2, after.playerA.bonusEnergy)
+        assertEquals(4, after.playerA.bonusEnergy)
         val next = BattleEngine.beginTurn(after, Kit.config)
-        assertEquals(Kit.config.energyAt(3) + 2, next.playerA.energy)
+        assertEquals(Kit.config.energyAt(3) + 4, next.playerA.energy)
     }
 
-    @Test fun toutDUnCoup_drawsThreeCards() {
+    @Test fun toutDUnCoup_drawsFourCards() {
         val deck = (1..5).map { Kit.card(it, film("D$it", 1, 1)) }
         val after = placeA(myth("HC", MythicAbility.TOUT_D_UN_COUP, kind = CardKind.SERIES), deckA = deck)
-        assertEquals(3, after.playerA.hand.size)
-        assertEquals(2, after.playerA.deck.size)
+        assertEquals(4, after.playerA.hand.size)
+        assertEquals(1, after.playerA.deck.size)
     }
 
     @Test fun toutDUnCoup_respectsMaxHandSize() {
@@ -50,11 +50,11 @@ class MythicTier3Test {
 
     @Test fun vague3D_boostsAllFilmsIncludingLaterOnes() {
         val after = placeA(myth("AV", MythicAbility.VAGUE_3D), roomIndex = 1)
-        assertEquals(3, after.playerA.globalAtkBonus)
+        assertEquals(5, after.playerA.globalAtkBonus)
         // Au tour de combat suivant, un film posé plus tard profite aussi du bonus
         val rooms = listOf(Kit.room(0, a = listOf(seatAt(5, film("F", 4, 10))), b = listOf(seatAt(12, film("X", 1, 100)))))
-        val st = Kit.state(3, rooms).let { it.withPlayer(Side.A, it.playerA.copy(globalAtkBonus = 3)) }
-        assertEquals(7, seats(Kit.resolve(st), 0, Side.B)[0].damage)
+        val st = Kit.state(3, rooms).let { it.withPlayer(Side.A, it.playerA.copy(globalAtkBonus = 5)) }
+        assertEquals(9, seats(Kit.resolve(st), 0, Side.B)[0].damage)
     }
 
     @Test fun jeuMortel_weakestEnemyFlops() {
@@ -66,7 +66,7 @@ class MythicTier3Test {
         assertEquals(listOf(13), sink.of<CardFlopped>().map { it.instanceId })
     }
 
-    @Test fun satire_takesFiveAtkFromEveryEnemyCardInEveryRoom_butNotFromFlopsOrAllies() {
+    @Test fun satire_takesElevenAtkFromEveryEnemyCardInEveryRoom_butNotFromFlopsOrAllies() {
         val flopped = SeatedCard(CardInstance(14, film("Dead", 5, 10)), 0, true, 0)
         val rooms = listOf(
             Kit.room(0, a = listOf(seatAt(5, film("Mine", 4, 10))), b = listOf(seatAt(12, film("Weak", 5, 10)), seatAt(13, film("Strong", 31, 10)))),
@@ -74,9 +74,9 @@ class MythicTier3Test {
         )
         val sink = ListSinkHelper()
         val after = placeA(myth("SI", MythicAbility.SATIRE, kind = CardKind.SERIES), rooms = rooms, sink = sink)
-        assertEquals(-5, seats(after, 0, Side.B)[0].atkMod)
-        assertEquals(-5, seats(after, 0, Side.B)[1].atkMod)
-        assertEquals(-5, seats(after, 1, Side.B)[0].atkMod)
+        assertEquals(-11, seats(after, 0, Side.B)[0].atkMod)
+        assertEquals(-11, seats(after, 0, Side.B)[1].atkMod)
+        assertEquals(-11, seats(after, 1, Side.B)[0].atkMod)
         assertEquals(0, seats(after, 1, Side.B)[1].atkMod)
         assertEquals(0, seats(after, 0, Side.A)[0].atkMod)
         assertEquals(listOf(12, 13, 15), sink.of<SeatModified>().map { it.instanceId })
@@ -85,7 +85,7 @@ class MythicTier3Test {
     @Test fun detronerLesReseaux_gainsPvOnlyIfOpponentHasMore() {
         val rich = listOf(Kit.room(0, b = listOf(seatAt(12, film("Rich", 1, 100)))))
         val after = placeA(myth("SO", MythicAbility.DETRONER_LES_RESEAUX, pv = 43, kind = CardKind.SERIES), rooms = rich)
-        assertEquals(10, seats(after, 0, Side.A)[0].pvMod)
+        assertEquals(60, seats(after, 0, Side.A)[0].pvMod)
         val poor = listOf(Kit.room(0, b = listOf(seatAt(12, film("Poor", 1, 5)))))
         assertEquals(0, seats(placeA(myth("SO", MythicAbility.DETRONER_LES_RESEAUX, pv = 43, kind = CardKind.SERIES), rooms = poor), 0, Side.A)[0].pvMod)
     }
@@ -102,24 +102,24 @@ class MythicTier3Test {
             ),
         )
         val after = placeA(myth("JP", MythicAbility.FIN_DU_STOP_MOTION, year = 1993), rooms = rooms)
-        assertEquals(listOf(-5, 0, 0, 0), seats(after, 0, Side.B).map { it.pvMod })
+        assertEquals(listOf(-20, -10, 0, 0), seats(after, 0, Side.B).map { it.pvMod })
     }
 
     @Test fun salaireEgal_equalizesRemainingPvRoundedUp() {
         val rooms = listOf(Kit.room(0, a = listOf(seatAt(5, film("Low", 1, 12)))))
         val after = placeA(myth("FR", MythicAbility.SALAIRE_EGAL, pv = 36, kind = CardKind.SERIES), rooms = rooms)
         assertEquals(12, seats(after, 0, Side.A)[0].pvMod) // 12 -> 24
-        assertEquals(-12, seats(after, 0, Side.A)[1].pvMod) // 36 -> 24
+        assertEquals(-12 + 20, seats(after, 0, Side.A)[1].pvMod) // 36 -> 24, puis +20 PV pour Friends
     }
 
     @Test fun infiltration_navetsFillFreeSeatsOnly() {
         val sink = ListSinkHelper()
         val two = placeA(myth("PA", MythicAbility.INFILTRATION), sink = sink)
         val navets = seats(two, 0, Side.B)
-        assertEquals(2, navets.size)
+        assertEquals(3, navets.size)
         assertTrue(navets.all { it.flopped && it.card.def === TokenDefs.NAVET })
-        assertEquals(listOf(100, 101), navets.map { it.card.instanceId })
-        assertEquals(102, two.nextTokenId)
+        assertEquals(listOf(100, 101, 102), navets.map { it.card.instanceId })
+        assertEquals(103, two.nextTokenId)
         val crowded = listOf(Kit.room(0, b = listOf(seatAt(12, film("a", 1, 9)), seatAt(13, film("b", 1, 9)), seatAt(14, film("c", 1, 9)))))
         assertEquals(4, seats(placeA(myth("PA", MythicAbility.INFILTRATION), rooms = crowded), 0, Side.B).size)
     }
@@ -131,7 +131,7 @@ class MythicTier3Test {
         val figurines = two.filter { it.card.def === TokenDefs.FIGURINE }
         assertEquals(2, figurines.size)
         assertTrue(figurines.none { it.flopped })
-        assertEquals(TokenDefs.STAR_WARS_SAGA_ID, TokenDefs.FIGURINE.sagaId)
+        assertNull(TokenDefs.FIGURINE.sagaId)
         val crowded = listOf(Kit.room(0, a = listOf(seatAt(5, film("F", 1, 9)), seatAt(6, film("G", 1, 9)))))
         assertEquals(4, seats(placeA(myth("SW", MythicAbility.PRODUITS_DERIVES), rooms = crowded), 0, Side.A).size)
     }
@@ -160,9 +160,9 @@ class MythicTier3Test {
         )
         val sink = ListSinkHelper()
         val after = placeA(myth("DM", MythicAbility.SORTIE_ESTIVALE), rooms = rooms, sink = sink)
-        assertEquals(5, seats(after, 0, Side.B)[0].damage)
+        assertEquals(8, seats(after, 0, Side.B)[0].damage)
         assertEquals(0, seats(after, 1, Side.B)[0].damage)
-        assertEquals(5, seats(after, 2, Side.B)[0].damage)
+        assertEquals(8, seats(after, 2, Side.B)[0].damage)
         assertTrue(sink.of<DamageDealt>().all { it.source == 0 })
     }
 
@@ -231,7 +231,7 @@ class MythicTier3Test {
         val b = FilmDef("CB", "CB", CardRarity.MYTHIC, 4, CardKind.SERIES, 100, 5, ability = MythicAbility.CHAQUE_SECONDE_COMPTE)
         val rooms = listOf(Kit.room(0, a = listOf(seatAt(0, a)), b = listOf(seatAt(12, b))))
         val after = Kit.resolve(Kit.state(3, rooms))
-        assertEquals(50, seats(after, 0, Side.A)[0].damage)
-        assertEquals(5, seats(after, 0, Side.B)[0].damage)
+        assertEquals(60, seats(after, 0, Side.A)[0].damage) // 50 PV + 10 PV fixes
+        assertEquals(15, seats(after, 0, Side.B)[0].damage) // 5 PV + 10 PV fixes
     }
 }

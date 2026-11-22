@@ -9,12 +9,13 @@ import com.saturne.cut.domain.battle.model.TurnPlan
 /** Légalité d'un plan. CineClap/02-regles/regles-combat.md section 4 (énergie, sièges, pose à l'aveugle) et Porte fermée. */
 object MoveValidator {
     /**
-     * Porte fermée : [side] ne peut plus poser en [roomIndex] si l'adversaire y a une Psychose vivante
-     * posée un tour précédent.
+     * Porte fermée : personne ne peut plus poser en [roomIndex] (ni l'adversaire, ni le camp de la Psychose) tant qu'une
+     * Psychose vivante, posée un tour précédent, s'y trouve. [side] est gardé pour les appelants, le verrou vaut pour les deux camps.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun isRoomLocked(state: BattleState, side: Side, roomIndex: Int): Boolean {
         val room = state.rooms.getOrNull(roomIndex) ?: return false
-        return room.seats(side.opponent).any { AuraCalculator.isActive(it, MythicAbility.PORTE_FERMEE) && it.placedTurn < state.turn }
+        return Side.entries.any { camp -> room.seats(camp).any { AuraCalculator.isActive(it, MythicAbility.PORTE_FERMEE) && it.placedTurn < state.turn } }
     }
 
     /** Renvoie la première erreur du plan, ou null s'il est légal. Les poses sont évaluées dans l'ordre. */

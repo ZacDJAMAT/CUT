@@ -97,11 +97,11 @@ class MythicUiTest {
         val frames = CombatSequenceBuilder.build(b, events, config)
         val scene = frames.single { it.scene?.ability == MythicAbility.INFILTRATION }
         val s = scene.scene!!
-        // Parasite est le 1er siège de la salle 0 (notre camp) ; les deux Navets arrivent aux sièges 0 et 1, du camp adverse
+        // Parasite est le 1er siège de la salle 0 (notre camp) ; les trois Navets arrivent aux sièges 0, 1 et 2, du camp adverse
         assertTrue(s.mine)
         assertEquals(0, s.room)
         assertEquals(0, s.originSeat)
-        assertEquals(listOf(0, 1), s.spawns.map { it.seat })
+        assertEquals(listOf(0, 1, 2), s.spawns.map { it.seat })
         assertTrue(s.spawns.all { it.face.navet && it.face.status == CardStatus.FLOP && it.face.title == "Navet" })
         assertEquals(INFILTRATION_MILLIS.toLong(), scene.holdMillis)
         // La scène joue sur le plateau d'avant : les sièges des Navets sont vides, c'est elle qui les amène
@@ -109,7 +109,7 @@ class MythicUiTest {
         assertTrue(frames[frames.indexOf(scene) - 1].rooms[0].theirSlots.filterNotNull().isEmpty())
         // Les Navets sont là à l'image suivante
         val theirs = frames[frames.indexOf(scene) + 1].rooms[0].theirSlots.filterNotNull()
-        assertEquals(2, theirs.size)
+        assertEquals(3, theirs.size)
         assertTrue(theirs.all { it.status == CardStatus.FLOP && it.title == "Navet" && it.navet })
     }
 
@@ -151,9 +151,9 @@ class MythicUiTest {
         assertTrue(scene.scene!!.resume)
         assertEquals(CLIFFHANGER_RESUME_MILLIS.toLong(), scene.holdMillis)
         val card = scene.rooms[0].mySlots[0]!!
-        assertEquals(21, card.atk)
+        assertEquals(35, card.atk)
         assertEquals(7, card.atkBefore)
-        assertEquals(14, card.boostAtk)
+        assertEquals(28, card.boostAtk)
         assertEquals(CLIFFHANGER_BOOST_MS, card.statsDelayMillis)
     }
 
@@ -243,11 +243,11 @@ class MythicUiTest {
         val announce = frames.indexOfFirst { it.cue != null }
         // L'annonce montre la main sans les cartes piochées (et sans la carte posée)
         assertEquals(listOf("1"), frames[announce].hand!!.map { it.id })
-        // La pioche a sa propre image, avec les 3 cartes qui arrivent et plus de panneau
+        // La pioche a sa propre image, avec les 4 cartes qui arrivent et plus de panneau
         val draw = frames.single { it.drawn.isNotEmpty() }
         assertNull(draw.cue)
-        assertEquals(3, draw.drawn.size)
-        assertEquals(4, draw.hand!!.size)
+        assertEquals(4, draw.drawn.size)
+        assertEquals(5, draw.hand!!.size)
         assertTrue(draw.hand!!.map { it.id }.containsAll(draw.drawn))
         assertTrue(frames.indexOf(draw) > announce)
     }
@@ -411,13 +411,13 @@ class MythicUiTest {
         val scene = frames.single { it.scene?.ability == MythicAbility.SATIRE }
         assertTrue(scene.scene!!.mine)
         assertEquals(SATIRE_MILLIS.toLong(), scene.holdMillis)
-        // Toutes les cartes adverses de toutes les salles perdent 5 ATK, chacune à l'instant où le donut passe dessus (de gauche à droite)
+        // Toutes les cartes adverses de toutes les salles perdent 11 ATK, chacune à l'instant où le donut passe dessus (de gauche à droite)
         val weak = scene.rooms[0].theirSlots.filterNotNull().single { it.title == "Weak" }
         val strong = scene.rooms[0].theirSlots.filterNotNull().single { it.title == "Strong" }
         val far = scene.rooms[1].theirSlots.filterNotNull().single { it.title == "Far" }
         for (card in listOf(weak, strong, far)) {
-            assertEquals(-5, card.boostAtk)
-            assertEquals(card.atk + 5, card.atkBefore)
+            assertEquals(-11, card.boostAtk)
+            assertEquals(card.atk + 11, card.atkBefore)
             assertEquals(card.statsDelayMillis, card.boostDelayMillis)
         }
         assertTrue(weak.statsDelayMillis < strong.statsDelayMillis)
@@ -458,10 +458,10 @@ class MythicUiTest {
         // Chaque carte montre son ATK d'avant jusqu'à l'arrivée de la vague, et la stèle de sa salle aussi
         val boosted = effects.rooms[0].mySlots.filterNotNull().filter { it.boostAtk > 0 }
         val left = boosted.first { it.title == "Left" }
-        assertEquals(left.atk - 3, left.atkBefore)
+        assertEquals(left.atk - 5, left.atkBefore)
         assertEquals(left.boostDelayMillis, left.statsDelayMillis)
         val totals = effects.rooms[0].totalsBefore!!
-        assertEquals(effects.rooms[0].myAtk - 3 * boosted.size, totals.myAtk)
+        assertEquals(effects.rooms[0].myAtk - 5 * boosted.size, totals.myAtk)
         assertEquals(left.statsDelayMillis, totals.delayMillis)
     }
 
@@ -526,10 +526,9 @@ class MythicUiTest {
             Kit.room(2),
         )
         val ui = toUiState(Kit.state(3, rooms), TurnPlan.EMPTY, config, emptyList())
-        // La Psychose adverse vous ferme la salle 1 ; la vôtre ferme la salle 2 à l'adversaire : les deux portent les chaînes
+        // La Psychose adverse ferme la salle 1, la vôtre ferme la salle 2, et chacune ferme aussi les deux camps
         assertTrue(ui.rooms[0].locked && ui.rooms[0].chained)
-        assertFalse(ui.rooms[1].locked)
-        assertTrue(ui.rooms[1].chained)
+        assertTrue(ui.rooms[1].locked && ui.rooms[1].chained)
         assertFalse(ui.rooms[2].chained)
     }
 
@@ -541,7 +540,7 @@ class MythicUiTest {
         assertEquals(listOf(null, 1), frames.map { it.focusRoom })
         val cue = frames.single { it.cue != null }.cue!!
         assertEquals("Recette du jour", cue.abilityName)
-        assertEquals(listOf("+2 énergie au tour suivant"), cue.chips.map { it.text })
+        assertEquals(listOf("+4 énergie au tour suivant"), cue.chips.map { it.text })
     }
 
     @Test fun statBonuses_becomeChipsAndFloatingNumbers() {
@@ -554,11 +553,11 @@ class MythicUiTest {
         val frames = CombatSequenceBuilder.build(b, events, config)
         val announce = frames.indexOfFirst { it.cue != null }
         val frame = frames[announce]
-        assertEquals(listOf("+3 ATK à tout le camp"), frame.cue!!.chips.map { it.text })
-        // Chaque film allié du plateau voit son +3 ATK flotter
+        assertEquals(listOf("+5 ATK à tout le camp"), frame.cue!!.chips.map { it.text })
+        // Chaque film allié du plateau voit son +5 ATK flotter
         val effects = frames[announce + 1]
-        assertEquals(3, effects.rooms[1].mySlots[0]!!.boostAtk)
-        assertEquals(3, effects.rooms[0].mySlots[0]!!.boostAtk)
+        assertEquals(5, effects.rooms[1].mySlots[0]!!.boostAtk)
+        assertEquals(5, effects.rooms[0].mySlots[0]!!.boostAtk)
     }
 
     @Test fun movedCard_followsItsNewRoom() {
@@ -593,12 +592,12 @@ class MythicUiTest {
 
     // --- Salles fermées, cartes cachées --------------------------------------------------------
 
-    @Test fun lockedRoom_isFlaggedForThePlayerOnly() {
+    @Test fun lockedRoom_isFlaggedWhoeverOwnsThePsychose() {
         val psy = myth("P", MythicAbility.PORTE_FERMEE)
         val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, psy, placedTurn = 2))), Kit.room(1, a = listOf(seatAt(1, psy, placedTurn = 2))))
         val ui = toUiState(Kit.state(3, rooms), TurnPlan.EMPTY, config, emptyList())
         assertTrue(ui.rooms[0].locked)
-        assertFalse(ui.rooms[1].locked)
+        assertTrue(ui.rooms[1].locked)
         assertFalse(toUiState(Kit.state(2, rooms), TurnPlan.EMPTY, config, emptyList()).rooms[0].locked)
     }
 
@@ -799,7 +798,7 @@ class MythicUiTest {
         val frame = bandersnatchScene(TurnPlan(listOf(PlaceCard(0, 0)), mapOf(0 to StatChoice.ATK)))
         assertEquals(StatChoice.ATK, frame.scene!!.choice)
         val card = frame.rooms[0].mySlots.filterNotNull().single()
-        assertEquals(8, card.boostAtk)
+        assertEquals(50, card.boostAtk)
         assertEquals(0, card.boostPv)
         assertEquals(BANDERSNATCH_LAND_MS, card.boostDelayMillis)
         assertEquals(10, card.atkBefore)

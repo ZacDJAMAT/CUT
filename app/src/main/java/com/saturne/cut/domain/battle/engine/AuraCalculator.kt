@@ -12,22 +12,27 @@ import com.saturne.cut.domain.model.CardRarity
  */
 object AuraCalculator {
     private val PRIME_TIME_TURNS = 5..6
-    private const val PRIME_TIME_ATK = 6
-    private const val SALTON_SEA_PV = 6
-    private const val SEPT_NAINS_ATK_PER_ALLY = 2
+    private const val PRIME_TIME_ATK = 14
+    private const val SALTON_SEA_PV = 30
+    private const val SEPT_NAINS_ATK_PER_ALLY = 6
     private const val SEPT_NAINS_MAX_ALLIES = 3
-    private const val PETIT_BUDGET_ATK = 3
-    private const val PUBLIC_EN_DIRECT_PV_PER_CARD = 2
+    private const val PETIT_BUDGET_ATK = 8
+    private const val PUBLIC_EN_DIRECT_PV_PER_CARD = 7
     private const val PUBLIC_EN_DIRECT_MAX_CARDS = 3
-    private const val CAP_DU_MILLIARD_ATK = 6
+    private const val CAP_DU_MILLIARD_ATK = 20
     private const val CAP_DU_MILLIARD_PV = 20
-    private const val IMAGE_PAR_IMAGE_PV_PER_TURN = 3
-    private const val ILS_GRANDISSENT_PER_TURN = 3
-    private const val RATTRAPAGE_PER_TURN = 3
-    private const val TROIS_DIMENSIONS_PER_ROOM = 4
-    private const val SAISON_EVENEMENT_PV_PER_SERIES = 4
-    private const val SCENE_POST_GENERIQUE_ATK_PER_SAGA = 3
-    private const val CLIFFHANGER_MULTIPLIER = 3
+    private const val CAP_DU_MILLIARD_PV_BONUS = 32
+    private const val PRIME_TIME_PV = 16
+    private const val SEPT_NAINS_PV_PER_ALLY = 8
+    private const val PETIT_BUDGET_PV = 10
+    private const val SCENE_POST_GENERIQUE_PV_PER_SAGA = 10
+    private const val IMAGE_PAR_IMAGE_PV_PER_TURN = 9
+    private const val ILS_GRANDISSENT_PER_TURN = 8
+    private const val RATTRAPAGE_PER_TURN = 4
+    private const val TROIS_DIMENSIONS_PER_ROOM = 8
+    private const val SAISON_EVENEMENT_PV_PER_SERIES = 8
+    private const val SCENE_POST_GENERIQUE_ATK_PER_SAGA = 10
+    private const val CLIFFHANGER_MULTIPLIER = 5
 
     /**
      * Calcule, siège par siège, l'ATK effective et les PV maximum effectifs (sans retrancher les dégâts).
@@ -98,10 +103,19 @@ object AuraCalculator {
                 }
             }
             when (ability) {
-                MythicAbility.PRIME_TIME -> if (turn in PRIME_TIME_TURNS) atk += PRIME_TIME_ATK
+                MythicAbility.PRIME_TIME -> if (turn in PRIME_TIME_TURNS) { atk += PRIME_TIME_ATK; pv += PRIME_TIME_PV }
+                MythicAbility.ILS_GRANDISSENT -> pv += ILS_GRANDISSENT_PER_TURN * elapsed(seat, turn)
                 MythicAbility.SANS_TRUCAGE -> pv += SALTON_SEA_PV
-                MythicAbility.SEPT_NAINS -> atk += SEPT_NAINS_ATK_PER_ALLY * minOf(SEPT_NAINS_MAX_ALLIES, alliesAlive(seats, i, null))
-                MythicAbility.PETIT_BUDGET -> atk += PETIT_BUDGET_ATK * alliesAlive(seats, i, CardRarity.RARE)
+                MythicAbility.SEPT_NAINS -> {
+                    val dwarfs = minOf(SEPT_NAINS_MAX_ALLIES, alliesAlive(seats, i, null))
+                    atk += SEPT_NAINS_ATK_PER_ALLY * dwarfs
+                    pv += SEPT_NAINS_PV_PER_ALLY * dwarfs
+                }
+                MythicAbility.PETIT_BUDGET -> {
+                    val modest = alliesAlive(seats, i, CardRarity.RARE)
+                    atk += PETIT_BUDGET_ATK * modest
+                    pv += PETIT_BUDGET_PV * modest
+                }
                 MythicAbility.PUBLIC_EN_DIRECT -> pv += PUBLIC_EN_DIRECT_PV_PER_CARD * minOf(PUBLIC_EN_DIRECT_MAX_CARDS, opponentsAlive)
                 MythicAbility.IMAGE_PAR_IMAGE -> pv += IMAGE_PAR_IMAGE_PV_PER_TURN * elapsed(seat, turn)
                 MythicAbility.RATTRAPAGE -> {
@@ -121,11 +135,12 @@ object AuraCalculator {
                 MythicAbility.SCENE_POST_GENERIQUE -> {
                     val others = camp.sagaFilmsAlive - if (def.sagaId != null && !seat.flopped) 1 else 0
                     atk += SCENE_POST_GENERIQUE_ATK_PER_SAGA * others.coerceAtLeast(0)
+                    pv += SCENE_POST_GENERIQUE_PV_PER_SAGA * others.coerceAtLeast(0)
                 }
                 else -> Unit
             }
-            atk += camp.globalAtkBonus + seat.atkMod
-            pv += seat.pvMod
+            atk += flatAtk(ability) + camp.globalAtkBonus + seat.atkMod
+            pv += flatPv(ability) + seat.pvMod
             if (cliffhanger && ability == MythicAbility.CLIFFHANGER) {
                 if (seat.placedTurn > 0 && turn == seat.placedTurn) atk = 0
                 else if (seat.placedTurn > 0 && turn == seat.placedTurn + 1) atk *= CLIFFHANGER_MULTIPLIER
@@ -134,8 +149,35 @@ object AuraCalculator {
             outPv[i] = if (seat.flopped) 0 else pv.coerceAtLeast(0)
         }
         if (seats.any { isActive(it, MythicAbility.CAP_DU_MILLIARD) } && campPvAlive(seats, outPv) > CAP_DU_MILLIARD_PV) {
-            for (i in seats.indices) if (isActive(seats[i], MythicAbility.CAP_DU_MILLIARD)) outAtk[i] += CAP_DU_MILLIARD_ATK
+            for (i in seats.indices) if (isActive(seats[i], MythicAbility.CAP_DU_MILLIARD)) { outAtk[i] += CAP_DU_MILLIARD_ATK; outPv[i] += CAP_DU_MILLIARD_PV_BONUS }
         }
+    }
+
+    /**
+     * Bonus fixes de stats que certaines capacités donnent en plus de leur effet : les capacités qui dépendent d'une situation rare
+     * (personnes présentes, adversaire précis, information) restaient sans poids dans les simulations d'équilibrage.
+     */
+    private fun flatAtk(a: MythicAbility?): Int = when (a) {
+        MythicAbility.SACRE -> 6
+        MythicAbility.DEUX_ACTEURS_UN_ROLE, MythicAbility.PREMIERS_MOTS, MythicAbility.RACCORD_INVISIBLE, MythicAbility.RECETTE_DU_JOUR -> 8
+        MythicAbility.FLOP_CULTE, MythicAbility.SANS_PELLICULE, MythicAbility.CASSETTE_RETROUVEE, MythicAbility.CHAQUE_SECONDE_COMPTE -> 10
+        else -> 0
+    }
+
+    private fun flatPv(a: MythicAbility?): Int = when (a) {
+        MythicAbility.SACRE, MythicAbility.PERFORMANCE_CAPTUREE, MythicAbility.CASSETTE_RETROUVEE, MythicAbility.INFILTRATION,
+        MythicAbility.FIN_DU_STOP_MOTION -> 12
+        MythicAbility.SCENE_POST_GENERIQUE -> 18
+        MythicAbility.DEUX_ACTEURS_UN_ROLE, MythicAbility.FLOP_CULTE, MythicAbility.SANS_PELLICULE, MythicAbility.CHAQUE_SECONDE_COMPTE,
+        MythicAbility.DETRONER_LES_RESEAUX, MythicAbility.IMAGE_PAR_IMAGE -> 10
+        MythicAbility.PORTE_FERMEE, MythicAbility.PREMIERS_MOTS, MythicAbility.RECETTE_DU_JOUR, MythicAbility.TOUT_D_UN_COUP -> 14
+        MythicAbility.TEMPS_FIGE, MythicAbility.RACCORD_INVISIBLE, MythicAbility.VISION_DAUTEUR, MythicAbility.ILS_GRANDISSENT,
+        MythicAbility.PETIT_BUDGET -> 16
+        MythicAbility.SAISON_EVENEMENT -> 24
+        MythicAbility.VAGUE_3D -> 20
+        MythicAbility.TRUCAGE -> 24
+        MythicAbility.CLIFFHANGER -> 20
+        else -> 0
     }
 
     /** Vrai si la carte est vivante et porte la capacité [ability]. Une carte flop ne donne plus sa capacité. */

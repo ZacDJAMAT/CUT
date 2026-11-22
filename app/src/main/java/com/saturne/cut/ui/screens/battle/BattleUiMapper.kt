@@ -4,6 +4,7 @@ import com.saturne.cut.ui.components.battle.IMPACT_DELAY_MILLIS
 import com.saturne.cut.ui.components.battle.RoomTotalsBefore
 
 import com.saturne.cut.domain.battle.engine.AuraCalculator
+import com.saturne.cut.domain.battle.engine.MythicPower
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.CampContext
 import com.saturne.cut.domain.battle.engine.MoveValidator
@@ -324,6 +325,7 @@ private fun sideView(
                     spotlight = s.card.instanceId == fx.spotlight,
                     spawned = s.card.instanceId in fx.spawned, movedFrom = fx.moved[s.card.instanceId] ?: 0,
                     igniting = s.card.instanceId in fx.ignited,
+                    powerActive = i < real.size && MythicPower.isActive(seats, i, room.seats(side.opponent), effect, turn, pv, camp, room.index, config),
                     atkBase = def.atk, costBase = def.cost, pvBase = def.pv,
                     stickers = if (s.flopped) emptyList() else stickersFor(def, seats, i, effect, config),
                 )

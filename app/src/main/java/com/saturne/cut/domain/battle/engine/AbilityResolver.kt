@@ -9,17 +9,19 @@ import com.saturne.cut.domain.model.CardKind
  * restants minimaux ; à égalité, le siège le plus bas.
  */
 internal object AbilityResolver {
-    private const val RECETTE_ENERGY = 2
-    private const val TOUT_D_UN_COUP_CARDS = 3
-    private const val SORTIE_ESTIVALE_DAMAGE = 5
-    private const val SATIRE_ATK = 5
-    private const val AVATAR_ATK = 3
+    private const val RECETTE_ENERGY = 4
+    private const val TOUT_D_UN_COUP_CARDS = 4
+    private const val SORTIE_ESTIVALE_DAMAGE = 8
+    private const val SATIRE_ATK = 11
+    private const val AVATAR_ATK = 5
     private const val FIGURINES = 2
-    private const val NAVETS = 2
-    private const val SOPRANO_PV = 10
-    private const val JURASSIC_PV = 5
+    private const val NAVETS = 3
+    private const val SOPRANO_PV = 60
+    private const val JURASSIC_PV = 20
+    private const val JURASSIC_OTHERS_PV = 10
+    private const val FRIENDS_PV = 20
     private const val JURASSIC_BEFORE_YEAR = 1993
-    private const val BANDERSNATCH_BONUS = 8
+    private const val BANDERSNATCH_BONUS = 50
 
     private val REVEAL = setOf(
         MythicAbility.RECETTE_DU_JOUR, MythicAbility.TRUCAGE, MythicAbility.PREMIERS_MOTS, MythicAbility.RACCORD_INVISIBLE,
@@ -83,7 +85,7 @@ internal object AbilityResolver {
             MythicAbility.PRODUITS_DERIVES -> produitsDerives(st, room.index, side, id, config, sink)
             MythicAbility.INFILTRATION -> addTokens(st, room.index, side.opponent, TokenDefs.NAVET, NAVETS, flopped = true, config, sink)
             MythicAbility.FIN_DU_STOP_MOTION -> finDuStopMotion(st, side, room, sink)
-            MythicAbility.SALAIRE_EGAL -> salaireEgal(st, side, room, config, sink)
+            MythicAbility.SALAIRE_EGAL -> salaireEgal(st, side, room, id, config, sink)
             MythicAbility.DETRONER_LES_RESEAUX -> detroner(st, side, room, id, config, sink)
             else -> st
         }
@@ -204,14 +206,14 @@ internal object AbilityResolver {
         for (s in room.seats(enemy)) {
             val def = s.card.def as? FilmDef ?: continue
             val year = def.releaseYear ?: continue
-            if (s.flopped || def.kind != CardKind.MOVIE || year >= JURASSIC_BEFORE_YEAR) continue
-            next = modify(next, room.index, enemy, s.card.instanceId, 0, -JURASSIC_PV, sink)
+            if (s.flopped || def.kind != CardKind.MOVIE) continue
+            next = modify(next, room.index, enemy, s.card.instanceId, 0, -(if (year < JURASSIC_BEFORE_YEAR) JURASSIC_PV else JURASSIC_OTHERS_PV), sink)
         }
         return next
     }
 
     /** Égalise les PV restants des films vivants alliés de la salle (moyenne arrondie au supérieur). */
-    private fun salaireEgal(st: BattleState, side: Side, room: RoomState, config: BattleConfig, sink: EventSink): BattleState {
+    private fun salaireEgal(st: BattleState, side: Side, room: RoomState, selfId: Int, config: BattleConfig, sink: EventSink): BattleState {
         val seats = room.seats(side)
         val eff = effective(st, room, side, config)
         val alive = seats.indices.filter { !seats[it].flopped && seats[it].card.def is FilmDef }
@@ -223,7 +225,7 @@ internal object AbilityResolver {
             val delta = avg - remaining[k]
             if (delta != 0) next = modify(next, room.index, side, seats[i].card.instanceId, 0, delta, sink)
         }
-        return next
+        return modify(next, room.index, side, selfId, 0, FRIENDS_PV, sink)
     }
 
     /** Si l'adversaire a strictement plus de PV restants dans la salle, la carte gagne des PV. */

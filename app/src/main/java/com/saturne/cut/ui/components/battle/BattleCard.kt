@@ -5,6 +5,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -279,8 +280,12 @@ fun BattleCard(
     }
     val shownAtk = if (statsLanded.value) card.atk else card.atkBefore ?: card.atk
     val shownPv = if (statsLanded.value) card.pv else card.pvBefore ?: card.pv
-    // Mythique en vie (main ou plateau, jamais cachée) : aura rouge permanente, flammes et braises
-    val aura = card.rarity == CardRarity.MYTHIC && card.status == CardStatus.ALIVE && !card.hidden && size != CardSize.DETAIL
+    // Mythique dont le pouvoir agit (révélation, annonce de la capacité, ou effet permanent dont la condition est remplie) : flammes et braises.
+    // Elles s'éteignent en fondu dès que le pouvoir cesse ; jamais en main, jamais cachée.
+    val powerOn = card.rarity == CardRarity.MYTHIC && card.status != CardStatus.PENDING && !card.hidden && size != CardSize.DETAIL &&
+        (card.powerActive || card.igniting || card.spotlight)
+    val auraStrength by animateFloatAsState(if (powerOn) 1f else 0f, tween(if (motion) AURA_FADE_MILLIS else 0), label = "auraStrength")
+    val aura = auraStrength > 0f
     val auraTime = rememberMythicTime(aura, motion)
     // Chaque carte a ses propres flammes : la graine décale le bruit d'une carte à l'autre
     val auraSeed = remember(card.id) { (card.id.hashCode() and 0xFFFF) / 65535f }
@@ -316,7 +321,7 @@ fun BattleCard(
             .clearAndSetSemantics { contentDescription = description },
     ) {
         // Flammes de l'aura : derrière la carte, elles débordent autour d'elle (surtout vers le haut)
-        if (aura) MythicFlames(auraSeed, m.corner, auraTime, Modifier.matchParentSize())
+        if (aura) MythicFlames(auraSeed, m.corner, auraTime, Modifier.matchParentSize().graphicsLayer { alpha = auraStrength })
 
         // --- COUCHE 1 : Corps de la carte (découpé avec coins arrondis) ---
         Box(
@@ -459,7 +464,7 @@ fun BattleCard(
             if (card.spotlight) SpotlightHalo(motion, m.corner, m.border)
         }
         // Braises de l'aura, devant la carte
-        if (aura && motion) MythicEmbers(auraSeed, emberCount(size), auraTime, Modifier.matchParentSize())
+        if (aura && motion) MythicEmbers(auraSeed, emberCount(size), auraTime, Modifier.matchParentSize().graphicsLayer { alpha = auraStrength })
         // Embrasement de la révélation : flash, ondes de choc et braises, dessinés bien au-delà de la carte
         if (igniting) Box(Modifier.matchParentSize().drawBehind { if (igniteT.value < 1f) drawIgnite(igniteT.value, m.corner, full = !shaderBlast) })
         // Sans pellicule : le champ de force de la carte, dessiné un peu au-delà de ses bords
@@ -552,6 +557,8 @@ private fun personStatColor(bonus: PersonBonusUi?, value: Int): Color =
     if (bonus == null) Color.White else statTextColor(value, bonus.amount)
 
 /** Angle maximal d'inclinaison d'une pastille, atteint dans les coins de la carte. */
+/** Durée de l'extinction des flammes quand le pouvoir d'une mythique cesse. */
+private const val AURA_FADE_MILLIS = 600
 private const val TILT_DEGREES = 16f
 
 /**

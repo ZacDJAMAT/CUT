@@ -333,7 +333,7 @@ private fun DrawScope.drawFizzle(t: Float, src: Rect, logo: TextLayoutResult, dp
 }
 
 /** Petites étincelles qui jaillissent d'un point puis s'éteignent ([u] de 0 à 1). */
-private fun DrawScope.drawSparks(c: Offset, radius: Float, u: Float, seed: Int, color: Color, n: Int, widthPx: Float) {
+internal fun DrawScope.drawSparks(c: Offset, radius: Float, u: Float, seed: Int, color: Color, n: Int, widthPx: Float) {
     if (u <= 0f || u >= 1f) return
     val e = 1f - (1f - u) * (1f - u)
     for (j in 0 until n) {

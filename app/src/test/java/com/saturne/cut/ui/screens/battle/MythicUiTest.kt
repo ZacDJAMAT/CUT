@@ -16,6 +16,7 @@ import com.saturne.cut.ui.components.battle.premiersMotsReveal
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.premiersMotsBreath
 import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
+import com.saturne.cut.ui.components.battle.INFILTRATION_MILLIS
 import com.saturne.cut.ui.components.battle.PRODUITS_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.PRODUITS_MILLIS
 import com.saturne.cut.ui.components.battle.RACCORD_FIZZLE_MILLIS
@@ -85,13 +86,30 @@ class MythicUiTest {
         val before = Kit.state(4, handA = listOf(Kit.card(0, myth("PA", MythicAbility.INFILTRATION))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 0))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        val frame = frames[frames.indexOfFirst { it.cue != null } + 1]
-        val theirs = frame.rooms[0].theirSlots.filterNotNull()
+        val scene = frames.single { it.scene?.ability == MythicAbility.INFILTRATION }
+        val s = scene.scene!!
+        // Parasite est le 1er siège de la salle 0 (notre camp) ; les deux Navets arrivent aux sièges 0 et 1, du camp adverse
+        assertTrue(s.mine)
+        assertEquals(0, s.room)
+        assertEquals(0, s.originSeat)
+        assertEquals(listOf(0, 1), s.spawns.map { it.seat })
+        assertTrue(s.spawns.all { it.face.navet && it.face.status == CardStatus.FLOP && it.face.title == "Navet" })
+        assertEquals(INFILTRATION_MILLIS.toLong(), scene.holdMillis)
+        // La scène joue sur le plateau d'avant : les sièges des Navets sont vides, c'est elle qui les amène
+        assertTrue(scene.rooms[0].theirSlots.filterNotNull().isEmpty())
+        assertTrue(frames[frames.indexOf(scene) - 1].rooms[0].theirSlots.filterNotNull().isEmpty())
+        // Les Navets sont là à l'image suivante
+        val theirs = frames[frames.indexOf(scene) + 1].rooms[0].theirSlots.filterNotNull()
         assertEquals(2, theirs.size)
-        assertTrue(theirs.all { it.status == CardStatus.FLOP && it.title == "Navet" })
-        // Les jetons surgissent à l'image d'effets, pas avant
-        assertTrue(theirs.all { it.spawned })
-        assertTrue(frames[frames.indexOf(frame) - 1].rooms[0].theirSlots.filterNotNull().isEmpty())
+        assertTrue(theirs.all { it.status == CardStatus.FLOP && it.title == "Navet" && it.navet })
+    }
+
+    @Test fun infiltration_withAFullOpponentRoom_hasNoCustomScene() {
+        val full = (0..3).map { seatAt(40 + it, Kit.film("F$it", 1, 9)) }
+        val before = Kit.state(4, listOf(Kit.room(0, b = full)), handA = listOf(Kit.card(0, myth("PA", MythicAbility.INFILTRATION))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        assertTrue(frames.none { it.scene?.ability == MythicAbility.INFILTRATION })
     }
 
     @Test fun abilityDraw_showsTheNewCardsOnlyInTheirOwnFrame() {

@@ -81,6 +81,7 @@ import com.saturne.cut.ui.components.battle.SatireOverlay
 import com.saturne.cut.ui.components.battle.desaturate
 import com.saturne.cut.ui.components.battle.SummerHeatOverlay
 import com.saturne.cut.ui.components.battle.TimeFreezeOverlay
+import com.saturne.cut.ui.components.battle.InfiltrationOverlay
 import com.saturne.cut.ui.components.battle.ProduitsDerivesOverlay
 import com.saturne.cut.ui.components.battle.RaccordInvisibleOverlay
 import com.saturne.cut.ui.components.battle.TrucageOverlay
@@ -226,7 +227,7 @@ fun BattleContent(
     // Jeu mortel : chaque salle annonce sa stèle, un symbole du générique y tombe (rien n'est mesuré le reste du temps)
     val stelas = remember { mutableStateMapOf<Int, Rect>() }
     val reportStela = remember { { room: Int, bounds: Rect -> if (stelas[room] != bounds) stelas[room] = bounds } }
-    val measuring = combat?.scene?.ability.let { it == MythicAbility.JEU_MORTEL || it == MythicAbility.SATIRE || it == MythicAbility.TRUCAGE || it == MythicAbility.RACCORD_INVISIBLE || it == MythicAbility.PRODUITS_DERIVES }
+    val measuring = combat?.scene?.ability.let { it == MythicAbility.JEU_MORTEL || it == MythicAbility.SATIRE || it == MythicAbility.TRUCAGE || it == MythicAbility.RACCORD_INVISIBLE || it == MythicAbility.PRODUITS_DERIVES || it == MythicAbility.INFILTRATION }
     // Premiers mots adverse : notre carte quitte vraiment notre main, elle est cachée dans l'éventail le temps que l'animation la montre
     val handSpots = remember { HandCardSpots() }
     val motionOn = rememberMotionEnabled()
@@ -350,6 +351,11 @@ fun BattleContent(
                     spawns = scene.spawns, key = combat.index, modifier = Modifier.fillMaxSize(), frozenProgress = scenePreviewProgress,
                     measures = stelas, top = containerTop, roomCount = scene.roomCount, originRoom = scene.room, originSeat = scene.originSeat,
                     inTopGrid = !scene.mine,
+                )
+                MythicAbility.INFILTRATION -> InfiltrationOverlay(
+                    spawns = scene.spawns, key = combat.index, modifier = Modifier.fillMaxSize(), frozenProgress = scenePreviewProgress,
+                    measures = stelas, top = containerTop, roomCount = scene.roomCount, originRoom = scene.room, originSeat = scene.originSeat,
+                    fromTop = !scene.mine,
                 )
                 MythicAbility.PREMIERS_MOTS -> PremiersMotsOverlay(
                     seen = scene.seen, key = combat.index, modifier = Modifier.fillMaxSize(), fromTop = scene.mine,

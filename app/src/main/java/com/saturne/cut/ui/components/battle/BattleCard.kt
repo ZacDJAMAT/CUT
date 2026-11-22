@@ -328,6 +328,9 @@ fun BattleCard(
             if (card.figurine) {
                 // Figurine : le stormtrooper sur un fond d'espace, au lieu d'une affiche
                 FigurinePoster(Modifier.fillMaxSize())
+            } else if (card.navet) {
+                // Navet : le logo des Razzie Awards sur fond or, au lieu d'une affiche
+                NavetPoster(Modifier.fillMaxSize())
             } else {
                 PosterImage(
                     posterPath = card.posterPath,

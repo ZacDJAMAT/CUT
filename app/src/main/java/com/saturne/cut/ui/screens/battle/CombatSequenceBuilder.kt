@@ -15,6 +15,7 @@ import com.saturne.cut.ui.components.battle.deadlyTotalMs
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomUi
 import com.saturne.cut.ui.components.battle.FigurineSpawn
+import com.saturne.cut.ui.components.battle.INFILTRATION_MILLIS
 import com.saturne.cut.ui.components.battle.PRODUITS_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.PRODUITS_MILLIS
 import com.saturne.cut.ui.components.battle.RACCORD_FIZZLE_MILLIS
@@ -146,7 +147,7 @@ object CombatSequenceBuilder {
             MythicAbility.JEU_MORTEL -> deadly != null
             MythicAbility.TRUCAGE, MythicAbility.RACCORD_INVISIBLE -> trick != null
             MythicAbility.PREMIERS_MOTS -> seen != null
-            MythicAbility.PRODUITS_DERIVES -> spawns != null
+            MythicAbility.PRODUITS_DERIVES, MythicAbility.INFILTRATION -> spawns != null
             else -> false
         }
         if (!hasScene) return null
@@ -162,15 +163,17 @@ object CombatSequenceBuilder {
     }
 
     /**
-     * Produits dérivés : les Figurines créées (siège et visage, lus sur le plateau d'après [current]) ; liste vide si la salle est pleine (repli) ;
-     * null pour une autre capacité ou s'il n'y a rien à montrer.
+     * Produits dérivés ou Infiltration : les jetons créés (siège et visage, lus sur le plateau d'après [current]) ; pour Produits dérivés, liste vide si la
+     * salle est pleine (repli) ; null pour une autre capacité ou s'il n'y a rien à montrer. Les Figurines arrivent dans le camp de la carte, les Navets
+     * dans le camp d'en face.
      */
     private fun spawnsOf(trigger: AbilityTriggered, g: List<BattleEvent>, current: BattleState, config: BattleConfig): List<FigurineSpawn>? {
-        if (trigger.ability != MythicAbility.PRODUITS_DERIVES) return null
+        if (trigger.ability != MythicAbility.PRODUITS_DERIVES && trigger.ability != MythicAbility.INFILTRATION) return null
         val created = g.filterIsInstance<TokenCreated>()
-        if (created.isEmpty()) return if (g.any { it is AbilityFizzled }) emptyList() else null
+        if (created.isEmpty()) return if (trigger.ability == MythicAbility.PRODUITS_DERIVES && g.any { it is AbilityFizzled }) emptyList() else null
         val room = roomsUi(current, config).firstOrNull { it.index == trigger.roomIndex } ?: return null
-        val slots = if (trigger.side == Side.A) room.mySlots else room.theirSlots
+        val owner = if (trigger.ability == MythicAbility.INFILTRATION) trigger.side.opponent else trigger.side
+        val slots = if (owner == Side.A) room.mySlots else room.theirSlots
         return created.mapNotNull { c ->
             val seat = slots.indexOfFirst { it?.id == c.card.instanceId.toString() }
             if (seat < 0) null else FigurineSpawn(seat, slots[seat]!!)
@@ -375,7 +378,7 @@ object CombatSequenceBuilder {
                 // Trucage : la scène joue sur le plateau d'avant, le siège de la carte visée vide (c'est la scène qui la dessine, puis la dépose ailleurs)
                 withoutTrickCard(roomsUi(previous, config), trick)
             } else if (spawns != null) {
-                // Produits dérivés : la scène joue sur le plateau d'avant, les sièges des Figurines vides (ce sont les blisters qui les amènent)
+                // Produits dérivés, Infiltration : la scène joue sur le plateau d'avant, les sièges des jetons vides (c'est la scène qui les amène)
                 roomsUi(previous, config)
             } else roomsUi(current, config, hits = hits, fx = fx)
             // Image 1 : le panneau d'annonce sur le plateau d'avant ; image 2 : le plateau après, avec ses effets (seulement s'il y en a à voir)
@@ -385,7 +388,7 @@ object CombatSequenceBuilder {
             if (g.any(::changesBoard) || seenCard != null) {
                 frames.add(
                     CombatFrame(
-                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.PREMIERS_MOTS) PREMIERS_MOTS_MILLIS.toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (spawns != null) (if (spawns.isEmpty()) PRODUITS_FIZZLE_MILLIS else PRODUITS_MILLIS).toLong() else if (trick != null) trickMillis(trigger.ability, trick) else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
+                        rooms, if (deadlyPlan != null) deadlyTotalMs(deadlyPlan.shootMs).toLong() else if (scene?.ability == MythicAbility.PREMIERS_MOTS) PREMIERS_MOTS_MILLIS.toLong() else if (scene?.ability == MythicAbility.SATIRE) SATIRE_MILLIS.toLong() else if (spawns != null) (if (trigger.ability == MythicAbility.INFILTRATION) INFILTRATION_MILLIS else if (spawns.isEmpty()) PRODUITS_FIZZLE_MILLIS else PRODUITS_MILLIS).toLong() else if (trick != null) trickMillis(trigger.ability, trick) else if (scene != null) ABILITY_SCENE_MILLIS else ABILITY_EFFECT_MILLIS,
                         focusRoom = trigger.roomIndex, damage = hits.values.sum(), hand = handFaces(), scene = scene,
                     ),
                 )

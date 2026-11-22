@@ -57,7 +57,10 @@ data class AbilityScene(
     val handIndex: Int = 0, val handSize: Int = 1,
     /** Premiers mots : si la carte vue est mythique, son mythe et sa capacité (null sinon). */
     val mythic: MythicDetailUi? = null,
-    /** Produits dérivés : les Figurines créées ([originSeat] : siège de La Guerre des étoiles dans [room]) ; vide si la salle est pleine (repli). */
+    /**
+     * Produits dérivés : les Figurines créées ([originSeat] : siège de La Guerre des étoiles dans [room]) ; vide si la salle est pleine (repli).
+     * Infiltration : les Navets créés dans le camp d'en face ([originSeat] : siège de Parasite dans [room]), jamais vide.
+     */
     val spawns: List<FigurineSpawn> = emptyList(),
 )
 

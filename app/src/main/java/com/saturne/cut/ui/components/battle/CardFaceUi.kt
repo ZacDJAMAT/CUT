@@ -77,6 +77,8 @@ data class CardFaceUi(
     val igniting: Boolean = false,
     /** Jeton Figurine (Produits dérivés) : pas d'affiche, la carte montre un stormtrooper sur fond d'espace ([FigurinePoster]). */
     val figurine: Boolean = false,
+    /** Jeton Navet (Infiltration) : pas d'affiche, la carte montre le logo des Razzie Awards sur fond or ([NavetPoster]). */
+    val navet: Boolean = false,
 ) {
     val damage: Int get() = (pvMax - pv).coerceAtLeast(0)
     val isPerson: Boolean get() = kind.isPerson

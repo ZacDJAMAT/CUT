@@ -19,6 +19,8 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.ui.components.battle.CHAIN_SLAM_MILLIS
+import com.saturne.cut.ui.components.battle.CLIFFHANGER_BOOST_MS
+import com.saturne.cut.ui.components.battle.CLIFFHANGER_SLAM_MS
 import com.saturne.cut.ui.components.battle.SATIRE_LAND_MS
 import com.saturne.cut.ui.components.battle.PRODUITS_LAND_MS
 import com.saturne.cut.ui.components.battle.INFILTRATION_LAND_MS
@@ -130,6 +132,8 @@ internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: Hap
         MythicAbility.PRODUITS_DERIVES -> if (combat.scene.spawns.isNotEmpty()) PRODUITS_LAND_MS.toLong() else null
         // Infiltration : le premier Navet touche son siège
         MythicAbility.INFILTRATION -> if (combat.scene.spawns.isNotEmpty()) INFILTRATION_LAND_MS.toLong() else null
+        // Cliffhanger : le panneau « À SUIVRE… » claque, ou l'ATK triple
+        MythicAbility.CLIFFHANGER -> (if (combat.scene.resume) CLIFFHANGER_BOOST_MS else CLIFFHANGER_SLAM_MS).toLong()
         else -> null
     }
     val slamming = slamAt != null

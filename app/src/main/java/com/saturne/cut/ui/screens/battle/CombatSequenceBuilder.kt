@@ -2,6 +2,8 @@ package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.battle.ai.PlayerView
+import com.saturne.cut.domain.battle.engine.AuraCalculator
+import com.saturne.cut.domain.battle.engine.CampContext
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.CardFaceUi
 import com.saturne.cut.ui.components.battle.CardStatus
@@ -9,6 +11,10 @@ import com.saturne.cut.ui.components.battle.MythicDetailUi
 import com.saturne.cut.ui.components.battle.donutArrivalMillis
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
+import com.saturne.cut.ui.components.battle.CLIFFHANGER_BOOST_MS
+import com.saturne.cut.ui.components.battle.CLIFFHANGER_DROP_MS
+import com.saturne.cut.ui.components.battle.CLIFFHANGER_MILLIS
+import com.saturne.cut.ui.components.battle.CLIFFHANGER_RESUME_MILLIS
 import com.saturne.cut.ui.components.battle.DeadlyPlan
 import com.saturne.cut.ui.components.battle.deadlyPlan
 import com.saturne.cut.ui.components.battle.deadlyTotalMs
@@ -420,6 +426,7 @@ object CombatSequenceBuilder {
             )
         }
         val chainsFrom = frames.size
+        frames += cliffhangerFrames(before, current, config, ::handFaces)
         fun finish(): List<CombatFrame> =
             if (closedRooms.isEmpty()) frames else frames.mapIndexed { i, f -> if (i >= chainsFrom) f.copy(rooms = withChains(f.rooms, closedRooms)) else f }
         if (noCombat) return finish()
@@ -455,6 +462,50 @@ object CombatSequenceBuilder {
             if (flops.isNotEmpty()) step(flops, FLOP_MILLIS, RoomAttack.NONE, hits = false)
         }
         return finish()
+    }
+
+    /**
+     * Cliffhanger : une image par carte qui change d'ATK ce tour-ci. Le tour de son arrivée, le panneau « À SUIVRE… » et l'ATK qui tombe à 0 ; le tour suivant,
+     * l'ATK qui triple. Le tour d'après, rien : la valeur normale revient sans animation. L'ATK avant et après vient de l'aura du moteur (sans la règle ici).
+     * [current] : le plateau après les capacités ; la carte garde sa place pendant toute la scène.
+     */
+    private fun cliffhangerFrames(before: BattleState, current: BattleState, config: BattleConfig, handFaces: () -> List<CardFaceUi>?): List<CombatFrame> {
+        val frames = ArrayList<CombatFrame>()
+        for (room in current.rooms) for (side in Side.entries) {
+            val seats = room.seats(side)
+            for ((i, seat) in seats.withIndex()) {
+                if (seat.flopped || seat.placedTurn <= 0 || (seat.card.def as? FilmDef)?.ability != MythicAbility.CLIFFHANGER) continue
+                val resume = seat.placedTurn + 1 == before.turn
+                if (!resume && seat.placedTurn != before.turn) continue
+                val base = cliffhangerAtk(before.turn, current, room, side, i, config, swing = false)
+                val shown = cliffhangerAtk(before.turn, current, room, side, i, config, swing = true)
+                // Le tour suivant, rien à montrer si l'ATK de base est nulle (3 fois zéro, c'est toujours zéro)
+                if (resume && shown == base) continue
+                val id = seat.card.instanceId
+                val changeMs = if (resume) CLIFFHANGER_BOOST_MS else CLIFFHANGER_DROP_MS
+                val fx = if (shown == base) CardFx.NONE
+                else CardFx(boosts = mapOf(id to CardBoost(shown - base, 0)), boostDelays = mapOf(id to changeMs))
+                frames.add(
+                    CombatFrame(
+                        roomsUi(current, config, fx = fx), (if (resume) CLIFFHANGER_RESUME_MILLIS else CLIFFHANGER_MILLIS).toLong(), focusRoom = room.index,
+                        hand = handFaces(),
+                        scene = AbilityScene(MythicAbility.CLIFFHANGER, side == Side.A, room.index, before.rooms.size, originSeat = i, resume = resume),
+                    ),
+                )
+            }
+        }
+        return frames
+    }
+
+    /** ATK de la carte du siège [index] dans [room] au tour [turn], avec ([swing]) ou sans le 0 d'arrivée et le triple du Cliffhanger. */
+    private fun cliffhangerAtk(turn: Int, state: BattleState, room: RoomState, side: Side, index: Int, config: BattleConfig, swing: Boolean): Int {
+        val seats = room.seats(side)
+        val atk = IntArray(seats.size)
+        AuraCalculator.compute(
+            seats, room.activeEffect, turn, config, atk, IntArray(seats.size), opponents = room.seats(side.opponent), roomIndex = room.index,
+            camp = CampContext.of(state, side), cliffhanger = swing,
+        )
+        return atk[index]
     }
 
     /** Durée de la scène d'un déplacement de carte : Trucage ou Raccord invisible, avec ou sans siège libre. */

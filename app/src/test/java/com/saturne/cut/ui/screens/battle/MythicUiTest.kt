@@ -8,7 +8,12 @@ import com.saturne.cut.domain.battle.fixtures.RealDecks
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.ui.components.battle.CLIFFHANGER_BOOST_MS
+import com.saturne.cut.ui.components.battle.CLIFFHANGER_DROP_MS
+import com.saturne.cut.ui.components.battle.CLIFFHANGER_MILLIS
+import com.saturne.cut.ui.components.battle.CLIFFHANGER_RESUME_MILLIS
 import com.saturne.cut.ui.components.battle.CardStatus
+import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_HOLD_MS
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_IN_MS
 import com.saturne.cut.ui.components.battle.handCardX
@@ -110,6 +115,59 @@ class MythicUiTest {
         val (b, events) = run(before, Kit.plan(0 to 0))
         val frames = CombatSequenceBuilder.build(b, events, config)
         assertTrue(frames.none { it.scene?.ability == MythicAbility.INFILTRATION })
+    }
+
+    @Test fun cliffhanger_arrival_showsTheToBeContinuedSceneAndTheAtkFallingToZero() {
+        val before = Kit.state(4, handA = listOf(Kit.card(0, myth("DA", MythicAbility.CLIFFHANGER, atk = 7, pv = 17))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val scene = frames.single { it.scene?.ability == MythicAbility.CLIFFHANGER }
+        val s = scene.scene!!
+        assertFalse(s.resume)
+        assertTrue(s.mine)
+        assertEquals(0, s.room)
+        assertEquals(0, s.originSeat)
+        assertEquals(CLIFFHANGER_MILLIS.toLong(), scene.holdMillis)
+        // La carte montre 7 ATK, puis 0 à l'instant voulu, avec le malus flottant
+        val card = scene.rooms[0].mySlots[0]!!
+        assertEquals(0, card.atk)
+        assertEquals(7, card.atkBefore)
+        assertEquals(-7, card.boostAtk)
+        assertEquals(CLIFFHANGER_DROP_MS, card.statsDelayMillis)
+        // La scène passe après la révélation, avant les salles
+        assertTrue(frames.indexOf(scene) > 0)
+        assertTrue(frames.indexOf(scene) < frames.indexOfFirst { it.scene == null && it.attack == RoomAttack.NONE && it.focusRoom == 0 })
+    }
+
+    @Test fun cliffhanger_nextTurn_showsTheAtkTripling() {
+        val dallas = myth("DA", MythicAbility.CLIFFHANGER, atk = 7, pv = 17)
+        val before = Kit.state(4, listOf(Kit.room(0, a = listOf(seatAt(0, dallas, placedTurn = 3)))))
+        val (b, events) = run(before, Kit.plan())
+        val scene = CombatSequenceBuilder.build(b, events, config).single { it.scene?.ability == MythicAbility.CLIFFHANGER }
+        assertTrue(scene.scene!!.resume)
+        assertEquals(CLIFFHANGER_RESUME_MILLIS.toLong(), scene.holdMillis)
+        val card = scene.rooms[0].mySlots[0]!!
+        assertEquals(21, card.atk)
+        assertEquals(7, card.atkBefore)
+        assertEquals(14, card.boostAtk)
+        assertEquals(CLIFFHANGER_BOOST_MS, card.statsDelayMillis)
+    }
+
+    @Test fun cliffhanger_theTurnAfter_hasNoAnimation() {
+        val dallas = myth("DA", MythicAbility.CLIFFHANGER, atk = 7, pv = 17)
+        val before = Kit.state(4, listOf(Kit.room(0, a = listOf(seatAt(0, dallas, placedTurn = 2)))))
+        val (b, events) = run(before, Kit.plan())
+        assertTrue(CombatSequenceBuilder.build(b, events, config).none { it.scene?.ability == MythicAbility.CLIFFHANGER })
+    }
+
+    @Test fun cliffhanger_opponentCard_isInTheTopGrid() {
+        val dallas = myth("DA", MythicAbility.CLIFFHANGER, atk = 7, pv = 17)
+        val before = Kit.state(4, listOf(Kit.room(1, b = listOf(seatAt(0, Kit.film("X", 1, 9)), seatAt(1, dallas, placedTurn = 3)))))
+        val (b, events) = run(before, Kit.plan())
+        val s = CombatSequenceBuilder.build(b, events, config).single { it.scene?.ability == MythicAbility.CLIFFHANGER }.scene!!
+        assertFalse(s.mine)
+        assertEquals(1, s.room)
+        assertEquals(1, s.originSeat)
     }
 
     @Test fun abilityDraw_showsTheNewCardsOnlyInTheirOwnFrame() {

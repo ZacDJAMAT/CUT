@@ -62,6 +62,11 @@ data class AbilityScene(
      * Infiltration : les Navets créés dans le camp d'en face ([originSeat] : siège de Parasite dans [room]), jamais vide.
      */
     val spawns: List<FigurineSpawn> = emptyList(),
+    /**
+     * Cliffhanger : [originSeat] est le siège de la carte dans [room] (grille du haut si elle est adverse, donc `!mine`). [resume] : la scène du tour suivant
+     * (l'ATK triple), sinon celle de l'arrivée (l'ATK tombe à 0).
+     */
+    val resume: Boolean = false,
 )
 
 /**

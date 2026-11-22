@@ -102,6 +102,14 @@ class MythicTier2Test {
         aura(listOf(seatAt(0, d, placedTurn = 3)), turn = 5); assertEquals(7, atk[0])
     }
 
+    @Test fun cliffhanger_baseAtkIsAvailableWithoutTheSwing() {
+        val d = myth("D", 7, 17, MythicAbility.CLIFFHANGER, CardKind.SERIES)
+        for (turn in 3..5) {
+            AuraCalculator.compute(listOf(seatAt(0, d, placedTurn = 3)), RoomEffect.NEUTRAL, turn, Kit.config, atk, pv, cliffhanger = false)
+            assertEquals(7, atk[0])
+        }
+    }
+
     @Test fun sansPellicule_ignoresRoomEffects() {
         val sw2 = myth("SW", 19, 16, MythicAbility.SANS_PELLICULE)
         aura(listOf(seatAt(0, sw2), seatAt(1, film("N", 4, 10))), turn = 3, effect = RoomEffect.IMAX)

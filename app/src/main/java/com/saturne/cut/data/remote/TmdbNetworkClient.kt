@@ -8,7 +8,7 @@ import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 
 /** Largeurs d'affiche TMDB : plateau (w185), main (w342), fiche détaillée (w500). */
-enum class TmdbImageSize(val segment: String) { W185("w185"), W342("w342"), W500("w500") }
+enum class TmdbImageSize(val segment: String) { W185("w185"), W342("w342"), W500("w500"), W780("w780") }
 
 object TmdbNetworkClient {
 

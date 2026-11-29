@@ -130,7 +130,8 @@ internal data class CardBoost(val atk: Int, val pv: Int)
 
 /**
  * Effets visuels d'une capacité mythique, par instance de carte : [boosts] (chiffres flottants), [spotlight] (la carte qui s'active),
- * [spawned] (jetons créés), [moved] (cartes déplacées : salle d'origine moins salle d'arrivée), [ignited] (mythiques révélées).
+ * [spawned] (jetons créés), [moved] (cartes déplacées : salle d'origine moins salle d'arrivée), [ignited] (mythiques révélées),
+ * [staged] (mythique en cours de présentation, dont le siège reste vide).
  */
 internal class CardFx(
     val boosts: Map<Int, CardBoost> = emptyMap(),
@@ -140,6 +141,7 @@ internal class CardFx(
     val spawned: Set<Int> = emptySet(),
     val moved: Map<Int, Int> = emptyMap(),
     val ignited: Set<Int> = emptySet(),
+    val staged: Int? = null,
     /** Cartes de la salle figée par Temps figé. */
     val frozen: Set<Int> = emptySet(),
     /** Carte éliminée par Jeu mortel (id vers instant du tir, ms) : brisée par l'animation, pas encore marquée flop. */
@@ -325,6 +327,7 @@ private fun sideView(
                     spotlight = s.card.instanceId == fx.spotlight,
                     spawned = s.card.instanceId in fx.spawned, movedFrom = fx.moved[s.card.instanceId] ?: 0,
                     igniting = s.card.instanceId in fx.ignited,
+                    onStage = s.card.instanceId == fx.staged,
                     powerActive = i < real.size && MythicPower.isActive(seats, i, room.seats(side.opponent), effect, turn, pv, camp, room.index, config),
                     atkBase = def.atk, costBase = def.cost, pvBase = def.pv,
                     stickers = if (s.flopped) emptyList() else stickersFor(def, seats, i, effect, config),

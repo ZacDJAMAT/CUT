@@ -16,6 +16,7 @@ import com.saturne.cut.ui.components.battle.CLIFFHANGER_MILLIS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_RESUME_MILLIS
 import com.saturne.cut.ui.components.battle.CardStatus
 import com.saturne.cut.ui.components.battle.RoomAttack
+import com.saturne.cut.ui.components.battle.mythicEffectText
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_HOLD_MS
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_IN_MS
 import com.saturne.cut.ui.components.battle.handCardX
@@ -52,24 +53,27 @@ class MythicUiTest {
         return before to sink.events
     }
 
-    @Test fun abilityGetsItsOwnCueFrame_andTheFlopIsShownOnlyOnce() {
+    @Test fun mythicIsIntroducedBeforeItsAbility_andTheFlopIsShownOnlyOnce() {
         val rooms = listOf(Kit.room(0, b = listOf(SeatedCard(CardInstance(12, Kit.film("Big", 1, 30))), SeatedCard(CardInstance(13, Kit.film("Small", 1, 10))))))
         val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("SQ", MythicAbility.JEU_MORTEL))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 0))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        val captioned = frames.filter { it.cue != null }
-        val cue = captioned.single().cue!!
-        assertEquals("SQ", cue.card.title)
-        assertEquals("Jeu mortel", cue.abilityName)
-        assertTrue(cue.mine)
-        assertTrue(cue.card.spotlight)
-        assertEquals(listOf("FLOP"), cue.chips.map { it.text })
-        assertEquals(0, captioned.single().focusRoom)
-        // L'annonce montre le plateau d'avant ; la scène de Jeu mortel montre la carte visée encore debout (éliminée à l'écran) ; le flop vient ensuite
-        val announce = frames.indexOf(captioned.single())
-        assertNotEquals(CardStatus.FLOP, captioned.single().rooms[0].theirSlots[1]!!.status)
+        val presented = frames.single { it.intro != null }
+        val intro = presented.intro!!
+        assertEquals("SQ", intro.card.title)
+        // Sans titre de mythe, le nom de la capacité le remplace
+        assertEquals("Jeu mortel", intro.mythTitle)
+        assertEquals(MythicAbility.JEU_MORTEL.text, intro.effect)
+        assertTrue(intro.mine)
+        // Le siège de la carte présentée reste vide, la carte de la présentation ne l'est pas
+        assertTrue(presented.rooms[0].mySlots[0]!!.onStage)
+        assertFalse(intro.card.onStage)
+        assertNull(presented.focusRoom)
+        // La présentation montre le plateau d'avant ; la scène de Jeu mortel montre la carte visée encore debout (éliminée à l'écran) ; le flop vient ensuite
+        val announce = frames.indexOf(presented)
+        assertNotEquals(CardStatus.FLOP, presented.rooms[0].theirSlots[1]!!.status)
         val scene = frames[announce + 1]
-        assertNull(scene.cue)
+        assertNull(scene.intro)
         assertEquals(MythicAbility.JEU_MORTEL, scene.scene!!.ability)
         assertEquals(0, scene.scene!!.room)
         // Le laser visite les deux cartes adverses, la victime en dernier ; la scène dure jusqu'à la fin de l'animation
@@ -240,12 +244,12 @@ class MythicUiTest {
         val before = Kit.state(2, handA = hand, deckA = deck, energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 0))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        val announce = frames.indexOfFirst { it.cue != null }
+        val announce = frames.indexOfFirst { it.intro != null }
         // L'annonce montre la main sans les cartes piochées (et sans la carte posée)
         assertEquals(listOf("1"), frames[announce].hand!!.map { it.id })
         // La pioche a sa propre image, avec les 4 cartes qui arrivent et plus de panneau
         val draw = frames.single { it.drawn.isNotEmpty() }
-        assertNull(draw.cue)
+        assertNull(draw.intro)
         assertEquals(4, draw.drawn.size)
         assertEquals(5, draw.hand!!.size)
         assertTrue(draw.hand!!.map { it.id }.containsAll(draw.drawn))
@@ -303,7 +307,6 @@ class MythicUiTest {
         assertNull(trick.toRoom)
         assertEquals(0, trick.fromSeat)
         assertEquals(TRUCAGE_FIZZLE_MILLIS.toLong(), scene.holdMillis)
-        assertEquals(listOf("Aucun siège libre"), frames.single { it.cue != null }.cue!!.chips.map { it.text })
         // La carte visée n'a pas bougé : elle est toujours dans la salle 0 après la scène
         val afterScene = frames[frames.indexOf(scene) + 1]
         assertEquals("Strong", afterScene.rooms[0].theirSlots[0]!!.title)
@@ -350,7 +353,6 @@ class MythicUiTest {
         assertEquals(0, scene.scene!!.room)
         assertEquals(3, scene.scene!!.originSeat)
         assertEquals(RACCORD_FIZZLE_MILLIS.toLong(), scene.holdMillis)
-        assertEquals(listOf("Aucun siège libre"), frames.single { it.cue != null }.cue!!.chips.map { it.text })
         // Le film visé n'a pas bougé : il est toujours dans la salle 1 après la scène
         val afterScene = frames[frames.indexOf(scene) + 1]
         assertEquals("Strong", afterScene.rooms[1].mySlots[0]!!.title)
@@ -397,7 +399,6 @@ class MythicUiTest {
         // La Guerre des étoiles est le dernier siège de la salle pleine (4e), d'où sort le blister
         assertEquals(3, scene.scene!!.originSeat)
         assertEquals(PRODUITS_FIZZLE_MILLIS.toLong(), scene.holdMillis)
-        assertEquals(listOf("Aucun siège libre"), frames.single { it.cue != null }.cue!!.chips.map { it.text })
     }
 
     @Test fun satire_carriesItsScene_andEveryEnemyCardLosesItsAtkWhenTheDonutRollsOverIt() {
@@ -431,7 +432,7 @@ class MythicUiTest {
         val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("DM", MythicAbility.SORTIE_ESTIVALE))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 0))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        val effects = frames[frames.indexOfFirst { it.cue != null } + 1]
+        val effects = frames[frames.indexOfFirst { it.intro != null } + 1]
         assertEquals(AbilityScene(MythicAbility.SORTIE_ESTIVALE, mine = true), effects.scene)
         assertEquals(CombatSequenceBuilder.ABILITY_SCENE_MILLIS, effects.holdMillis)
         assertTrue(effects.damage > 0)
@@ -447,7 +448,7 @@ class MythicUiTest {
         val before = Kit.state(3, rooms, handA = listOf(Kit.card(0, myth("V3", MythicAbility.VAGUE_3D))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 0))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        val effects = frames[frames.indexOfFirst { it.cue != null } + 1]
+        val effects = frames[frames.indexOfFirst { it.intro != null } + 1]
         assertEquals(AbilityScene(MythicAbility.VAGUE_3D, mine = true), effects.scene)
         assertEquals(CombatSequenceBuilder.ABILITY_SCENE_MILLIS, effects.holdMillis)
         val delays = effects.rooms.flatMap { it.mySlots }.filterNotNull().filter { it.boostAtk > 0 }.map { it.boostDelayMillis }
@@ -470,7 +471,7 @@ class MythicUiTest {
         val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("DM", MythicAbility.SORTIE_ESTIVALE))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 0))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        val effects = frames[frames.indexOfFirst { it.cue != null } + 1]
+        val effects = frames[frames.indexOfFirst { it.intro != null } + 1]
         val target = effects.rooms[0].theirSlots.filterNotNull().single()
         assertTrue(target.hitAmount > 0)
         assertEquals(target.pv + target.hitAmount, target.pvBefore)
@@ -536,14 +537,12 @@ class MythicUiTest {
         val before = Kit.state(2, handA = listOf(Kit.card(0, myth("RJ", MythicAbility.RECETTE_DU_JOUR))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 1))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        // Révélation, puis annonce de la capacité : l'énergie ne change rien au plateau, pas d'image d'effets
-        assertEquals(listOf(null, 1), frames.map { it.focusRoom })
-        val cue = frames.single { it.cue != null }.cue!!
-        assertEquals("Recette du jour", cue.abilityName)
-        assertEquals(listOf("+4 énergie au tour suivant"), cue.chips.map { it.text })
+        // Révélation, puis présentation de la mythique : l'énergie ne change rien au plateau, pas d'image d'effets
+        assertEquals(2, frames.size)
+        assertEquals(MythicAbility.RECETTE_DU_JOUR.text, frames.last().intro!!.effect)
     }
 
-    @Test fun statBonuses_becomeChipsAndFloatingNumbers() {
+    @Test fun statBonuses_becomeFloatingNumbersAfterTheIntro() {
         val rooms = listOf(
             Kit.room(0, a = listOf(seatAt(1, Kit.film("Ally", 2, 5)))),
             Kit.room(1, a = listOf(seatAt(2, Kit.film("Other", 2, 5)))),
@@ -551,9 +550,7 @@ class MythicUiTest {
         val before = Kit.state(3, rooms, handA = listOf(Kit.card(0, myth("V3", MythicAbility.VAGUE_3D))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 0))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        val announce = frames.indexOfFirst { it.cue != null }
-        val frame = frames[announce]
-        assertEquals(listOf("+5 ATK à tout le camp"), frame.cue!!.chips.map { it.text })
+        val announce = frames.indexOfFirst { it.intro != null }
         // Chaque film allié du plateau voit son +5 ATK flotter
         val effects = frames[announce + 1]
         assertEquals(5, effects.rooms[1].mySlots[0]!!.boostAtk)
@@ -588,6 +585,72 @@ class MythicUiTest {
                 state = done.state
             }
         }
+    }
+
+    // --- Première apparition d'une mythique ----------------------------------------------------
+
+    private fun introsOf(before: BattleState, planA: TurnPlan, planB: TurnPlan = TurnPlan.EMPTY): List<CombatFrame> {
+        val (b, events) = run(before, planA, planB)
+        return CombatSequenceBuilder.build(b, events, config).filter { it.intro != null }
+    }
+
+    @Test fun passiveMythic_isIntroducedToo_withItsMythTitle() {
+        val def = myth("MX", MythicAbility.SANS_TRUCAGE).copy(mythicTitle = "Le Vrai Plan-Séquence")
+        val frames = introsOf(Kit.state(2, handA = listOf(Kit.card(0, def)), energyA = 6), Kit.plan(0 to 0))
+        assertEquals("Le Vrai Plan-Séquence", frames.single().intro!!.mythTitle)
+        assertEquals(MythicAbility.SANS_TRUCAGE.text, frames.single().intro!!.effect)
+    }
+
+    @Test fun mythicAlreadyOnTheBoard_isNeverIntroducedAgain() {
+        val rooms = listOf(Kit.room(0, a = listOf(seatAt(1, myth("MX", MythicAbility.SANS_TRUCAGE), placedTurn = 2))))
+        assertTrue(introsOf(Kit.state(3, rooms), TurnPlan.EMPTY).isEmpty())
+    }
+
+    @Test fun bothCamps_areIntroducedOneAfterTheOther_withTheirSide() {
+        val before = Kit.state(
+            2, handA = listOf(Kit.card(0, myth("Mine", MythicAbility.SANS_TRUCAGE))),
+            handB = listOf(Kit.card(10, myth("Theirs", MythicAbility.FLOP_CULTE))), energyA = 6, energyB = 6,
+        )
+        val frames = introsOf(before, Kit.plan(0 to 0), Kit.plan(10 to 0))
+        assertEquals(2, frames.size)
+        assertEquals(setOf("Mine" to true, "Theirs" to false), frames.map { it.intro!!.card.title to it.intro!!.mine }.toSet())
+    }
+
+    @Test fun opponentCassette_isIntroducedOnlyWhenItIsUnveiled() {
+        val cassette = myth("BW", MythicAbility.CASSETTE_RETROUVEE, cost = 4)
+        assertTrue(introsOf(Kit.state(3, handB = listOf(Kit.card(10, cassette)), energyB = 6), TurnPlan.EMPTY, Kit.plan(10 to 0)).isEmpty())
+        val rooms = listOf(Kit.room(0, b = listOf(seatAt(10, cassette, placedTurn = 3))))
+        assertTrue(introsOf(Kit.state(4, rooms), TurnPlan.EMPTY).isEmpty())
+        val unveiled = introsOf(Kit.state(5, rooms), TurnPlan.EMPTY).single()
+        assertEquals("BW", unveiled.intro!!.card.title)
+        assertFalse(unveiled.intro!!.card.hidden)
+    }
+
+    /** Réglage « réduire les animations » : plus de déroulé, mais la mythique est présentée et attend toujours le toucher. */
+    @Test fun reducedMotion_keepsOnlyTheMythicIntros_whichStillWaitForTheTap() {
+        val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, Kit.film("Target", 1, 30)))))
+        val before = Kit.state(4, rooms, handA = listOf(Kit.card(0, myth("DM", MythicAbility.SORTIE_ESTIVALE))), energyA = 6)
+        val sink = ListSink()
+        val resolved = Kit.resolved(BattleEngine.resolveTurn(before, Kit.plan(0 to 0), TurnPlan.EMPTY, config, sink))
+        val after = BattleEngine.beginTurn(resolved, config, sink)
+        val done = BattleTurnRunner.TurnOutcome.Done(before, after, emptyList(), sink.events, emptyMap(), resolved)
+        val reduced = BattleTurnPresenter.prepare(done, config, motion = false).frames
+        assertNotNull(reduced.single().intro)
+        // Animations coupées en plein déroulé : seules les présentations restantes sont gardées, puis un toucher termine le tour
+        val vm = BattleTestViewModel()
+        vm.applyPrepared(BattleTurnPresenter.prepare(done, config, motion = true))
+        vm.setMotionEnabled(false)
+        assertEquals(1, vm.uiState.value.combat!!.count)
+        assertNotNull(vm.uiState.value.combat!!.intro)
+        vm.onCombatAdvance()
+        assertNull(vm.uiState.value.combat)
+    }
+
+    @Test fun mythicEffectText_highlightsStatValuesWithoutChangingTheText() {
+        val text = "À la révélation, choisissez +50 ATK ou +50 PV."
+        val shown = mythicEffectText(text)
+        assertEquals(text, shown.text)
+        assertEquals(listOf("+50 ATK", "+50 PV"), shown.spanStyles.map { text.substring(it.start, it.end) })
     }
 
     // --- Salles fermées, cartes cachées --------------------------------------------------------
@@ -650,7 +713,7 @@ class MythicUiTest {
         assertEquals(1, scene.scene!!.handIndex)
         assertEquals(2, scene.scene!!.handSize)
         assertEquals(PREMIERS_MOTS_MILLIS.toLong(), scene.holdMillis)
-        assertTrue(frames.indexOf(frames.single { it.cue != null }) < frames.indexOf(scene))
+        assertTrue(frames.indexOf(frames.single { it.intro != null }) < frames.indexOf(scene))
     }
 
     @Test fun premiersMots_sceneStaysOnScreen_forTwoSeconds() {

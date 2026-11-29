@@ -25,7 +25,7 @@ internal fun createMythicBrush(shader: RuntimeShader?): ShaderBrush? =
     if (Build.VERSION.SDK_INT >= 33 && shader != null) ShaderBrush(shader) else null
 
 /** Bruit de valeur et mouvement brownien fractionnaire, communs aux shaders de flammes. */
-private const val NOISE_AGSL = """
+internal const val NOISE_AGSL = """
 float hash21(float2 p) {
     p = fract(p * float2(123.34, 456.21));
     p += dot(p, p + 45.32);

@@ -6,9 +6,10 @@ import com.saturne.cut.domain.battle.model.BattleConfig
 internal class PreparedTurn(val outcome: BattleTurnRunner.TurnOutcome.Done, val frames: List<CombatFrame>)
 
 internal object BattleTurnPresenter {
-    /** [motion] faux : pas de déroulé (réglage « réduire les animations »), l'état final s'affiche directement. */
+    /** [motion] faux (réglage « réduire les animations ») : pas de déroulé, mais les mythiques sont quand même présentées avant l'état final. */
     fun prepare(done: BattleTurnRunner.TurnOutcome.Done, config: BattleConfig, motion: Boolean): PreparedTurn {
-        val frames = if (motion) CombatSequenceBuilder.build(done.before, done.events, config) else emptyList()
+        val all = CombatSequenceBuilder.build(done.before, done.events, config)
+        val frames = if (motion) all else all.filter { it.intro != null }
         return PreparedTurn(done, frames)
     }
 }

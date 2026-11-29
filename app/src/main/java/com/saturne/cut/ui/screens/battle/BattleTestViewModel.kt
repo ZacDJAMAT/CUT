@@ -262,7 +262,17 @@ class BattleTestViewModel(
     fun setMotionEnabled(enabled: Boolean) {
         motionEnabled = enabled
         if (!enabled) onTurnAnnounced()
-        if (!enabled && frames != null) finishPresentation()
+        val shown = frames
+        if (!enabled && shown != null) {
+            // Il ne reste que les mythiques à présenter : elles attendent le toucher, même sans animation
+            val remaining = shown.drop(frameIndex)
+            val intros = remaining.filter { it.intro != null }
+            if (intros.isEmpty()) finishPresentation() else if (intros.size != remaining.size) {
+                frames = intros
+                frameIndex = 0
+                publish()
+            }
+        }
     }
 
     // --- Panneaux --------------------------------------------------------------------------
@@ -339,7 +349,7 @@ class BattleTestViewModel(
             drawnIds = frame?.drawn ?: emptySet(),
             errorText = errorText,
             isResolving = isResolving,
-            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.cue, it.ignite, it.scene) },
+            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.intro, it.ignite, it.scene) },
             choicePrompt = choiceFor?.let { id -> engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def?.let(::displayName) },
             endGameVisible = endGameVisible && shown == null,
             detail = detail,

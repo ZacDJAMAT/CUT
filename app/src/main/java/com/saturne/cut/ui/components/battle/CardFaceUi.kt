@@ -85,6 +85,8 @@ data class CardFaceUi(
     val shielded: Boolean = false,
     /** Rejeu du tour uniquement : instant (ms depuis le début de la scène) où le champ de force se déploie ; 0 = déjà en place. */
     val shieldDelayMillis: Int = 0,
+    /** Mythique en cours de présentation (rejeu du tour uniquement) : son siège reste vide, c'est la présentation qui la montre ([MythicIntroOverlay]). */
+    val onStage: Boolean = false,
 ) {
     val damage: Int get() = (pvMax - pv).coerceAtLeast(0)
     val isPerson: Boolean get() = kind.isPerson

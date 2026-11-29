@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.battle
 
 import androidx.compose.runtime.Immutable
+import com.saturne.cut.ui.components.battle.MythicIntroUi
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.domain.battle.model.StatChoice
 import com.saturne.cut.ui.components.battle.CardDetailUi
@@ -24,23 +25,6 @@ data class DeckOption(
     val description: String = "",
     val summary: String = "",
     val cards: List<String> = emptyList(),
-)
-
-/** Effet chiffré d'une capacité, affiché en puce sous son nom (« +3 ATK », « −5 PV », « 2 jetons »). */
-@Immutable
-data class AbilityChip(val text: String, val positive: Boolean = true)
-
-/**
- * Capacité mythique qui se déclenche : tout ce que l'écran a besoin d'afficher. [card] : la carte qui s'active, telle qu'elle est sur
- * le plateau ; [mine] : vrai si elle est de votre camp ; [chips] : effets constatés, calculés à partir des faits du moteur.
- */
-@Immutable
-data class AbilityCueUi(
-    val card: CardFaceUi,
-    val abilityName: String,
-    val abilityText: String,
-    val mine: Boolean,
-    val chips: List<AbilityChip>,
 )
 
 /**
@@ -83,8 +67,8 @@ data class CombatFrame(
     val focusRoom: Int? = null,
     val attack: RoomAttack = RoomAttack.NONE,
     val damage: Int = 0,
-    /** Capacité mythique qui se déclenche à cet instant ; null pour un combat. */
-    val cue: AbilityCueUi? = null,
+    /** Mythique présentée à cet instant : l'image attend le toucher du joueur ([holdMillis] ne compte pas) ; null sinon. */
+    val intro: MythicIntroUi? = null,
     /**
      * Main à montrer à cet instant quand une capacité fait piocher (les cartes piochées n'y sont qu'à partir de leur image) ;
      * null : la main de l'état affiché. [drawn] : cartes qui viennent d'être piochées, elles arrivent en animation.
@@ -106,7 +90,7 @@ data class CombatUi(
     val focusRoom: Int? = null,
     val attack: RoomAttack = RoomAttack.NONE,
     val damage: Int = 0,
-    val cue: AbilityCueUi? = null,
+    val intro: MythicIntroUi? = null,
     val ignite: Boolean = false,
     val scene: AbilityScene? = null,
 )

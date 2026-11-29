@@ -23,6 +23,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -94,6 +95,9 @@ import com.saturne.cut.ui.components.battle.heatRefraction
 import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
 import com.saturne.cut.ui.components.battle.battleDensity
 import com.saturne.cut.ui.components.battle.rememberMotionEnabled
+import com.saturne.cut.ui.components.battle.LocalStageSeat
+import com.saturne.cut.ui.components.battle.MythicIntroOverlay
+import com.saturne.cut.ui.components.battle.StageSeat
 import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
 import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
@@ -209,7 +213,8 @@ fun BattleContent(
     val combat = state.combat
     val impactShake = rememberImpactShake(combat, motion, haptic)
     val onAdvance by rememberUpdatedState(actions.onCombatAdvance)
-    if (combat != null) {
+    // La présentation d'une mythique n'avance pas seule : elle attend le toucher du joueur
+    if (combat != null && combat.intro == null) {
         LaunchedEffect(combat.index, combat.count) {
             delay(combat.holdMillis.milliseconds)
             onAdvance()
@@ -239,7 +244,11 @@ fun BattleContent(
     var lentCardLanded by remember(combat?.index) { mutableStateOf(false) }
     val previewLanded = scenePreviewProgress?.let { it * PREMIERS_MOTS_MILLIS >= PREMIERS_MOTS_MILLIS - PREMIERS_MOTS_LIFT_MS } == true
     val lentCardId = combat?.scene?.takeIf { motionOn && !lentCardLanded && !previewLanded && it.ability == MythicAbility.PREMIERS_MOTS && !it.mine }?.seen?.id
-    CompositionLocalProvider(LocalIgniteBlast provides blastState, LocalStelaReport provides if (measuring) reportStela else null) {
+    // Siège de la mythique présentée : d'où elle part et où elle revient
+    val stageSeat = remember { StageSeat() }
+    CompositionLocalProvider(
+        LocalIgniteBlast provides blastState, LocalStelaReport provides if (measuring) reportStela else null, LocalStageSeat provides stageSeat,
+    ) {
     Box(modifier.fillMaxSize().background(BattleColors.Ink).desaturate { noir }.onGloballyPositioned { containerTop = it.positionInRoot().y }) {
         // Fond animé (lueurs rose et bleue, fumée) : derrière le plateau, visible autour et à travers ses bords transparents
         BattleBackdrop(Modifier.fillMaxSize())
@@ -405,8 +414,10 @@ fun BattleContent(
         }
         // Choisis ton histoire : le panneau noir du choix monte du bas, par-dessus le plateau et la main
         state.choicePrompt?.let { title -> StoryChoiceLayer(title, onChoose = actions.onChooseStat) }
-        // Capacité mythique : panneau au centre de l'écran, par-dessus le plateau
-        AbilityCueHost(combat?.cue, Modifier.fillMaxSize())
+        // Première apparition d'une mythique : « La Projection », par-dessus tout l'écran, jusqu'au toucher
+        combat?.intro?.let { intro ->
+            key(combat.index) { MythicIntroOverlay(intro, onDone = { onAdvance() }, frozenProgress = scenePreviewProgress) }
+        }
         announcement?.let { BattleAnnouncementOverlay(it) }
         // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers
         ClapBurstOverlay(trigger = clapBurst, origin = clapCenter)

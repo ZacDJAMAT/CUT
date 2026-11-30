@@ -43,8 +43,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.ui.components.CardZoomOverlay
-import com.saturne.cut.ui.components.CutCard
+import com.saturne.cut.ui.components.LocalCardZoom
+import com.saturne.cut.ui.components.LocalZoomedCardId
+import com.saturne.cut.ui.components.ScaledCutCard
 import com.saturne.cut.ui.components.ZoomedCard
 import com.saturne.cut.ui.components.clickableWithBounds
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MythicCardAuraOverlay
@@ -59,14 +60,16 @@ private const val UNOWNED_ALPHA = 0.3f
 private fun GalleryCardItem(galleryCard: GalleryCard, onClick: (Rect) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Box {
-            CutCard(
+            // La carte ouverte en grand a quitté sa place
+            val zoomed = LocalZoomedCardId.current == galleryCard.card.id
+            ScaledCutCard(
                 card = galleryCard.card,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .alpha(if (galleryCard.owned) 1f else UNOWNED_ALPHA)
+                    .alpha(if (zoomed) 0f else if (galleryCard.owned) 1f else UNOWNED_ALPHA)
                     .clickableWithBounds(onClick)
             )
-            if (galleryCard.card.rarity == CardRarity.MYTHIC) {
+            if (galleryCard.card.rarity == CardRarity.MYTHIC && !zoomed) {
                 MythicCardAuraOverlay(
                     cardId = galleryCard.card.id,
                     modifier = Modifier
@@ -89,6 +92,8 @@ private fun GalleryCardItem(galleryCard: GalleryCard, onClick: (Rect) -> Unit) {
         )
     }
 }
+
+private fun GalleryCard.zoomedFrom(bounds: Rect) = ZoomedCard(card, bounds, originAlpha = if (owned) 1f else UNOWNED_ALPHA)
 
 /** Toutes les cartes du jeu, 26 par page, navigation par swipe ou par flèches. */
 @Composable
@@ -203,7 +208,7 @@ fun CardGalleryScreen(
     val progress by viewModel.progress.collectAsState()
 
     var activeSheet by remember { mutableStateOf(ActiveBottomSheet.NONE) }
-    var zoomedCard by remember { mutableStateOf<ZoomedCard?>(null) }
+    val zoomCard = LocalCardZoom.current
 
     // L'en-tête (titre, progression, mode, recherche, filtres) se replie quand on descend dans les cartes
     // et réapparaît dès qu'on remonte : plus de place pour les cartes.
@@ -222,8 +227,6 @@ fun CardGalleryScreen(
     // Changer de mode ou de liste repart avec l'en-tête déployé
     LaunchedEffect(filters.showAllCards) { headerOffsetPx = 0f }
 
-    // L'aperçu en grand d'une carte se superpose à tout l'écran
-    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -290,7 +293,7 @@ fun CardGalleryScreen(
                             items = currentState.cards,
                             key = { it.card.id }
                         ) { galleryCard ->
-                            GalleryCardItem(galleryCard) { bounds -> zoomedCard = ZoomedCard(galleryCard.card, bounds) }
+                            GalleryCardItem(galleryCard) { bounds -> zoomCard(galleryCard.zoomedFrom(bounds)) }
                         }
                     }
                 }
@@ -299,14 +302,9 @@ fun CardGalleryScreen(
                 AllCardsPager(
                     viewModel = viewModel,
                     state = currentState,
-                    onCardClick = { galleryCard, bounds -> zoomedCard = ZoomedCard(galleryCard.card, bounds) }
+                    onCardClick = { galleryCard, bounds -> zoomCard(galleryCard.zoomedFrom(bounds)) }
                 )
             }
-        }
-    }
-
-        zoomedCard?.let { zoomed ->
-            CardZoomOverlay(zoomed = zoomed, onDismiss = { zoomedCard = null })
         }
     }
 

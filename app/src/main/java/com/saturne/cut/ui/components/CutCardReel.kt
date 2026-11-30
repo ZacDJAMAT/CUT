@@ -12,8 +12,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.rememberFilmReelScroll
 
 // Bloc pellicule de la carte CUT : perforations et affiche 2:3.
@@ -63,8 +65,13 @@ internal fun FilmReelSection(
                     state = legendary
                 )
             } else if (imageUrl != null) {
+                // Une même affiche demandée plus grande (aperçu d'une carte) montre d'abord celle déjà en mémoire : jamais de vide
+                val context = LocalContext.current
+                val request = remember(context, imageUrl) {
+                    ImageRequest.Builder(context).data(imageUrl).memoryCacheKey(imageUrl).placeholderMemoryCacheKey(imageUrl).build()
+                }
                 AsyncImage(
-                    model = imageUrl,
+                    model = request,
                     contentDescription = contentDescription,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize()

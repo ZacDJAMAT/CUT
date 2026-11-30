@@ -91,4 +91,6 @@ dependencies {
 
     // ViewModel pour Compose
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
+    // LocalLifecycleOwner pour lier le capteur de parallaxe au cycle de vie
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
 }

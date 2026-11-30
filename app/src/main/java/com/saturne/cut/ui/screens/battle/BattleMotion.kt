@@ -133,7 +133,7 @@ internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: Hap
         MythicAbility.PRODUITS_DERIVES -> if (combat.scene.spawns.isNotEmpty()) PRODUITS_LAND_MS.toLong() else null
         // Infiltration : le premier Navet touche son siège
         MythicAbility.INFILTRATION -> if (combat.scene.spawns.isNotEmpty()) INFILTRATION_LAND_MS.toLong() else null
-        // Cliffhanger : le panneau « À SUIVRE… » claque, ou l'ATK triple
+        // Cliffhanger : le panneau « À SUIVRE… » claque, ou l'ATK est multipliée
         MythicAbility.CLIFFHANGER -> (if (combat.scene.resume) CLIFFHANGER_BOOST_MS else CLIFFHANGER_SLAM_MS).toLong()
         // Choisis ton histoire : le chemin gardé touche la carte
         MythicAbility.CHOISIS_TON_HISTOIRE -> BANDERSNATCH_LAND_MS.toLong()

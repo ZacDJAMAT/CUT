@@ -50,7 +50,7 @@ data class AbilityFizzled(val side: Side, val targetInstanceId: Int, val roomInd
 data class TokenCreated(val side: Side, val roomIndex: Int, val card: CardInstance, val flopped: Boolean) : BattleEvent
 
 /** Nouveau total d'ATK globale du camp (Vague 3D). */
-data class GlobalAtkChanged(val side: Side, val total: Int) : BattleEvent
+data class GlobalBonusChanged(val side: Side, val atk: Int, val pv: Int) : BattleEvent
 
 /** Énergie supplémentaire accordée au prochain tour (Recette du jour). */
 data class BonusEnergyGained(val side: Side, val amount: Int) : BattleEvent

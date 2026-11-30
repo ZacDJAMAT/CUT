@@ -570,4 +570,13 @@ class BattleUiMapperTest {
             multiplierExplanation(true, true, true, 1, 3, 3),
         )
     }
+
+    @Test
+    fun fiche_mythique_separeLaSalleDesPouvoirs() {
+        val salton = film("m", 4, 10).copy(ability = MythicAbility.SANS_TRUCAGE)
+        val s = state(rooms = listOf(room(0, listOf(seat(0, salton)), effect = RoomEffect.IMAX), room(1), room(2)))
+        val lines = detail(s, id = 0)!!.bonusLines
+        assertTrue(lines.toString(), lines.any { it.startsWith("Salle") && it.endsWith("+${config.roomValues.imaxAtkBonus} ATK") })
+        assertTrue(lines.toString(), lines.any { it == "Pouvoirs mythiques : +${MythicValues.SANS_TRUCAGE_PV} PV" })
+    }
 }

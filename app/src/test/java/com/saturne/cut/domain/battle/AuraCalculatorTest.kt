@@ -88,37 +88,40 @@ class AuraCalculatorTest {
 
     @Test fun primeTime_onlyOnTurnsFiveAndSix() {
         val s = listOf(seat(0, myth("P", 2, 10, MythicAbility.PRIME_TIME)))
-        aura(s, turn = 4); assertEquals(2, atk[0])
-        aura(s, turn = 5); assertEquals(2 + 14, atk[0])
-        aura(s, turn = 6); assertEquals(2 + 14, atk[0])
+        aura(s, turn = 4); assertEquals(2, atk[0]); assertEquals(10, pv[0])
+        for (turn in 5..6) {
+            aura(s, turn = turn)
+            assertEquals(2 + MythicValues.PRIME_TIME_BONUS, atk[0]); assertEquals(10 + MythicValues.PRIME_TIME_BONUS, pv[0])
+        }
     }
 
     @Test fun performanceCapturee_doublesActorBonusCappedAtThree() {
-        val a = actor("A2", 2, 2)
-        aura(listOf(seat(0, myth("D", 4, 10, MythicAbility.PERFORMANCE_CAPTUREE)), seat(1, a)), turn = 3)
-        assertEquals(4 + 2 * 2, atk[0])
+        val capture = MythicValues.PERFORMANCE_PER_CAPTURE
+        aura(listOf(seat(0, myth("D", 4, 10, MythicAbility.PERFORMANCE_CAPTUREE)), seat(1, actor("A2", 2, 2))), turn = 3)
+        assertEquals(4 + 2 * 2 + capture, atk[0])
         aura(listOf(seat(0, myth("D", 4, 10, MythicAbility.PERFORMANCE_CAPTUREE)), seat(1, actor("A3", 2, 2, setOf("D")))), turn = 3)
-        assertEquals(4 + 2 * 3, atk[0])
+        assertEquals(4 + 2 * 3 + capture, atk[0])
     }
 
     @Test fun sacre_addsOneToDirectorMultiplier() {
         val r = director("R", 3)
         aura(listOf(seat(0, myth("D", 4, 10, MythicAbility.SACRE)), seat(1, r)), turn = 3)
-        assertEquals(10 + 3 * 2 + 12, pv[0]) // +12 PV fixes de Démineurs
+        assertEquals(10 + (3 + MythicValues.SACRE_EXTRA) * 2, pv[0])
         aura(listOf(seat(0, film("F", 4, 10)), seat(1, r)), turn = 3)
         assertEquals(10 + 3, pv[0])
     }
 
     @Test fun deuxActeursUnRole_actorsAlsoGivePv() {
         aura(listOf(seat(0, myth("P", 4, 10, MythicAbility.DEUX_ACTEURS_UN_ROLE)), seat(1, actor("A", 2))), turn = 3)
-        assertEquals(10 + 2 + 10, pv[0]); assertEquals(4 + 2 + 8, atk[0]) // +8 ATK et +10 PV fixes
+        val gain = 2 + MythicValues.DEUX_ACTEURS_EXTRA + MythicValues.DEUX_ACTEURS_DUO
+        assertEquals(10 + gain, pv[0]); assertEquals(4 + gain, atk[0])
         aura(listOf(seat(0, film("F", 4, 10)), seat(1, actor("A", 2))), turn = 3)
         assertEquals(10, pv[0])
     }
 
     @Test fun visionDauteur_directorsAlsoGiveAtk() {
         aura(listOf(seat(0, myth("T", 4, 10, MythicAbility.VISION_DAUTEUR)), seat(1, director("R", 2))), turn = 3)
-        assertEquals(4 + 2, atk[0])
+        assertEquals(4 + 2 + MythicValues.VISION_EXTRA, atk[0])
         aura(listOf(seat(0, film("F", 4, 10)), seat(1, director("R", 2))), turn = 3)
         assertEquals(4, atk[0])
     }
@@ -137,9 +140,9 @@ class AuraCalculatorTest {
         val big = IntArray(6); val bigPv = IntArray(6)
         val seats = listOf(seat(0, myth("B", 4, 10, MythicAbility.SEPT_NAINS))) + (1..4).map { seat(it, ally("X$it")) }
         AuraCalculator.compute(seats, RoomEffect.NEUTRAL, 3, Kit.config, big, bigPv)
-        assertEquals(4 + 6 * 3, big[0])
+        assertEquals(4 + MythicValues.SEPT_NAINS_PER_ALLY * 3, big[0])
         aura(listOf(seat(0, myth("B", 4, 10, MythicAbility.SEPT_NAINS)), seat(1, ally("X"))), turn = 3)
-        assertEquals(4 + 6, atk[0])
+        assertEquals(4 + MythicValues.SEPT_NAINS_PER_ALLY, atk[0])
     }
 
     @Test fun petitBudget_twoAtkPerAllyCommonOrRareOnly() {
@@ -150,21 +153,22 @@ class AuraCalculatorTest {
             seat(3, ally("E", CardRarity.EPIC)),
         )
         aura(seats, turn = 3)
-        assertEquals(4 + 8 * 2, atk[0])
+        assertEquals(4 + MythicValues.PETIT_BUDGET_PER_ALLY * 2, atk[0])
     }
 
     @Test fun publicEnDirect_onePvPerOpposingCardCappedAtThree() {
         val opp = listOf(seat(0, film("o1", 1, 1)), seat(1, film("o2", 1, 1)), seat(2, film("o3", 1, 1), flopped = true), seat(3, film("o4", 1, 1)))
         AuraCalculator.compute(listOf(seat(0, myth("L", 4, 10, MythicAbility.PUBLIC_EN_DIRECT))), RoomEffect.NEUTRAL, 3, Kit.config, atk, pv, opponents = opp)
-        assertEquals(10 + 7 * 3, pv[0])
+        assertEquals(10 + MythicValues.PUBLIC_EN_DIRECT_PV_PER_CARD * 3, pv[0])
         AuraCalculator.compute(listOf(seat(0, myth("L", 4, 10, MythicAbility.PUBLIC_EN_DIRECT))), RoomEffect.NEUTRAL, 3, Kit.config, atk, pv, opponents = opp.take(2))
-        assertEquals(10 + 7 * 2, pv[0])
+        assertEquals(10 + MythicValues.PUBLIC_EN_DIRECT_PV_PER_CARD * 2, pv[0])
     }
 
-    @Test fun capDuMilliard_threeAtkWhileCampPvAbove20() {
-        aura(listOf(seat(0, myth("T", 4, 10, MythicAbility.CAP_DU_MILLIARD)), seat(1, film("F", 2, 15))), turn = 3)
-        assertEquals(4 + 20, atk[0])
-        aura(listOf(seat(0, myth("T", 4, 10, MythicAbility.CAP_DU_MILLIARD)), seat(1, film("F", 2, 15), damage = 6)), turn = 3)
+    @Test fun capDuMilliard_boostWhileAnotherFilmHoldsTheRoom() {
+        val titanic = seat(0, myth("T", 4, 100, MythicAbility.CAP_DU_MILLIARD))
+        aura(listOf(titanic, seat(1, film("F", 2, 25))), turn = 3)
+        assertEquals(4 + MythicValues.CAP_DU_MILLIARD_ATK, atk[0])
+        aura(listOf(titanic, seat(1, film("F", 2, 25), flopped = true)), turn = 3)
         assertEquals(4, atk[0])
     }
 }

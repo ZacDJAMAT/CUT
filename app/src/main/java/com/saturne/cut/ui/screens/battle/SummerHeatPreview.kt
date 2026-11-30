@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.domain.battle.model.MythicValues
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,21 +29,29 @@ import kotlinx.coroutines.delay
 private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 private const val LOOP_MILLIS = SUMMER_HEAT_MILLIS + 1200L
 
-/** Plateau de combat où chaque carte du camp ciblé encaisse 5 dégâts, comme après Sortie estivale. */
+/** Plateau de combat où chaque carte du camp ciblé encaisse sa part des dégâts, comme après Sortie estivale. */
 private fun summerFrame(mine: Boolean, run: Int): BattleTestUiState {
     val base = previewCombat()
-    fun hit(slots: List<com.saturne.cut.ui.components.battle.CardFaceUi?>) = slots.map { it?.copy(hitAmount = 5, pvBefore = it.pv + 5, statsDelayMillis = IMPACT_DELAY_MILLIS.toInt()) }
-    // Chaque carte du camp ciblé perd 5 PV : le total de la salle baisse d'autant, quand l'onde arrive
+    // Les dégâts de la salle sont répartis entre ses cartes, le reste allant aux premières
+    fun share(k: Int, n: Int) = MythicValues.SORTIE_ESTIVALE_DAMAGE / n + if (k < MythicValues.SORTIE_ESTIVALE_DAMAGE % n) 1 else 0
+    fun hit(slots: List<com.saturne.cut.ui.components.battle.CardFaceUi?>): List<com.saturne.cut.ui.components.battle.CardFaceUi?> {
+        val n = slots.count { it != null }
+        var k = 0
+        return slots.map { card ->
+            card?.let { val d = share(k++, n); it.copy(hitAmount = d, pvBefore = it.pv + d, statsDelayMillis = IMPACT_DELAY_MILLIS.toInt()) }
+        }
+    }
+    // Le total de la salle baisse des dégâts répartis, quand l'onde arrive
     val rooms = base.rooms.map { r ->
         val n = (if (mine) r.theirSlots else r.mySlots).count { it != null }
         val delay = IMPACT_DELAY_MILLIS.toInt()
-        if (mine) r.copy(theirSlots = hit(r.theirSlots), theirPv = (r.theirPv - 5 * n).coerceAtLeast(0), totalsBefore = RoomTotalsBefore(r.myPv, r.myAtk, r.theirPv, r.theirAtk, delay))
-        else r.copy(mySlots = hit(r.mySlots), myPv = (r.myPv - 5 * n).coerceAtLeast(0), totalsBefore = RoomTotalsBefore(r.myPv, r.myAtk, r.theirPv, r.theirAtk, delay))
+        if (mine) r.copy(theirSlots = hit(r.theirSlots), theirPv = (r.theirPv - MythicValues.SORTIE_ESTIVALE_DAMAGE * minOf(n, 1)).coerceAtLeast(0), totalsBefore = RoomTotalsBefore(r.myPv, r.myAtk, r.theirPv, r.theirAtk, delay))
+        else r.copy(mySlots = hit(r.mySlots), myPv = (r.myPv - MythicValues.SORTIE_ESTIVALE_DAMAGE * minOf(n, 1)).coerceAtLeast(0), totalsBefore = RoomTotalsBefore(r.myPv, r.myAtk, r.theirPv, r.theirAtk, delay))
     }
     return base.copy(
         rooms = rooms, isResolving = true, selectedCardId = null, selectedTitle = null,
         combat = CombatUi(
-            run, 3, CombatSequenceBuilder.ABILITY_SCENE_MILLIS, focusRoom = 0, damage = 15,
+            run, 3, CombatSequenceBuilder.ABILITY_SCENE_MILLIS, focusRoom = 0, damage = MythicValues.SORTIE_ESTIVALE_DAMAGE * base.rooms.size,
             scene = AbilityScene(MythicAbility.SORTIE_ESTIVALE, mine),
         ),
     )

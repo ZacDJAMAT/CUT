@@ -96,8 +96,8 @@ class MythicTier4Test {
         val rooms = listOf(Kit.room(0))
         fun run(plan: TurnPlan) = Kit.resolve(Kit.state(2, rooms, handA = listOf(Kit.card(0, card)), energyA = 6), plan)
         val byDefault = seats(run(Kit.plan(0 to 0)), 0, Side.A)[0]
-        assertEquals(0, byDefault.atkMod); assertEquals(50, byDefault.pvMod)
+        assertEquals(0, byDefault.atkMod); assertEquals(MythicValues.BANDERSNATCH_BONUS, byDefault.pvMod)
         val atk = seats(run(TurnPlan(listOf(PlaceCard(0, 0)), mapOf(0 to StatChoice.ATK))), 0, Side.A)[0]
-        assertEquals(50, atk.atkMod); assertEquals(0, atk.pvMod)
+        assertEquals(MythicValues.BANDERSNATCH_BONUS, atk.atkMod); assertEquals(0, atk.pvMod)
     }
 }

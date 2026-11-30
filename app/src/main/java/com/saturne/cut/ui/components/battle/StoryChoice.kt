@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.domain.battle.model.MythicValues
 import com.saturne.cut.domain.battle.model.StatChoice
 import kotlin.math.ceil
 import kotlinx.coroutines.delay
@@ -51,7 +52,7 @@ import kotlinx.coroutines.delay
 /**
  * « Choisis ton histoire » (Black Mirror: Bandersnatch), à l'image du film : un panneau noir monte du bas de l'écran, une fine barre blanche au sommet
  * se resserre vers son centre pendant [STORY_CHOICE_SECONDS] secondes, et deux boutons au contour blanc se partagent la largeur. À gauche les PV (le choix
- * par défaut, pris si le temps s'écoule), à droite l'ATK ; chaque bouton montre le badge de la statistique (+8), sans texte. Toucher un bouton le remplit en
+ * par défaut, pris si le temps s'écoule), à droite l'ATK ; chaque bouton montre le badge de la statistique avec le bonus, sans texte. Toucher un bouton le remplit en
  * blanc et verrouille le choix, le panneau redescend [STORY_CHOICE_LOCK_MS] ms plus tard.
  */
 const val STORY_CHOICE_SECONDS = 10
@@ -60,7 +61,7 @@ private const val SLIDE_MS = 300
 private const val TIMER_BAR_DP = 4
 
 /** Bonus que Bandersnatch donne, affiché sur les badges. */
-const val STORY_CHOICE_BONUS = 8
+const val STORY_CHOICE_BONUS = MythicValues.BANDERSNATCH_BONUS
 
 /**
  * Calque du choix, plein écran : un voile léger qui retient les touchers, et le panneau en bas. [onChoose] est appelé une fois, après le verrouillage.

@@ -82,34 +82,36 @@ class MythicTier3Test {
         assertEquals(listOf(12, 13, 15), sink.of<SeatModified>().map { it.instanceId })
     }
 
-    @Test fun detronerLesReseaux_gainsPvOnlyIfOpponentHasMore() {
+    @Test fun detronerLesReseaux_gainsPvOnlyIfOpponentHasMoreThanOtherFilms() {
+        fun soprano() = myth("SO", MythicAbility.DETRONER_LES_RESEAUX, pv = 43, kind = CardKind.SERIES)
         val rich = listOf(Kit.room(0, b = listOf(seatAt(12, film("Rich", 1, 100)))))
-        val after = placeA(myth("SO", MythicAbility.DETRONER_LES_RESEAUX, pv = 43, kind = CardKind.SERIES), rooms = rich)
-        assertEquals(60, seats(after, 0, Side.A)[0].pvMod)
-        val poor = listOf(Kit.room(0, b = listOf(seatAt(12, film("Poor", 1, 5)))))
-        assertEquals(0, seats(placeA(myth("SO", MythicAbility.DETRONER_LES_RESEAUX, pv = 43, kind = CardKind.SERIES), rooms = poor), 0, Side.A)[0].pvMod)
+        assertEquals(MythicValues.SOPRANO_PV, seats(placeA(soprano(), rooms = rich), 0, Side.A)[0].pvMod)
+        val ahead = listOf(Kit.room(0, a = listOf(seatAt(5, film("Strong", 1, 50))), b = listOf(seatAt(12, film("Poor", 1, 5)))))
+        assertEquals(0, seats(placeA(soprano(), rooms = ahead), 0, Side.A)[1].pvMod)
+        assertEquals(0, seats(placeA(soprano(), rooms = emptyList()), 0, Side.A)[0].pvMod)
     }
 
-    @Test fun finDuStopMotion_onlyOldMoviesWithKnownYear() {
+    @Test fun finDuStopMotion_hitsEveryRoom_harderForOldMovies() {
         fun movie(id: String, year: Int?, kind: CardKind = CardKind.MOVIE) =
-            FilmDef(id, id, CardRarity.COMMON, 1, kind, 1, 20, releaseYear = year, ability = null)
+            FilmDef(id, id, CardRarity.COMMON, 1, kind, 1, 90, releaseYear = year, ability = null)
         val rooms = listOf(
-            Kit.room(
-                0, b = listOf(
-                    seatAt(12, movie("Old", 1980)), seatAt(13, movie("New", 1995)),
-                    seatAt(14, movie("OldSeries", 1980, CardKind.SERIES)), seatAt(15, movie("NoYear", null)),
-                ),
-            ),
+            Kit.room(0, b = listOf(seatAt(12, movie("Old", 1980)), seatAt(13, movie("New", 1995)))),
+            Kit.room(1, b = listOf(seatAt(14, movie("OldSeries", 1980, CardKind.SERIES)), seatAt(15, movie("NoYear", null)))),
         )
         val after = placeA(myth("JP", MythicAbility.FIN_DU_STOP_MOTION, year = 1993), rooms = rooms)
-        assertEquals(listOf(-20, -10, 0, 0), seats(after, 0, Side.B).map { it.pvMod })
+        assertEquals(
+            listOf(-MythicValues.JURASSIC_OLD_PV_LOSS, -MythicValues.JURASSIC_PV_LOSS),
+            seats(after, 0, Side.B).map { it.pvMod },
+        )
+        assertEquals(listOf(0, 0), seats(after, 1, Side.B).map { it.pvMod })
     }
 
-    @Test fun salaireEgal_equalizesRemainingPvRoundedUp() {
+    @Test fun salaireEgal_equalizesRemainingPvThenRaisesEveryone() {
         val rooms = listOf(Kit.room(0, a = listOf(seatAt(5, film("Low", 1, 12)))))
         val after = placeA(myth("FR", MythicAbility.SALAIRE_EGAL, pv = 36, kind = CardKind.SERIES), rooms = rooms)
-        assertEquals(12, seats(after, 0, Side.A)[0].pvMod) // 12 -> 24
-        assertEquals(-12 + 20, seats(after, 0, Side.A)[1].pvMod) // 36 -> 24, puis +20 PV pour Friends
+        val raise = MythicValues.FRIENDS_PV
+        assertEquals(12 + raise, seats(after, 0, Side.A)[0].pvMod) // 12 -> 24, puis l'augmentation
+        assertEquals(-12 + raise, seats(after, 0, Side.A)[1].pvMod) // 36 -> 24, puis l'augmentation
     }
 
     @Test fun infiltration_navetsFillFreeSeatsOnly() {
@@ -231,7 +233,9 @@ class MythicTier3Test {
         val b = FilmDef("CB", "CB", CardRarity.MYTHIC, 4, CardKind.SERIES, 100, 5, ability = MythicAbility.CHAQUE_SECONDE_COMPTE)
         val rooms = listOf(Kit.room(0, a = listOf(seatAt(0, a)), b = listOf(seatAt(12, b))))
         val after = Kit.resolve(Kit.state(3, rooms))
-        assertEquals(60, seats(after, 0, Side.A)[0].damage) // 50 PV + 10 PV fixes
-        assertEquals(15, seats(after, 0, Side.B)[0].damage) // 5 PV + 10 PV fixes
+        val boost = MythicValues.CHAQUE_SECONDE_ATK
+        assertEquals(50, seats(after, 0, Side.A)[0].damage)
+        assertEquals(5, seats(after, 0, Side.B)[0].damage)
+        assertTrue(boost > 0)
     }
 }

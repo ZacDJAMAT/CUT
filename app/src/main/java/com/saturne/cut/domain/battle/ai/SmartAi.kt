@@ -125,16 +125,18 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
         return evaluate(
             resolved.rooms, side, view.turn, view.config,
             resolved.player(side).globalAtkBonus, resolved.player(side.opponent).globalAtkBonus,
+            resolved.player(side).globalPvBonus, resolved.player(side.opponent).globalPvBonus,
         )
     }
 
     /** Probabilité estimée de gagner au moins 2 salles sur 3, plus un léger départage par les marges. */
     internal fun evaluate(
         rooms: List<RoomState>, side: Side, turn: Int, cfg: BattleConfig, globalAtkMine: Int = 0, globalAtkTheirs: Int = 0,
+        globalPvMine: Int = 0, globalPvTheirs: Int = 0,
     ): Double {
         val n = cfg.seatsPerSide
-        val campMine = CampContext.of(rooms, side, globalAtkMine)
-        val campTheirs = CampContext.of(rooms, side.opponent, globalAtkTheirs)
+        val campMine = CampContext.of(rooms, side, globalAtkMine, globalPvMine)
+        val campTheirs = CampContext.of(rooms, side.opponent, globalAtkTheirs, globalPvTheirs)
         val atk = IntArray(n)
         val pv = IntArray(n)
         val remainingCombats = (turn + 1..cfg.turns).count { it >= cfg.combatStartTurn }
@@ -198,8 +200,8 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
                 .withSeats(view.side, r.mine)
                 .withSeats(view.side.opponent, r.theirs)
         }
-        val me = PlayerState(emptyList(), view.hand, view.energy, globalAtkBonus = view.globalAtkMine)
-        val them = PlayerState(emptyList(), emptyList(), 0, globalAtkBonus = view.globalAtkTheirs)
+        val me = PlayerState(emptyList(), view.hand, view.energy, globalAtkBonus = view.globalAtkMine, globalPvBonus = view.globalPvMine)
+        val them = PlayerState(emptyList(), emptyList(), 0, globalAtkBonus = view.globalAtkTheirs, globalPvBonus = view.globalPvTheirs)
         return BattleState(view.turn, TurnPhase.PLANNING, me, them, rooms, null)
             .withPlayer(view.side, me)
             .withPlayer(view.side.opponent, them)

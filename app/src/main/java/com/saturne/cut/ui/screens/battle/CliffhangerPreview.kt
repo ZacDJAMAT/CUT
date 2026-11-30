@@ -23,7 +23,7 @@ import kotlinx.coroutines.delay
 
 /*
  * Aperçus de Cliffhanger, aux couleurs de « Dallas » (360 x 800 dp, thème sombre). Les boucles rejouent la vraie image du déroulé sur le vrai plateau :
- * à l'arrivée, le panneau « À SUIVRE… » claque et l'ATK tombe à 0 ; le tour suivant, le soleil se lève et l'ATK triple avec un « ×3 ». Variante : carte
+ * à l'arrivée, le panneau « À SUIVRE… » claque et l'ATK tombe à 0 ; le tour suivant, le soleil se lève et l'ATK est multipliée. Variante : carte
  * adverse (grille du haut). Les images figées arrêtent l'effet à un instant, la carte montrant la valeur d'ATK de cet instant.
  */
 
@@ -111,8 +111,8 @@ private fun DallasFrozen(progress: Float, resume: Boolean, mine: Boolean = true)
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Cliffhanger : le soleil se lève")
 @Composable private fun DallasSunriseFrozenPreview() = DallasFrozen(0.3f, resume = true)
 
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Cliffhanger : l'ATK triple")
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Cliffhanger : l'ATK monte")
 @Composable private fun DallasTripleFrozenPreview() = DallasFrozen(0.45f, resume = true)
 
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Cliffhanger : le ×3 monte")
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Cliffhanger : le multiplicateur monte")
 @Composable private fun DallasStampFrozenPreview() = DallasFrozen(0.62f, resume = true)

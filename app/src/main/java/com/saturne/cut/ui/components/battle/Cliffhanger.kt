@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.components.battle
 
+import com.saturne.cut.domain.battle.model.MythicValues
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
@@ -58,8 +59,8 @@ import kotlin.math.sin
  * de l'écran (flash, secousse, scanlines de télé), ses points apparaissent un à un. Quand l'ATK de la carte tombe à 0, le halo s'éteint, la carte se grise et
  * une gerbe d'étincelles ambrées part de son bord. Le panneau s'efface.
  *
- * Tour suivant ([CLIFFHANGER_RESUME_MILLIS]) : le soleil du Texas se lève derrière la carte (rayons dorés en lumière additive). L'ATK triple, une onde dorée
- * et des étincelles partent de la carte et un « ×3 » claque au-dessus d'elle, puis monte en s'effaçant.
+ * Tour suivant ([CLIFFHANGER_RESUME_MILLIS]) : le soleil du Texas se lève derrière la carte (rayons dorés en lumière additive). L'ATK est multipliée, une onde dorée
+ * et des étincelles partent de la carte et un multiplicateur claque au-dessus d'elle, puis monte en s'effaçant.
  */
 const val CLIFFHANGER_MILLIS = 2400
 const val CLIFFHANGER_RESUME_MILLIS = 1700
@@ -90,7 +91,7 @@ private val WarmWhite = Color(0xFFFFF6DC)
 private val NightBrown = Color(0xFF140A02)
 
 /**
- * Plan de Cliffhanger, plein écran, sans toucher. [resume] : la scène du tour suivant (le « ×3 »), sinon celle de l'arrivée (« À SUIVRE… »).
+ * Plan de Cliffhanger, plein écran, sans toucher. [resume] : la scène du tour suivant (le multiplicateur), sinon celle de l'arrivée (« À SUIVRE… »).
  * [room], [seat] et [inTop] : la carte (siège dans sa salle, grille du haut si elle est adverse). [measures] : grilles 2×2 des salles (voir [TOP_GRID_KEY_BASE]),
  * dans le repère de la fenêtre ; [top] : haut de cet écran dans la fenêtre. Se rejoue à chaque changement de [key] ; ne montre rien en animations réduites.
  * [frozenProgress] fige l'effet à un instant (0 à 1), pour les aperçus.
@@ -133,7 +134,7 @@ internal fun CliffhangerOverlay(
                 if (resume) drawResumeFront(t, total, card, dp1) else drawArrivalFront(t, total, card, dp1)
             },
         ) {
-            if (resume) TimesThree(card, time, total) else ToBeContinuedPanel(time, total)
+            if (resume) TimesMultiplier(card, time, total) else ToBeContinuedPanel(time, total)
         }
     }
 }
@@ -243,14 +244,14 @@ private fun DrawScope.drawPanelFrame() {
     }
 }
 
-/** Résolution : le soleil du Texas se lève derrière la carte, avec une onde dorée à l'instant où l'ATK triple. */
+/** Résolution : le soleil du Texas se lève derrière la carte, avec une onde dorée à l'instant où l'ATK est multipliée. */
 private fun DrawScope.drawResumeBack(t: Float, total: Float, card: Rect, dp1: Float) {
     val out = 1f - trickSmooth(trickSeg(t, total - DIM_OUT_MS, DIM_OUT_MS))
     val dim = trickSmooth(trickSeg(t, 0f, 200f)) * out
     if (dim > 0f) dimAround(NightBrown.copy(alpha = 0.42f * dim), card)
     val c = card.center
     val boost = CLIFFHANGER_BOOST_MS.toFloat()
-    // Rayons : ils sortent de la carte pendant la montée, culminent à l'instant du triple, puis se dissipent
+    // Rayons : ils sortent de la carte pendant la montée, culminent à l'instant de la montée, puis se dissipent
     val grow = trickSmooth(trickSeg(t, 200f, 450f))
     val fade = (1f - trickSmooth(trickSeg(t, boost + 150f, 650f))) * out
     val level = grow * (0.35f + 0.65f * trickSmooth(trickSeg(t, boost - 120f, 160f))) * fade
@@ -281,7 +282,7 @@ private fun DrawScope.drawSunRays(center: Offset, inner: Float, reach: Float, sp
     }
 }
 
-/** Résolution, devant les cartes : le flash, l'onde dorée, les étincelles et la lueur de la carte au moment du triple. */
+/** Résolution, devant les cartes : le flash, l'onde dorée, les étincelles et la lueur de la carte au moment de la montée. */
 private fun DrawScope.drawResumeFront(t: Float, total: Float, card: Rect, dp1: Float) {
     val boost = CLIFFHANGER_BOOST_MS.toFloat()
     val c = card.center
@@ -298,9 +299,9 @@ private fun DrawScope.drawResumeFront(t: Float, total: Float, card: Rect, dp1: F
     drawSparks(c, card.height * 0.6f, trickSeg(t, boost, 520f), seed = 29, color = Gold, n = 16, widthPx = 2.4f * dp1)
 }
 
-/** Le « ×3 » : il claque au-dessus de la carte quand l'ATK triple, monte lentement et s'efface. */
+/** Le multiplicateur : il claque au-dessus de la carte quand l'ATK est multipliée, monte lentement et s'efface. */
 @Composable
-private fun TimesThree(card: Rect, time: () -> Float, total: Float) {
+private fun TimesMultiplier(card: Rect, time: () -> Float, total: Float) {
     val density = LocalDensity.current
     val boxW = card.width * 2.4f
     val y = (card.top - with(density) { 26.dp.toPx() }).coerceAtLeast(with(density) { 24.dp.toPx() })
@@ -319,7 +320,7 @@ private fun TimesThree(card: Rect, time: () -> Float, total: Float) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            "×3", color = Gold, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Black, fontSize = 46.sp,
+            "×${MythicValues.CLIFFHANGER_MULTIPLIER}", color = Gold, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontWeight = FontWeight.Black, fontSize = 46.sp,
             maxLines = 1, softWrap = false,
             style = TextStyle(shadow = Shadow(Sunset.copy(alpha = 0.85f), Offset.Zero, 26f)),
         )

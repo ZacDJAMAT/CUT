@@ -112,7 +112,7 @@ object CombatSequenceBuilder {
         is TokenCreated -> st.copy(rooms = update(st.rooms, e.roomIndex, e.side) {
             it + SeatedCard(e.card, flopped = e.flopped, placedTurn = hands.turn)
         })
-        is GlobalAtkChanged -> st.withPlayer(e.side, st.player(e.side).copy(globalAtkBonus = e.total))
+        is GlobalBonusChanged -> st.withPlayer(e.side, st.player(e.side).copy(globalAtkBonus = e.atk, globalPvBonus = e.pv))
         else -> st
     }
 
@@ -121,7 +121,7 @@ object CombatSequenceBuilder {
 
     /** Vrai si l'événement change ce qu'on voit sur le plateau (énergie, pioche et information n'y changent rien : l'annonce suffit). */
     private fun changesBoard(e: BattleEvent) =
-        e is SeatModified || e is DamageDealt || e is CardFlopped || e is TokenCreated || e is CardMoved || e is GlobalAtkChanged || e is AbilityFizzled
+        e is SeatModified || e is DamageDealt || e is CardFlopped || e is TokenCreated || e is CardMoved || e is GlobalBonusChanged || e is AbilityFizzled
 
     /**
      * Bonus à faire flotter sur chaque carte après une capacité : écart entre les modificateurs avant ([previous]) et après ([current]) le groupe [g],
@@ -140,9 +140,10 @@ object CombatSequenceBuilder {
                 val dPv = e.pvMod - (old?.pvMod ?: 0)
                 if (dAtk != 0 || dPv != 0) add(e.instanceId, dAtk, dPv)
             }
-            is GlobalAtkChanged -> {
-                val delta = e.total - previous.player(e.side).globalAtkBonus
-                if (delta != 0) current.rooms.flatMap { it.seats(e.side) }.filter { !it.flopped && it.card.def is FilmDef }.forEach { add(it.card.instanceId, delta, 0) }
+            is GlobalBonusChanged -> {
+                val dAtk = e.atk - previous.player(e.side).globalAtkBonus
+                val dPv = e.pv - previous.player(e.side).globalPvBonus
+                if (dAtk != 0 || dPv != 0) current.rooms.flatMap { it.seats(e.side) }.filter { !it.flopped && it.card.def is FilmDef }.forEach { add(it.card.instanceId, dAtk, dPv) }
             }
             else -> Unit
         }
@@ -481,7 +482,7 @@ object CombatSequenceBuilder {
 
     /**
      * Cliffhanger : une image par carte qui change d'ATK ce tour-ci. Le tour de son arrivée, le panneau « À SUIVRE… » et l'ATK qui tombe à 0 ; le tour suivant,
-     * l'ATK qui triple. Le tour d'après, rien : la valeur normale revient sans animation. L'ATK avant et après vient de l'aura du moteur (sans la règle ici).
+     * l'ATK multipliée. Le tour d'après, rien : la valeur normale revient sans animation. L'ATK avant et après vient de l'aura du moteur (sans la règle ici).
      * [current] : le plateau après les capacités ; la carte garde sa place pendant toute la scène.
      */
     private fun cliffhangerFrames(before: BattleState, current: BattleState, config: BattleConfig, handFaces: () -> List<CardFaceUi>?): List<CombatFrame> {
@@ -549,7 +550,7 @@ object CombatSequenceBuilder {
         )
     }
 
-    /** ATK de la carte du siège [index] dans [room] au tour [turn], avec ([swing]) ou sans le 0 d'arrivée et le triple du Cliffhanger. */
+    /** ATK de la carte du siège [index] dans [room] au tour [turn], avec ([swing]) ou sans le 0 d'arrivée et la multiplication du Cliffhanger. */
     private fun cliffhangerAtk(turn: Int, state: BattleState, room: RoomState, side: Side, index: Int, config: BattleConfig, swing: Boolean): Int {
         val seats = room.seats(side)
         val atk = IntArray(seats.size)

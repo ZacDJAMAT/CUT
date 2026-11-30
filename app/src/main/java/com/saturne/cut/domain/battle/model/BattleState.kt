@@ -37,7 +37,7 @@ data class RoomState(
 
 /**
  * [bonusEnergy] : énergie en plus au prochain tour (Recette du jour). [globalAtkBonus] : ATK ajoutée à tous vos films
- * (Vague 3D). [seenOpponentCard] : instanceId de la carte adverse révélée par Premiers mots.
+ * (Vague 3D, avec [globalPvBonus]). [seenOpponentCard] : instanceId de la carte adverse révélée par Premiers mots.
  */
 data class PlayerState(
     val deck: List<CardInstance>,
@@ -46,6 +46,8 @@ data class PlayerState(
     val bonusEnergy: Int = 0,
     val globalAtkBonus: Int = 0,
     val seenOpponentCard: Int? = null,
+    /** PV ajoutés à tous vos films (Vague 3D). */
+    val globalPvBonus: Int = 0,
 )
 
 enum class TurnPhase {

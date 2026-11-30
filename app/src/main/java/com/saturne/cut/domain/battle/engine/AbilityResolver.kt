@@ -9,20 +9,6 @@ import com.saturne.cut.domain.model.CardKind
  * restants minimaux ; à égalité, le siège le plus bas.
  */
 internal object AbilityResolver {
-    private const val RECETTE_ENERGY = 4
-    private const val TOUT_D_UN_COUP_CARDS = 4
-    private const val SORTIE_ESTIVALE_DAMAGE = 8
-    private const val SATIRE_ATK = 11
-    private const val AVATAR_ATK = 5
-    private const val FIGURINES = 2
-    private const val NAVETS = 3
-    private const val SOPRANO_PV = 60
-    private const val JURASSIC_PV = 20
-    private const val JURASSIC_OTHERS_PV = 10
-    private const val FRIENDS_PV = 20
-    private const val JURASSIC_BEFORE_YEAR = 1993
-    private const val BANDERSNATCH_BONUS = 50
-
     private val REVEAL = setOf(
         MythicAbility.RECETTE_DU_JOUR, MythicAbility.TRUCAGE, MythicAbility.PREMIERS_MOTS, MythicAbility.RACCORD_INVISIBLE,
         MythicAbility.SORTIE_ESTIVALE, MythicAbility.PRODUITS_DERIVES, MythicAbility.FIN_DU_STOP_MOTION, MythicAbility.VAGUE_3D,
@@ -57,25 +43,23 @@ internal object AbilityResolver {
         if (seat.flopped || ability !in REVEAL) return st
         sink.emitLazy { AbilityTriggered(side, id, room.index, ability) }
         return when (ability) {
-            MythicAbility.RECETTE_DU_JOUR -> {
-                sink.emitLazy { BonusEnergyGained(side, RECETTE_ENERGY) }
-                updatePlayer(st, side) { it.copy(bonusEnergy = it.bonusEnergy + RECETTE_ENERGY) }
-            }
+            MythicAbility.RECETTE_DU_JOUR -> recetteDuJour(st, side, id, sink)
             MythicAbility.TOUT_D_UN_COUP -> {
                 var p = st.player(side)
-                repeat(TOUT_D_UN_COUP_CARDS) { p = BattleEngine.draw(p, side, config, sink) }
-                st.withPlayer(side, p)
+                repeat(MythicValues.TOUT_D_UN_COUP_CARDS) { p = BattleEngine.draw(p, side, config, sink) }
+                modify(st.withPlayer(side, p), room.index, side, id, 0, MythicValues.TOUT_D_UN_COUP_PV_PER_CARD * p.hand.size, sink)
             }
             MythicAbility.VAGUE_3D -> {
-                val total = st.player(side).globalAtkBonus + AVATAR_ATK
-                sink.emitLazy { GlobalAtkChanged(side, total) }
-                updatePlayer(st, side) { it.copy(globalAtkBonus = total) }
+                val atk = st.player(side).globalAtkBonus + MythicValues.VAGUE_3D_ATK
+                val pv = st.player(side).globalPvBonus + MythicValues.VAGUE_3D_PV
+                sink.emitLazy { GlobalBonusChanged(side, atk, pv) }
+                updatePlayer(st, side) { it.copy(globalAtkBonus = atk, globalPvBonus = pv) }
             }
-            MythicAbility.PREMIERS_MOTS -> premiersMots(st, side, sink)
+            MythicAbility.PREMIERS_MOTS -> premiersMots(st, side, room, id, sink)
             MythicAbility.CHOISIS_TON_HISTOIRE -> {
                 val choice = plan.choices[id] ?: StatChoice.PV
-                if (choice == StatChoice.ATK) modify(st, room.index, side, id, BANDERSNATCH_BONUS, 0, sink)
-                else modify(st, room.index, side, id, 0, BANDERSNATCH_BONUS, sink)
+                if (choice == StatChoice.ATK) modify(st, room.index, side, id, MythicValues.BANDERSNATCH_BONUS, 0, sink)
+                else modify(st, room.index, side, id, 0, MythicValues.BANDERSNATCH_BONUS, sink)
             }
             MythicAbility.JEU_MORTEL -> jeuMortel(st, side, room, config, sink)
             MythicAbility.SATIRE -> satire(st, side, sink)
@@ -83,9 +67,9 @@ internal object AbilityResolver {
             MythicAbility.RACCORD_INVISIBLE -> raccordInvisible(st, side, room, id, config, sink)
             MythicAbility.SORTIE_ESTIVALE -> sortieEstivale(st, side, id, config, sink)
             MythicAbility.PRODUITS_DERIVES -> produitsDerives(st, room.index, side, id, config, sink)
-            MythicAbility.INFILTRATION -> addTokens(st, room.index, side.opponent, TokenDefs.NAVET, NAVETS, flopped = true, config, sink)
-            MythicAbility.FIN_DU_STOP_MOTION -> finDuStopMotion(st, side, room, sink)
-            MythicAbility.SALAIRE_EGAL -> salaireEgal(st, side, room, id, config, sink)
+            MythicAbility.INFILTRATION -> addTokens(st, room.index, side.opponent, TokenDefs.NAVET, MythicValues.NAVETS, flopped = true, config, sink)
+            MythicAbility.FIN_DU_STOP_MOTION -> finDuStopMotion(st, side, sink)
+            MythicAbility.SALAIRE_EGAL -> salaireEgal(st, side, room, config, sink)
             MythicAbility.DETRONER_LES_RESEAUX -> detroner(st, side, room, id, config, sink)
             else -> st
         }
@@ -93,10 +77,23 @@ internal object AbilityResolver {
 
     // --- Effets --------------------------------------------------------------------------------
 
-    private fun premiersMots(st: BattleState, side: Side, sink: EventSink): BattleState {
+    private fun premiersMots(st: BattleState, side: Side, room: RoomState, id: Int, sink: EventSink): BattleState {
         val seen = st.player(side.opponent).hand.sortedWith(compareByDescending<CardInstance> { it.def.cost }.thenBy { it.instanceId }).firstOrNull()
         if (seen != null) sink.emitLazy { OpponentCardSeen(side, seen.instanceId) }
-        return updatePlayer(st, side) { it.copy(seenOpponentCard = seen?.instanceId) }
+        val next = updatePlayer(st, side) { it.copy(seenOpponentCard = seen?.instanceId) }
+        val bonus = MythicValues.PREMIERS_MOTS_PER_COST * (seen?.def?.cost ?: 0)
+        return if (bonus == 0) next else modify(next, room.index, side, id, bonus, bonus, sink)
+    }
+
+    /** Énergie au tour suivant, et des PV pour tous les autres films déjà en jeu (les ouvriers sortent de l'usine). */
+    private fun recetteDuJour(st: BattleState, side: Side, selfId: Int, sink: EventSink): BattleState {
+        sink.emitLazy { BonusEnergyGained(side, MythicValues.RECETTE_ENERGY) }
+        var next = updatePlayer(st, side) { it.copy(bonusEnergy = it.bonusEnergy + MythicValues.RECETTE_ENERGY) }
+        for (room in st.rooms) for (seat in room.seats(side)) {
+            if (seat.flopped || seat.card.instanceId == selfId || seat.card.def !is FilmDef) continue
+            next = modify(next, room.index, side, seat.card.instanceId, 0, MythicValues.RECETTE_ALLY_PV, sink)
+        }
+        return next
     }
 
     /** La carte adverse la plus faible en PV de la salle flop. */
@@ -109,12 +106,12 @@ internal object AbilityResolver {
         return replaceSeat(st, room.index, enemy, target) { it.copy(flopped = true) }
     }
 
-    /** Toutes les cartes adverses encore en jeu, dans toutes les salles (de la première à la dernière), perdent 5 ATK. */
+    /** Toutes les cartes adverses encore en jeu, dans toutes les salles (de la première à la dernière), perdent de l'ATK. */
     private fun satire(st: BattleState, side: Side, sink: EventSink): BattleState {
         val enemy = side.opponent
         var next = st
         for (room in st.rooms) for (seat in room.seats(enemy)) {
-            if (!seat.flopped) next = modify(next, room.index, enemy, seat.card.instanceId, -SATIRE_ATK, 0, sink)
+            if (!seat.flopped) next = modify(next, room.index, enemy, seat.card.instanceId, -MythicValues.SATIRE_ATK_LOSS, 0, sink)
         }
         return next
     }
@@ -130,7 +127,8 @@ internal object AbilityResolver {
             sink.emitLazy { AbilityFizzled(enemy, id, room.index) }
             return st
         }
-        return move(st, enemy, room.index, dest.index, id, sink)
+        val moved = move(st, enemy, room.index, dest.index, id, sink)
+        return modify(moved, dest.index, enemy, id, -MythicValues.TRUCAGE_ATK_LOSS, -MythicValues.TRUCAGE_PV_LOSS, sink)
     }
 
     /**
@@ -152,10 +150,11 @@ internal object AbilityResolver {
             sink.emitLazy { AbilityFizzled(side, bestId, bestRoom) }
             return st
         }
-        return move(st, side, bestRoom, room.index, bestId, sink)
+        val moved = move(st, side, bestRoom, room.index, bestId, sink)
+        return modify(moved, room.index, side, bestId, MythicValues.RACCORD_BONUS, MythicValues.RACCORD_BONUS, sink)
     }
 
-    /** [SORTIE_ESTIVALE_DAMAGE] dégâts répartis dans chaque salle adverse (hors salles figées, plafond Salle Blindée respecté). */
+    /** [MythicValues.SORTIE_ESTIVALE_DAMAGE] dégâts répartis dans chaque salle adverse (hors salles figées, plafond Salle Blindée respecté). */
     private fun sortieEstivale(st: BattleState, side: Side, sourceId: Int, config: BattleConfig, sink: EventSink): BattleState {
         val enemy = side.opponent
         val share = IntArray(config.seatsPerSide.coerceAtLeast(st.rooms.maxOf { it.seats(enemy).size }))
@@ -164,7 +163,7 @@ internal object AbilityResolver {
             if (isFrozen(room, st.turn)) continue
             val eff = effective(next, room, enemy, config)
             val cap = if (room.activeEffect == RoomEffect.ARMORED) config.roomValues.armoredMaxLossPerTurn else Int.MAX_VALUE
-            val hit = CombatResolver.attack(room.index, side, SORTIE_ESTIVALE_DAMAGE, room.seats(enemy), eff.pv, cap, share, sink, sourceId)
+            val hit = CombatResolver.attack(room.index, side, MythicValues.SORTIE_ESTIVALE_DAMAGE, room.seats(enemy), eff.pv, cap, share, sink, sourceId)
             next = replaceRoom(next, room.index) { it.withSeats(enemy, hit) }
         }
         return next
@@ -196,24 +195,24 @@ internal object AbilityResolver {
             sink.emitLazy { AbilityFizzled(side, selfId, roomIndex) }
             return st
         }
-        return addTokens(st, roomIndex, side, TokenDefs.FIGURINE, FIGURINES, flopped = false, config, sink)
+        return addTokens(st, roomIndex, side, TokenDefs.FIGURINE, MythicValues.FIGURINES, flopped = false, config, sink)
     }
 
-    /** Les films adverses de la salle sortis avant 1993 perdent des PV. */
-    private fun finDuStopMotion(st: BattleState, side: Side, room: RoomState, sink: EventSink): BattleState {
+    /** Les films adverses de toutes les salles perdent des PV, davantage s'ils sont anciens. */
+    private fun finDuStopMotion(st: BattleState, side: Side, sink: EventSink): BattleState {
         val enemy = side.opponent
         var next = st
-        for (s in room.seats(enemy)) {
+        for (room in st.rooms) for (s in room.seats(enemy)) {
             val def = s.card.def as? FilmDef ?: continue
             val year = def.releaseYear ?: continue
             if (s.flopped || def.kind != CardKind.MOVIE) continue
-            next = modify(next, room.index, enemy, s.card.instanceId, 0, -(if (year < JURASSIC_BEFORE_YEAR) JURASSIC_PV else JURASSIC_OTHERS_PV), sink)
+            next = modify(next, room.index, enemy, s.card.instanceId, 0, -(if (year < MythicValues.JURASSIC_BEFORE_YEAR) MythicValues.JURASSIC_OLD_PV_LOSS else MythicValues.JURASSIC_PV_LOSS), sink)
         }
         return next
     }
 
-    /** Égalise les PV restants des films vivants alliés de la salle (moyenne arrondie au supérieur). */
-    private fun salaireEgal(st: BattleState, side: Side, room: RoomState, selfId: Int, config: BattleConfig, sink: EventSink): BattleState {
+    /** Égalise les PV restants des films vivants alliés de la salle (moyenne arrondie au supérieur), puis augmente chacun. */
+    private fun salaireEgal(st: BattleState, side: Side, room: RoomState, config: BattleConfig, sink: EventSink): BattleState {
         val seats = room.seats(side)
         val eff = effective(st, room, side, config)
         val alive = seats.indices.filter { !seats[it].flopped && seats[it].card.def is FilmDef }
@@ -222,17 +221,19 @@ internal object AbilityResolver {
         val avg = (remaining.sum() + alive.size - 1) / alive.size
         var next = st
         for ((k, i) in alive.withIndex()) {
-            val delta = avg - remaining[k]
+            val delta = avg - remaining[k] + MythicValues.FRIENDS_PV
             if (delta != 0) next = modify(next, room.index, side, seats[i].card.instanceId, 0, delta, sink)
         }
-        return modify(next, room.index, side, selfId, 0, FRIENDS_PV, sink)
+        return next
     }
 
     /** Si l'adversaire a strictement plus de PV restants dans la salle, la carte gagne des PV. */
     private fun detroner(st: BattleState, side: Side, room: RoomState, id: Int, config: BattleConfig, sink: EventSink): BattleState {
-        val mine = campPv(effective(st, room, side, config), room.seats(side))
+        // Le défi se juge sans la carte elle-même : c'est le camp qu'elle vient renverser
+        val others = room.seats(side).filter { it.card.instanceId != id }
+        val mine = campPv(effective(st, room.withSeats(side, others), side, config), others)
         val theirs = campPv(effective(st, room, side.opponent, config), room.seats(side.opponent))
-        return if (theirs > mine) modify(st, room.index, side, id, 0, SOPRANO_PV, sink) else st
+        return if (theirs > mine) modify(st, room.index, side, id, 0, MythicValues.SOPRANO_PV, sink) else st
     }
 
     // --- Outils --------------------------------------------------------------------------------

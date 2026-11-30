@@ -21,7 +21,7 @@ import kotlin.math.sin
 
 /**
  * Vague 3D, aux couleurs d'Avatar (Pandora la nuit) : une vague de lumière bioluminescente traverse l'écran de gauche à droite,
- * réveille des spores lumineuses sur son passage et laisse un réseau de veines cyan. Les bonus « +3 ATK » jaillissent sur chaque
+ * réveille des spores lumineuses sur son passage et laisse un réseau de veines cyan. Les bonus de bonus jaillissent sur chaque
  * carte au moment où le front passe ([pandoraArrivalMillis]).
  */
 const val PANDORA_WAVE_MILLIS = 2400

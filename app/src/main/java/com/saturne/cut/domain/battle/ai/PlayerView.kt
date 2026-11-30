@@ -33,10 +33,12 @@ data class PlayerView(
     val globalAtkMine: Int = 0,
     val globalAtkTheirs: Int = 0,
     val knownOpponentCards: List<CardInstance> = emptyList(),
+    val globalPvMine: Int = 0,
+    val globalPvTheirs: Int = 0,
 ) {
     companion object {
         /** Dernier tour où une Cassette retrouvée reste cachée. */
-        const val CASSETTE_HIDDEN_UNTIL_TURN = 5
+        const val CASSETTE_HIDDEN_UNTIL_TURN = MythicValues.CASSETTE_HIDDEN_UNTIL_TURN
         private const val HIDDEN_ATK_PER_COST = 4
         private const val HIDDEN_PV_PER_COST = 5
 
@@ -71,6 +73,8 @@ data class PlayerView(
                 config = config,
                 globalAtkMine = state.player(side).globalAtkBonus,
                 globalAtkTheirs = opponent.globalAtkBonus,
+                globalPvMine = state.player(side).globalPvBonus,
+                globalPvTheirs = opponent.globalPvBonus,
                 knownOpponentCards = listOfNotNull(seen?.let { id -> opponent.hand.firstOrNull { it.instanceId == id } }),
             )
         }

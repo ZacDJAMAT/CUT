@@ -183,7 +183,7 @@ private fun campWithPending(state: BattleState, pending: List<Pair<CardInstance,
         val extra = pending.filter { it.second == r.index }.map { SeatedCard(it.first, placedTurn = state.turn) }
         if (extra.isEmpty()) r else r.withSeats(Side.A, r.seatsA + extra)
     }
-    return CampContext.of(rooms, Side.A, state.playerA.globalAtkBonus)
+    return CampContext.of(rooms, Side.A, state.playerA.globalAtkBonus, state.playerA.globalPvBonus)
 }
 
 private fun roomUi(
@@ -563,6 +563,21 @@ private fun detailOf(state: BattleState, config: BattleConfig, plan: TurnPlan, i
 
 private fun signed(n: Int): String = if (n > 0) "+$n" else n.toString()
 
+/** Ligne de fiche « source : +x ATK, +y PV » (les valeurs nulles sont omises), ou null si la source n'apporte rien. */
+private fun statLine(source: String, atk: Int, pv: Int): String? {
+    val parts = listOfNotNull(
+        if (atk != 0) "${signed(atk)} ATK" else null,
+        if (pv != 0) "${signed(pv)} PV" else null,
+    )
+    return if (parts.isEmpty()) null else "$source : ${parts.joinToString(", ")}"
+}
+
+/** La même carte, sans capacité ni modificateur posé par une capacité. */
+private fun SeatedCard.withoutPower(): SeatedCard {
+    val film = card.def as? FilmDef ?: return this
+    return copy(card = CardInstance(card.instanceId, film.copy(ability = null)), atkMod = 0, pvMod = 0)
+}
+
 private fun handDetail(card: CardInstance, state: BattleState, plan: TurnPlan, config: BattleConfig): CardDetailUi {
     val face = handFace(card)
     val visual = CardVisuals.find(card.def.id)
@@ -620,13 +635,22 @@ private fun seatedDetail(
                     baseFace = handFace(seat.card),
                 )
             }
+            // Même calcul sans aucune capacité : l'écart avec les stats réelles est la part des pouvoirs mythiques
+            val plainAtk = IntArray(seats.size)
+            val plainPv = IntArray(seats.size)
+            AuraCalculator.compute(
+                seats.map { it.withoutPower() }, effect, turn, config, plainAtk, plainPv,
+                opponents = room.seats(side.opponent).map { it.withoutPower() }, roomIndex = room.index,
+                camp = camp.copy(globalAtkBonus = 0, globalPvBonus = 0),
+            )
+            val plainDef = def.copy(ability = null)
             val lines = ArrayList<String>()
             var fromActors = 0
             var fromDirectors = 0
             if (silent && seats.any { it.card.def is PersonDef }) lines += "Film Muet : les bonus des personnes sont désactivés dans cette salle."
             if (!silent) for (s in seats) {
                 val p = s.card.def as? PersonDef ?: continue
-                val m = AuraCalculator.multiplier(p, def, effect, turn, config)
+                val m = AuraCalculator.multiplier(p, plainDef, effect, turn, config)
                 val gain = p.bonus * m
                 if (p.kind == CardKind.ACTOR) fromActors += gain else fromDirectors += gain
                 lines += "${displayName(p)} (${roleLabel(p.kind)}) : +${p.bonus} ${statLabel(p.kind)} ${explain(p, def)} = +$gain ${statLabel(p.kind)}"
@@ -638,10 +662,9 @@ private fun seatedDetail(
             val sagaAtkGain = saga?.bonusAtk ?: 0
             val sagaPvGain = saga?.bonusPv ?: 0
             if (sagaAtkGain > 0 || sagaPvGain > 0) lines += "Saga : +$sagaAtkGain ATK, +$sagaPvGain PV"
-            // Le reste vient de la salle et, pour une mythique, de sa capacité
-            val source = if (def.ability != null) "Capacité et salle" else "Salle ${info.cinemaName}"
-            if (atkBonus - fromActors - sagaAtkGain != 0) lines += "$source : ${signed(atkBonus - fromActors - sagaAtkGain)} ATK"
-            if (pvBonus - fromDirectors - sagaPvGain != 0) lines += "$source : ${signed(pvBonus - fromDirectors - sagaPvGain)} PV"
+            statLine("Salle ${info.cinemaName}", plainAtk[idx] - def.atk - fromActors - sagaAtkGain, plainPv[idx] - def.pv - fromDirectors - sagaPvGain)
+                ?.let { lines += it }
+            statLine("Pouvoirs mythiques", atk[idx] - plainAtk[idx], pv[idx] - plainPv[idx])?.let { lines += it }
             CardDetailUi(
                 face, year, atkBase = def.atk, atkBonus = atkBonus, pvBase = def.pv, bonusLines = lines,
                 castingLinks = linkedPersonsInGame(state, plan, def, config), saga = saga, baseFace = handFace(seat.card),

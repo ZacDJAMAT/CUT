@@ -861,7 +861,7 @@ class MythicUiTest {
         val frame = bandersnatchScene(TurnPlan(listOf(PlaceCard(0, 0)), mapOf(0 to StatChoice.ATK)))
         assertEquals(StatChoice.ATK, frame.scene!!.choice)
         val card = frame.rooms[0].mySlots.filterNotNull().single()
-        assertEquals(50, card.boostAtk)
+        assertEquals(MythicValues.BANDERSNATCH_BONUS, card.boostAtk)
         assertEquals(0, card.boostPv)
         assertEquals(BANDERSNATCH_LAND_MS, card.boostDelayMillis)
         assertEquals(10, card.atkBefore)

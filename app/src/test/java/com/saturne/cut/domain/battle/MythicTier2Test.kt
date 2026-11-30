@@ -71,17 +71,18 @@ class MythicTier2Test {
 
     // --- Palier 2 : auras ---------------------------------------------------------------------
 
-    @Test fun imageParImage_threePvPerTurnSincePlacement() {
+    @Test fun imageParImage_pvPerTurnSincePlacement() {
         aura(listOf(seatAt(0, myth("F", 3, 14, MythicAbility.IMAGE_PAR_IMAGE), placedTurn = 2)), turn = 5)
-        assertEquals(14 + 9 * 3 + 10, pv[0]) // 9 PV par tour écoulé, +10 PV fixes
+        assertEquals(14 + MythicValues.IMAGE_PAR_IMAGE_PV_PER_TURN * 3, pv[0])
         aura(listOf(seatAt(0, myth("F", 3, 14, MythicAbility.IMAGE_PAR_IMAGE), placedTurn = 5)), turn = 5)
-        assertEquals(14 + 10, pv[0])
+        assertEquals(14, pv[0])
     }
 
     @Test fun ilsGrandissent_actorBonusGrowsEachTurn() {
         val boyhood = seatAt(0, myth("B", 28, 24, MythicAbility.ILS_GRANDISSENT), placedTurn = 2)
         aura(listOf(boyhood, seatAt(1, film("F", 4, 10)), seatAt(2, actor("A", 2))), turn = 4)
-        assertEquals(4 + (2 + 8 * 2), atk[1])
+        assertEquals(4 + (2 + MythicValues.ILS_GRANDISSENT_ACTOR_PER_TURN * 3), atk[1])
+        assertEquals(10 + MythicValues.ILS_GRANDISSENT_PV_PER_TURN * 3, pv[1])
     }
 
     @Test fun ilsGrandissent_silentFilmGivesNothing() {
@@ -112,45 +113,52 @@ class MythicTier2Test {
 
     @Test fun sansPellicule_ignoresRoomEffects() {
         val sw2 = myth("SW", 19, 16, MythicAbility.SANS_PELLICULE)
+        val bonus = MythicValues.SANS_PELLICULE_BONUS
         aura(listOf(seatAt(0, sw2), seatAt(1, film("N", 4, 10))), turn = 3, effect = RoomEffect.IMAX)
-        assertEquals(19 + 10, atk[0]); assertEquals(5, atk[1]) // +10 ATK fixes
+        assertEquals(19 + bonus, atk[0]); assertEquals(5, atk[1])
         aura(listOf(seatAt(0, sw2), seatAt(1, film("N", 4, 10)), seatAt(2, actor("A", 2))), turn = 3, effect = RoomEffect.SILENT_FILM)
-        assertEquals(21 + 10, atk[0]); assertEquals(4, atk[1])
+        assertEquals(21 + bonus, atk[0]); assertEquals(4, atk[1])
+        aura(listOf(seatAt(0, sw2)), turn = 3)
+        assertEquals(19, atk[0]) // salle sans effet : aucun bonus
     }
 
     @Test fun troisDimensions_perOtherOccupiedRoom() {
         val toy = seatAt(0, myth("T", 50, 21, MythicAbility.TROIS_DIMENSIONS))
         aura(listOf(toy), turn = 3, roomIndex = 0, camp = CampContext(0b111, 0, 0, 0))
-        assertEquals(50 + 8 * 2, atk[0]); assertEquals(21 + 8 * 2, pv[0])
+        val gain = MythicValues.TROIS_DIMENSIONS_PER_ROOM * 2
+        assertEquals(50 + gain, atk[0]); assertEquals(21 + gain, pv[0])
         aura(listOf(toy), turn = 3, roomIndex = 0, camp = CampContext(0b001, 0, 0, 0))
         assertEquals(50, atk[0])
     }
 
-    @Test fun saisonEvenement_perOtherSeries() {
+    @Test fun saisonEvenement_perOtherFilmDoubledForSeries() {
         val racines = seatAt(0, myth("R", 6, 20, MythicAbility.SAISON_EVENEMENT, CardKind.SERIES))
-        aura(listOf(racines), turn = 3, camp = CampContext(0b111, 0, 3, 0))
-        assertEquals(20 + 8 * 2 + 24, pv[0]) // 8 PV par autre série, +24 PV fixes
+        // 4 films alliés dont 3 séries, elle comprise : 3 autres films, dont 2 séries comptées double
+        aura(listOf(racines), turn = 3, camp = CampContext(0b111, 0, 3, 0, filmsAlive = 4))
+        assertEquals(20 + MythicValues.SAISON_PV_PER_ALLY * 5, pv[0])
     }
 
-    @Test fun scenePostGenerique_perOtherSagaFilm() {
+    @Test fun scenePostGenerique_perOtherFilmDoubledForSaga() {
         val iron = seatAt(0, myth("I", 50, 21, MythicAbility.SCENE_POST_GENERIQUE, sagaId = 9))
-        aura(listOf(iron), turn = 3, camp = CampContext(0b111, 3, 0, 0))
-        assertEquals(50 + 10 * 2, atk[0])
+        // 3 autres films dont 2 de saga, comptés double
+        aura(listOf(iron), turn = 3, camp = CampContext(0b111, 3, 0, 0, filmsAlive = 4))
+        val gain = MythicValues.SCENE_POST_GENERIQUE_PER_FILM * 5
+        assertEquals(50 + gain, atk[0]); assertEquals(21 + gain, pv[0])
     }
 
     @Test fun flopCulte_flopKeepsAtkButNoPv() {
         val room = myth("TR", 8, 6, MythicAbility.FLOP_CULTE)
         aura(listOf(seatAt(0, room, damage = 6, flopped = true)), turn = 3)
-        assertEquals(8 + 10, atk[0]); assertEquals(0, pv[0])
+        assertEquals(8 + MythicValues.FLOP_CULTE_ATK, atk[0]); assertEquals(0, pv[0])
     }
 
     // --- Palier 2 : moteur --------------------------------------------------------------------
 
     @Test fun theRoomFlopStillAttacksAndIsNotTargeted() {
         val tr = seatAt(0, myth("TR", 8, 6, MythicAbility.FLOP_CULTE), damage = 6, flopped = true)
-        val st = Kit.state(3, listOf(Kit.room(0, a = listOf(tr), b = listOf(seatAt(12, film("X", 1, 50))))))
+        val st = Kit.state(3, listOf(Kit.room(0, a = listOf(tr), b = listOf(seatAt(12, film("X", 1, 90))))))
         val after = Kit.resolve(st)
-        assertEquals(8 + 10, damageOf(after, 0, Side.B))
+        assertEquals(8 + MythicValues.FLOP_CULTE_ATK, damageOf(after, 0, Side.B))
         assertEquals(6, damageOf(after, 0, Side.A)) // l'ATK de B (1) ne vise pas The Room flop
     }
 

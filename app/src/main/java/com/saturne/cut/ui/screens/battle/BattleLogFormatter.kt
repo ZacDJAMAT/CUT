@@ -24,7 +24,7 @@ internal object BattleLogFormatter {
                 is CardMoved -> "${n(e.instanceId)} passe de la ${room(e.fromRoom)} à la ${room(e.toRoom)}"
                 is AbilityFizzled -> "${n(e.targetInstanceId)} reste en ${room(e.roomIndex)} : aucun siège libre"
                 is TokenCreated -> "${side(e.side)} : jeton ${e.card.def.name} en ${room(e.roomIndex)}"
-                is GlobalAtkChanged -> "${side(e.side)} : tous les films ont +${e.total} ATK"
+                is GlobalBonusChanged -> "${side(e.side)} : tous les films ont +${e.atk} ATK et +${e.pv} PV"
                 is BonusEnergyGained -> if (e.side == Side.A) "Vous gagnez +${e.amount} énergie au tour suivant" else null
                 // Information cachée : seul le joueur voit la carte révélée par Premiers mots
                 is OpponentCardSeen -> if (e.viewer == Side.A) "Vous voyez ${n(e.instanceId)} dans la main adverse" else null

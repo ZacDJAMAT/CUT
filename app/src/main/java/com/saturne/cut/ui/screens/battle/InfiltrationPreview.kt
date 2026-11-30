@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.domain.battle.model.MythicValues
 import android.content.res.Configuration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -34,7 +35,7 @@ private fun navet(id: String): CardFaceUi =
 
 /**
  * Plateau d'avant Infiltration : Parasite est en salle 1 (siège 1, notre camp, ou salle 3 pour la capacité adverse) et le camp d'en face a un siège occupé
- * et trois libres, dont deux reçoivent les Navets.
+ * et trois libres, qui reçoivent les Navets.
  */
 private fun parasiteRooms(mine: Boolean): List<RoomUi> = previewCombat().rooms.map { r ->
     val anchor = if (mine) 0 else 2
@@ -59,7 +60,7 @@ private fun parasiteRooms(mine: Boolean): List<RoomUi> = previewCombat().rooms.m
 
 private fun parasiteFrame(run: Int, mine: Boolean): BattleTestUiState {
     val anchorRoom = if (mine) 0 else 2
-    val spawns = listOf(FigurineSpawn(1, navet("n1")), FigurineSpawn(2, navet("n2")))
+    val spawns = (1..MythicValues.NAVETS).map { FigurineSpawn(it, navet("n$it")) }
     return previewCombat().copy(
         rooms = parasiteRooms(mine), isResolving = true, selectedCardId = null, selectedTitle = null,
         combat = CombatUi(
@@ -105,7 +106,7 @@ private fun ParasiteFrozen(progress: Float, mine: Boolean = true) =
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Infiltration : l'atterrissage")
 @Composable private fun ParasiteLandFrozenPreview() = ParasiteFrozen(0.5f)
 
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Infiltration : les deux Navets posés")
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Infiltration : les Navets posés")
 @Composable private fun ParasiteDoneFrozenPreview() = ParasiteFrozen(0.75f)
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Infiltration adverse : le Navet tombe")
@@ -113,6 +114,6 @@ private fun ParasiteFrozen(progress: Float, mine: Boolean = true) =
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Navet : la carte")
 @Composable private fun NavetCardPreview() = BattleContent(
-    previewCombat().copy(rooms = previewCombat().rooms.map { if (it.index == 0) it.copy(theirSlots = listOf(navet("n1"), navet("n2"), null, null)) else it }),
+    previewCombat().copy(rooms = previewCombat().rooms.map { if (it.index == 0) it.copy(theirSlots = listOf(navet("n1"), navet("n2"), navet("n3"), null)) else it }),
     BattleActions(),
 )

@@ -8,31 +8,10 @@ import com.saturne.cut.domain.model.CardRarity
  * Auras des personnes, bonus de saga, bonus de salle et capacités mythiques permanentes (mythiques.md).
  * CineClap/02-regles/regles-combat.md section 5, salles.md et mythiques.md.
  * Ordre de calcul d'une carte : base, salle, saga, personnes, capacités, ATK globale, modificateurs persistants,
- * Cap du milliard, Cliffhanger, puis bornes à 0.
+ * Cliffhanger, puis bornes à 0.
  */
 object AuraCalculator {
-    private val PRIME_TIME_TURNS = 5..6
-    private const val PRIME_TIME_ATK = 14
-    private const val SALTON_SEA_PV = 30
-    private const val SEPT_NAINS_ATK_PER_ALLY = 6
-    private const val SEPT_NAINS_MAX_ALLIES = 3
-    private const val PETIT_BUDGET_ATK = 8
-    private const val PUBLIC_EN_DIRECT_PV_PER_CARD = 7
-    private const val PUBLIC_EN_DIRECT_MAX_CARDS = 3
-    private const val CAP_DU_MILLIARD_ATK = 20
-    private const val CAP_DU_MILLIARD_PV = 20
-    private const val CAP_DU_MILLIARD_PV_BONUS = 32
-    private const val PRIME_TIME_PV = 16
-    private const val SEPT_NAINS_PV_PER_ALLY = 8
-    private const val PETIT_BUDGET_PV = 10
-    private const val SCENE_POST_GENERIQUE_PV_PER_SAGA = 10
-    private const val IMAGE_PAR_IMAGE_PV_PER_TURN = 9
-    private const val ILS_GRANDISSENT_PER_TURN = 8
-    private const val RATTRAPAGE_PER_TURN = 4
-    private const val TROIS_DIMENSIONS_PER_ROOM = 8
-    private const val SAISON_EVENEMENT_PV_PER_SERIES = 8
-    private const val SCENE_POST_GENERIQUE_ATK_PER_SAGA = 10
-    private const val CLIFFHANGER_MULTIPLIER = 5
+    private val PRIME_TIME_TURNS = MythicValues.PRIME_TIME_FIRST_TURN..MythicValues.PRIME_TIME_LAST_TURN
 
     /**
      * Calcule, siège par siège, l'ATK effective et les PV maximum effectifs (sans retrancher les dégâts).
@@ -60,8 +39,36 @@ object AuraCalculator {
         val actorsGivePv = seats.any { isActive(it, MythicAbility.DEUX_ACTEURS_UN_ROLE) }
         val directorsGiveAtk = seats.any { isActive(it, MythicAbility.VISION_DAUTEUR) }
         val directorsBoosted = seats.any { isActive(it, MythicAbility.SACRE) }
-        var growth = 0
-        for (s in seats) if (isActive(s, MythicAbility.ILS_GRANDISSENT)) growth += ILS_GRANDISSENT_PER_TURN * elapsed(s, turn)
+        // Capacités qui profitent à tout le camp dans la salle : cumulées avant de parcourir les sièges.
+        var actorExtra = 0
+        var directorExtra = 0
+        var campAtk = 0
+        var campPv = 0
+        for (s in seats) {
+            val ability = (s.card.def as? FilmDef)?.ability ?: continue
+            if (s.flopped) {
+                if (ability == MythicAbility.FLOP_CULTE) campPv += MythicValues.FLOP_CULTE_ALLY_PV
+                continue
+            }
+            when (ability) {
+                MythicAbility.DEUX_ACTEURS_UN_ROLE -> actorExtra += MythicValues.DEUX_ACTEURS_EXTRA
+                MythicAbility.ILS_GRANDISSENT -> {
+                    actorExtra += MythicValues.ILS_GRANDISSENT_ACTOR_PER_TURN * growthSteps(s, turn)
+                    campPv += MythicValues.ILS_GRANDISSENT_PV_PER_TURN * growthSteps(s, turn)
+                }
+                MythicAbility.VISION_DAUTEUR -> directorExtra += MythicValues.VISION_EXTRA
+                MythicAbility.SACRE -> directorExtra += MythicValues.SACRE_EXTRA
+                MythicAbility.CHAQUE_SECONDE_COMPTE -> campAtk += MythicValues.CHAQUE_SECONDE_ATK
+                else -> Unit
+            }
+        }
+        // Capacités adverses de la salle qui affaiblissent ce camp.
+        var enemyAtkLoss = 0
+        var enemyPvLoss = 0
+        for (s in opponents) {
+            if (isActive(s, MythicAbility.PORTE_FERMEE)) enemyAtkLoss += MythicValues.PORTE_FERMEE_ATK_LOSS
+            if (isActive(s, MythicAbility.TEMPS_FIGE) && s.placedTurn == turn) enemyPvLoss += MythicValues.TEMPS_FIGE_PV_LOSS
+        }
         val opponentsAlive = opponents.count { !it.flopped }
         for (i in seats.indices) {
             val seat = seats[i]
@@ -89,9 +96,9 @@ object AuraCalculator {
                     val person = seats[j].card.def as? PersonDef ?: continue
                     var m = multiplier(person, def, eff, turn, config)
                     if (directorsBoosted && person.kind == CardKind.DIRECTOR) {
-                        m = minOf(config.maxPersonMultiplier, m + 1)
+                        m = minOf(config.maxPersonMultiplier, m + MythicValues.SACRE_MULTIPLIER)
                     }
-                    val bonus = (person.bonus + if (person.kind == CardKind.ACTOR) growth else 0) * m
+                    val bonus = (person.bonus + if (person.kind == CardKind.ACTOR) actorExtra else directorExtra) * m
                     if (person.kind == CardKind.ACTOR) {
                         atk += bonus
                         if (actorsGivePv) pv += bonus
@@ -102,83 +109,78 @@ object AuraCalculator {
                     }
                 }
             }
+            // Bonus de pouvoir identiques en ATK et en PV
+            var both = 0
             when (ability) {
-                MythicAbility.PRIME_TIME -> if (turn in PRIME_TIME_TURNS) { atk += PRIME_TIME_ATK; pv += PRIME_TIME_PV }
-                MythicAbility.ILS_GRANDISSENT -> pv += ILS_GRANDISSENT_PER_TURN * elapsed(seat, turn)
-                MythicAbility.SANS_TRUCAGE -> pv += SALTON_SEA_PV
-                MythicAbility.SEPT_NAINS -> {
-                    val dwarfs = minOf(SEPT_NAINS_MAX_ALLIES, alliesAlive(seats, i, null))
-                    atk += SEPT_NAINS_ATK_PER_ALLY * dwarfs
-                    pv += SEPT_NAINS_PV_PER_ALLY * dwarfs
-                }
-                MythicAbility.PETIT_BUDGET -> {
-                    val modest = alliesAlive(seats, i, CardRarity.RARE)
-                    atk += PETIT_BUDGET_ATK * modest
-                    pv += PETIT_BUDGET_PV * modest
-                }
-                MythicAbility.PUBLIC_EN_DIRECT -> pv += PUBLIC_EN_DIRECT_PV_PER_CARD * minOf(PUBLIC_EN_DIRECT_MAX_CARDS, opponentsAlive)
-                MythicAbility.IMAGE_PAR_IMAGE -> pv += IMAGE_PAR_IMAGE_PV_PER_TURN * elapsed(seat, turn)
-                MythicAbility.RATTRAPAGE -> {
-                    val before = if (seat.placedTurn > 0) seat.placedTurn - 1 else 0
-                    atk += RATTRAPAGE_PER_TURN * before
-                    pv += RATTRAPAGE_PER_TURN * before
-                }
-                MythicAbility.TROIS_DIMENSIONS -> {
-                    val rooms = camp.occupiedOtherRooms(roomIndex)
-                    atk += TROIS_DIMENSIONS_PER_ROOM * rooms
-                    pv += TROIS_DIMENSIONS_PER_ROOM * rooms
-                }
+                MythicAbility.PRIME_TIME -> if (turn in PRIME_TIME_TURNS) both = MythicValues.PRIME_TIME_BONUS
+                MythicAbility.SANS_TRUCAGE -> pv += MythicValues.SANS_TRUCAGE_PV
+                MythicAbility.SEPT_NAINS -> both = MythicValues.SEPT_NAINS_PER_ALLY *
+                    minOf(MythicValues.SEPT_NAINS_MAX_ALLIES, alliesAlive(seats, i, null))
+                MythicAbility.PETIT_BUDGET -> both = MythicValues.PETIT_BUDGET_PER_ALLY * alliesAlive(seats, i, CardRarity.RARE)
+                MythicAbility.PUBLIC_EN_DIRECT -> pv += MythicValues.PUBLIC_EN_DIRECT_PV_PER_CARD *
+                    minOf(MythicValues.PUBLIC_EN_DIRECT_MAX_CARDS, opponentsAlive)
+                MythicAbility.IMAGE_PAR_IMAGE -> pv += MythicValues.IMAGE_PAR_IMAGE_PV_PER_TURN * elapsed(seat, turn)
+                MythicAbility.RATTRAPAGE -> if (seat.placedTurn > 0) both = MythicValues.RATTRAPAGE_PER_TURN * (seat.placedTurn - 1)
+                MythicAbility.TROIS_DIMENSIONS -> both = MythicValues.TROIS_DIMENSIONS_PER_ROOM * camp.occupiedOtherRooms(roomIndex)
                 MythicAbility.SAISON_EVENEMENT -> {
-                    val others = camp.seriesAlive - if (def.kind == CardKind.SERIES && !seat.flopped) 1 else 0
-                    pv += SAISON_EVENEMENT_PV_PER_SERIES * others.coerceAtLeast(0)
+                    val self = if (seat.flopped) 0 else 1
+                    val films = (camp.filmsAlive - self).coerceAtLeast(0)
+                    val series = (camp.seriesAlive - if (def.kind == CardKind.SERIES) self else 0).coerceAtLeast(0)
+                    // Une série compte dans les films, puis une fois de plus par le facteur
+                    pv += MythicValues.SAISON_PV_PER_ALLY * (films + series * (MythicValues.SAISON_SERIES_FACTOR - 1))
                 }
                 MythicAbility.SCENE_POST_GENERIQUE -> {
-                    val others = camp.sagaFilmsAlive - if (def.sagaId != null && !seat.flopped) 1 else 0
-                    atk += SCENE_POST_GENERIQUE_ATK_PER_SAGA * others.coerceAtLeast(0)
-                    pv += SCENE_POST_GENERIQUE_PV_PER_SAGA * others.coerceAtLeast(0)
+                    val self = if (seat.flopped) 0 else 1
+                    val films = (camp.filmsAlive - self).coerceAtLeast(0)
+                    val saga = (camp.sagaFilmsAlive - if (def.sagaId != null) self else 0).coerceAtLeast(0)
+                    both = MythicValues.SCENE_POST_GENERIQUE_PER_FILM * (films + saga * (MythicValues.SCENE_POST_GENERIQUE_SAGA_FACTOR - 1))
+                }
+                MythicAbility.CASSETTE_RETROUVEE ->
+                    if (turn > MythicValues.CASSETTE_HIDDEN_UNTIL_TURN) both = MythicValues.CASSETTE_BONUS
+                MythicAbility.PERFORMANCE_CAPTUREE -> both = MythicValues.PERFORMANCE_PER_CAPTURE *
+                    minOf(MythicValues.PERFORMANCE_MAX_CAPTURES, actors(seats) + opponentsAlive)
+                // Deux époques : un partenaire allié ici, ou une présence dans une autre salle
+                MythicAbility.DEUX_ACTEURS_UN_ROLE ->
+                    if (hasPartner(seats, i) || camp.occupiedOtherRooms(roomIndex) > 0) both = MythicValues.DEUX_ACTEURS_DUO
+                MythicAbility.SANS_PELLICULE -> if (effect != RoomEffect.NEUTRAL) both = MythicValues.SANS_PELLICULE_BONUS
+                MythicAbility.INFILTRATION -> both = MythicValues.INFILTRATION_PER_NAVET * navets(opponents)
+                MythicAbility.CLIFFHANGER -> if (seat.placedTurn > 0 && turn > seat.placedTurn) pv += MythicValues.CLIFFHANGER_PV
+                MythicAbility.FLOP_CULTE -> if (seat.flopped) atk += MythicValues.FLOP_CULTE_ATK
+                MythicAbility.CAP_DU_MILLIARD -> if (otherFilmAlive(seats, i)) {
+                    atk += MythicValues.CAP_DU_MILLIARD_ATK
+                    pv += MythicValues.CAP_DU_MILLIARD_PV
                 }
                 else -> Unit
             }
-            atk += flatAtk(ability) + camp.globalAtkBonus + seat.atkMod
-            pv += flatPv(ability) + seat.pvMod
+            // Un bonus donné « aux autres films » ne revient pas à sa source
+            val ownAtk = if (ability == MythicAbility.CHAQUE_SECONDE_COMPTE && !seat.flopped) MythicValues.CHAQUE_SECONDE_ATK else 0
+            val ownPv = if (ability == MythicAbility.ILS_GRANDISSENT && !seat.flopped) {
+                MythicValues.ILS_GRANDISSENT_PV_PER_TURN * growthSteps(seat, turn)
+            } else 0
+            atk += both + campAtk - ownAtk + camp.globalAtkBonus + seat.atkMod - enemyAtkLoss
+            pv += both + campPv - ownPv + camp.globalPvBonus + seat.pvMod - enemyPvLoss
             if (cliffhanger && ability == MythicAbility.CLIFFHANGER) {
                 if (seat.placedTurn > 0 && turn == seat.placedTurn) atk = 0
-                else if (seat.placedTurn > 0 && turn == seat.placedTurn + 1) atk *= CLIFFHANGER_MULTIPLIER
+                else if (seat.placedTurn > 0 && turn == seat.placedTurn + 1) atk *= MythicValues.CLIFFHANGER_MULTIPLIER
             }
             outAtk[i] = atk.coerceAtLeast(0)
             outPv[i] = if (seat.flopped) 0 else pv.coerceAtLeast(0)
         }
-        if (seats.any { isActive(it, MythicAbility.CAP_DU_MILLIARD) } && campPvAlive(seats, outPv) > CAP_DU_MILLIARD_PV) {
-            for (i in seats.indices) if (isActive(seats[i], MythicAbility.CAP_DU_MILLIARD)) { outAtk[i] += CAP_DU_MILLIARD_ATK; outPv[i] += CAP_DU_MILLIARD_PV_BONUS }
-        }
     }
 
-    /**
-     * Bonus fixes de stats que certaines capacités donnent en plus de leur effet : les capacités qui dépendent d'une situation rare
-     * (personnes présentes, adversaire précis, information) restaient sans poids dans les simulations d'équilibrage.
-     */
-    private fun flatAtk(a: MythicAbility?): Int = when (a) {
-        MythicAbility.SACRE -> 6
-        MythicAbility.DEUX_ACTEURS_UN_ROLE, MythicAbility.PREMIERS_MOTS, MythicAbility.RACCORD_INVISIBLE, MythicAbility.RECETTE_DU_JOUR -> 8
-        MythicAbility.FLOP_CULTE, MythicAbility.SANS_PELLICULE, MythicAbility.CASSETTE_RETROUVEE, MythicAbility.CHAQUE_SECONDE_COMPTE -> 10
-        else -> 0
+    /** Vrai s'il y a ici un autre film ou série vivant dans le camp. */
+    internal fun otherFilmAlive(seats: List<SeatedCard>, index: Int): Boolean =
+        seats.indices.any { it != index && !seats[it].flopped && seats[it].card.def is FilmDef }
+
+    private fun actors(seats: List<SeatedCard>): Int = seats.count { it.card.def is PersonDef && it.card.def.kind == CardKind.ACTOR }
+
+    /** Vrai s'il y a ici un autre film vivant ou un acteur dans le camp. */
+    internal fun hasPartner(seats: List<SeatedCard>, index: Int): Boolean = seats.indices.any { j ->
+        val def = seats[j].card.def
+        j != index && !seats[j].flopped && (def is FilmDef || def.kind == CardKind.ACTOR)
     }
 
-    private fun flatPv(a: MythicAbility?): Int = when (a) {
-        MythicAbility.SACRE, MythicAbility.PERFORMANCE_CAPTUREE, MythicAbility.CASSETTE_RETROUVEE, MythicAbility.INFILTRATION,
-        MythicAbility.FIN_DU_STOP_MOTION -> 12
-        MythicAbility.SCENE_POST_GENERIQUE -> 18
-        MythicAbility.DEUX_ACTEURS_UN_ROLE, MythicAbility.FLOP_CULTE, MythicAbility.SANS_PELLICULE, MythicAbility.CHAQUE_SECONDE_COMPTE,
-        MythicAbility.DETRONER_LES_RESEAUX, MythicAbility.IMAGE_PAR_IMAGE -> 10
-        MythicAbility.PORTE_FERMEE, MythicAbility.PREMIERS_MOTS, MythicAbility.RECETTE_DU_JOUR, MythicAbility.TOUT_D_UN_COUP -> 14
-        MythicAbility.TEMPS_FIGE, MythicAbility.RACCORD_INVISIBLE, MythicAbility.VISION_DAUTEUR, MythicAbility.ILS_GRANDISSENT,
-        MythicAbility.PETIT_BUDGET -> 16
-        MythicAbility.SAISON_EVENEMENT -> 24
-        MythicAbility.VAGUE_3D -> 20
-        MythicAbility.TRUCAGE -> 24
-        MythicAbility.CLIFFHANGER -> 20
-        else -> 0
-    }
+    private fun navets(seats: List<SeatedCard>): Int = seats.count { it.card.def === TokenDefs.NAVET }
 
     /** Vrai si la carte est vivante et porte la capacité [ability]. Une carte flop ne donne plus sa capacité. */
     internal fun isActive(seat: SeatedCard, ability: MythicAbility): Boolean =
@@ -187,6 +189,9 @@ object AuraCalculator {
     /** Tours écoulés depuis la pose (0 le tour de la pose, ou si le tour de pose est inconnu). */
     private fun elapsed(seat: SeatedCard, turn: Int): Int =
         if (seat.placedTurn > 0) (turn - seat.placedTurn).coerceAtLeast(0) else 0
+
+    /** Paliers de croissance d'Ils grandissent : un à l'arrivée, un de plus par tour écoulé (0 si le tour de pose est inconnu). */
+    private fun growthSteps(seat: SeatedCard, turn: Int): Int = if (seat.placedTurn > 0) elapsed(seat, turn) + 1 else 0
 
     /** Autres cartes vivantes du camp dans [seats], au plus de rareté [maxRarity] si fournie. */
     private fun alliesAlive(seats: List<SeatedCard>, index: Int, maxRarity: CardRarity?): Int {
@@ -197,16 +202,6 @@ object AuraCalculator {
             n++
         }
         return n
-    }
-
-    /** PV actuels des films vivants du camp (PV effectifs moins dégâts), pour « tant que le total dépasse 20 ». */
-    private fun campPvAlive(seats: List<SeatedCard>, outPv: IntArray): Int {
-        var total = 0
-        for (i in seats.indices) {
-            if (seats[i].flopped || seats[i].card.def !is FilmDef) continue
-            total += (outPv[i] - seats[i].damage).coerceAtLeast(0)
-        }
-        return total
     }
 
     /**
@@ -237,7 +232,7 @@ object AuraCalculator {
         if (film.id in person.castingLinks) m++
         if (config.isLastTurn(turn)) m++
         if (effect == RoomEffect.OPEN_CASTING) m += config.roomValues.openCastingMultiplierBonus
-        if (film.ability == MythicAbility.PERFORMANCE_CAPTUREE && person.kind == CardKind.ACTOR) m *= 2
+        if (film.ability == MythicAbility.PERFORMANCE_CAPTUREE && person.kind == CardKind.ACTOR) m *= MythicValues.PERFORMANCE_ACTOR_FACTOR
         return minOf(config.maxPersonMultiplier, m)
     }
 }

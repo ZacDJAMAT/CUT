@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.domain.battle.model.MythicValues
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,13 +24,13 @@ import kotlinx.coroutines.delay
 /*
  * Aperçus de Satire, aux couleurs des Simpson (360 x 800 dp, thème sombre). « en boucle » rejoue la vraie image du déroulé : le ciel et les nuages
  * du générique balaient l'écran, le tableau noir descend et la craie écrit la punition, le tableau remonte, le ciel se déchire, puis un donut géant
- * tombe à gauche, rebondit et roule sur les cartes adverses des trois salles : chacune perd 5 ATK à l'instant où il passe dessus, comme le total de
+ * tombe à gauche, rebondit et roule sur les cartes adverses des trois salles : chacune perd de l'ATK à l'instant où il passe dessus, comme le total de
  * sa salle. Les aperçus figés montrent chaque moment pour régler couleurs et rythme (le donut y roule sans mesure de la grille, au tiers de la hauteur).
  */
 
 private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 private const val LOOP_MILLIS = SATIRE_MILLIS + 1500L
-private const val ATK_LOSS = 5
+private const val ATK_LOSS = MythicValues.SATIRE_ATK_LOSS
 private const val COLUMN_OFFSET = 0.22f
 
 /** Instant où le donut atteint la carte de la colonne [column] (0 gauche, 1 droite) de la salle [room] parmi [roomCount]. */
@@ -37,7 +38,7 @@ private fun hitMillis(room: Int, column: Int, roomCount: Int): Int =
     donutArrivalMillis((room + 0.5f + if (column == 0) -COLUMN_OFFSET else COLUMN_OFFSET) / roomCount)
 
 /**
- * Plateau de combat où chaque carte du camp visé perd 5 ATK, au passage du donut ; le total de chaque salle suit sa dernière carte touchée.
+ * Plateau de combat où chaque carte du camp visé perd de l'ATK, au passage du donut ; le total de chaque salle suit sa dernière carte touchée.
  * [mine] : la capacité est de votre camp, le donut roule sur les cartes adverses (en haut) ; sinon sur les vôtres (en bas).
  */
 private fun satireFrame(run: Int, mine: Boolean = true): BattleTestUiState {

@@ -44,14 +44,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.collection.CollectionProgress
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.ui.components.RarityStar
 import com.saturne.cut.ui.theme.toPalette
 
 private val Gold = Color(0xFFBF9A4A)
@@ -112,7 +111,7 @@ fun CollectionHeader(
             SortButton(onClick = onOpenSort)
         }
 
-        // Types de cartes (nom complet), puis raretés de la plus rare à la plus commune (initiale)
+        // Types de cartes (nom complet), puis raretés de la plus commune à la plus rare (étoile)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -132,7 +131,7 @@ fun CollectionHeader(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            CardRarity.entries.reversed().forEach { rarity ->
+            CardRarity.entries.forEach { rarity ->
                 RarityChip(
                     rarity = rarity,
                     selected = rarity in filters.selectedRarities,
@@ -257,9 +256,12 @@ private fun TypePill(label: String, selected: Boolean, onClick: () -> Unit) {
     )
 }
 
+/** Agrandissement de l'étoile dans une pastille de 44 dp (environ 17 à 22 dp selon la rareté). */
+private const val FILTER_STAR_SCALE = 1.7f
+
 /**
- * Pastille ronde avec l'initiale d'une rareté, aux couleurs franches de la rareté : liseré et teinté dès le repos,
- * remplie quand elle est sélectionnée.
+ * Pastille ronde avec l'étoile d'une rareté (la même que sur les cartes), aux couleurs franches de la rareté :
+ * liseré et teinté dès le repos, remplie quand elle est sélectionnée.
  */
 @Composable
 private fun RarityChip(rarity: CardRarity, selected: Boolean, onClick: () -> Unit) {
@@ -270,15 +272,10 @@ private fun RarityChip(rarity: CardRarity, selected: Boolean, onClick: () -> Uni
             .clip(CircleShape)
             .background(palette.background.copy(alpha = if (selected) 0.9f else 0.28f))
             .border(BorderStroke(if (selected) 2.dp else 1.5.dp, if (selected) palette.accent else palette.background), CircleShape)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = rarity.label },
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = rarity.label.first().toString(),
-            color = if (selected) Color.White else palette.accent,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
+        // L'étoile porte la rareté pour les lecteurs d'écran
+        RarityStar(rarity = rarity, scale = FILTER_STAR_SCALE)
     }
 }

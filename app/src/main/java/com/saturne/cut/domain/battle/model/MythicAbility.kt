@@ -6,7 +6,7 @@ package com.saturne.cut.domain.battle.model
  * « à la révélation » dans [com.saturne.cut.domain.battle.engine.AbilityResolver], le combat dans
  * [com.saturne.cut.domain.battle.engine.CombatResolver], la pose dans [com.saturne.cut.domain.battle.engine.MoveValidator]
  * et l'information cachée dans [com.saturne.cut.domain.battle.ai.PlayerView].
- * Les chiffres viennent de [MythicValues] : ils sont gonflés (une mythique doit se sentir « cheatée ») mais toujours liés au pouvoir.
+ * Les chiffres viennent de [MythicValues] : une mythique est très forte, mais son pouvoir reste plafonné selon sa carte.
  */
 enum class MythicAbility(val label: String, val text: String) {
     // Films
@@ -20,7 +20,7 @@ enum class MythicAbility(val label: String, val text: String) {
     DEUX_ACTEURS_UN_ROLE("Deux acteurs, un rôle", "Vos acteurs ici ont un bonus de +${MythicValues.DEUX_ACTEURS_EXTRA} et le donnent aussi en PV. Deux époques : avec un autre film ou un acteur allié ici, ou une de vos cartes dans une autre salle, +${MythicValues.DEUX_ACTEURS_DUO} ATK et +${MythicValues.DEUX_ACTEURS_DUO} PV."),
     SORTIE_ESTIVALE("Sortie estivale", "À la révélation, inflige ${MythicValues.SORTIE_ESTIVALE_DAMAGE} dégâts répartis dans chaque salle adverse."),
     PRODUITS_DERIVES("Produits dérivés", "À la révélation, créez ${MythicValues.FIGURINES} jetons Figurine (${TokenDefs.FIGURINE.atk} ATK, ${TokenDefs.FIGURINE.pv} PV) dans des sièges libres ici."),
-    FIN_DU_STOP_MOTION("Fin du stop-motion", "À la révélation, tous les films adverses (toutes salles) perdent ${MythicValues.JURASSIC_PV_LOSS} PV, ${MythicValues.JURASSIC_OLD_PV_LOSS} PV s'ils sont sortis avant ${MythicValues.JURASSIC_BEFORE_YEAR}."),
+    FIN_DU_STOP_MOTION("Fin du stop-motion", "À la révélation, tous les films et séries adverses (toutes salles) perdent ${MythicValues.JURASSIC_PV_LOSS} PV, ${MythicValues.JURASSIC_OLD_PV_LOSS} PV s'ils sont sortis avant ${MythicValues.JURASSIC_BEFORE_YEAR}."),
     PETIT_BUDGET("Petit budget, grand triomphe", "+${MythicValues.PETIT_BUDGET_PER_ALLY} ATK et +${MythicValues.PETIT_BUDGET_PER_ALLY} PV par carte alliée commune ou rare ici."),
     TROIS_DIMENSIONS("Trois dimensions", "+${MythicValues.TROIS_DIMENSIONS_PER_ROOM} ATK et +${MythicValues.TROIS_DIMENSIONS_PER_ROOM} PV pour chaque autre salle où vous avez au moins une carte."),
     CAP_DU_MILLIARD("Cap du milliard", "Tant qu'au moins un autre de vos films tient cette salle avec elle, +${MythicValues.CAP_DU_MILLIARD_ATK} ATK et +${MythicValues.CAP_DU_MILLIARD_PV} PV."),
@@ -40,7 +40,7 @@ enum class MythicAbility(val label: String, val text: String) {
     PUBLIC_EN_DIRECT("Public en direct", "+${MythicValues.PUBLIC_EN_DIRECT_PV_PER_CARD} PV par carte adverse présente ici (${MythicValues.PUBLIC_EN_DIRECT_MAX_CARDS} au maximum)."),
     PRIME_TIME("Prime time", "Aux tours ${MythicValues.PRIME_TIME_FIRST_TURN} et ${MythicValues.PRIME_TIME_LAST_TURN}, +${MythicValues.PRIME_TIME_BONUS} ATK et +${MythicValues.PRIME_TIME_BONUS} PV."),
     SAISON_EVENEMENT("Saison événement", "+${MythicValues.SAISON_PV_PER_ALLY} PV par autre film allié (toutes salles), le double pour une série."),
-    CLIFFHANGER("Cliffhanger", "N'inflige aucun dégât le tour de son arrivée ; le tour suivant, son ATK est multipliée par ${MythicValues.CLIFFHANGER_MULTIPLIER}. Dès ce tour suivant, +${MythicValues.CLIFFHANGER_PV} PV."),
+    CLIFFHANGER("Cliffhanger", "Le tour qui suit son arrivée, son ATK est multipliée par ${MythicValues.CLIFFHANGER_MULTIPLIER}. Dès ce tour-là, +${MythicValues.CLIFFHANGER_PV} PV."),
     SATIRE("Satire", "À la révélation, toutes les cartes adverses (toutes salles) perdent ${MythicValues.SATIRE_ATK_LOSS} ATK."),
     VISION_DAUTEUR("Vision d'auteur", "Vos réalisateurs ici ont un bonus de +${MythicValues.VISION_EXTRA} et le donnent aussi en ATK."),
     SALAIRE_EGAL("Salaire égal", "À la révélation, les PV de tous vos films ici sont égalisés (moyenne arrondie au supérieur), puis chacun gagne +${MythicValues.FRIENDS_PV} PV."),

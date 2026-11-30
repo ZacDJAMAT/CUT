@@ -96,10 +96,10 @@ class MythicTier2Test {
         assertEquals(5 + 4 * 3, atk[0]); assertEquals(10 + 4 * 3, pv[0])
     }
 
-    @Test fun cliffhanger_zeroThenTripleThenNormal() {
+    @Test fun cliffhanger_normalThenMultipliedThenNormal() {
         val d = myth("D", 7, 17, MythicAbility.CLIFFHANGER, CardKind.SERIES)
-        aura(listOf(seatAt(0, d, placedTurn = 3)), turn = 3); assertEquals(0, atk[0])
-        aura(listOf(seatAt(0, d, placedTurn = 3)), turn = 4); assertEquals(35, atk[0])
+        aura(listOf(seatAt(0, d, placedTurn = 3)), turn = 3); assertEquals(7, atk[0])
+        aura(listOf(seatAt(0, d, placedTurn = 3)), turn = 4); assertEquals(7 * MythicValues.CLIFFHANGER_MULTIPLIER, atk[0])
         aura(listOf(seatAt(0, d, placedTurn = 3)), turn = 5); assertEquals(7, atk[0])
     }
 

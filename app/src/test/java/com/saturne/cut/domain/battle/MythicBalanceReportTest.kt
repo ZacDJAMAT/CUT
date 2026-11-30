@@ -20,6 +20,13 @@ import java.io.File
 class MythicBalanceReportTest {
     private val games = System.getProperty("mythic.games")?.toInt() ?: 100
 
+    /** Objectif de victoires selon le coût : une carte peu chère pèse moins sur la partie. */
+    private fun targetFor(cost: Int): ClosedFloatingPointRange<Double> = when {
+        cost <= 2 -> 53.0..60.0
+        cost <= 4 -> 55.0..63.0
+        else -> 58.0..70.0
+    }
+
     private fun swap(deck: List<CardDef>, mythic: FilmDef): List<CardDef> {
         val films = deck.filterIsInstance<FilmDef>()
         val victim = films.minWith(compareBy<FilmDef> { Math.abs(it.cost - mythic.cost) }.thenBy { it.atk + it.pv })
@@ -39,7 +46,17 @@ class MythicBalanceReportTest {
             Triple(m, wins.toDouble() / total, total)
         }.sortedByDescending { it.second }
         val out = StringBuilder("Taux de victoire du deck avec la mythique contre le même deck où la mythique n'a pas de capacité (50 % = capacité sans effet)\n")
-        for ((m, rate, n) in rows) out.append("%5.1f %%  %-42s coût %d  %s  (%d parties)\n".format(rate * 100, m.name, m.cost, m.ability, n))
+        for ((m, rate, n) in rows) {
+            val target = targetFor(m.cost)
+            val percent = rate * 100
+            val status = when {
+                percent < target.start -> "SOUS"
+                percent > target.endInclusive -> "AU-DESSUS"
+                else -> "ok"
+            }
+            out.append("%5.1f %%  %-42s coût %d  %s  (%d parties)  objectif %.0f-%.0f %s\n".format(
+                percent, m.name, m.cost, m.ability, n, target.start, target.endInclusive, status))
+        }
         out.append("Moyenne : %.1f %%\n".format(rows.map { it.second }.average() * 100))
         val file = File(System.getProperty("user.dir"), "build/reports/mythic-balance.txt")
         file.parentFile.mkdirs()

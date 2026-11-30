@@ -1,7 +1,6 @@
 package com.saturne.cut.domain.battle.engine
 
 import com.saturne.cut.domain.battle.model.*
-import com.saturne.cut.domain.model.CardKind
 
 /**
  * Capacités mythiques « à la révélation » (mythiques.md, plan paliers 2 à 4) et règles de salle qui en dépendent.
@@ -198,14 +197,14 @@ internal object AbilityResolver {
         return addTokens(st, roomIndex, side, TokenDefs.FIGURINE, MythicValues.FIGURINES, flopped = false, config, sink)
     }
 
-    /** Les films adverses de toutes les salles perdent des PV, davantage s'ils sont anciens. */
+    /** Les films et séries adverses de toutes les salles perdent des PV, davantage s'ils sont anciens. */
     private fun finDuStopMotion(st: BattleState, side: Side, sink: EventSink): BattleState {
         val enemy = side.opponent
         var next = st
         for (room in st.rooms) for (s in room.seats(enemy)) {
             val def = s.card.def as? FilmDef ?: continue
             val year = def.releaseYear ?: continue
-            if (s.flopped || def.kind != CardKind.MOVIE) continue
+            if (s.flopped) continue
             next = modify(next, room.index, enemy, s.card.instanceId, 0, -(if (year < MythicValues.JURASSIC_BEFORE_YEAR) MythicValues.JURASSIC_OLD_PV_LOSS else MythicValues.JURASSIC_PV_LOSS), sink)
         }
         return next

@@ -49,7 +49,7 @@ private fun IntroLoop(mine: Boolean, title: String, ability: MythicAbility) {
 @Composable private fun IntroLoopMinePreview() = IntroLoop(mine = true, title = "L'Épisode Interactif", ability = MythicAbility.CHOISIS_TON_HISTOIRE)
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : La Projection, en boucle (mythique adverse)")
-@Composable private fun IntroLoopTheirsPreview() = IntroLoop(mine = false, title = "Révolution Motion Capture", ability = MythicAbility.ILS_GRANDISSENT)
+@Composable private fun IntroLoopTheirsPreview() = IntroLoop(mine = false, title = "Révolution Motion Capture", ability = MythicAbility.PERFORMANCE_CAPTUREE)
 
 /** Instants figés de l'apparition. */
 @Composable

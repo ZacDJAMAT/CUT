@@ -131,9 +131,9 @@ class AuraCalculatorTest {
         assertEquals(4, atk[0])
     }
 
-    @Test fun saltonSea_plusThreePvAndNoPersonBonus() {
+    @Test fun saltonSea_morePvAndNoPersonBonus() {
         aura(listOf(seat(0, myth("S", 4, 10, MythicAbility.SANS_TRUCAGE)), seat(1, actor("A", 2)), seat(2, director("R", 2))), turn = 3)
-        assertEquals(4, atk[0]); assertEquals(10 + 30, pv[0])
+        assertEquals(4, atk[0]); assertEquals(10 + MythicValues.SANS_TRUCAGE_PV, pv[0])
     }
 
     @Test fun septNains_oneAtkPerOtherAllyCappedAtThree() {

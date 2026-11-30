@@ -11,7 +11,6 @@ import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.battle.BANDERSNATCH_LAND_MS
 import com.saturne.cut.ui.components.battle.BANDERSNATCH_MILLIS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_BOOST_MS
-import com.saturne.cut.ui.components.battle.CLIFFHANGER_DROP_MS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_MILLIS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_RESUME_MILLIS
 import com.saturne.cut.ui.components.battle.CardStatus
@@ -125,40 +124,68 @@ class MythicUiTest {
         assertTrue(frames.none { it.scene?.ability == MythicAbility.INFILTRATION })
     }
 
-    @Test fun cliffhanger_arrival_showsTheToBeContinuedSceneAndTheAtkFallingToZero() {
+    @Test fun cliffhanger_arrival_showsTheToBeContinuedSceneWithoutChangingTheAtk() {
         val before = Kit.state(4, handA = listOf(Kit.card(0, myth("DA", MythicAbility.CLIFFHANGER, atk = 7, pv = 17))), energyA = 6)
         val (b, events) = run(before, Kit.plan(0 to 0))
         val frames = CombatSequenceBuilder.build(b, events, config)
-        val scene = frames.single { it.scene?.ability == MythicAbility.CLIFFHANGER }
+        val scene = frames.single { it.scene?.ability == MythicAbility.CLIFFHANGER && !it.scene!!.resume }
         val s = scene.scene!!
         assertFalse(s.resume)
         assertTrue(s.mine)
         assertEquals(0, s.room)
         assertEquals(0, s.originSeat)
         assertEquals(CLIFFHANGER_MILLIS.toLong(), scene.holdMillis)
-        // La carte montre 7 ATK, puis 0 à l'instant voulu, avec le malus flottant
-        val card = scene.rooms[0].mySlots[0]!!
-        assertEquals(0, card.atk)
-        assertEquals(7, card.atkBefore)
-        assertEquals(-7, card.boostAtk)
-        assertEquals(CLIFFHANGER_DROP_MS, card.statsDelayMillis)
+        // La carte garde son ATK : le panneau ne fait qu'annoncer la suite
+        assertEquals(7, scene.rooms[0].mySlots[0]!!.atk)
         // La scène passe après la révélation, avant les salles
         assertTrue(frames.indexOf(scene) > 0)
         assertTrue(frames.indexOf(scene) < frames.indexOfFirst { it.scene == null && it.attack == RoomAttack.NONE && it.focusRoom == 0 })
     }
 
-    @Test fun cliffhanger_nextTurn_showsTheAtkTripling() {
-        val dallas = myth("DA", MythicAbility.CLIFFHANGER, atk = 7, pv = 17)
-        val before = Kit.state(4, listOf(Kit.room(0, a = listOf(seatAt(0, dallas, placedTurn = 3)))))
-        val (b, events) = run(before, Kit.plan())
-        val scene = CombatSequenceBuilder.build(b, events, config).single { it.scene?.ability == MythicAbility.CLIFFHANGER }
+    @Test fun cliffhanger_openingOfTheNextTurn_showsTheAtkMultiplicationLast() {
+        val before = Kit.state(4, handA = listOf(Kit.card(0, myth("DA", MythicAbility.CLIFFHANGER, atk = 7, pv = 17))), energyA = 6)
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val scene = frames.last()
         assertTrue(scene.scene!!.resume)
         assertEquals(CLIFFHANGER_RESUME_MILLIS.toLong(), scene.holdMillis)
         val card = scene.rooms[0].mySlots[0]!!
-        assertEquals(35, card.atk)
+        assertEquals(7 * MythicValues.CLIFFHANGER_MULTIPLIER, card.atk)
         assertEquals(7, card.atkBefore)
-        assertEquals(28, card.boostAtk)
+        assertEquals(7 * (MythicValues.CLIFFHANGER_MULTIPLIER - 1), card.boostAtk)
         assertEquals(CLIFFHANGER_BOOST_MS, card.statsDelayMillis)
+        assertEquals(MythicValues.CLIFFHANGER_PV, card.boostPv)
+        assertEquals(17, card.pvBefore)
+        assertEquals(17 + MythicValues.CLIFFHANGER_PV, card.pv)
+    }
+
+    @Test fun satire_lossLargerThanTheAtk_showsOnlyWhatTheCardHad() {
+        val weak = Kit.film("W", 9, 40)
+        val before = Kit.state(
+            4, listOf(Kit.room(0, b = listOf(seatAt(12, weak)))),
+            handA = listOf(Kit.card(0, myth("SI", MythicAbility.SATIRE))), energyA = 6,
+        )
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val card = CombatSequenceBuilder.build(b, events, config).first { it.scene?.ability == MythicAbility.SATIRE }.rooms[0].theirSlots[0]!!
+        assertEquals(0, card.atk)
+        assertEquals(9, card.atkBefore)
+        assertEquals(-9, card.boostAtk)
+    }
+
+    @Test fun trucage_showsTheLossAfterTheMove() {
+        val target = Kit.film("T", 60, 80)
+        val before = Kit.state(
+            4, listOf(Kit.room(0, b = listOf(seatAt(12, target))), Kit.room(1)),
+            handA = listOf(Kit.card(0, myth("VL", MythicAbility.TRUCAGE))), energyA = 6,
+        )
+        val (b, events) = run(before, Kit.plan(0 to 0))
+        val frames = CombatSequenceBuilder.build(b, events, config)
+        val scene = frames.indexOfFirst { it.scene?.ability == MythicAbility.TRUCAGE }
+        val card = frames[scene + 1].rooms[1].theirSlots[0]!!
+        assertEquals(60 - MythicValues.TRUCAGE_ATK_LOSS, card.atk)
+        assertEquals(60, card.atkBefore)
+        assertEquals(-MythicValues.TRUCAGE_ATK_LOSS, card.boostAtk)
+        assertEquals(-MythicValues.TRUCAGE_PV_LOSS, card.boostPv)
     }
 
     @Test fun sansPellicule_arrival_showsItsScene_andTheShieldDeploysDuringIt() {
@@ -221,18 +248,19 @@ class MythicUiTest {
         assertTrue(cards.none { it.shielded })
     }
 
-    @Test fun cliffhanger_theTurnAfter_hasNoAnimation() {
+    @Test fun cliffhanger_resolvingTheMultipliedTurn_doesNotReplayTheGain() {
+        // Le gain a été montré à l'ouverture du tour 4 : le résoudre ne ramène pas la carte à son ancienne valeur
         val dallas = myth("DA", MythicAbility.CLIFFHANGER, atk = 7, pv = 17)
-        val before = Kit.state(4, listOf(Kit.room(0, a = listOf(seatAt(0, dallas, placedTurn = 2)))))
+        val before = Kit.state(4, listOf(Kit.room(0, a = listOf(seatAt(0, dallas, placedTurn = 3)))))
         val (b, events) = run(before, Kit.plan())
         assertTrue(CombatSequenceBuilder.build(b, events, config).none { it.scene?.ability == MythicAbility.CLIFFHANGER })
     }
 
     @Test fun cliffhanger_opponentCard_isInTheTopGrid() {
         val dallas = myth("DA", MythicAbility.CLIFFHANGER, atk = 7, pv = 17)
-        val before = Kit.state(4, listOf(Kit.room(1, b = listOf(seatAt(0, Kit.film("X", 1, 9)), seatAt(1, dallas, placedTurn = 3)))))
+        val before = Kit.state(4, listOf(Kit.room(1, b = listOf(seatAt(0, Kit.film("X", 1, 9)), seatAt(1, dallas, placedTurn = 4)))))
         val (b, events) = run(before, Kit.plan())
-        val s = CombatSequenceBuilder.build(b, events, config).single { it.scene?.ability == MythicAbility.CLIFFHANGER }.scene!!
+        val s = CombatSequenceBuilder.build(b, events, config).first { it.scene?.ability == MythicAbility.CLIFFHANGER }.scene!!
         assertFalse(s.mine)
         assertEquals(1, s.room)
         assertEquals(1, s.originSeat)
@@ -412,13 +440,15 @@ class MythicUiTest {
         val scene = frames.single { it.scene?.ability == MythicAbility.SATIRE }
         assertTrue(scene.scene!!.mine)
         assertEquals(SATIRE_MILLIS.toLong(), scene.holdMillis)
-        // Toutes les cartes adverses de toutes les salles perdent 11 ATK, chacune à l'instant où le donut passe dessus (de gauche à droite)
+        // Toutes les cartes adverses de toutes les salles perdent de l'ATK (au plus celle qu'elles ont), chacune à l'instant où le donut passe dessus
         val weak = scene.rooms[0].theirSlots.filterNotNull().single { it.title == "Weak" }
         val strong = scene.rooms[0].theirSlots.filterNotNull().single { it.title == "Strong" }
         val far = scene.rooms[1].theirSlots.filterNotNull().single { it.title == "Far" }
-        for (card in listOf(weak, strong, far)) {
-            assertEquals(-11, card.boostAtk)
-            assertEquals(card.atk + 11, card.atkBefore)
+        for ((card, base) in listOf(weak to 2, strong to 10, far to 7)) {
+            val loss = minOf(base, MythicValues.SATIRE_ATK_LOSS)
+            assertEquals(-loss, card.boostAtk)
+            assertEquals(base, card.atkBefore)
+            assertEquals(base - loss, card.atk)
             assertEquals(card.statsDelayMillis, card.boostDelayMillis)
         }
         assertTrue(weak.statsDelayMillis < strong.statsDelayMillis)

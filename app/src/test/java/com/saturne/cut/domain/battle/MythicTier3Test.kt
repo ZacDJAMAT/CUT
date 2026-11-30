@@ -103,7 +103,8 @@ class MythicTier3Test {
             listOf(-MythicValues.JURASSIC_OLD_PV_LOSS, -MythicValues.JURASSIC_PV_LOSS),
             seats(after, 0, Side.B).map { it.pvMod },
         )
-        assertEquals(listOf(0, 0), seats(after, 1, Side.B).map { it.pvMod })
+        // Les séries sont touchées aussi ; sans année connue, rien
+        assertEquals(listOf(-MythicValues.JURASSIC_OLD_PV_LOSS, 0), seats(after, 1, Side.B).map { it.pvMod })
     }
 
     @Test fun salaireEgal_equalizesRemainingPvThenRaisesEveryone() {

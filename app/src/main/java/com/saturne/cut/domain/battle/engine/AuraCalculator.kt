@@ -20,7 +20,7 @@ object AuraCalculator {
      * [outDirectorPv], s'il est fourni, reçoit la part de PV venant des réalisateurs.
      * [opponents] : sièges adverses de la même salle (utiles à « +1 PV par carte adverse présente »).
      * [roomIndex] et [camp] : salle courante et vue du camp sur tout le plateau (capacités « toutes salles »).
-     * [cliffhanger] : faux pour obtenir l'ATK « normale » d'une carte Cliffhanger (sans le 0 d'arrivée ni le triple), pour l'animation.
+     * [cliffhanger] : faux pour obtenir l'ATK « normale » d'une carte Cliffhanger (sans la multiplication), pour l'animation.
      */
     fun compute(
         seats: List<SeatedCard>,
@@ -159,9 +159,8 @@ object AuraCalculator {
             } else 0
             atk += both + campAtk - ownAtk + camp.globalAtkBonus + seat.atkMod - enemyAtkLoss
             pv += both + campPv - ownPv + camp.globalPvBonus + seat.pvMod - enemyPvLoss
-            if (cliffhanger && ability == MythicAbility.CLIFFHANGER) {
-                if (seat.placedTurn > 0 && turn == seat.placedTurn) atk = 0
-                else if (seat.placedTurn > 0 && turn == seat.placedTurn + 1) atk *= MythicValues.CLIFFHANGER_MULTIPLIER
+            if (cliffhanger && ability == MythicAbility.CLIFFHANGER && seat.placedTurn > 0 && turn == seat.placedTurn + 1) {
+                atk *= MythicValues.CLIFFHANGER_MULTIPLIER
             }
             outAtk[i] = atk.coerceAtLeast(0)
             outPv[i] = if (seat.flopped) 0 else pv.coerceAtLeast(0)

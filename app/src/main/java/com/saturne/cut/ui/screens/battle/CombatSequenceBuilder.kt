@@ -17,7 +17,6 @@ import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
 import com.saturne.cut.ui.components.battle.BANDERSNATCH_LAND_MS
 import com.saturne.cut.ui.components.battle.BANDERSNATCH_MILLIS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_BOOST_MS
-import com.saturne.cut.ui.components.battle.CLIFFHANGER_DROP_MS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_MILLIS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_RESUME_MILLIS
 import com.saturne.cut.ui.components.battle.DeadlyPlan
@@ -148,6 +147,25 @@ object CombatSequenceBuilder {
             else -> Unit
         }
         return boosts
+    }
+
+    /**
+     * Les bonus [boosts] tels que les cartes les subissent : les stats sont bornées à 0, un malus plus grand que ce qui reste n'affiche donc que la perte
+     * réelle (sinon la carte montrerait avant l'effet une valeur qu'elle n'a jamais eue).
+     */
+    private fun visibleBoosts(boosts: Map<Int, CardBoost>, previous: BattleState, current: BattleState, config: BattleConfig): Map<Int, CardBoost> {
+        if (boosts.values.none { it.atk < 0 || it.pv < 0 }) return boosts
+        fun faces(state: BattleState) = roomsUi(state, config).flatMap { it.mySlots + it.theirSlots }.filterNotNull().associateBy { it.id }
+        val before = faces(previous)
+        val after = faces(current)
+        return boosts.mapValues { (id, boost) ->
+            val old = before[id.toString()] ?: return@mapValues boost
+            val new = after[id.toString()] ?: return@mapValues boost
+            CardBoost(
+                if (boost.atk < 0 && new.atk == 0) -old.atk else boost.atk,
+                if (boost.pv < 0 && new.pv == 0) -old.pv else boost.pv,
+            )
+        }
     }
 
     /** Animation sur mesure de la capacité [trigger], si elle en a une et qu'il y a quelque chose à montrer ([hasEffects]). */
@@ -355,7 +373,7 @@ object CombatSequenceBuilder {
             current = apply(current, g, before)
             val hits = HashMap<Int, Int>()
             g.filterIsInstance<DamageDealt>().forEach { if (it.amount > 0) hits[it.targetInstanceId] = (hits[it.targetInstanceId] ?: 0) + it.amount }
-            val boosts = boostsOf(previous, current, g)
+            val boosts = visibleBoosts(boostsOf(previous, current, g), previous, current, config)
             val flop = g.filterIsInstance<CardFlopped>().firstOrNull()
             val deadlyPlan = if (trigger.ability == MythicAbility.JEU_MORTEL && flop != null) deadlyPlanOf(roomsUi(previous, config), flop) else null
             val trick = if (trigger.ability == MythicAbility.TRUCAGE || trigger.ability == MythicAbility.RACCORD_INVISIBLE) trickOf(g, previous, current, config) else null
@@ -403,6 +421,10 @@ object CombatSequenceBuilder {
                         focusRoom = trigger.roomIndex, damage = hits.values.sum(), hand = handFaces(), scene = scene,
                     ),
                 )
+                // Trucage, Raccord invisible : la scène pose la carte avec ses anciens chiffres, le malus ou le bonus s'affiche juste après
+                if (trick != null && boosts.isNotEmpty()) {
+                    frames.add(CombatFrame(roomsUi(current, config, fx = CardFx(boosts = boosts)), ABILITY_EFFECT_MILLIS, focusRoom = trick.toRoom, hand = handFaces()))
+                }
                 if (deadly) {
                     frames.add(CombatFrame(roomsUi(current, config, hits = hits, fx = fx), FLOP_MILLIS, focusRoom = trigger.roomIndex, hand = handFaces()))
                 }
@@ -431,7 +453,7 @@ object CombatSequenceBuilder {
             )
         }
         val chainsFrom = frames.size
-        frames += cliffhangerFrames(before, current, config, ::handFaces)
+        frames += cliffhangerFrames(before.turn, resume = false, current, config, ::handFaces)
         // Sans pellicule : le champ de force ne se voit qu'à partir de la scène qui le déploie, jamais dans les images d'avant
         val shieldFrom = frames.size
         val shielded = ArrayList<String>()
@@ -442,6 +464,10 @@ object CombatSequenceBuilder {
             if (before.turn == PlayerView.CASSETTE_HIDDEN_UNTIL_TURN) {
                 current.rooms.flatMap { it.seatsB }.filter { PlayerView.isCassetteHidden(before.turn, it) }
                     .forEach { introduce(it.card.instanceId, turn = before.turn + 1) }
+            }
+            // Ouverture du tour suivant : un Cliffhanger posé ce tour-ci y multiplie son ATK
+            events.filterIsInstance<TurnStarted>().firstOrNull()?.let {
+                frames += cliffhangerFrames(it.turn, resume = true, current, config, ::handFaces)
             }
             return if (closedRooms.isEmpty()) frames else frames.mapIndexed { i, f -> if (i >= chainsFrom) f.copy(rooms = withChains(f.rooms, closedRooms)) else f }
         }
@@ -481,31 +507,31 @@ object CombatSequenceBuilder {
     }
 
     /**
-     * Cliffhanger : une image par carte qui change d'ATK ce tour-ci. Le tour de son arrivée, le panneau « À SUIVRE… » et l'ATK qui tombe à 0 ; le tour suivant,
-     * l'ATK multipliée. Le tour d'après, rien : la valeur normale revient sans animation. L'ATK avant et après vient de l'aura du moteur (sans la règle ici).
-     * [current] : le plateau après les capacités ; la carte garde sa place pendant toute la scène.
+     * Cliffhanger : une image par carte concernée. Le tour de son arrivée ([resume] faux, [turn] est le tour résolu), le panneau « À SUIVRE… », sans
+     * changement de chiffre. À l'ouverture du tour suivant ([resume] vrai, [turn] est ce nouveau tour), l'ATK multipliée et les PV du pouvoir : la scène
+     * joue à l'instant où le gain s'active, le plateau de préparation montre ensuite les mêmes valeurs. [current] : le plateau de la scène (après les
+     * capacités à l'arrivée, après les combats à l'ouverture) ; la carte garde sa place pendant toute la scène.
      */
-    private fun cliffhangerFrames(before: BattleState, current: BattleState, config: BattleConfig, handFaces: () -> List<CardFaceUi>?): List<CombatFrame> {
+    private fun cliffhangerFrames(
+        turn: Int, resume: Boolean, current: BattleState, config: BattleConfig, handFaces: () -> List<CardFaceUi>?,
+    ): List<CombatFrame> {
         val frames = ArrayList<CombatFrame>()
+        val arrivalTurn = if (resume) turn - 1 else turn
+        val shownState = current.copy(turn = turn)
         for (room in current.rooms) for (side in Side.entries) {
-            val seats = room.seats(side)
-            for ((i, seat) in seats.withIndex()) {
-                if (seat.flopped || seat.placedTurn <= 0 || (seat.card.def as? FilmDef)?.ability != MythicAbility.CLIFFHANGER) continue
-                val resume = seat.placedTurn + 1 == before.turn
-                if (!resume && seat.placedTurn != before.turn) continue
-                val base = cliffhangerAtk(before.turn, current, room, side, i, config, swing = false)
-                val shown = cliffhangerAtk(before.turn, current, room, side, i, config, swing = true)
-                // Le tour suivant, rien à montrer si l'ATK de base est nulle (3 fois zéro, c'est toujours zéro)
-                if (resume && shown == base) continue
+            for ((i, seat) in room.seats(side).withIndex()) {
+                if (seat.flopped || seat.placedTurn != arrivalTurn || (seat.card.def as? FilmDef)?.ability != MythicAbility.CLIFFHANGER) continue
                 val id = seat.card.instanceId
-                val changeMs = if (resume) CLIFFHANGER_BOOST_MS else CLIFFHANGER_DROP_MS
-                val fx = if (shown == base) CardFx.NONE
-                else CardFx(boosts = mapOf(id to CardBoost(shown - base, 0)), boostDelays = mapOf(id to changeMs))
+                val fx = if (!resume) CardFx.NONE else {
+                    val gain = cliffhangerAtk(turn, current, room, side, i, config, swing = true) -
+                        cliffhangerAtk(turn, current, room, side, i, config, swing = false)
+                    CardFx(boosts = mapOf(id to CardBoost(gain, MythicValues.CLIFFHANGER_PV)), boostDelays = mapOf(id to CLIFFHANGER_BOOST_MS))
+                }
                 frames.add(
                     CombatFrame(
-                        roomsUi(current, config, fx = fx), (if (resume) CLIFFHANGER_RESUME_MILLIS else CLIFFHANGER_MILLIS).toLong(), focusRoom = room.index,
-                        hand = handFaces(),
-                        scene = AbilityScene(MythicAbility.CLIFFHANGER, side == Side.A, room.index, before.rooms.size, originSeat = i, resume = resume),
+                        roomsUi(shownState, config, fx = fx), (if (resume) CLIFFHANGER_RESUME_MILLIS else CLIFFHANGER_MILLIS).toLong(),
+                        focusRoom = room.index, hand = handFaces(),
+                        scene = AbilityScene(MythicAbility.CLIFFHANGER, side == Side.A, room.index, current.rooms.size, originSeat = i, resume = resume),
                     ),
                 )
             }
@@ -550,7 +576,7 @@ object CombatSequenceBuilder {
         )
     }
 
-    /** ATK de la carte du siège [index] dans [room] au tour [turn], avec ([swing]) ou sans le 0 d'arrivée et la multiplication du Cliffhanger. */
+    /** ATK de la carte du siège [index] dans [room] au tour [turn], avec ([swing]) ou sans la multiplication du Cliffhanger. */
     private fun cliffhangerAtk(turn: Int, state: BattleState, room: RoomState, side: Side, index: Int, config: BattleConfig, swing: Boolean): Int {
         val seats = room.seats(side)
         val atk = IntArray(seats.size)

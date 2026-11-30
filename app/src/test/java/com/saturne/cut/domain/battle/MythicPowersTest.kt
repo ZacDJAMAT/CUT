@@ -27,10 +27,10 @@ class MythicPowersTest {
         Kit.resolve(Kit.state(2, rooms, handA = listOf(Kit.card(0, card)), handB = handB, energyA = 6, energyB = 6), Kit.plan(0 to 0))
 
     @Test fun aLoneMythicOnArrivalHasOnlyItsCardStats() {
-        // Sans trucage est le seul pouvoir qui agit toujours ; Cliffhanger retire l'ATK à l'arrivée
+        // Sans trucage est le seul pouvoir qui agit dès l'arrivée, sans condition
         for (ability in MythicAbility.entries) {
             aura(listOf(seatAt(0, myth(ability), placedTurn = 1)), turn = 1)
-            assertEquals("ATK $ability", if (ability == MythicAbility.CLIFFHANGER) 0 else 10, atk[0])
+            assertEquals("ATK $ability", 10, atk[0])
             assertEquals("PV $ability", if (ability == MythicAbility.SANS_TRUCAGE) 100 + MythicValues.SANS_TRUCAGE_PV else 100, pv[0])
         }
     }

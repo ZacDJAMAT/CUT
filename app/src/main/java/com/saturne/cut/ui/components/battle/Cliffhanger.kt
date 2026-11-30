@@ -56,8 +56,7 @@ import kotlin.math.sin
  * reprend sa valeur normale sans animation.
  *
  * Tour d'arrivée ([CLIFFHANGER_MILLIS]) : le plateau s'assombrit autour de la carte, qui garde un halo ambré. Un grand panneau noir « À SUIVRE… » claque au centre
- * de l'écran (flash, secousse, scanlines de télé), ses points apparaissent un à un. Quand l'ATK de la carte tombe à 0, le halo s'éteint, la carte se grise et
- * une gerbe d'étincelles ambrées part de son bord. Le panneau s'efface.
+ * de l'écran (flash, secousse, scanlines de télé), ses points apparaissent un à un et annoncent la multiplication à venir. Le panneau s'efface.
  *
  * Tour suivant ([CLIFFHANGER_RESUME_MILLIS]) : le soleil du Texas se lève derrière la carte (rayons dorés en lumière additive). L'ATK est multipliée, une onde dorée
  * et des étincelles partent de la carte et un multiplicateur claque au-dessus d'elle, puis monte en s'effaçant.
@@ -65,8 +64,7 @@ import kotlin.math.sin
 const val CLIFFHANGER_MILLIS = 2400
 const val CLIFFHANGER_RESUME_MILLIS = 1700
 
-/** Instant (ms depuis le début de la scène) où l'ATK de la carte change : le chiffre de la carte, l'extinction ou l'éclat partent ensemble. */
-const val CLIFFHANGER_DROP_MS = 1000
+/** Instant (ms depuis le début de la scène du tour suivant) où l'ATK de la carte change : le chiffre de la carte et l'éclat partent ensemble. */
 const val CLIFFHANGER_BOOST_MS = 650
 
 /** Instant où le panneau « À SUIVRE… » touche l'écran (la secousse et la vibration partent là). */
@@ -85,7 +83,6 @@ private const val RAYS = 14
 private val Amber = Color(0xFFFFB627)
 private val AmberPale = Color(0xFFFFE2A0)
 private val Sunset = Color(0xFFFF7A1A)
-private val Ash = Color(0xFF8A8478)
 private val Gold = Color(0xFFFFD45C)
 private val WarmWhite = Color(0xFFFFF6DC)
 private val NightBrown = Color(0xFF140A02)
@@ -131,7 +128,7 @@ internal fun CliffhangerOverlay(
                 drawContent()
                 val t = time()
                 if (t <= 0f || t >= total) return@drawWithContent
-                if (resume) drawResumeFront(t, total, card, dp1) else drawArrivalFront(t, total, card, dp1)
+                if (resume) drawResumeFront(t, total, card, dp1) else drawArrivalFront(t)
             },
         ) {
             if (resume) TimesMultiplier(card, time, total) else ToBeContinuedPanel(time, total)
@@ -159,24 +156,18 @@ private fun DrawScope.haloRing(card: Rect, color: Color, a: Float, pulse: Float,
     )
 }
 
-/** Arrivée, derrière le panneau : le voile brun et le halo ambré de la carte, qui s'éteint (vire à la cendre) quand son ATK tombe. */
+/** Arrivée, derrière le panneau : le voile brun et le halo ambré de la carte, qui respire. */
 private fun DrawScope.drawArrivalBack(t: Float, total: Float, card: Rect, dp1: Float) {
     val dim = trickSmooth(trickSeg(t, 0f, DIM_IN_MS)) * (1f - trickSmooth(trickSeg(t, total - DIM_OUT_MS, DIM_OUT_MS)))
     if (dim > 0f) dimAround(NightBrown.copy(alpha = 0.58f * dim), card)
     val alive = trickSmooth(trickSeg(t, 0f, 220f)) * (1f - trickSmooth(trickSeg(t, total - DIM_OUT_MS, DIM_OUT_MS)))
-    val off = trickSmooth(trickSeg(t, CLIFFHANGER_DROP_MS.toFloat(), 380f))
-    val color = lerpColor(Amber, Ash, off)
-    haloRing(card, color, alive * (1f - 0.55f * off), 0.8f + 0.2f * sin(t * 0.012f) * (1f - off), dp1)
+    haloRing(card, Amber, alive, 0.8f + 0.2f * sin(t * 0.012f), dp1)
 }
 
-/** Arrivée, devant les cartes : le flash du claquement, la carte qui se grise et la gerbe d'étincelles de l'ATK qui tombe. */
-private fun DrawScope.drawArrivalFront(t: Float, total: Float, card: Rect, dp1: Float) {
+/** Arrivée, devant les cartes : le flash du claquement. */
+private fun DrawScope.drawArrivalFront(t: Float) {
     val slam = trickSeg(t, CLIFFHANGER_SLAM_MS.toFloat(), 130f)
     if (slam > 0f && slam < 1f) drawRect(WarmWhite.copy(alpha = 0.3f * (1f - slam) * (1f - slam)))
-    val drop = CLIFFHANGER_DROP_MS.toFloat()
-    val gray = trickSmooth(trickSeg(t, drop, 260f)) * (1f - trickSmooth(trickSeg(t, total - DIM_OUT_MS, DIM_OUT_MS)))
-    if (gray > 0f) drawRoundRect(Color(0xFF2E2B27).copy(alpha = 0.42f * gray), Offset(card.left, card.top), Size(card.width, card.height), CornerRadius(6f * dp1))
-    drawSparks(card.center, card.height * 0.55f, trickSeg(t, drop, 480f), seed = 11, color = Amber, n = 12, widthPx = 2.2f * dp1)
 }
 
 /** Le panneau noir « À SUIVRE… » : il claque au centre de l'écran, tremble un instant, respire, puis s'efface en montant. */
@@ -224,7 +215,7 @@ private fun BoxScope.ToBeContinuedPanel(time: () -> Float, total: Float) {
             }
         }
         Text(
-            "ATK à 0 ce tour-ci", color = AmberPale, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = 13.sp, textAlign = TextAlign.Center,
+            "ATK ×${MythicValues.CLIFFHANGER_MULTIPLIER} au prochain tour", color = AmberPale, fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = 13.sp, textAlign = TextAlign.Center,
             maxLines = 1, modifier = Modifier.graphicsLayer { alpha = trickSmooth(trickSeg(time(), 850f, 250f)) },
         )
     }

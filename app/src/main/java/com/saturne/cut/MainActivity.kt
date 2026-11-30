@@ -5,8 +5,9 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -18,10 +19,12 @@ import androidx.compose.material.icons.filled.SportsKabaddi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -53,31 +56,21 @@ class MainActivity : ComponentActivity() {
                 val inGame = currentTab == 3 && inBattle
 
                 var catalogTransferInProgress by remember { mutableStateOf(false) }
-                // Animation légendaire plein écran : la barre de navigation s'efface (sans libérer sa place, pour ne rien décaler)
-                var immersiveAnimation by remember { mutableStateOf(false) }
-                val navBarAlpha by animateFloatAsState(
-                    targetValue = if (immersiveAnimation) 0f else 1f,
-                    animationSpec = tween(250),
-                    label = "navBarAlpha"
-                )
+                // Centre de l'onglet Collection : les cartes d'un pack ouvert s'y envolent
+                var collectionTabCenter by remember { mutableStateOf<Offset?>(null) }
+                // Ouverture de pack (révélation et bilan) : la barre de navigation est retirée, l'écran prend toute la hauteur
+                var packOpeningFullScreen by remember { mutableStateOf(false) }
 
                 Scaffold(
                     bottomBar = {
                         // Pendant une partie, la barre de navigation est masquée : l'écran de partie occupe tout l'écran
                         // et sort vers le menu Combat (abandon, fin de partie, « Quitter le mode combat »).
-                        if (!inGame) NavigationBar(
-                            modifier = Modifier
-                                .graphicsLayer { alpha = navBarAlpha }
-                                .then(
-                                    if (immersiveAnimation) {
-                                        // Invisible : elle ne doit pas non plus réagir aux touchers
-                                        Modifier.pointerInput(Unit) {
-                                            awaitPointerEventScope {
-                                                while (true) awaitPointerEvent().changes.forEach { it.consume() }
-                                            }
-                                        }
-                                    } else Modifier
-                                ),
+                        // Pendant l'ouverture d'un pack, elle est retirée puis remonte pour recevoir les cartes envoyées dans la collection.
+                        if (!inGame) AnimatedVisibility(
+                            visible = !packOpeningFullScreen,
+                            enter = expandVertically(expandFrom = Alignment.Top),
+                            exit = shrinkVertically(shrinkTowards = Alignment.Top),
+                        ) { NavigationBar(
                             containerColor = Color(0xFF14111D),
                             contentColor = Color.White
                         ) {
@@ -90,6 +83,7 @@ class MainActivity : ComponentActivity() {
                             NavigationBarItem(
                                 selected = currentTab == 1,
                                 onClick = { currentTab = 1 },
+                                modifier = Modifier.onGloballyPositioned { collectionTabCenter = it.boundsInRoot().center },
                                 icon = { Icon(Icons.Default.Collections, contentDescription = "Collection") },
                                 label = { Text("Collection") }
                             )
@@ -105,17 +99,18 @@ class MainActivity : ComponentActivity() {
                                 icon = { Icon(Icons.Default.SportsKabaddi, contentDescription = "Combat") },
                                 label = { Text("Combat") }
                             )
-                        }
+                        } }
                     }
                 ) { innerPadding ->
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(bottom = if (inGame) 0.dp else innerPadding.calculateBottomPadding())
+                            .padding(bottom = if (inGame || packOpeningFullScreen) 0.dp else innerPadding.calculateBottomPadding())
                     ) {
                         when (currentTab) {
                             0 -> PackOpeningScreen(
-                                onImmersiveChange = { immersiveAnimation = it },
+                                onFullScreenChange = { packOpeningFullScreen = it },
+                                collectionTabCenter = collectionTabCenter,
                                 onCatalogTransferStateChange = { isTransferring ->
                                     if (isTransferring) {
                                         catalogTransferInProgress = true

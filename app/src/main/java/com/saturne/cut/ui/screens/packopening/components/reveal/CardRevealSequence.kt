@@ -12,19 +12,17 @@ private const val RARE_SHINE_MS = 1100
 
 /**
  * Joue la révélation de la carte (rien pour une commune). Volontairement non interruptible : le saut automatique reprend à sa fin.
- * [onImmersiveChange] est vrai pendant la pellicule légendaire, qui prend tout l'écran.
  */
 internal suspend fun CardRevealController.play(
     haptics: RevealHaptics,
     onAnimationStateChange: (Boolean) -> Unit,
-    onImmersiveChange: (Boolean) -> Unit,
 ) {
     isAnimating = isSpecial
     onAnimationStateChange(isSpecial)
     sparkleProgress.snapTo(0f)
     val film = legendary
     if (film != null) {
-        playLegendary(film, haptics, onImmersiveChange)
+        playLegendary(film, haptics)
     } else if (isSpecial) {
         playSimpleReveal(haptics)
     }
@@ -48,9 +46,7 @@ private suspend fun CardRevealController.playSimpleReveal(haptics: RevealHaptics
 private suspend fun CardRevealController.playLegendary(
     film: LegendaryFilmAnimation,
     haptics: RevealHaptics,
-    onImmersiveChange: (Boolean) -> Unit,
 ) {
-    onImmersiveChange(true)
     try {
         val mythic = mythic
         playLegendaryReveal(
@@ -67,7 +63,6 @@ private suspend fun CardRevealController.playLegendary(
         )
     } finally {
         haptics.cancel()
-        onImmersiveChange(false)
     }
 }
 

@@ -27,13 +27,15 @@ import kotlinx.coroutines.delay
 
 /**
  * Reprend les cartes du bilan, les rassemble en pile, puis les expédie comme un
- * paquet vers l'onglet Boosters. La dernière carte est dessinée en dernier, donc
+ * paquet vers l'onglet Collection ([targetInRoot], centre de l'onglet dans la racine),
+ * où elles rétrécissent et s'effacent. La dernière carte est dessinée en dernier, donc
  * reste naturellement au premier plan.
  */
 @Composable
 fun CatalogTransferAnimation(
     pack: BoosterPackResult,
     sourceBounds: Map<String, Rect>,
+    targetInRoot: Offset?,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -69,6 +71,7 @@ fun CatalogTransferAnimation(
                 lastIndex = pack.cards.lastIndex,
                 source = sourceBounds[card.id],
                 originInRoot = originInRoot,
+                targetInRoot = targetInRoot,
                 gathered = gatherProgress.value,
                 exit = exitProgress.value,
             )
@@ -77,6 +80,7 @@ fun CatalogTransferAnimation(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .graphicsLayer {
+                        alpha = motion.alpha
                         scaleX = motion.scale
                         scaleY = motion.scale
                         rotationZ = motion.rotation
@@ -88,9 +92,15 @@ fun CatalogTransferAnimation(
     }
 }
 
-private class CardMotion(val center: Offset, val scale: Float, val rotation: Float)
+private class CardMotion(val center: Offset, val scale: Float, val rotation: Float, val alpha: Float)
 
-/** Trajectoire de chaque carte : de sa place dans le bilan vers la pile, puis de la pile vers l'onglet Boosters. */
+/** Échelle d'arrivée : la carte finit à peu près à la taille de l'icône de l'onglet. */
+private const val TARGET_SCALE = 0.12f
+
+/** Part finale du trajet pendant laquelle la carte s'efface en entrant dans l'onglet. */
+private const val FADE_OUT_FRACTION = 0.3f
+
+/** Trajectoire de chaque carte : de sa place dans le bilan vers la pile, puis de la pile vers l'onglet Collection. */
 private class TransferLayout(
     val width: Float,
     val height: Float,
@@ -99,9 +109,18 @@ private class TransferLayout(
     exitBelowPx: Float,
 ) {
     private val stackCenter = Offset(x = width * 0.5f, y = height * 0.52f)
-    private val boostersExit = Offset(x = width * 0.125f, y = height + exitBelowPx)
+    /** Repli si l'onglet n'a pas été mesuré : sous le bas de l'écran, au milieu. */
+    private val fallbackExit = Offset(x = width * 0.5f, y = height + exitBelowPx)
 
-    fun cardMotion(index: Int, lastIndex: Int, source: Rect?, originInRoot: Offset, gathered: Float, exit: Float): CardMotion {
+    fun cardMotion(
+        index: Int,
+        lastIndex: Int,
+        source: Rect?,
+        originInRoot: Offset,
+        targetInRoot: Offset?,
+        gathered: Float,
+        exit: Float,
+    ): CardMotion {
         val sourceCenter = source?.center?.minus(originInRoot) ?: fallbackCenter(index)
         val cardsBehind = lastIndex - index
         val stackedCenter = stackCenter + Offset(x = -cardsBehind * depthStep.x, y = cardsBehind * depthStep.y)
@@ -113,10 +132,13 @@ private class TransferLayout(
 
         val sourceScale = source?.let { (it.width / cardWidthPx).coerceAtMost(1f) } ?: 0.62f
         val stackedScale = sourceScale * 0.58f
+        val exitCenter = targetInRoot?.minus(originInRoot) ?: fallbackExit
+        val fadeStart = 1f - FADE_OUT_FRACTION
         return CardMotion(
-            center = lerpOffset(gatheredCenter, boostersExit, followerProgress),
-            scale = lerpFloat(sourceScale, stackedScale, gathered) * (1f - (followerProgress * 0.28f)),
+            center = lerpOffset(gatheredCenter, exitCenter, followerProgress),
+            scale = lerpFloat(lerpFloat(sourceScale, stackedScale, gathered), TARGET_SCALE, followerProgress),
             rotation = -cardsBehind * 1.2f * (1f - followerProgress),
+            alpha = 1f - ((followerProgress - fadeStart) / FADE_OUT_FRACTION).coerceIn(0f, 1f),
         )
     }
 

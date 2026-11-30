@@ -52,8 +52,6 @@ import com.saturne.cut.ui.theme.toPalette
 
 /**
  * Pile des cartes du pack, effeuillée une à une (appui ou glissement), avec la révélation propre à la rareté de la carte du dessus.
- *
- * @param onImmersiveChange vrai pendant l'animation légendaire, qui prend tout l'écran (la barre de navigation se masque).
  */
 @Composable
 fun CardStackRevealView(
@@ -66,7 +64,6 @@ fun CardStackRevealView(
     modifier: Modifier = Modifier,
     onInteractionChange: (Boolean) -> Unit = {},
     onAnimationStateChange: (Boolean) -> Unit = {},
-    onImmersiveChange: (Boolean) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val tilt = remember { StackTilt() }
@@ -77,7 +74,7 @@ fun CardStackRevealView(
     val metrics = currentRevealMetrics()
     val scene = RevealScene(currentIndex, controller, tilt, metrics, rememberMythicTime(active = controller.isMythic, motion = true))
 
-    LaunchedEffect(controller) { controller.play(haptics, onAnimationStateChange, onImmersiveChange) }
+    LaunchedEffect(controller) { controller.play(haptics, onAnimationStateChange) }
     // Skip global (bouton « PASSER ») : la pellicule est sautée immédiatement, sans brûlure ni description mythique
     LaunchedEffect(isAutoSkipping) {
         if (isAutoSkipping) controller.legendary?.skip?.complete(Unit)

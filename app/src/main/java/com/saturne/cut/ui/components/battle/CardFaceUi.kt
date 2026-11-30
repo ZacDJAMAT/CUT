@@ -152,11 +152,10 @@ data class CardDetailUi(
     val mythic: MythicDetailUi? = null,
 )
 
-/** Mythe (titre et description historique) et capacité d'une carte mythique, déjà formatés. */
+/** Titre du mythe et capacité d'une carte mythique, déjà formatés. */
 @Immutable
 data class MythicDetailUi(
     val title: String?,
-    val description: String?,
     val abilityName: String,
     val abilityText: String,
 )

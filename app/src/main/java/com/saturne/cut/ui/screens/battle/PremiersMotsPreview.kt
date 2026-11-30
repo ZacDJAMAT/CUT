@@ -40,7 +40,7 @@ private fun firstWordsFrame(run: Int, mine: Boolean = true): BattleTestUiState {
             scene = if (mine || ours == null) AbilityScene(
                 MythicAbility.PREMIERS_MOTS, mine, seen = seenFace, handIndex = if (mine) 3 else 1, handSize = if (mine) 5 else 3,
                 // La carte la plus chère est mythique : son mythe et son pouvoir s'affichent sous elle
-                mythic = if (mine) MythicDetailUi(null, null, MythicAbility.PREMIERS_MOTS.label, MythicAbility.PREMIERS_MOTS.text) else null,
+                mythic = if (mine) MythicDetailUi(null, MythicAbility.PREMIERS_MOTS.label, MythicAbility.PREMIERS_MOTS.text) else null,
             )
             else AbilityScene(MythicAbility.PREMIERS_MOTS, false, seen = ours, handIndex = 1, handSize = base.hand.size),
         ),

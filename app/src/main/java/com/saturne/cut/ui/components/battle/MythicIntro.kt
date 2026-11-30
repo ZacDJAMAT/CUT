@@ -160,7 +160,7 @@ private val GoldPale = Color(0xFFFFF3D0)
 private val GoldDeep = Color(0xFFC8892F)
 private val AtkText = Color(0xFFFFB45E)
 private val PvText = Color(0xFF5DF298)
-private val TitleBrush = Brush.verticalGradient(listOf(GoldPale, BattleColors.Gold, GoldDeep))
+internal val MythTitleBrush = Brush.verticalGradient(listOf(GoldPale, BattleColors.Gold, GoldDeep))
 private val StatPattern = Regex("""([+−-]?\d+\s)?\b(ATK|PV)\b""")
 
 /**
@@ -686,7 +686,7 @@ private fun MythTitle(title: String, clock: IntroClock) {
     Text(
         title.uppercase(),
         style = TextStyle(
-            brush = TitleBrush, fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp, textAlign = TextAlign.Center,
+            brush = MythTitleBrush, fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp, textAlign = TextAlign.Center,
         ),
         modifier = Modifier
             .graphicsLayer {
@@ -716,25 +716,28 @@ private fun MythTitle(title: String, clock: IntroClock) {
 private fun Divider(clock: IntroClock, accent: Color, modifier: Modifier) {
     Box(
         modifier.drawWithCache {
-            val line = Brush.horizontalGradient(listOf(Color.Transparent, BattleColors.Gold, Color.Transparent))
-            onDrawBehind {
-                val p = easeOut(phase(clock.entry(), DIVIDER_START_MS, DIVIDER_LEN_MS))
-                val alpha = clock.textOut()
-                if (p <= 0f) return@onDrawBehind
-                val gap = 12.dp.toPx()
-                val reach = (size.width / 2f - gap) * p
-                val thickness = 1.5.dp.toPx()
-                val y = center.y - thickness / 2f
-                drawRect(line, Offset(center.x - gap - reach, y), Size(reach, thickness), alpha = alpha)
-                drawRect(line, Offset(center.x + gap, y), Size(reach, thickness), alpha = alpha)
-                val side = 8.dp.toPx() * p
-                rotate(45f + (1f - p) * 180f) {
-                    drawRect(accent, Offset(center.x - side / 2f, center.y - side / 2f), Size(side, side), alpha = alpha)
-                    drawRect(GoldPale, Offset(center.x - side / 2f, center.y - side / 2f), Size(side, side), alpha = alpha, style = Stroke(1.dp.toPx()))
-                }
-            }
+            val line = mythDividerBrush()
+            onDrawBehind { drawMythDivider(line, accent, easeOut(phase(clock.entry(), DIVIDER_START_MS, DIVIDER_LEN_MS)), clock.textOut()) }
         },
     )
+}
+
+internal fun mythDividerBrush(): Brush = Brush.horizontalGradient(listOf(Color.Transparent, BattleColors.Gold, Color.Transparent))
+
+/** Le filet et son losange, ouverts à la proportion [p] (1 : au repos). */
+internal fun DrawScope.drawMythDivider(line: Brush, accent: Color, p: Float = 1f, alpha: Float = 1f) {
+    if (p <= 0f) return
+    val gap = 12.dp.toPx()
+    val reach = (size.width / 2f - gap) * p
+    val thickness = 1.5.dp.toPx()
+    val y = center.y - thickness / 2f
+    drawRect(line, Offset(center.x - gap - reach, y), Size(reach, thickness), alpha = alpha)
+    drawRect(line, Offset(center.x + gap, y), Size(reach, thickness), alpha = alpha)
+    val side = 8.dp.toPx() * p
+    rotate(45f + (1f - p) * 180f) {
+        drawRect(accent, Offset(center.x - side / 2f, center.y - side / 2f), Size(side, side), alpha = alpha)
+        drawRect(GoldPale, Offset(center.x - side / 2f, center.y - side / 2f), Size(side, side), alpha = alpha, style = Stroke(1.dp.toPx()))
+    }
 }
 
 /** Invitation à toucher, affichée seulement quand le toucher est accepté ; elle respire doucement. */

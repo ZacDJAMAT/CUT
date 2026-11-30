@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,9 +34,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,6 +72,7 @@ fun CardDetailSheet(detail: CardDetailUi?, onDismiss: () -> Unit) {
  * Contenu seul (prévisualisable sans feuille modale). Toutes les valeurs sont déjà calculées : aucune règle ici.
  * Toucher la carte bascule ses stats entre la valeur totale (avec bonus) et la valeur de base.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CardDetailContent(detail: CardDetailUi, modifier: Modifier = Modifier) {
     val c = detail.face
@@ -74,13 +84,23 @@ fun CardDetailContent(detail: CardDetailUi, modifier: Modifier = Modifier) {
                 BattleCard(detail.displayFace(showBase), CardSize.DETAIL, width = 128.dp)
             }
             Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
-                Text(listOfNotNull(c.kind.label, detail.year?.toString()).joinToString(" · "), color = BattleColors.OnDarkMuted, fontSize = 14.sp)
-                Text(c.title, fontSize = 20.sp, fontWeight = FontWeight.Black, lineHeight = 24.sp)
-                RarityPill(c.rarity)
+                Text(
+                    c.title.uppercase(),
+                    fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    listOfNotNull(c.kind.label, detail.year?.toString()).joinToString(" · ").uppercase(),
+                    color = BattleColors.CinemaSilver, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp,
+                )
+                // À la ligne si les deux pastilles ne tiennent pas côte à côte
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RarityPill(c.rarity)
+                    detail.location?.let { LocationPill(it) }
+                }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        detail.mythic?.let { m -> Section("Mythe") { MythicPanel(m) } }
+        detail.mythic?.let { MythicPanel(it) }
         detail.saga?.let { saga -> Section("Saga") { SagaPanel(saga, c.rarity, c.kind) } }
         if (detail.castingLinks.isNotEmpty()) Section("Casting") {
             detail.castingLinks.forEach { CastingRow(it, c.rarity, c.kind) }
@@ -111,15 +131,33 @@ private fun RarityPill(rarity: CardRarity) {
     )
 }
 
-/** Mythe (titre et description historique) puis capacité, en deux blocs lisibles. */
+/** La mythique comme à sa présentation sur le plateau : titre du mythe en lettres d'or, filet, puis l'effet seul, stats en couleur. */
 @Composable
 private fun MythicPanel(m: MythicDetailUi) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        m.title?.let { Text(it, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = BattleColors.OnDark) }
-        m.description?.let { Text(it, fontSize = 14.sp, color = BattleColors.OnDarkMuted) }
-        Spacer(Modifier.height(4.dp))
-        Text("Capacité : ${m.abilityName}", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = BattleColors.OnDark)
-        Text(m.abilityText, fontSize = 14.sp, color = BattleColors.OnDark)
+    val shape = RoundedCornerShape(14.dp)
+    val effect = remember(m.abilityText) { mythicEffectText(m.abilityText) }
+    Column(
+        Modifier.padding(top = 12.dp).fillMaxWidth().clip(shape)
+            .background(Brush.verticalGradient(listOf(BattleColors.MythicDeep.copy(alpha = 0.38f), BattleColors.Ink)))
+            .border(1.dp, BattleColors.Gold.copy(alpha = 0.55f), shape)
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            (m.title ?: m.abilityName).uppercase(),
+            style = TextStyle(
+                brush = MythTitleBrush, fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.Black,
+                letterSpacing = 1.5.sp, textAlign = TextAlign.Center,
+            ),
+            modifier = Modifier.semantics { heading() },
+        )
+        Box(
+            Modifier.padding(vertical = 8.dp).size(200.dp, 14.dp).drawWithCache {
+                val line = mythDividerBrush()
+                onDrawBehind { drawMythDivider(line, BattleColors.Mythic) }
+            },
+        )
+        Text(effect, color = BattleColors.OnDark, fontSize = 16.sp, lineHeight = 23.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
     }
 }
 
@@ -188,7 +226,18 @@ private fun LocationPill(text: String) {
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title.uppercase(), fontSize = 11.sp, fontWeight = FontWeight.Black, color = BattleColors.Gold)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(
+                title.uppercase(),
+                style = TextStyle(brush = MythTitleBrush, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 2.5.sp),
+                modifier = Modifier.semantics { heading() },
+            )
+            // Filet d'or qui s'éteint vers le bord
+            Box(
+                Modifier.weight(1f).height(1.dp)
+                    .background(Brush.horizontalGradient(listOf(BattleColors.Gold.copy(alpha = 0.7f), Color.Transparent))),
+            )
+        }
         content()
     }
 }
@@ -222,6 +271,7 @@ private fun CardDetailMythicPreview() {
         CardDetailUi(
             face = previewFace(title = "Le Parrain", kind = CardKind.MOVIE, rarity = CardRarity.MYTHIC, cost = 6, costBase = 4, atk = 7, atkBase = 4, pv = 8, pvMax = 9),
             year = 1972, atkBase = 4, atkBonus = 3, pvBase = 6,
+            mythic = MythicDetailUi("Le Parrain du cinéma", "Salaire égal", "À la révélation, les PV de tous vos films ici sont égalisés, puis chacun gagne +2 PV."),
             castingLinks = listOf(CastingLinkUi("Francis Ford Coppola", null, "Réalisateur", "SALLE 2", listOf(LinkBadgeUi(StatKind.PV, 6)))),
             location = "SALLE 2",
         ),

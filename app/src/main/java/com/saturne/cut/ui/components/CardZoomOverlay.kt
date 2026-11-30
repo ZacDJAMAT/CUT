@@ -115,7 +115,7 @@ import kotlinx.coroutines.launch
  * 2. la fiche : la carte rétrécit jusqu'à la vignette de l'en-tête pendant que les informations montent.
  * On passe de l'un à l'autre en glissant vers le haut ou vers le bas ; la transition suit le doigt. Depuis la grande carte, un toucher bref
  * n'importe où ou un glissement vers le bas renvoie la carte à sa place. Une légendaire ou une mythique est posée
- * devant l'image de son œuvre, floutée, qui bouge avec le téléphone.
+ * devant l'image de son œuvre, voilée de noir, qui bouge avec le téléphone.
  * Les valeurs animées sont lues en phase de rendu seulement : aucune recomposition par image.
  */
 
@@ -438,11 +438,9 @@ fun CardZoomOverlay(
                     modifier = Modifier.graphicsLayer { alpha = clock.dim() },
                     // Lissage nul quand les animations sont réduites : l'image reste immobile
                     parallax = rememberGyroscopeParallax(smoothing = if (motion) 0.08f else 0f),
-                    tint = accent,
-                    heatHaze = motion,
                 )
-                // Voile qui s'épaissit avec la fiche : elle reste lisible sur les images claires
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = clock.dim() * (0.15f + 0.55f * sheet.progress) }.background(Color.Black))
+                // Le voile s'épaissit avec la fiche : elle reste lisible sur les images claires
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = clock.dim() * 0.45f * sheet.progress }.background(Color.Black))
             }
         }
         // Le projecteur éclaire la grande carte et se tamise quand la fiche s'ouvre

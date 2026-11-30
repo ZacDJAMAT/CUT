@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -26,6 +27,10 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -39,7 +44,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.model.CutCardModel
+import com.saturne.cut.ui.components.CardZoomOverlay
 import com.saturne.cut.ui.components.CutCard
+import com.saturne.cut.ui.components.ZoomedCard
+import com.saturne.cut.ui.components.clickableWithBounds
 import com.saturne.cut.ui.screens.packopening.PackOpeningColors
 
 @Composable
@@ -52,32 +60,41 @@ fun PackSummaryView(
     onCardBoundsChanged: (String, Rect) -> Unit = { _, _ -> },
     hideCards: Boolean = false,
 ) {
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 0.dp),
-        modifier = modifier.graphicsLayer { alpha = if (hideCards) 0f else 1f }
-    ) {
-        // En-tête : Bilan du Booster (taille réduite, défile avec la page, masqué pendant l'animation finale)
-        if (!hideCards) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "header") { SummaryHeader(pack.isGodPack) }
+    var zoomedCard by remember { mutableStateOf<ZoomedCard?>(null) }
+
+    Box(modifier = modifier) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 0.dp),
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (hideCards) 0f else 1f }
+        ) {
+            // En-tête : Bilan du Booster (taille réduite, défile avec la page, masqué pendant l'animation finale)
+            if (!hideCards) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "header") { SummaryHeader(pack.isGodPack) }
+            }
+
+            // Cartes en grille 2 colonnes ; un clic ouvre l'aperçu en grand
+            items(pack.cards, key = { it.id }) { card ->
+                SummaryCard(
+                    card = card,
+                    isNew = card.id in newCardIds,
+                    ownedCount = ownedCounts[card.id] ?: 1,
+                    hidden = hideCards,
+                    onBoundsChanged = onCardBoundsChanged,
+                    onClick = { bounds -> zoomedCard = ZoomedCard(card, bounds) },
+                )
+            }
+
+            // Bouton Ouvrir un autre pack en bas de page (masqué pendant l'animation finale)
+            if (!hideCards) {
+                item(span = { GridItemSpan(maxLineSpan) }, key = "open_another_button") { OpenAnotherButton(onOpenAnother) }
+            }
         }
 
-        // Cartes en grille 2 colonnes
-        items(pack.cards, key = { it.id }) { card ->
-            SummaryCard(
-                card = card,
-                isNew = card.id in newCardIds,
-                ownedCount = ownedCounts[card.id] ?: 1,
-                hidden = hideCards,
-                onBoundsChanged = onCardBoundsChanged,
-            )
-        }
-
-        // Bouton Ouvrir un autre pack en bas de page (masqué pendant l'animation finale)
-        if (!hideCards) {
-            item(span = { GridItemSpan(maxLineSpan) }, key = "open_another_button") { OpenAnotherButton(onOpenAnother) }
+        zoomedCard?.let { zoomed ->
+            CardZoomOverlay(zoomed = zoomed, onDismiss = { zoomedCard = null })
         }
     }
 }
@@ -108,6 +125,7 @@ private fun SummaryCard(
     ownedCount: Int,
     hidden: Boolean,
     onBoundsChanged: (String, Rect) -> Unit,
+    onClick: (Rect) -> Unit,
 ) {
     AnimatedVisibility(visible = true, enter = fadeIn() + scaleIn(initialScale = 0.85f)) {
         Box(
@@ -115,7 +133,7 @@ private fun SummaryCard(
             modifier = if (hidden) Modifier else Modifier.onGloballyPositioned { onBoundsChanged(card.id, it.rectInRoot()) },
         ) {
             if (!hidden) {
-                CutCard(card = card, modifier = Modifier.fillMaxWidth())
+                CutCard(card = card, modifier = Modifier.fillMaxWidth().clickableWithBounds(onClick))
                 OwnershipCornerBadge(isNew = isNew, ownedCount = ownedCount)
             }
         }

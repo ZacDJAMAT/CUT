@@ -1,5 +1,6 @@
 package com.saturne.cut
 
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,7 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.LocalActivity
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.SportsKabaddi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.ui.screens.packopening.PackOpeningScreen
@@ -38,8 +40,13 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             CUTTheme {
-                // currentTab : 0 = Gacha, 1 = Galerie, 2 = Simulateur, 3 = Combat
-                var currentTab by remember { mutableIntStateOf(2) } // <-- Démarre direct sur le simulateur (2)
+                // currentTab : 0 = Boosters, 1 = Collection, 2 = Simulateur (debug uniquement), 3 = Combat
+                var currentTab by remember { mutableIntStateOf(0) }
+                // Comme les outils de l'écran de combat : l'onglet de tests n'existe que dans une build debuggable
+                val context = LocalContext.current
+                val debugTools = remember(context) {
+                    (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                }
 
                 // Onglet Combat : menu (false) ou partie en cours (true)
                 var inBattle by rememberSaveable { mutableStateOf(false) }
@@ -83,10 +90,10 @@ class MainActivity : ComponentActivity() {
                             NavigationBarItem(
                                 selected = currentTab == 1,
                                 onClick = { currentTab = 1 },
-                                icon = { Icon(Icons.Default.Search, contentDescription = "Catalogue") },
-                                label = { Text("Catalogue") }
+                                icon = { Icon(Icons.Default.Collections, contentDescription = "Collection") },
+                                label = { Text("Collection") }
                             )
-                            NavigationBarItem(
+                            if (debugTools) NavigationBarItem(
                                 selected = currentTab == 2,
                                 onClick = { currentTab = 2 },
                                 icon = { Icon(Icons.Default.Analytics, contentDescription = "Tests") },
@@ -119,7 +126,7 @@ class MainActivity : ComponentActivity() {
                                 },
                             )
                             1 -> CardGalleryScreen()
-                            2 -> GachaSimulatorScreen() // <-- Votre nouvel écran de simulation
+                            2 -> if (debugTools) GachaSimulatorScreen()
                             3 -> {
                                 // Le même ViewModel sert au menu (choix du deck) et à la partie : le deck choisi y reste
                                 val battleViewModel: BattleTestViewModel = viewModel()

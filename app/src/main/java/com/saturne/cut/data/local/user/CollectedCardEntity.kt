@@ -29,5 +29,9 @@ data class CollectedCardEntity(
     @ColumnInfo(name = "notoriety_score")
     val notorietyScore: Double,
     
-    val title: String // Pour la recherche textuelle
+    val title: String, // Pour la recherche textuelle
+
+    // Année de sortie (films et séries) pour le tri ; null pour les personnes et les cartes obtenues avant la v2
+    @ColumnInfo(name = "release_year")
+    val releaseYear: Int? = null
 )

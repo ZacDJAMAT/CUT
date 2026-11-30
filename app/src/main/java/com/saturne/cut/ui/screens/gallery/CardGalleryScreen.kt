@@ -17,16 +17,21 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -36,28 +41,24 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.ui.components.CardZoomOverlay
 import com.saturne.cut.ui.components.CutCard
+import com.saturne.cut.ui.components.ZoomedCard
+import com.saturne.cut.ui.components.clickableWithBounds
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /** Une carte de la galerie. Si elle n'est pas possédée, elle est assombrie. */
 @Composable
-private fun GalleryCardItem(galleryCard: GalleryCard, showNotorietyScore: Boolean) {
+private fun GalleryCardItem(galleryCard: GalleryCard, onClick: (Rect) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         CutCard(
             card = galleryCard.card,
             modifier = Modifier
                 .fillMaxWidth()
                 .alpha(if (galleryCard.owned) 1f else 0.3f)
+                .clickableWithBounds(onClick)
         )
-        if (showNotorietyScore && galleryCard.card.notorietyScore != null) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Score : ${String.format("%.2f", galleryCard.card.notorietyScore)}",
-                color = Color.White.copy(alpha = 0.5f),
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
         // Nombre d'exemplaires possédés
         Spacer(modifier = Modifier.height(2.dp))
         Text(
@@ -74,7 +75,7 @@ private fun GalleryCardItem(galleryCard: GalleryCard, showNotorietyScore: Boolea
 private fun AllCardsPager(
     viewModel: CardGalleryViewModel,
     state: GalleryUiState.AllCards,
-    showNotorietyScore: Boolean
+    onCardClick: (GalleryCard, Rect) -> Unit
 ) {
     if (state.totalCount == 0) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -112,7 +113,7 @@ private fun AllCardsPager(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     items(items = pageCards, key = { it.card.id }) { galleryCard ->
-                        GalleryCardItem(galleryCard, showNotorietyScore)
+                        GalleryCardItem(galleryCard) { bounds -> onCardClick(galleryCard, bounds) }
                     }
                     // Barre de navigation : tout en bas de la liste, visible une fois descendu
                     item(key = "page_navigation", span = { GridItemSpan(maxLineSpan) }) {
@@ -179,115 +180,62 @@ fun CardGalleryScreen(
     val state by viewModel.uiState.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val filters by viewModel.filterState.collectAsState()
+    val progress by viewModel.progress.collectAsState()
 
     var activeSheet by remember { mutableStateOf(ActiveBottomSheet.NONE) }
+    var zoomedCard by remember { mutableStateOf<ZoomedCard?>(null) }
 
+    // L'en-tête (titre, progression, mode, recherche, filtres) se replie quand on descend dans les cartes
+    // et réapparaît dès qu'on remonte : plus de place pour les cartes.
+    var headerHeightPx by remember { mutableIntStateOf(0) }
+    var headerOffsetPx by remember { mutableFloatStateOf(0f) }
+    val collapseConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val newOffset = (headerOffsetPx + available.y).coerceIn(-headerHeightPx.toFloat(), 0f)
+                val consumed = newOffset - headerOffsetPx
+                headerOffsetPx = newOffset
+                return Offset(0f, consumed)
+            }
+        }
+    }
+    // Changer de mode ou de liste repart avec l'en-tête déployé
+    LaunchedEffect(filters.showAllCards) { headerOffsetPx = 0f }
+
+    // L'aperçu en grand d'une carte se superpose à tout l'écran
+    Box(Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF0E0C14))
             .statusBarsPadding()
+            .nestedScroll(collapseConnection)
     ) {
-        // --- 1. EN-TÊTE ---
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("CUT · Galerie", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
-
-        // --- 2. BARRE DE RECHERCHE ---
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { viewModel.onSearchQueryChange(it) },
-            placeholder = { Text("Rechercher un film, une série...", color = Color.White.copy(0.5f), fontSize = 14.sp) },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null, tint = Color(0xFFBF9A4A)) },
-            trailingIcon = {
-                if (searchQuery.isNotEmpty()) {
-                    IconButton(onClick = { viewModel.onSearchQueryChange("") }) {
-                        Icon(Icons.Default.Close, contentDescription = null, tint = Color.White.copy(0.7f))
-                    }
+      Box(
+        Modifier
+            .clipToBounds()
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                val offset = headerOffsetPx.roundToInt()
+                layout(placeable.width, (placeable.height + offset).coerceAtLeast(0)) {
+                    placeable.placeRelative(0, offset)
                 }
-            },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = Color.White, unfocusedTextColor = Color.White,
-                focusedContainerColor = Color(0xFF1A1724), unfocusedContainerColor = Color(0xFF1A1724),
-                focusedBorderColor = Color(0xFFBF9A4A), unfocusedBorderColor = Color.White.copy(0.15f)
-            ),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+            }
+      ) {
+       Column(Modifier.onSizeChanged { headerHeightPx = it.height }) {
+        CollectionHeader(
+            progress = progress,
+            filters = filters,
+            searchQuery = searchQuery,
+            onSearchQueryChange = viewModel::onSearchQueryChange,
+            onShowAllCardsChange = viewModel::setShowAllCards,
+            onToggleKind = viewModel::toggleKindFilter,
+            onToggleRarity = viewModel::toggleRarityFilter,
+            onClearFilters = viewModel::clearFilters,
+            onOpenSort = { activeSheet = ActiveBottomSheet.SORT }
         )
-
-        // --- 3. BARRE D'ACTIONS (Filtres, Tri, Refresh) ---
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val buttonPadding = PaddingValues(horizontal = 8.dp)
-            val filterActive = filters.selectedKinds.isNotEmpty() || filters.selectedRarities.isNotEmpty()
-
-            // Bouton Filtres
-            OutlinedButton(
-                onClick = { activeSheet = ActiveBottomSheet.FILTERS },
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (filterActive) Color(0xFFBF9A4A).copy(alpha = 0.2f) else Color.Transparent,
-                    contentColor = if (filterActive) Color(0xFFBF9A4A) else Color.White
-                ),
-                border = ButtonDefaults.outlinedButtonBorder.copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(if (filterActive) Color(0xFFBF9A4A) else Color.White.copy(0.3f))
-                ),
-                contentPadding = buttonPadding,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.FilterList, contentDescription = "Filtres", modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Filtres")
-            }
-
-            // Bouton Tri
-            OutlinedButton(
-                onClick = { activeSheet = ActiveBottomSheet.SORT },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                border = ButtonDefaults.outlinedButtonBorder.copy(brush = androidx.compose.ui.graphics.SolidColor(Color.White.copy(0.3f))),
-                contentPadding = buttonPadding,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Sort, contentDescription = "Trier", modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Trier")
-            }
-
-            // Bouton Afficher toutes les cartes du jeu
-            OutlinedButton(
-                onClick = { viewModel.toggleShowAllCards() },
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (filters.showAllCards) Color(0xFFBF9A4A).copy(alpha = 0.2f) else Color.Transparent,
-                    contentColor = if (filters.showAllCards) Color(0xFFBF9A4A) else Color.White
-                ),
-                border = ButtonDefaults.outlinedButtonBorder.copy(
-                    brush = androidx.compose.ui.graphics.SolidColor(if (filters.showAllCards) Color(0xFFBF9A4A) else Color.White.copy(0.3f))
-                ),
-                contentPadding = buttonPadding,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(
-                    if (filters.showAllCards) Icons.Default.Visibility else Icons.Default.VisibilityOff,
-                    contentDescription = "Afficher toutes les cartes",
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-
-            // Bouton Rafraîchir
-            IconButton(
-                onClick = { viewModel.refresh() },
-                modifier = Modifier.background(Color(0xFF1A1724), RoundedCornerShape(12.dp))
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = "Actualiser", tint = Color.White)
-            }
-        }
+       }
+      }
 
         // --- 4. RÉSULTATS (20 Max) ---
         when (val currentState = state) {
@@ -304,7 +252,11 @@ fun CardGalleryScreen(
             is GalleryUiState.Success -> {
                 if (currentState.cards.isEmpty()) {
                     Box(Modifier.fillMaxSize(), Alignment.Center) {
-                        Text("Aucun résultat.", color = Color.White.copy(0.6f))
+                        val noFilter = searchQuery.isBlank() && filters.selectedKinds.isEmpty() && filters.selectedRarities.isEmpty()
+                        Text(
+                            if (noFilter) "Aucune carte pour l'instant : ouvre un booster !" else "Aucun résultat.",
+                            color = Color.White.copy(0.6f)
+                        )
                     }
                 } else {
                     LazyVerticalGrid(
@@ -318,7 +270,7 @@ fun CardGalleryScreen(
                             items = currentState.cards,
                             key = { it.card.id }
                         ) { galleryCard ->
-                            GalleryCardItem(galleryCard, filters.showNotorietyScore)
+                            GalleryCardItem(galleryCard) { bounds -> zoomedCard = ZoomedCard(galleryCard.card, bounds) }
                         }
                     }
                 }
@@ -327,9 +279,14 @@ fun CardGalleryScreen(
                 AllCardsPager(
                     viewModel = viewModel,
                     state = currentState,
-                    showNotorietyScore = filters.showNotorietyScore
+                    onCardClick = { galleryCard, bounds -> zoomedCard = ZoomedCard(galleryCard.card, bounds) }
                 )
             }
+        }
+    }
+
+        zoomedCard?.let { zoomed ->
+            CardZoomOverlay(zoomed = zoomed, onDismiss = { zoomedCard = null })
         }
     }
 
@@ -342,81 +299,12 @@ fun CardGalleryScreen(
             Column(modifier = Modifier.padding(16.dp).fillMaxWidth().padding(bottom = 32.dp)) {
 
                 when (activeSheet) {
-                    ActiveBottomSheet.FILTERS -> {
-                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Text("Filtres", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
-                            TextButton(onClick = { viewModel.clearFilters() }) {
-                                Text("Réinitialiser", color = Color(0xFFF0B8B0))
-                            }
-                        }
-                        Spacer(Modifier.height(16.dp))
-
-                        // Banderole 1 : Types de médias
-                        Text("Types de cartes", color = Color.White.copy(0.7f), fontSize = 14.sp)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CardKind.entries.forEach { kind ->
-                                FilterChip(
-                                    selected = filters.selectedKinds.contains(kind),
-                                    onClick = { viewModel.toggleKindFilter(kind) },
-                                    label = { Text(kind.name) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = Color(0xFFBF9A4A),
-                                        selectedLabelColor = Color.Black,
-                                        labelColor = Color.White
-                                    )
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-
-                        // Banderole 2 : Raretés
-                        Text("Rareté", color = Color.White.copy(0.7f), fontSize = 14.sp)
-                        Row(
-                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            CardRarity.entries.forEach { rarity ->
-                                FilterChip(
-                                    selected = filters.selectedRarities.contains(rarity),
-                                    onClick = { viewModel.toggleRarityFilter(rarity) },
-                                    label = { Text(rarity.name) },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        selectedContainerColor = Color.White.copy(0.3f),
-                                        selectedLabelColor = Color.White,
-                                        labelColor = Color.White
-                                    )
-                                )
-                            }
-                        }
-
-                        Spacer(Modifier.height(16.dp))
-                        HorizontalDivider(color = Color.White.copy(0.1f))
-                        Spacer(Modifier.height(16.dp))
-
-                        // Option Score Caché
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Afficher le Notoriety Score", color = Color.White)
-                            Switch(
-                                checked = filters.showNotorietyScore,
-                                onCheckedChange = { viewModel.toggleNotorietyScore() },
-                                colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFFBF9A4A), checkedTrackColor = Color(0xFFBF9A4A).copy(0.4f))
-                            )
-                        }
-                    }
-
                     ActiveBottomSheet.SORT -> {
                         Text("Trier par", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 20.sp)
                         Spacer(Modifier.height(16.dp))
 
-                        SortOption.entries.forEach { option ->
+                        // Les tris par date d'obtention n'existent que pour les cartes possédées
+                        SortOption.entries.filter { !it.needsCollection || !filters.showAllCards }.forEach { option ->
                             Row(
                                 modifier = Modifier.fillMaxWidth().clickable {
                                     viewModel.setSortOption(option)
@@ -441,6 +329,8 @@ fun CardGalleryScreen(
                                         SortOption.NOTORIETY_SCORE_ASC -> "Notoriété (Moins bons en premier)"
                                         SortOption.RARITY_DESC -> "Rareté (Mythiques en premier)"
                                         SortOption.RARITY_ASC -> "Rareté (Communes en premier)"
+                                        SortOption.ACQUIRED_RECENT -> "Obtenues récemment (plus récentes en premier)"
+                                        SortOption.ACQUIRED_OLDEST -> "Obtenues il y a longtemps (plus anciennes en premier)"
                                     },
                                     color = Color.White
                                 )

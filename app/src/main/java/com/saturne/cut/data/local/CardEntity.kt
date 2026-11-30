@@ -12,6 +12,17 @@ object MediaTypeCode {
     const val PERSON = 2
 }
 
+/**
+ * Codes de filtrage par type de carte dans les requêtes du catalogue (`mediaTypes`) : ceux de [MediaTypeCode] pour les films et
+ * séries, et 10 + [PersonRoleCode] pour les personnes (10 = acteur, 11 = réalisateur). Voir l'expression CASE de `CardDao`.
+ */
+object KindFilterCode {
+    const val MOVIE = MediaTypeCode.MOVIE
+    const val TV = MediaTypeCode.TV
+    const val ACTOR = 10 + PersonRoleCode.ACTOR
+    const val DIRECTOR = 10 + PersonRoleCode.DIRECTOR
+}
+
 /** Valeurs de `cards.person_role` : le rôle joué par défaut par une personne en combat (bonus d'ATK ou de PV). */
 object PersonRoleCode {
     const val ACTOR = 0

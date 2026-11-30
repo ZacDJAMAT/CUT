@@ -1,6 +1,5 @@
 package com.saturne.cut.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocalFireDepartment
@@ -10,7 +9,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -21,14 +19,14 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.model.CutCardModel
 import com.saturne.cut.ui.theme.RarityPalette
 
-// En-tête de la carte CUT : catégorie, année, rareté, puis titre et record mythique.
+// En-tête de la carte CUT : catégorie, année, étoile de rareté, puis titre et record mythique.
 
 @Composable
 internal fun CardHeader(
     card: CutCardModel,
     palette: RarityPalette,
     modifier: Modifier = Modifier,
-    legendary: LegendaryRevealState? = null
+    legendary: LegendaryRevealState? = null,
 ) {
     val showKind = legendary == null || legendary.revealedItems.isNotEmpty()
     val showYear = legendary == null || legendary.revealedItems.size >= 2
@@ -61,26 +59,8 @@ internal fun CardHeader(
             }
         }
 
-        // Losange lumineux + Rareté
-        Row(
-            modifier = Modifier.fadeVisible(showRarity),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .rotate(45f)
-                    .background(palette.accent)
-            )
-            Text(
-                text = card.rarity.label.uppercase(),
-                color = palette.accent,
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp
-            )
-        }
+        // Rareté : étoile « Walk of Fame » plutôt qu'écrite en toutes lettres
+        RarityStar(rarity = card.rarity, modifier = Modifier.fadeVisible(showRarity))
     }
 }
 

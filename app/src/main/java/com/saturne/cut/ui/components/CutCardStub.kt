@@ -30,7 +30,6 @@ internal fun TicketStubSection(
     card: CutCardModel,
     palette: RarityPalette,
     modifier: Modifier = Modifier,
-    legendary: LegendaryRevealState? = null
 ) {
     Box(
         modifier = modifier,
@@ -61,19 +60,16 @@ internal fun TicketStubSection(
             )
         }
 
-        // Métadonnées centrées dans le talon (masquées pour les cartes légendaires)
-        if (card.rarity != CardRarity.LEGENDARY) {
+        // Métadonnées centrées dans le talon. Les légendaires et les mythiques n'en ont pas : leurs infos défilent
+        // sur la pellicule à la révélation, pas sur la carte.
+        if (card.rarity != CardRarity.LEGENDARY && card.rarity != CardRarity.MYTHIC) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = 6.dp, start = 12.dp, end = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
-                if (legendary != null) {
-                    LegendaryStubLines(state = legendary, accentColor = palette.accent)
-                } else {
-                    MetadataDetails(card = card, accentColor = palette.accent)
-                }
+                MetadataDetails(card = card, accentColor = palette.accent)
             }
         }
     }

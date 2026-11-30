@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -34,12 +35,15 @@ import com.saturne.cut.ui.screens.packopening.components.animations.preloadHidde
 /**
  * Écran d'ouverture de pack. Orchestrateur : aucune logique complexe ici, juste l'aiguillage entre les phases.
  *
- * @param onImmersiveChange vrai pendant l'animation légendaire plein écran : l'appelant masque sa barre de navigation.
+ * @param onFullScreenChange vrai quand l'appelant doit retirer sa barre de navigation pour laisser tout l'écran au pack :
+ * de la révélation des cartes jusqu'à l'envoi dans la collection, qui la fait revenir pour que les cartes y volent.
+ * @param collectionTabCenter centre de l'onglet Collection dans la racine, cible de l'envoi des cartes (null s'il n'est pas mesuré).
  */
 @Composable
 fun PackOpeningScreen(
     onCatalogTransferStateChange: (Boolean) -> Unit = {},
-    onImmersiveChange: (Boolean) -> Unit = {},
+    onFullScreenChange: (Boolean) -> Unit = {},
+    collectionTabCenter: Offset? = null,
     viewModel: PackOpeningViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -47,10 +51,13 @@ fun PackOpeningScreen(
     val haptic = LocalHapticFeedback.current
     var isSendingToCatalog by remember { mutableStateOf(false) }
     var cardBounds by remember { mutableStateOf<Map<String, Rect>>(emptyMap()) }
+    // La pellicule légendaire se joue pendant la révélation : la barre y est déjà retirée
+    val fullScreen = state.phase == PackPhase.CARD_REVEAL || (state.phase == PackPhase.SUMMARY && !isSendingToCatalog)
+    LaunchedEffect(fullScreen) { onFullScreenChange(fullScreen) }
 
     // Si on quitte l'écran en pleine animation, la barre de navigation doit revenir
     DisposableEffect(Unit) {
-        onDispose { onImmersiveChange(false) }
+        onDispose { onFullScreenChange(false) }
     }
     // Chrome des cartes cachées décodé dès l'ouverture de l'écran, bien avant l'arrivée de la première carte
     LaunchedEffect(Unit) { preloadHiddenRarityArt(context) }
@@ -96,7 +103,6 @@ fun PackOpeningScreen(
                     newCardIds = state.newCardIdsInCurrentPack,
                     onCardTapOrSwipe = haptic.then(HapticFeedbackType.TextHandleMove, viewModel::nextCardOrSummary),
                     onInteractionChange = { isInteracting = it },
-                    onImmersiveChange = onImmersiveChange,
                     onAnimationStateChange = { isCardAnimating = it },
                     modifier = Modifier.fillMaxSize()
                 )
@@ -108,10 +114,11 @@ fun PackOpeningScreen(
                     state = state,
                     isSendingToCatalog = isSendingToCatalog,
                     cardBounds = cardBounds,
+                    collectionTabCenter = collectionTabCenter,
                     onCardBoundsChanged = { cardId, bounds ->
                         if (cardBounds[cardId] != bounds) cardBounds = cardBounds + (cardId to bounds)
                     },
-                    onOpenAnother = haptic.then(HapticFeedbackType.LongPress) {
+                    onSendToCollection = haptic.then(HapticFeedbackType.LongPress) {
                         isSendingToCatalog = true
                         onCatalogTransferStateChange(true)
                     },
@@ -124,29 +131,31 @@ fun PackOpeningScreen(
         }
 
         Overlays(
-            showHud = !isInteracting && !isCardAnimating,
+            // Pendant la révélation, l'écran appartient aux cartes : ni titre ni barre de navigation
+            showHud = state.phase != PackPhase.CARD_REVEAL,
             showSkip = state.phase == PackPhase.CARD_REVEAL && !state.isAutoSkipping && !isInteracting && !isCardAnimating,
             onSkip = haptic.then(HapticFeedbackType.LongPress, viewModel::skipToSummary),
         )
     }
 }
 
-/** Bilan du pack, puis envoi des cartes vers le catalogue quand on en ouvre un autre. */
+/** Bilan du pack, puis envoi des cartes vers l'onglet Collection. */
 @Composable
 private fun SummaryPhase(
     pack: BoosterPackResult,
     state: PackOpeningUiState,
     isSendingToCatalog: Boolean,
     cardBounds: Map<String, Rect>,
+    collectionTabCenter: Offset?,
     onCardBoundsChanged: (String, Rect) -> Unit,
-    onOpenAnother: () -> Unit,
+    onSendToCollection: () -> Unit,
     onTransferFinished: () -> Unit,
 ) {
     PackSummaryView(
         pack = pack,
         ownedCounts = state.ownedCounts,
         newCardIds = state.newCardIdsInCurrentPack,
-        onOpenAnother = onOpenAnother,
+        onSendToCollection = onSendToCollection,
         modifier = Modifier
             .fillMaxSize()
             .padding(top = 64.dp),
@@ -157,6 +166,7 @@ private fun SummaryPhase(
         CatalogTransferAnimation(
             pack = pack,
             sourceBounds = cardBounds,
+            targetInRoot = collectionTabCenter,
             onFinished = onTransferFinished,
             modifier = Modifier.fillMaxSize(),
         )

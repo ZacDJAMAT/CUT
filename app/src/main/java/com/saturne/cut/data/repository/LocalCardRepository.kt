@@ -3,8 +3,11 @@ package com.saturne.cut.data.repository
 import android.content.Context
 import com.saturne.cut.data.local.CardEntity
 import com.saturne.cut.data.local.CutDatabase
+import com.saturne.cut.data.local.KindFilterCode
 import com.saturne.cut.data.local.MediaTypeCode
+import com.saturne.cut.data.local.PersonRoleCode
 import com.saturne.cut.data.remote.TmdbNetworkClient
+import com.saturne.cut.domain.collection.CardGroupCount
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.model.CutCardModel
@@ -77,12 +80,19 @@ class LocalCardRepository(context: Context) {
         ids.mapNotNull { id -> entitiesById[id]?.toModel() }
     }
 
+    /** Codes de filtre du catalogue (voir [KindFilterCode]) : acteurs et réalisateurs sont filtrés séparément. */
     private fun kindsToMediaTypes(kinds: Set<CardKind>): List<Int> = kinds.map { kind ->
         when (kind) {
-            CardKind.MOVIE -> MediaTypeCode.MOVIE
-            CardKind.SERIES -> MediaTypeCode.TV
-            CardKind.ACTOR, CardKind.DIRECTOR -> MediaTypeCode.PERSON
+            CardKind.MOVIE -> KindFilterCode.MOVIE
+            CardKind.SERIES -> KindFilterCode.TV
+            CardKind.ACTOR -> KindFilterCode.ACTOR
+            CardKind.DIRECTOR -> KindFilterCode.DIRECTOR
         }
+    }
+
+    /** Taille du catalogue par rareté et par type (total de la progression de la collection). */
+    suspend fun catalogGroupCounts(): List<CardGroupCount> = withContext(Dispatchers.IO) {
+        db.cardDao().catalogGroupCounts()
     }
 
     /** Nombre total de cartes du catalogue correspondant aux filtres. */
@@ -139,13 +149,7 @@ class LocalCardRepository(context: Context) {
         selectedRarities: Set<CardRarity> = emptySet(),
     ): Result<List<CutCardModel>> = runCatching {
 
-        val mediaTypesList = selectedKinds.map { kind ->
-            when (kind) {
-                CardKind.MOVIE -> MediaTypeCode.MOVIE
-                CardKind.SERIES -> MediaTypeCode.TV
-                CardKind.ACTOR, CardKind.DIRECTOR -> MediaTypeCode.PERSON
-            }
-        }
+        val mediaTypesList = kindsToMediaTypes(selectedKinds)
 
         val rarityIdsList = selectedRarities.map { rarity ->
             rarity.ordinal + 1
@@ -178,7 +182,7 @@ private fun CardEntity.toModel() = CutCardModel(
     kind = when (mediaType) {
         MediaTypeCode.MOVIE -> CardKind.MOVIE
         MediaTypeCode.TV -> CardKind.SERIES
-        else -> CardKind.ACTOR
+        else -> if (personRole == PersonRoleCode.DIRECTOR) CardKind.DIRECTOR else CardKind.ACTOR
     },
     rarity = CardRarity.entries.getOrElse((rarityId - 1).coerceAtLeast(0)) { CardRarity.COMMON },
     imageUrl = TmdbNetworkClient.buildPosterUrl(imagePath),

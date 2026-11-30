@@ -12,12 +12,18 @@ enum class SortOption {
     NOTORIETY_SCORE_DESC,
     NOTORIETY_SCORE_ASC,
     RARITY_DESC,
-    RARITY_ASC
+    RARITY_ASC,
+    /** Cartes obtenues le plus récemment en premier (collection uniquement). */
+    ACQUIRED_RECENT,
+    /** Cartes obtenues il y a le plus longtemps en premier (collection uniquement). */
+    ACQUIRED_OLDEST;
+
+    /** Tri sur la date d'obtention : n'a de sens que pour les cartes possédées. */
+    val needsCollection: Boolean get() = this == ACQUIRED_RECENT || this == ACQUIRED_OLDEST
 }
 
 enum class ActiveBottomSheet {
     NONE,
-    FILTERS,
     SORT
 }
 
@@ -25,14 +31,15 @@ data class GalleryFilterState(
     val selectedKinds: Set<CardKind> = emptySet(),
     val selectedRarities: Set<CardRarity> = emptySet(),
     val sortOption: SortOption = SortOption.NOTORIETY_SCORE_DESC,
-    val showNotorietyScore: Boolean = false,
     /** Si vrai, affiche toutes les cartes du jeu (les non possédées sont assombries). */
     val showAllCards: Boolean = false
 )
 
 data class GalleryCard(
     val card: CutCardModel,
-    val count: Int
+    val count: Int,
+    /** Date d'obtention (ms), null si la carte n'est pas possédée. */
+    val acquiredAt: Long? = null
 ) {
     val owned: Boolean get() = count > 0
 }

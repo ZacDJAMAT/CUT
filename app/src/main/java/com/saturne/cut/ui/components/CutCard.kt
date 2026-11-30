@@ -60,7 +60,7 @@ fun CutCard(
 private fun StandardCardContent(
     card: CutCardModel,
     palette: RarityPalette,
-    legendary: LegendaryRevealState? = null
+    legendary: LegendaryRevealState? = null,
 ) {
     Column(
         modifier = Modifier
@@ -90,7 +90,6 @@ private fun StandardCardContent(
         TicketStubSection(
             card = card,
             palette = palette,
-            legendary = legendary,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)

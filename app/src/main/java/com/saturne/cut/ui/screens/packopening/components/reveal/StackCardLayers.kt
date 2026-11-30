@@ -29,6 +29,7 @@ import com.saturne.cut.ui.screens.packopening.components.animations.RareCardShin
 import com.saturne.cut.ui.screens.packopening.components.animations.epicRevealShowsBack
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LegendaryReelStrip
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MythicCardSurge
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.mythicAuraSeed
 import com.saturne.cut.ui.screens.packopening.components.animations.smoothstep
 import com.saturne.cut.ui.theme.toPalette
 import kotlin.math.abs
@@ -66,8 +67,7 @@ internal fun StackCardLayers(card: CutCardModel, index: Int, scene: RevealScene,
     // Embrasement puis décharge rubis de la carte : flash, éclairs rouges, lueur qui pulse (devant la carte)
     val mythic = controller.mythic
     if (isCurrent && mythic != null && mythic.aura) {
-        val auraSeed = (card.id.hashCode() and 0xFFFF) / 65535f
-        MythicCardSurge(auraSeed, scene.auraTime, { mythic.surgeProgress.value }, Modifier.size(CardDimensions.Width, CardDimensions.Height))
+        MythicCardSurge(mythicAuraSeed(card.id), scene.auraTime, { mythic.surgeProgress.value }, Modifier.size(CardDimensions.Width, CardDimensions.Height))
     }
 
     // Lumière qui émane de la carte mythique/légendaire et la rend illisible, jusqu'au début du dézoom

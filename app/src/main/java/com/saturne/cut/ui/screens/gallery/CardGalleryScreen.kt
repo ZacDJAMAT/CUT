@@ -33,6 +33,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,20 +47,38 @@ import com.saturne.cut.ui.components.CardZoomOverlay
 import com.saturne.cut.ui.components.CutCard
 import com.saturne.cut.ui.components.ZoomedCard
 import com.saturne.cut.ui.components.clickableWithBounds
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MythicCardAuraOverlay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
-/** Une carte de la galerie. Si elle n'est pas possédée, elle est assombrie. */
+/** Opacité d'une carte non possédée, et de la décharge rubis d'une mythique non possédée. */
+private const val UNOWNED_ALPHA = 0.3f
+
+/** Une carte de la galerie. Si elle n'est pas possédée, elle est assombrie, et la décharge d'une mythique avec elle. */
 @Composable
 private fun GalleryCardItem(galleryCard: GalleryCard, onClick: (Rect) -> Unit) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        CutCard(
-            card = galleryCard.card,
-            modifier = Modifier
-                .fillMaxWidth()
-                .alpha(if (galleryCard.owned) 1f else 0.3f)
-                .clickableWithBounds(onClick)
-        )
+        Box {
+            CutCard(
+                card = galleryCard.card,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(if (galleryCard.owned) 1f else UNOWNED_ALPHA)
+                    .clickableWithBounds(onClick)
+            )
+            if (galleryCard.card.rarity == CardRarity.MYTHIC) {
+                MythicCardAuraOverlay(
+                    cardId = galleryCard.card.id,
+                    modifier = Modifier
+                        .matchParentSize()
+                        .graphicsLayer {
+                            alpha = if (galleryCard.owned) 1f else UNOWNED_ALPHA
+                            // Atténue chaque tracé sans calque intermédiaire : la lueur reste additive sur la carte
+                            compositingStrategy = CompositingStrategy.ModulateAlpha
+                        },
+                )
+            }
+        }
         // Nombre d'exemplaires possédés
         Spacer(modifier = Modifier.height(2.dp))
         Text(

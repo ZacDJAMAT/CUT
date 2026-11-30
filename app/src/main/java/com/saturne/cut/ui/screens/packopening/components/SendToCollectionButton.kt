@@ -1,7 +1,5 @@
 package com.saturne.cut.ui.screens.packopening.components
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -24,7 +22,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -46,7 +43,7 @@ import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.CardDimensions
 import com.saturne.cut.ui.components.battle.rememberMythicTime
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MythicCardSurge
-import com.saturne.cut.ui.screens.packopening.components.reveal.MYTHIC_SURGE_MS
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.SURGE_SETTLED
 import com.saturne.cut.ui.theme.toPalette
 
 private val BUTTON_HEIGHT_DP = 60.dp
@@ -115,13 +112,14 @@ fun SendToCollectionButton(bestRarity: CardRarity, onClick: () -> Unit, modifier
     }
 }
 
-/** Décharge de la carte mythique : embrasement à l'apparition du bouton, puis lueur pulsante et arcs électriques. */
+/**
+ * Décharge de la carte mythique déjà installée : lueur pulsante et arcs électriques. Sans embrasement d'arrivée, qui se
+ * rejouerait à chaque fois que le bouton revient à l'écran en défilant.
+ */
 @Composable
 private fun MythicButtonSurge(modifier: Modifier) {
     val time = rememberMythicTime(active = true, motion = true)
-    val surge = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { surge.animateTo(1f, tween(MYTHIC_SURGE_MS, easing = LinearEasing)) }
-    MythicCardSurge(BUTTON_SURGE_SEED, time, { surge.value }, modifier)
+    MythicCardSurge(BUTTON_SURGE_SEED, time, { SURGE_SETTLED }, modifier)
 }
 
 /** Texte blanc à contour noir net : lisible sur toutes les couleurs de rareté. */

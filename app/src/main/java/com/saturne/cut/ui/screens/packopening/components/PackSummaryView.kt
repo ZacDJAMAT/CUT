@@ -29,13 +29,18 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
+import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.model.CutCardModel
 import com.saturne.cut.ui.components.CardZoomOverlay
 import com.saturne.cut.ui.components.CutCard
 import com.saturne.cut.ui.components.ZoomedCard
 import com.saturne.cut.ui.components.clickableWithBounds
+import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MythicCardAuraOverlay
 
 private val SEND_BUTTON_TOP_PADDING_DP = 8.dp
+
+/** Marge sous le bouton en fin de défilement : il ne colle pas au bas du téléphone. */
+private val SUMMARY_BOTTOM_PADDING_DP = 32.dp
 
 @Composable
 fun PackSummaryView(
@@ -54,7 +59,7 @@ fun PackSummaryView(
             columns = GridCells.Fixed(2),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 0.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = SUMMARY_BOTTOM_PADDING_DP),
             modifier = Modifier.fillMaxSize().graphicsLayer { alpha = if (hideCards) 0f else 1f }
         ) {
             // Cartes en grille 2 colonnes ; un clic ouvre l'aperçu en grand
@@ -104,6 +109,7 @@ private fun SummaryCard(
         ) {
             if (!hidden) {
                 CutCard(card = card, modifier = Modifier.fillMaxWidth().clickableWithBounds(onClick))
+                if (card.rarity == CardRarity.MYTHIC) MythicCardAuraOverlay(card.id, Modifier.matchParentSize())
                 OwnershipCornerBadge(isNew = isNew, ownedCount = ownedCount)
             }
         }

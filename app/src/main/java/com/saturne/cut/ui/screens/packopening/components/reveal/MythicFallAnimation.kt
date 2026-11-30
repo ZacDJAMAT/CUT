@@ -44,7 +44,7 @@ private const val MYTHIC_SKIP_CARD_OUT_MS = 300
 private const val MYTHIC_SKIP_HOLD_MS = 200L
 
 /** Durée de l'embrasement de la carte mythique à l'atterrissage (flash et éclairs). */
-internal const val MYTHIC_SURGE_MS = 1900
+private const val MYTHIC_SURGE_MS = 1900
 
 /**
  * Fin de la révélation d'une carte mythique : la pellicule brûle sur un écran noir pendant que le mythe défile, la carte

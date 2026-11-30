@@ -1,8 +1,12 @@
 package com.saturne.cut.ui.screens.packopening.components.animations.legendary
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -10,9 +14,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.saturne.cut.ui.components.CardDimensions
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.drawIgnite
+import com.saturne.cut.ui.components.battle.rememberMythicTime
 import com.saturne.cut.ui.screens.packopening.components.animations.hash01
 import kotlin.math.PI
 import kotlin.math.cos
@@ -39,7 +46,38 @@ private const val BOLT_FPS = 30f
 /** Rayon des coins de la carte, en dp. */
 private const val CARD_CORNER_DP = 12
 
+/** Embrasement terminé : il ne reste que la lueur qui pulse et les arcs électriques. */
+internal const val SURGE_SETTLED = 1f
+
 // --- Composables -------------------------------------------------------------------------------------------------
+
+/** Graine de la décharge d'une carte : chaque mythique a ses propres éclairs, toujours les mêmes. */
+internal fun mythicAuraSeed(cardId: String): Float = (cardId.hashCode() and 0xFFFF) / 65535f
+
+/**
+ * Décharge rubis installée d'une carte mythique déjà révélée (bilan du pack, collection), sans l'embrasement d'arrivée.
+ * À poser par-dessus la carte, à sa taille : l'effet est dessiné à la taille réelle d'une carte puis réduit avec elle,
+ * pour qu'une petite carte garde les mêmes proportions de lueur et d'éclairs que la grande.
+ */
+@Composable
+fun MythicCardAuraOverlay(cardId: String, modifier: Modifier = Modifier) {
+    val time = rememberMythicTime(active = true, motion = true)
+    val seed = remember(cardId) { mythicAuraSeed(cardId) }
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val scale = maxWidth / CardDimensions.Width
+        MythicCardSurge(
+            seed = seed,
+            time = time,
+            surge = { SURGE_SETTLED },
+            modifier = Modifier
+                .requiredSize(CardDimensions.Width, CardDimensions.Height)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                },
+        )
+    }
+}
 
 /**
  * Embrasement et décharge de la carte, à dessiner APRÈS elle (devant). [modifier] doit donner à la zone la taille de la carte.

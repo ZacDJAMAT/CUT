@@ -30,7 +30,9 @@ class RealDecksTest {
     }
 
     @Test fun everyCardHasVisualConsistentWithItsDefinition() {
-        for (def in RealCardCatalog.all) {
+        val mythics = MythicTestDecks.all.flatMap { it.cards }.filter { it.rarity == CardRarity.MYTHIC }
+        val defs = (RealCardCatalog.all + mythics).distinctBy { it.id }
+        for (def in defs) {
             val v = CardVisuals.find(def.id)
             assertNotNull("visuel manquant : ${def.id}", v)
             assertEquals(def.kind, v!!.kind)
@@ -38,7 +40,7 @@ class RealDecksTest {
             assertTrue(v.imagePath.startsWith("/"))
             assertEquals(def.kind.isPerson, v.releaseYear == null)
         }
-        assertEquals(RealCardCatalog.all.map { it.id }.toSet(), CardVisuals.all.keys)
+        assertEquals(defs.map { it.id }.toSet(), CardVisuals.all.keys)
     }
 
     @Test fun decksAreValid() {

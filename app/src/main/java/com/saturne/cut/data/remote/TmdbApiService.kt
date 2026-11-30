@@ -7,6 +7,9 @@ import com.saturne.cut.data.remote.dto.TmdbTvDetailsDto
 import com.saturne.cut.data.remote.dto.TmdbPageResponse
 import com.saturne.cut.data.remote.dto.TmdbPersonDto
 import com.saturne.cut.data.remote.dto.TmdbTvDto
+import com.saturne.cut.data.remote.dto.TmdbMovieSheetDto
+import com.saturne.cut.data.remote.dto.TmdbPersonSheetDto
+import com.saturne.cut.data.remote.dto.TmdbTvSheetDto
 import retrofit2.http.GET
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -93,4 +96,25 @@ interface TmdbApiService {
         @Query("language") language: String = "fr-FR",
         @Query("page") page: Int = 1
     ): TmdbPageResponse<TmdbPersonDto>
+
+    @GET("movie/{movie_id}")
+    suspend fun getMovieSheet(
+        @Path("movie_id") id: Int,
+        @Query("append_to_response") append: String = "credits",
+        @Query("language") language: String = "fr-FR"
+    ): TmdbMovieSheetDto
+
+    @GET("tv/{series_id}")
+    suspend fun getTvSheet(
+        @Path("series_id") id: Int,
+        @Query("append_to_response") append: String = "aggregate_credits",
+        @Query("language") language: String = "fr-FR"
+    ): TmdbTvSheetDto
+
+    @GET("person/{person_id}")
+    suspend fun getPersonSheet(
+        @Path("person_id") id: Int,
+        @Query("append_to_response") append: String = "combined_credits",
+        @Query("language") language: String = "fr-FR"
+    ): TmdbPersonSheetDto
 }

@@ -222,7 +222,7 @@ private fun mix(a: Float, b: Float, t: Float): Float = a + (b - a) * t
  * Les horloges de la présentation : [entry] et [exit] en millisecondes, [time] en secondes (flottement et lumière, figé sans animation).
  * Toutes les grandeurs dérivées sont calculées ici et lues dans les phases de rendu.
  */
-private class IntroClock(val entry: () -> Float, val exit: () -> Float, val time: State<Float>, val motion: Boolean) {
+internal class IntroClock(val entry: () -> Float, val exit: () -> Float, val time: State<Float>, val motion: Boolean) {
     /** 0 : la carte est sur son siège ; 1 : elle est au centre, en grand. */
     fun flight(): Float = when {
         !motion -> 1f
@@ -336,16 +336,7 @@ internal fun MythicIntroOverlay(
         val cardWidth = min(maxWidth * CARD_WIDTH_FRACTION, maxHeight * (CARD_HEIGHT_FRACTION / fontScale / POSTER_RATIO))
         val cardHeight = cardWidth * POSTER_RATIO
 
-        // La salle s'éteint
-        Box(
-            Modifier.fillMaxSize().graphicsLayer { alpha = clock.dim() }.drawWithCache {
-                val vignette = Brush.radialGradient(
-                    0f to Backdrop.copy(alpha = 0.93f), 0.45f to Backdrop.copy(alpha = 0.97f), 1f to Backdrop.copy(alpha = 0.99f),
-                    center = Offset(size.width / 2f, size.height * 0.34f), radius = size.height * 0.72f,
-                )
-                onDrawBehind { drawRect(vignette) }
-            },
-        )
+        ProjectorBackdrop(clock, Modifier.fillMaxSize())
         ProjectorBeam(clock, accent, { slot.translate(-origin.x, -origin.y) }, Modifier.fillMaxSize())
 
         Column(
@@ -363,19 +354,15 @@ internal fun MythicIntroOverlay(
             }
             Spacer(Modifier.height(22.dp))
             MythTitle(intro.mythTitle, clock)
-            Divider(clock, accent, Modifier.padding(vertical = 10.dp).size(220.dp, 14.dp))
+            AnimatedMythDivider(clock, accent, Modifier.padding(vertical = 10.dp).size(220.dp, 14.dp))
             val effect = remember(intro.effect) { mythicEffectText(intro.effect) }
             Text(
                 effect,
                 color = BattleColors.OnDark, fontSize = 18.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 340.dp).graphicsLayer {
-                    val p = easeOut(phase(clock.entry(), EFFECT_START_MS, EFFECT_LEN_MS))
-                    alpha = p * clock.textOut()
-                    translationY = (1f - p) * 22.dp.toPx()
-                },
+                modifier = Modifier.widthIn(max = 340.dp).mythTextReveal(clock),
             )
             Spacer(Modifier.weight(1f))
-            TapHint(visible = ready && !leaving, clock = clock)
+            TapHint("TOUCHEZ POUR CONTINUER", visible = ready && !leaving, clock = clock)
             Spacer(Modifier.height(20.dp))
         }
 
@@ -389,6 +376,20 @@ internal fun MythicIntroOverlay(
             },
         )
     }
+}
+
+/** La salle s'éteint : voile presque noir, un peu moins dense autour de la carte. */
+@Composable
+internal fun ProjectorBackdrop(clock: IntroClock, modifier: Modifier = Modifier) {
+    Box(
+        modifier.graphicsLayer { alpha = clock.dim() }.drawWithCache {
+            val vignette = Brush.radialGradient(
+                0f to Backdrop.copy(alpha = 0.93f), 0.45f to Backdrop.copy(alpha = 0.97f), 1f to Backdrop.copy(alpha = 0.99f),
+                center = Offset(size.width / 2f, size.height * 0.34f), radius = size.height * 0.72f,
+            )
+            onDrawBehind { drawRect(vignette) }
+        },
+    )
 }
 
 private fun IntSize.toSize(): Size = Size(width.toFloat(), height.toFloat())
@@ -575,7 +576,7 @@ private fun FoilSweep(clock: IntroClock, modifier: Modifier) {
 
 /** Le faisceau du projecteur, qui tombe du haut de l'écran sur l'emplacement [target] de la grande carte. */
 @Composable
-private fun ProjectorBeam(clock: IntroClock, accent: Color, target: () -> Rect, modifier: Modifier) {
+internal fun ProjectorBeam(clock: IntroClock, accent: Color, target: () -> Rect, modifier: Modifier) {
     val shader = remember { createMythicShader(PROJECTOR_BEAM_AGSL) }
     val brush = remember(shader) { createMythicBrush(shader) }
     val cone = remember { Path() }
@@ -680,9 +681,16 @@ private fun DrawScope.drawSeatGlow(seat: Rect, t: Float, accent: Color) {
     }
 }
 
+/** Apparition d'un texte sous le titre du mythe : il monte en se dévoilant, et s'efface au départ. */
+internal fun Modifier.mythTextReveal(clock: IntroClock): Modifier = graphicsLayer {
+    val p = easeOut(phase(clock.entry(), EFFECT_START_MS, EFFECT_LEN_MS))
+    alpha = p * clock.textOut()
+    translationY = (1f - p) * 22.dp.toPx()
+}
+
 /** Titre du mythe, en lettres d'or : un trait de lumière le découvre de gauche à droite. */
 @Composable
-private fun MythTitle(title: String, clock: IntroClock) {
+internal fun MythTitle(title: String, clock: IntroClock) {
     Text(
         title.uppercase(),
         style = TextStyle(
@@ -713,7 +721,7 @@ private fun MythTitle(title: String, clock: IntroClock) {
 
 /** Filet d'or qui s'ouvre depuis le centre, autour d'un losange à la couleur du camp. */
 @Composable
-private fun Divider(clock: IntroClock, accent: Color, modifier: Modifier) {
+internal fun AnimatedMythDivider(clock: IntroClock, accent: Color, modifier: Modifier) {
     Box(
         modifier.drawWithCache {
             val line = mythDividerBrush()
@@ -742,10 +750,10 @@ internal fun DrawScope.drawMythDivider(line: Brush, accent: Color, p: Float = 1f
 
 /** Invitation à toucher, affichée seulement quand le toucher est accepté ; elle respire doucement. */
 @Composable
-private fun TapHint(visible: Boolean, clock: IntroClock) {
+internal fun TapHint(text: String, visible: Boolean, clock: IntroClock) {
     val shown by animateFloatAsState(if (visible) 1f else 0f, tween(if (clock.motion) 280 else 0), label = "tapHint")
     Text(
-        "TOUCHEZ POUR CONTINUER",
+        text,
         color = BattleColors.CinemaSilver, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.5.sp, textAlign = TextAlign.Center,
         modifier = Modifier.width(300.dp).graphicsLayer {
             val pulse = if (clock.motion) 0.78f + 0.22f * sin(clock.time.value * 3.4f) else 1f

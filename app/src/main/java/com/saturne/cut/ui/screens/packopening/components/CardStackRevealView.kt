@@ -38,15 +38,18 @@ import com.saturne.cut.ui.screens.packopening.components.animations.LegendaryTin
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LegendaryGoldBackdrop
 import com.saturne.cut.ui.screens.packopening.components.reveal.CardRevealController
 import com.saturne.cut.ui.screens.packopening.components.reveal.MythicShatter
+import com.saturne.cut.ui.screens.packopening.components.reveal.RevealCardBackdrop
 import com.saturne.cut.ui.screens.packopening.components.reveal.RevealScene
 import com.saturne.cut.ui.screens.packopening.components.reveal.StackCard
 import com.saturne.cut.ui.screens.packopening.components.reveal.StackInteractions
 import com.saturne.cut.ui.screens.packopening.components.reveal.StackTilt
 import com.saturne.cut.ui.screens.packopening.components.reveal.currentRevealMetrics
 import com.saturne.cut.ui.screens.packopening.components.reveal.detectStackDrags
+import com.saturne.cut.ui.screens.packopening.components.reveal.isHiddenRarity
 import com.saturne.cut.ui.screens.packopening.components.reveal.mythicImpactShake
 import com.saturne.cut.ui.screens.packopening.components.reveal.onPressedChange
 import com.saturne.cut.ui.screens.packopening.components.reveal.play
+import com.saturne.cut.ui.screens.packopening.components.reveal.rememberCardBackdropUrl
 import com.saturne.cut.ui.screens.packopening.components.reveal.rememberRevealHaptics
 import com.saturne.cut.ui.theme.toPalette
 
@@ -88,49 +91,57 @@ fun CardStackRevealView(
     val interactions = StackInteractions(
         pack, currentIndex, controller, tilt, scope, metrics.widthPx, newCardIds, isAutoSkipping, onCardTapOrSwipe
     )
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .mythicImpactShake { controller.mythic?.shake?.value ?: 0f }
-            .onPressedChange(isPressed = { isPointerDown }) { down ->
-                isPointerDown = down
-                onInteractionChange(down)
-            }
-            .background(if (isPointerDown) PackOpeningColors.Background.copy(alpha = 0.95f) else Color.Transparent)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = interactions::onTap),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        if (!isPointerDown && !controller.isAnimating) RevealProgressDots(pack, currentIndex) else Spacer(Modifier.height(10.dp))
-
-        Box(
-            contentAlignment = Alignment.Center,
+    // Image de fond d'une légendaire ou d'une mythique : une fois sa révélation terminée, jamais pendant le saut automatique
+    val backdropUrl = rememberCardBackdropUrl(currentCard)
+    val revealed = currentCard?.rarity?.isHiddenRarity() == true && !controller.isAnimating && !isAutoSkipping
+    val showBackdrop = revealed && backdropUrl != null
+    Box(modifier = modifier.fillMaxSize()) {
+        RevealCardBackdrop(url = backdropUrl, visible = showBackdrop)
+        Column(
             modifier = Modifier
-                .height(470.dp)
-                .fillMaxWidth()
-                .padding(vertical = 18.dp)
-                .pointerInput(currentIndex) { detectStackDrags(interactions) }
-        ) {
-            RevealBackdrops(controller)
-            // Des cartes les plus profondes à la carte actuelle ; pendant la révélation épique, seule la carte actuelle est visible
-            val deepestIndex = if (controller.isEpicRevealing) currentIndex else pack.cards.lastIndex
-            for (i in deepestIndex downTo currentIndex) {
-                val card = pack.cards[i]
-                // L'état de chaque carte (halo chromé, graine aléatoire, dessin chargé) la suit quand la pile avance :
-                // sans clé, il restait attaché à la position et le halo changeait d'aspect en devenant la carte actuelle
-                key(i) {
-                    StackCard(
-                        card = card,
-                        index = i,
-                        scene = scene,
-                        isNew = card.id in newCardIds,
-                        ownedCount = ownedCounts[card.id] ?: 1,
-                        isPointerDown = isPointerDown,
-                    )
+                .fillMaxSize()
+                .mythicImpactShake { controller.mythic?.shake?.value ?: 0f }
+                .onPressedChange(isPressed = { isPointerDown }) { down ->
+                    isPointerDown = down
+                    onInteractionChange(down)
                 }
+                // Le voile sombre du mode « tourner » ne couvre pas l'image de fond
+                .background(if (isPointerDown && !showBackdrop) PackOpeningColors.Background.copy(alpha = 0.95f) else Color.Transparent)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = interactions::onTap),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            if (!isPointerDown && !controller.isAnimating) RevealProgressDots(pack, currentIndex) else Spacer(Modifier.height(10.dp))
+
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .height(470.dp)
+                    .fillMaxWidth()
+                    .padding(vertical = 18.dp)
+                    .pointerInput(currentIndex) { detectStackDrags(interactions) }
+            ) {
+                RevealBackdrops(controller)
+                // Des cartes les plus profondes à la carte actuelle ; pendant la révélation épique, seule la carte actuelle est visible
+                val deepestIndex = if (controller.isEpicRevealing) currentIndex else pack.cards.lastIndex
+                for (i in deepestIndex downTo currentIndex) {
+                    val card = pack.cards[i]
+                    // L'état de chaque carte (halo chromé, graine aléatoire, dessin chargé) la suit quand la pile avance :
+                    // sans clé, il restait attaché à la position et le halo changeait d'aspect en devenant la carte actuelle
+                    key(i) {
+                        StackCard(
+                            card = card,
+                            index = i,
+                            scene = scene,
+                            isNew = card.id in newCardIds,
+                            ownedCount = ownedCounts[card.id] ?: 1,
+                            isPointerDown = isPointerDown,
+                        )
+                    }
+                }
+                // Dessinée par-dessus la pile
+                controller.mythic?.takeIf { it.shatterPlaying }?.let { MythicShatter(it, metrics) }
             }
-            // Dessinée par-dessus la pile
-            controller.mythic?.takeIf { it.shatterPlaying }?.let { MythicShatter(it, metrics) }
         }
     }
 }

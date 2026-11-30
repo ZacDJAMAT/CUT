@@ -13,6 +13,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -94,6 +96,21 @@ private fun StandardCardContent(
                 .fillMaxWidth()
                 .weight(1f)
         )
+    }
+}
+
+/**
+ * La carte à la largeur donnée, miniature fidèle de son format de référence ([CardDimensions]) : même mise en page à toutes les tailles
+ * (talon compris), texte et affiche composés à la résolution affichée. Une vignette et son agrandissement sont ainsi la même image.
+ */
+@Composable
+fun ScaledCutCard(card: CutCardModel, modifier: Modifier = Modifier) {
+    BoxWithConstraints(modifier.aspectRatio(CardDimensions.ASPECT_RATIO)) {
+        val density = LocalDensity.current
+        val scale = maxWidth / CardDimensions.Width
+        CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
+            CutCard(card = card, modifier = Modifier.fillMaxSize())
+        }
     }
 }
 

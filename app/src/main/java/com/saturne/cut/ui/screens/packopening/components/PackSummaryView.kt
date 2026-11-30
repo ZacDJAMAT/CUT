@@ -16,12 +16,9 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -31,8 +28,9 @@ import androidx.compose.ui.unit.dp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.model.CutCardModel
-import com.saturne.cut.ui.components.CardZoomOverlay
-import com.saturne.cut.ui.components.CutCard
+import com.saturne.cut.ui.components.LocalCardZoom
+import com.saturne.cut.ui.components.LocalZoomedCardId
+import com.saturne.cut.ui.components.ScaledCutCard
 import com.saturne.cut.ui.components.ZoomedCard
 import com.saturne.cut.ui.components.clickableWithBounds
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MythicCardAuraOverlay
@@ -52,7 +50,7 @@ fun PackSummaryView(
     onCardBoundsChanged: (String, Rect) -> Unit = { _, _ -> },
     hideCards: Boolean = false,
 ) {
-    var zoomedCard by remember { mutableStateOf<ZoomedCard?>(null) }
+    val zoomCard = LocalCardZoom.current
 
     Box(modifier = modifier) {
         LazyVerticalGrid(
@@ -70,7 +68,7 @@ fun PackSummaryView(
                     ownedCount = ownedCounts[card.id] ?: 1,
                     hidden = hideCards,
                     onBoundsChanged = onCardBoundsChanged,
-                    onClick = { bounds -> zoomedCard = ZoomedCard(card, bounds) },
+                    onClick = { bounds -> zoomCard(ZoomedCard(card, bounds)) },
                 )
             }
 
@@ -84,10 +82,6 @@ fun PackSummaryView(
                     )
                 }
             }
-        }
-
-        zoomedCard?.let { zoomed ->
-            CardZoomOverlay(zoomed = zoomed, onDismiss = { zoomedCard = null })
         }
     }
 }
@@ -108,8 +102,10 @@ private fun SummaryCard(
             modifier = if (hidden) Modifier else Modifier.onGloballyPositioned { onBoundsChanged(card.id, it.rectInRoot()) },
         ) {
             if (!hidden) {
-                CutCard(card = card, modifier = Modifier.fillMaxWidth().clickableWithBounds(onClick))
-                if (card.rarity == CardRarity.MYTHIC) MythicCardAuraOverlay(card.id, Modifier.matchParentSize())
+                // La carte ouverte en grand a quitté sa place
+                val zoomed = LocalZoomedCardId.current == card.id
+                ScaledCutCard(card = card, modifier = Modifier.fillMaxWidth().alpha(if (zoomed) 0f else 1f).clickableWithBounds(onClick))
+                if (card.rarity == CardRarity.MYTHIC && !zoomed) MythicCardAuraOverlay(card.id, Modifier.matchParentSize())
                 OwnershipCornerBadge(isNew = isNew, ownedCount = ownedCount)
             }
         }

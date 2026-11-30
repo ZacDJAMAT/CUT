@@ -29,6 +29,9 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
     /** Écriture en cours des cartes du dernier pack déchiré. */
     private var persistJob: Job? = null
 
+    /** Dernier pack écrit dans la collection, pour ne jamais l'écrire deux fois. */
+    private var persistedPack: BoosterPackResult? = null
+
     init {
         initializePool()
     }
@@ -47,7 +50,7 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
 
     /**
      * Tire les 5 cartes instantanément en mémoire et prépare le sachet scellé. Les cartes ne sont PAS encore dans la
-     * collection : elles n'y entrent qu'au déchirement du sachet ([onPackTornOpen]).
+     * collection : elles n'y entrent qu'à la découpe du sachet ([onPackCut]).
      */
     fun prepareNextPack() {
         if (idPoolByRarity.isEmpty()) return
@@ -64,13 +67,23 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    /** Appelé quand le joueur a déchiré le booster : c'est ici que les cartes entrent dans la collection. */
-    fun onPackTornOpen() {
+    /**
+     * Appelé dès que le joueur a coupé le booster, avant la lumière qui annonce la meilleure carte : c'est ici que les
+     * cartes entrent dans la collection, une seule fois par pack.
+     */
+    fun onPackCut() {
         val state = _uiState.value
         val pack = state.currentPack ?: return
-        if (state.phase != PackPhase.SEALED_PACK) return // déjà déchiré : on n'écrit qu'une fois
-        _uiState.update { it.copy(phase = PackPhase.CARD_REVEAL, currentCardIndex = 0, isAutoSkipping = false) }
+        if (state.phase != PackPhase.SEALED_PACK || persistedPack === pack) return
+        persistedPack = pack
         persistJob = viewModelScope.launch { collectionRepository.addCardsToCollection(pack.cards) }
+    }
+
+    /** Appelé à la fin de l'ouverture du booster : place aux cartes (acquises au plus tard maintenant). */
+    fun onPackTornOpen() {
+        if (_uiState.value.phase != PackPhase.SEALED_PACK) return
+        onPackCut()
+        _uiState.update { it.copy(phase = PackPhase.CARD_REVEAL, currentCardIndex = 0, isAutoSkipping = false) }
     }
 
     /** Passe à la carte suivante de la pile (ou au récapitulatif après la 5ème). */

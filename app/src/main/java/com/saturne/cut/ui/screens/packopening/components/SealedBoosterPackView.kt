@@ -1,87 +1,193 @@
 package com.saturne.cut.ui.screens.packopening.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.systemGestures
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.ui.components.BoosterPackTemplate
-import com.saturne.cut.ui.components.BoosterStyle
-import com.saturne.cut.ui.theme.toPalette
+import com.saturne.cut.ui.screens.packopening.components.animations.drawCutFlash
+import com.saturne.cut.ui.screens.packopening.components.animations.drawCutScrim
+import com.saturne.cut.ui.screens.packopening.components.animations.drawPackSpotlight
+import com.saturne.cut.ui.screens.packopening.components.animations.PackSpotlight
+import com.saturne.cut.ui.screens.packopening.components.sealed.FloatingPack
+import com.saturne.cut.ui.screens.packopening.components.sealed.OpeningTimeline
+import com.saturne.cut.ui.screens.packopening.components.sealed.PackHeight
+import com.saturne.cut.ui.screens.packopening.components.sealed.PackStage
+import com.saturne.cut.ui.screens.packopening.components.sealed.PackWidth
+import com.saturne.cut.ui.screens.packopening.components.sealed.SealedPackCallbacks
+import com.saturne.cut.ui.screens.packopening.components.sealed.SealedPackState
+import com.saturne.cut.ui.screens.packopening.components.sealed.detectPackGestures
+import com.saturne.cut.ui.screens.packopening.components.sealed.packGeometry
+import com.saturne.cut.ui.screens.packopening.components.sealed.rememberPackMotion
+import com.saturne.cut.ui.screens.packopening.components.sealed.spotlightUniforms
+import kotlin.math.roundToInt
 
+/** Marge minimale de chaque côté du sachet approché, ajoutée à la zone du geste « retour » (au moins [MinGestureInset]). */
+private val MinGestureInset = 32.dp
+private val SideSafeExtra = 16.dp
+
+private const val MS_PER_SECOND = 1000f
+
+/** Consigne lisible sans concurrencer la ligne lumineuse. */
+private const val INSTRUCTION_ALPHA = 0.85f
+private val InstructionFontSize = 14.sp
+
+/**
+ * Booster scellé qui lévite. Un glissement le tourne légèrement ; un appui l'approche et affiche la ligne à suivre,
+ * d'un bord à l'autre, pour couper son haut. Une fois coupé, un éclair blanc, puis un projecteur venu d'en haut aux
+ * couleurs de la meilleure carte (le chrome pour les mythiques et légendaires, qui restent indiscernables) ; le corps
+ * descend pendant que la première carte monte.
+ *
+ * @param spotlight projecteur partagé par les packs successifs (shader compilé une fois), voir `rememberPackSpotlight`.
+ * @param onCut le sachet vient d'être coupé : les cartes doivent être acquises avant que la lumière ne révèle quoi que ce soit.
+ * @param onOpened place aux cartes ; `skipped` vrai si l'ouverture a été passée d'un appui.
+ * @param onExited le sachet a fini de sortir : il peut quitter la composition.
+ * @param onFocusChange vrai tant que le sachet est approché pour la découpe.
+ */
 @Composable
-fun SealedBoosterPackView(
-    glowRarity: CardRarity,
-    onTearOpen: () -> Unit,
-    modifier: Modifier = Modifier
+internal fun SealedBoosterPackView(
+    bestRarity: CardRarity,
+    spotlight: PackSpotlight,
+    onCutTick: () -> Unit,
+    onCut: () -> Unit,
+    onOpened: (skipped: Boolean) -> Unit,
+    onExited: () -> Unit,
+    onFocusChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val palette = glowRarity.toPalette()
+    val scope = rememberCoroutineScope()
+    val callbacks = SealedPackCallbacks(onCutTick, onCut, onOpened, onExited, onFocusChange)
+    val state = remember { SealedPackState(scope, callbacks) }
+    SideEffect { state.callbacks = callbacks }
+    // Mêmes uniformes pour mythique et légendaire : la lumière ne trahit pas laquelle est dans le pack
+    val spotlightColors = remember(bestRarity) { spotlightUniforms(bestRarity) }
+    val motion = rememberPackMotion()
+    val density = LocalDensity.current
+    val sideSafe = rememberSideSafe()
 
-    // Animation de pulsation de l'aura lumineuse derrière le pack
-    val infiniteTransition = rememberInfiniteTransition(label = "packGlow")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.95f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(tween(1100, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-        label = "pulse"
-    )
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
+    BackHandler(enabled = state.stage == PackStage.FOCUSED, onBack = state::onBack)
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        // Figée à la première mesure (sachet en lévitation, barre de navigation visible) : la barre qui disparaît à
+        // l'approche agrandit le conteneur par le bas sans déplacer le sachet. Une rotation (largeur) la remesure.
+        val referenceHeight = remember(constraints.maxWidth) { constraints.maxHeight.toFloat() }
+        val geometry = remember(constraints, referenceHeight, density, sideSafe) {
+            val container = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
+            density.packGeometry(container, referenceHeight, sideSafe)
+        }
+        val bob: () -> Float = { with(density) { motion.bobPx(this) } * (1f - state.focus.value) }
+        // En sortie, les appuis passent à la pile dessous : la première carte est déjà révélable
+        val gestures = if (state.stage != PackStage.EXITING) {
+            Modifier.pointerInput(geometry) { detectPackGestures(state, geometry, bob) }
+        } else {
+            Modifier
+        }
         Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(width = 280.dp, height = 440.dp)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onTearOpen
-                )
-        ) {
-            // Aura lumineuse pulsante derrière le paquet
-            Box(
-                modifier = Modifier
-                    .size(300.dp)
-                    .scale(pulseScale)
-                    .background(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                palette.background.copy(alpha = 0.45f),
-                                palette.accent.copy(alpha = 0.15f),
-                                Color.Transparent
-                            )
-                        ),
-                        shape = CircleShape
+            Modifier
+                .fillMaxSize()
+                .then(gestures)
+                // De bas en haut : voile, sachet (contenu), projecteur, éclair
+                .drawBehind { drawCutScrim(state.cutDim) }
+                .drawWithContent {
+                    drawContent()
+                    val ms = state.openingMs
+                    drawPackSpotlight(
+                        spotlight = spotlight,
+                        uniforms = spotlightColors,
+                        time = ms / MS_PER_SECOND,
+                        strength = OpeningTimeline.spotStrength(ms),
+                        rise = OpeningTimeline.spotRise(ms),
+                        lamp = geometry.lamp,
+                        target = geometry.spotTarget,
+                        halfWidth = geometry.mouthWidth(focus = 1f) / 2f,
                     )
+                    drawCutFlash(
+                        lineY = geometry.lineScreenY(state.focus.value, bob()),
+                        packWidth = geometry.mouthWidth(state.focus.value),
+                        grow = OpeningTimeline.flashGrow(ms),
+                        thin = OpeningTimeline.flashThin(ms),
+                    )
+                }
+        ) {
+            // La ligne longe presque toute la largeur : le geste « retour » ne doit pas la voler depuis les bords
+            if (state.stage == PackStage.FOCUSED) CutGestureExclusion(geometry.exclusionBand())
+            CutInstruction(
+                alpha = { state.focus.value * (1f - OpeningTimeline.flashGrow(state.openingMs)) },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset { IntOffset(0, geometry.instructionY.roundToInt()) },
             )
-
-            // Modèle de Booster Pack dynamique (Image de fond Cinema + Métal)
-            BoosterPackTemplate(style = BoosterStyle.Silver, subtitle = "CINÉ ULTIMATE TEAM")
+            FloatingPack(
+                state = state,
+                geometry = geometry,
+                motion = motion,
+                bob = bob,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .size(PackWidth, PackHeight),
+            )
         }
     }
+}
+
+/** Marge latérale du sachet approché : hors des zones du geste système « retour », plus une respiration. */
+@Composable
+private fun rememberSideSafe(): Dp {
+    val density = LocalDensity.current
+    val direction = LocalLayoutDirection.current
+    val insets = WindowInsets.systemGestures
+    val gesturePx = maxOf(insets.getLeft(density, direction), insets.getRight(density, direction))
+    return maxOf(with(density) { gesturePx.toDp() }, MinGestureInset) + SideSafeExtra
+}
+
+/** Bande où Android renonce au geste « retour », sur la ligne de découpe. */
+@Composable
+private fun CutGestureExclusion(band: Rect) {
+    val density = LocalDensity.current
+    Spacer(
+        Modifier
+            .offset { IntOffset(band.left.roundToInt(), band.top.roundToInt()) }
+            .size(with(density) { band.width.toDp() }, with(density) { band.height.toDp() })
+            .systemGestureExclusion()
+    )
+}
+
+/** Consigne de découpe, au-dessus du sachet approché. */
+@Composable
+private fun CutInstruction(alpha: () -> Float, modifier: Modifier = Modifier) {
+    Text(
+        text = "Trace la ligne pour ouvrir",
+        color = Color.White.copy(alpha = INSTRUCTION_ALPHA),
+        fontSize = InstructionFontSize,
+        fontWeight = FontWeight.Medium,
+        textAlign = TextAlign.Center,
+        modifier = modifier.graphicsLayer { this.alpha = alpha() },
+    )
 }

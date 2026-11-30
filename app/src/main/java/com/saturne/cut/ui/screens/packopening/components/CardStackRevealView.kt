@@ -1,5 +1,9 @@
 package com.saturne.cut.ui.screens.packopening.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -27,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
@@ -35,6 +40,8 @@ import com.saturne.cut.ui.screens.packopening.PackOpeningColors
 import com.saturne.cut.ui.screens.packopening.components.animations.EpicRevealBackdrop
 import com.saturne.cut.ui.screens.packopening.components.animations.EpicTint
 import com.saturne.cut.ui.screens.packopening.components.animations.LegendaryTint
+import com.saturne.cut.ui.screens.packopening.components.animations.easeOutCubic
+import com.saturne.cut.ui.screens.packopening.components.animations.lerpFloat
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LegendaryGoldBackdrop
 import com.saturne.cut.ui.screens.packopening.components.reveal.CardRevealController
 import com.saturne.cut.ui.screens.packopening.components.reveal.MythicShatter
@@ -54,7 +61,18 @@ import com.saturne.cut.ui.screens.packopening.components.reveal.rememberRevealHa
 import com.saturne.cut.ui.theme.toPalette
 
 /**
+ * La pile sort par l'ouverture du sachet et monte au centre en grossissant légèrement, pendant que le corps descend :
+ * elle part assez bas pour être cachée derrière le corps (dessiné par-dessus), puis en émerge par le haut.
+ */
+private const val STACK_ENTRANCE_MS = 300
+private const val STACK_ENTRANCE_START_SCALE = 0.92f
+/** Départ de la montée, en fraction de la hauteur de la pile sous sa position finale. */
+private const val STACK_ENTRANCE_RISE_FRACTION = 0.6f
+
+/**
  * Pile des cartes du pack, effeuillée une à une (appui ou glissement), avec la révélation propre à la rareté de la carte du dessus.
+ *
+ * @param animateEntrance vrai si la pile doit monter du sachet ouvert ; faux si l'ouverture a été passée.
  */
 @Composable
 fun CardStackRevealView(
@@ -63,6 +81,7 @@ fun CardStackRevealView(
     isAutoSkipping: Boolean,
     ownedCounts: Map<String, Int>,
     newCardIds: Set<String>,
+    animateEntrance: Boolean,
     onCardTapOrSwipe: () -> Unit,
     modifier: Modifier = Modifier,
     onInteractionChange: (Boolean) -> Unit = {},
@@ -75,9 +94,14 @@ fun CardStackRevealView(
     var isPointerDown by remember { mutableStateOf(false) }
     val haptics = rememberRevealHaptics()
     val metrics = currentRevealMetrics()
+    val entrance = rememberStackEntrance(animateEntrance)
     val scene = RevealScene(currentIndex, controller, tilt, metrics, rememberMythicTime(active = controller.isMythic, motion = true))
 
-    LaunchedEffect(controller) { controller.play(haptics, onAnimationStateChange) }
+    LaunchedEffect(controller) {
+        // La première carte ne se révèle qu'une fois sortie du sachet ; sans attente si l'ouverture a été passée
+        if (entrance.value < 1f) entrance.animateTo(1f, tween(STACK_ENTRANCE_MS, easing = LinearEasing))
+        controller.play(haptics, onAnimationStateChange)
+    }
     // Skip global (bouton « PASSER ») : la pellicule est sautée immédiatement, sans brûlure ni description mythique
     LaunchedEffect(isAutoSkipping) {
         if (isAutoSkipping) controller.legendary?.skip?.complete(Unit)
@@ -119,6 +143,12 @@ fun CardStackRevealView(
                     .height(470.dp)
                     .fillMaxWidth()
                     .padding(vertical = 18.dp)
+                    .graphicsLayer {
+                        val rise = easeOutCubic(entrance.value)
+                        translationY = (1f - rise) * size.height * STACK_ENTRANCE_RISE_FRACTION
+                        scaleX = lerpFloat(STACK_ENTRANCE_START_SCALE, 1f, rise)
+                        scaleY = scaleX
+                    }
                     .pointerInput(currentIndex) { detectStackDrags(interactions) }
             ) {
                 RevealBackdrops(controller)
@@ -145,6 +175,14 @@ fun CardStackRevealView(
         }
     }
 }
+
+/**
+ * Progression linéaire (0..1) de l'entrée de la pile : 0 si elle doit monter du sachet ouvert, 1 si l'ouverture a été
+ * passée. Jouée avant la révélation de la première carte (voir `LaunchedEffect(controller)`), l'accélération au dessin.
+ */
+@Composable
+private fun rememberStackEntrance(animate: Boolean): Animatable<Float, AnimationVector1D> =
+    remember { Animatable(if (animate) 0f else 1f) }
 
 /** Fond de la séquence épique (violet, ou doré pour une légendaire) puis décor doré pendant la pellicule. */
 @Composable

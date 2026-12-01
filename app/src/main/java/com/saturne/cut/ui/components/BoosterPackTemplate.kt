@@ -105,7 +105,7 @@ data class BoosterStyle(
 }
 
 // Limites (fraction de la hauteur du cadre) des bandes de fermeture sans fond : ajuster au besoin
-private const val SEAL_TOP_FRACTION = 0.065f
+internal const val SEAL_TOP_FRACTION = 0.065f
 private const val SEAL_BOTTOM_FRACTION = 0.9398f
 
 /**

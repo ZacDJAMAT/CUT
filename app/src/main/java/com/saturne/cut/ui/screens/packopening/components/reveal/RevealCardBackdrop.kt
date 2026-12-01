@@ -15,13 +15,12 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Constraints
 import com.saturne.cut.data.remote.TmdbNetworkClient
 import com.saturne.cut.data.repository.CardDetailsRepository
 import com.saturne.cut.domain.model.CutCardModel
 import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
+import com.saturne.cut.ui.screens.packopening.components.bleedVertically
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.BACKDROP_FADE_IN_MS
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LegendaryBackdrop
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.rememberGyroscopeParallax
@@ -70,10 +69,4 @@ internal fun RevealCardBackdrop(url: String?, visible: Boolean) {
             )
         }
     }
-}
-
-/** Occupe la place du parent, débordant de [top] pixels au-dessus et [bottom] au-dessous. */
-private fun Modifier.bleedVertically(top: Int, bottom: Int): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight + top + bottom))
-    layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, -top) }
 }

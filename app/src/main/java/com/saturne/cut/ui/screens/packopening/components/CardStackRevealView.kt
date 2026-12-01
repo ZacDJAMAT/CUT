@@ -36,7 +36,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.ui.components.battle.rememberMythicTime
-import com.saturne.cut.ui.screens.packopening.PackOpeningColors
 import com.saturne.cut.ui.screens.packopening.components.animations.EpicRevealBackdrop
 import com.saturne.cut.ui.screens.packopening.components.animations.EpicTint
 import com.saturne.cut.ui.screens.packopening.components.animations.LegendaryTint
@@ -45,8 +44,10 @@ import com.saturne.cut.ui.screens.packopening.components.animations.lerpFloat
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LegendaryGoldBackdrop
 import com.saturne.cut.ui.screens.packopening.components.reveal.CardRevealController
 import com.saturne.cut.ui.screens.packopening.components.reveal.MythicShatter
+import com.saturne.cut.ui.screens.packopening.components.reveal.RevealBackgroundTarget
 import com.saturne.cut.ui.screens.packopening.components.reveal.RevealCardBackdrop
 import com.saturne.cut.ui.screens.packopening.components.reveal.RevealScene
+import com.saturne.cut.ui.screens.packopening.components.reveal.ReportRevealBackground
 import com.saturne.cut.ui.screens.packopening.components.reveal.StackCard
 import com.saturne.cut.ui.screens.packopening.components.reveal.StackInteractions
 import com.saturne.cut.ui.screens.packopening.components.reveal.StackTilt
@@ -73,9 +74,10 @@ private const val STACK_ENTRANCE_RISE_FRACTION = 0.6f
  * Pile des cartes du pack, effeuillée une à une (appui ou glissement), avec la révélation propre à la rareté de la carte du dessus.
  *
  * @param animateEntrance vrai si la pile doit monter du sachet ouvert ; faux si l'ouverture a été passée.
+ * @param onBackgroundChange fond plein écran à afficher derrière la pile, dessiné par l'écran racine.
  */
 @Composable
-fun CardStackRevealView(
+internal fun CardStackRevealView(
     pack: BoosterPackResult,
     currentIndex: Int,
     isAutoSkipping: Boolean,
@@ -86,6 +88,7 @@ fun CardStackRevealView(
     modifier: Modifier = Modifier,
     onInteractionChange: (Boolean) -> Unit = {},
     onAnimationStateChange: (Boolean) -> Unit = {},
+    onBackgroundChange: (RevealBackgroundTarget) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val tilt = remember { StackTilt() }
@@ -112,6 +115,8 @@ fun CardStackRevealView(
         }
     }
 
+    ReportRevealBackground(pack, currentIndex, controller, isAutoSkipping, onBackgroundChange)
+
     val interactions = StackInteractions(
         pack, currentIndex, controller, tilt, scope, metrics.widthPx, newCardIds, isAutoSkipping, onCardTapOrSwipe
     )
@@ -129,8 +134,6 @@ fun CardStackRevealView(
                     isPointerDown = down
                     onInteractionChange(down)
                 }
-                // Le voile sombre du mode « tourner » ne couvre pas l'image de fond
-                .background(if (isPointerDown && !showBackdrop) PackOpeningColors.Background.copy(alpha = 0.95f) else Color.Transparent)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = interactions::onTap),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center

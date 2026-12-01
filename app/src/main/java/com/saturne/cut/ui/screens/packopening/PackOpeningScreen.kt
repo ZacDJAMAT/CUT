@@ -29,7 +29,10 @@ import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.ui.screens.packopening.components.CardStackRevealView
 import com.saturne.cut.ui.screens.packopening.components.CatalogTransferAnimation
 import com.saturne.cut.ui.screens.packopening.components.PackSummaryView
+import com.saturne.cut.ui.screens.packopening.components.animations.SymbolBackdrop
 import com.saturne.cut.ui.screens.packopening.components.animations.preloadHiddenRarityArt
+import com.saturne.cut.ui.screens.packopening.components.animations.preloadRevealSymbols
+import com.saturne.cut.ui.screens.packopening.components.reveal.rememberRevealBackground
 
 /**
  * Écran d'ouverture de pack. Orchestrateur : aucune logique complexe ici, juste l'aiguillage entre les phases.
@@ -69,7 +72,12 @@ fun PackOpeningScreen(
         onDispose { onFullScreenChange(false) }
     }
     // Chrome des cartes cachées décodé dès l'ouverture de l'écran, bien avant l'arrivée de la première carte
-    LaunchedEffect(Unit) { preloadHiddenRarityArt(context) }
+    LaunchedEffect(Unit) {
+        preloadHiddenRarityArt(context)
+        // Tuile du fond à symboles, prête bien avant le premier fondu
+        preloadRevealSymbols(context)
+    }
+    val revealBackground = rememberRevealBackground(state.phase)
     LaunchedEffect(state.phase) {
         if (state.phase == PackPhase.SEALED_PACK) {
             isSendingToCatalog = false
@@ -87,6 +95,8 @@ fun PackOpeningScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+        // En premier : sous tout le reste, et débordant sous les barres système
+        SymbolBackdrop(revealBackground.state, screenColor = PackOpeningColors.Background)
         var isInteracting by remember { mutableStateOf(false) }
         var isCardAnimating by remember { mutableStateOf(false) }
 
@@ -111,6 +121,7 @@ fun PackOpeningScreen(
                     onCardTapOrSwipe = haptic.then(HapticFeedbackType.TextHandleMove, viewModel::nextCardOrSummary),
                     onInteractionChange = { isInteracting = it },
                     onAnimationStateChange = { isCardAnimating = it },
+                    onBackgroundChange = revealBackground.onBackgroundChange,
                     modifier = Modifier.fillMaxSize()
                 )
             }

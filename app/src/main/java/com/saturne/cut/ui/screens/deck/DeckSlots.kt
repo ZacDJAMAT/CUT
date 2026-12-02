@@ -12,7 +12,6 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,9 +36,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,10 +68,7 @@ import kotlin.math.roundToInt
 internal val DeckSideMargin = 18.dp
 internal val DeckCardGap = 10.dp
 private val CompactGap = 6.dp
-private val PanelPadding = 6.dp
-
-/** Marge autour du panneau, pour que ses cartes tombent à l'aplomb de celles de la collection. */
-internal val DeckPanelMargin = DeckSideMargin - PanelPadding
+private val WellOutset = 2.dp
 private val CastingDividerHeight = 16.dp
 private const val FOLD_MILLIS = 320
 private const val FILM_SLOTS = 8
@@ -95,7 +93,6 @@ internal fun DeckSlotsPanel(
     modifier: Modifier = Modifier,
 ) {
     val motion = rememberMotionEnabled()
-    val shape = RoundedCornerShape(16.dp)
     // Les cartes déjà là à l'ouverture du deck n'ont pas à « tomber » : seules celles qu'on ajoute ensuite arrivent en rebondissant.
     // L'ensemble vit ici, hors du changement de disposition : replier ou déployer le deck ne rejoue pas l'arrivée
     val arrived = remember(deck.id) { HashSet(deck.cardIds) }
@@ -105,14 +102,8 @@ internal fun DeckSlotsPanel(
     val fold = animateFloatAsState(
         if (compact) 1f else 0f, if (motion) tween(FOLD_MILLIS, easing = FastOutSlowInEasing) else snap(), label = "deckSlotsFold",
     )
-    // Pas de `clip` : les pastilles débordent des cartes et seraient coupées au bord du panneau
-    Box(
-        modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(BattleColors.CinemaPetrolLight.copy(alpha = 0.55f), BattleColors.Ink.copy(alpha = 0.6f))), shape)
-            .border(1.dp, BattleColors.CinemaAmber.copy(alpha = 0.35f), shape)
-            .padding(PanelPadding),
-    ) {
+    // Pas de cadre ni de `clip` : les places sont creusées à même la scène, et les pastilles débordent des cartes
+    Box(modifier.fillMaxWidth()) {
         FoldingSlots(view, fold)
     }
 }
@@ -142,7 +133,7 @@ private fun FoldingSlots(view: SlotsView, fold: State<Float>) {
             DeckStructure.slots.forEachIndexed { index, slot ->
                 val card = view.deck.slots[index]
                 key(index, card?.id) {
-                    Box(propagateMinConstraints = true) {
+                    Box(Modifier.slotWell(), propagateMinConstraints = true) {
                         if (card == null) {
                             EmptyDeckSlot(slot, dimmed = view.replaceTargets != null) { view.onEmptySlotClick(slot) }
                         } else {
@@ -219,12 +210,36 @@ private fun FilledSlot(card: DeckCardItem, view: SlotsView) {
     }
 }
 
+/**
+ * Le creux d'une place, un peu plus grand que la carte qui s'y loge : fond sombre, ombre portée par le bord du haut et arête
+ * éclairée en bas, la lumière venant du projecteur.
+ */
+private fun Modifier.slotWell(): Modifier = drawWithCache {
+    val out = WellOutset.toPx()
+    val topLeft = Offset(-out, -out)
+    val well = Size(size.width + 2 * out, size.height + 2 * out)
+    val corner = CornerRadius(9.dp.toPx())
+    val shadow = Brush.verticalGradient(
+        listOf(Color.Black.copy(alpha = 0.6f), Color.Transparent), startY = -out, endY = size.height * 0.28f,
+    )
+    val edge = Brush.verticalGradient(
+        0f to Color.Black.copy(alpha = 0.85f), 0.6f to Color.Black.copy(alpha = 0.25f), 1f to Color.White.copy(alpha = 0.22f),
+        startY = -out, endY = size.height + out,
+    )
+    val stroke = Stroke(1.5.dp.toPx())
+    onDrawBehind {
+        drawRoundRect(Color.Black.copy(alpha = 0.38f), topLeft, well, corner)
+        drawRoundRect(shadow, topLeft, well, corner)
+        drawRoundRect(edge, topLeft, well, corner, style = stroke)
+    }
+}
+
 /** Anneau doré qui bat autour d'une carte qui peut céder sa place. [pulse] n'est lu qu'au dessin. */
 private fun Modifier.targetRing(pulse: State<Float>?): Modifier = drawBehind {
     val a = pulse?.value ?: 1f
     drawRoundRect(
-        BattleColors.Gold.copy(alpha = a), topLeft = androidx.compose.ui.geometry.Offset(-3.dp.toPx(), -3.dp.toPx()),
-        size = androidx.compose.ui.geometry.Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()),
+        BattleColors.Gold.copy(alpha = a), topLeft = Offset(-3.dp.toPx(), -3.dp.toPx()),
+        size = Size(size.width + 6.dp.toPx(), size.height + 6.dp.toPx()),
         cornerRadius = CornerRadius(9.dp.toPx()), style = Stroke(2.5.dp.toPx()),
     )
 }
@@ -252,7 +267,7 @@ private fun CastingDivider() {
 }
 
 /**
- * Place libre : le dos d'une carte en pointillés, l'icône de ce qu'elle reçoit (film ou personne) et son coût maximum. La toucher
+ * Place libre : le creux laissé vide, l'icône de ce qu'elle reçoit (film ou personne) et son coût maximum. La toucher
  * règle la collection sur ce qui peut y entrer.
  */
 @Composable
@@ -265,13 +280,6 @@ internal fun EmptyDeckSlot(slot: DeckSlot, modifier: Modifier = Modifier, dimmed
             .aspectRatio(DECK_CARD_RATIO)
             .alpha(if (dimmed) 0.4f else 1f)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.16f), BattleColors.Ink.copy(alpha = 0.85f))))
-            .drawBehind {
-                drawRoundRect(
-                    tint.copy(alpha = 0.75f), cornerRadius = CornerRadius(7.dp.toPx()),
-                    style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(9f, 6f))),
-                )
-            }
             .clickable(onClickLabel = "Voir les cartes qui entrent ici", role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = "Place libre, $type, coût ${slot.maxCost} au plus" },
         contentAlignment = Alignment.Center,

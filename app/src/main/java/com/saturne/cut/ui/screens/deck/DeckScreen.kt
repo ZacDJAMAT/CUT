@@ -37,7 +37,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -70,6 +72,7 @@ import com.saturne.cut.ui.components.battle.MythTitleBrush
 import com.saturne.cut.ui.components.battle.rememberMotionEnabled
 import kotlinx.coroutines.delay
 
+private val CollectionShadowHeight = 14.dp
 private const val GRID_COLUMNS = 4
 private const val TOAST_MILLIS = 2_400L
 private const val READY_MILLIS = 1_800L
@@ -205,32 +208,35 @@ internal fun DeckContent(
         Column(Modifier.fillMaxSize()) {
             DeckTabs(state.decks, onSelect = actions.onSelectDeck, onClear = { clearing = true }, onTestDecks = actions.onTestDecks)
             Column(Modifier.weight(1f).nestedScroll(connection)) {
-                DeckSlotsPanel(
-                    deck, compact, selectedId, replaceTargets,
-                    onCardClick = { card ->
-                        when {
-                            replacing != null -> if (replaceTargets?.contains(card.id) == true) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                actions.onReplace(card.id, replacing.id)
-                                replacingId = null
-                            } else {
-                                message = "Cette carte ne peut pas céder sa place."
+                // La scène du deck est opaque : la fumée du décor ne vient pas buter contre le bord de la collection
+                Column(Modifier.fillMaxWidth().deckStage()) {
+                    DeckSlotsPanel(
+                        deck, compact, selectedId, replaceTargets,
+                        onCardClick = { card ->
+                            when {
+                                replacing != null -> if (replaceTargets?.contains(card.id) == true) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    actions.onReplace(card.id, replacing.id)
+                                    replacingId = null
+                                } else {
+                                    message = "Cette carte ne peut pas céder sa place."
+                                }
+                                else -> selectedId = if (selectedId == card.id) null else card.id
                             }
-                            else -> selectedId = if (selectedId == card.id) null else card.id
-                        }
-                    },
-                    onCardLongClick = { actions.onShowDetail(it.id) },
-                    onEmptySlotClick = { slot -> replacingId = null; selectedId = null; actions.onSlot(slot) },
-                    modifier = Modifier.padding(horizontal = DeckPanelMargin, vertical = 8.dp).onGloballyPositioned { slotsCenter.value = it.boundsInRoot().center },
-                )
-                DeckInfoBar(
-                    deck, compact, selected, replacing,
-                    onToggleCompact = { compact = !compact },
-                    onRemove = { selected?.let { actions.onRemove(it.id) }; selectedId = null },
-                    onDetail = { selected?.let { actions.onShowDetail(it.id) } },
-                    onCancel = { replacingId = null; selectedId = null },
-                    modifier = Modifier.padding(horizontal = 8.dp),
-                )
+                        },
+                        onCardLongClick = { actions.onShowDetail(it.id) },
+                        onEmptySlotClick = { slot -> replacingId = null; selectedId = null; actions.onSlot(slot) },
+                        modifier = Modifier.padding(horizontal = DeckSideMargin, vertical = 14.dp).onGloballyPositioned { slotsCenter.value = it.boundsInRoot().center },
+                    )
+                    DeckInfoBar(
+                        deck, compact, selected, replacing,
+                        onToggleCompact = { compact = !compact },
+                        onRemove = { selected?.let { actions.onRemove(it.id) }; selectedId = null },
+                        onDetail = { selected?.let { actions.onShowDetail(it.id) } },
+                        onCancel = { replacingId = null; selectedId = null },
+                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                    )
+                }
                 CardCollection(
                     state, deck, actions, replacingId, selectedId, selected,
                     onCardClick = { card, tile ->
@@ -263,7 +269,7 @@ internal fun DeckContent(
                             }
                         }
                     },
-                    modifier = Modifier.weight(1f).padding(top = 4.dp),
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -353,8 +359,8 @@ private fun CardCollection(
     LazyVerticalGrid(
         columns = GridCells.Fixed(GRID_COLUMNS),
         state = grid,
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = DeckSideMargin, end = DeckSideMargin, top = 6.dp, bottom = 16.dp),
+        modifier = modifier.fillMaxWidth().collectionEdge(),
+        contentPadding = PaddingValues(start = DeckSideMargin, end = DeckSideMargin, top = CollectionShadowHeight, bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(DeckCardGap),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -407,6 +413,32 @@ private fun CardCollection(
                 Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { CircularProgressIndicator(color = BattleColors.Gold) }
             }
         }
+    }
+}
+
+/** Fond uni de la scène du deck : le pétrole des onglets, éclairé par un projecteur discret venu du haut. */
+private fun Modifier.deckStage(): Modifier = drawWithCache {
+    val base = Brush.verticalGradient(listOf(BattleColors.CinemaPetrol, BattleColors.CinemaPetrolLight, BattleColors.CinemaPetrol))
+    val light = Brush.radialGradient(
+        listOf(BattleColors.CinemaAmber.copy(alpha = 0.16f), Color.Transparent),
+        center = Offset(size.width / 2f, 0f), radius = size.width * 0.75f,
+    )
+    onDrawBehind {
+        drawRect(base)
+        drawRect(light)
+    }
+}
+
+/** Bord haut de la collection : un liseré doré et son ombre, sous lesquels les cartes disparaissent au défilement. */
+private fun Modifier.collectionEdge(): Modifier = drawWithCache {
+    val line = 2.dp.toPx()
+    val shadow = Brush.verticalGradient(
+        listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent), startY = line, endY = CollectionShadowHeight.toPx(),
+    )
+    onDrawWithContent {
+        drawContent()
+        drawRect(shadow, topLeft = Offset(0f, line), size = Size(size.width, CollectionShadowHeight.toPx() - line))
+        drawRect(BattleColors.Gold, size = Size(size.width, line))
     }
 }
 

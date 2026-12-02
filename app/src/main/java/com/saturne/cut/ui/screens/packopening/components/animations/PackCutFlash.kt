@@ -37,7 +37,7 @@ private const val FLASH_RIM_ALPHA = 0.85f
 /** Liseré du bord ouvert : cœur blanc, halo cyan au-dessus et au-dessous de l'ouverture. */
 private val RimCore = 1.5.dp
 private val RimHalo = 9.dp
-private val RimCyan = Color(0xFF8EF0FF)
+internal val RimCyan = Color(0xFF8EF0FF)
 private const val RIM_HALO_ALPHA = 0.7f
 
 /*

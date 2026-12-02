@@ -22,6 +22,7 @@ import com.saturne.cut.ui.components.BoosterStyle
 import com.saturne.cut.ui.screens.packopening.components.animations.CUT_SCRIM_MAX_ALPHA
 import com.saturne.cut.ui.screens.packopening.components.animations.drawCutGuide
 import com.saturne.cut.ui.screens.packopening.components.animations.drawCutScrim
+import com.saturne.cut.ui.screens.packopening.components.animations.drawCutWire
 import com.saturne.cut.ui.screens.packopening.components.animations.drawPackRimGlow
 import com.saturne.cut.ui.screens.packopening.components.animations.drawPackSheen
 import com.saturne.cut.ui.screens.packopening.components.animations.easeInOutCubic
@@ -88,6 +89,15 @@ internal fun FloatingPack(
                         alpha = state.focus.value * state.guideAlpha.value * (1f - OpeningTimeline.flashGrow(ms)),
                         march = motion.marchPhase,
                         scissors = scissors,
+                    )
+                    // Au premier plan, par-dessus le rabat qui gondole : le fil suit la découpe sur le bord du corps,
+                    // puis s'efface dans l'éclair quand le sachet cède (avant que le corps ondule ou descende)
+                    drawCutWire(
+                        lineY = lineY,
+                        progress = state.cutProgress,
+                        fromRight = state.cutFromRight,
+                        alpha = state.cutAlpha.value * (1f - OpeningTimeline.flashGrow(ms)),
+                        flicker = motion.marchPhase,
                     )
                 }
         )

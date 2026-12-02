@@ -46,6 +46,8 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     private val filter = MutableStateFlow(DeckFilter())
     private val locked = MutableStateFlow(LockedPage())
     private var lockedJob: Job? = null
+    /** La section « À débloquer » est ouverte : tant qu'elle est fermée, on ne lit pas ses cartes. */
+    private var lockedOpen = false
 
     private val decks = repository.observeDecks().stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val ownedIds = MutableStateFlow<Set<Int>?>(null)
@@ -181,7 +183,12 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     private fun reloadLocked() {
         lockedJob?.cancel()
         locked.value = LockedPage()
-        loadMoreLocked()
+        if (lockedOpen) loadMoreLocked()
+    }
+
+    fun onLockedOpenChange(open: Boolean) {
+        lockedOpen = open
+        if (open && locked.value.cards.isEmpty()) loadMoreLocked()
     }
 
     /** Charge la suite des cartes à débloquer ; sans effet si un chargement est en cours ou si tout est lu. */

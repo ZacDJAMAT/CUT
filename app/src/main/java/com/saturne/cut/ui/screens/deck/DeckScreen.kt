@@ -78,6 +78,11 @@ private const val READY_MILLIS = 1_800L
 private const val SMALL_SCREEN_DP = 720
 private const val SCROLL_THRESHOLD = 60f
 
+/** Ouverture de « À débloquer » : le spinner s'installe, puis les cartes arrivent rangée par rangée pour ne pas figer la page. */
+private const val LOCKED_SPINNER_MILLIS = 300L
+private const val LOCKED_ROW_MILLIS = 48L
+private const val LOCKED_REVEAL_ROWS = 8
+
 /** Tout ce que la page Deck peut demander ; vide par défaut pour les aperçus. */
 internal class DeckActions(
     val onSelectDeck: (Long) -> Unit = {},
@@ -88,6 +93,7 @@ internal class DeckActions(
     val onShowDetail: (Int) -> Unit = {},
     val onSlot: (DeckSlot) -> Unit = {},
     val filters: FilterActions = FilterActions(),
+    val onLockedOpenChange: (Boolean) -> Unit = {},
     val onLoadMore: () -> Unit = {},
     val onTestDecks: (() -> Unit)? = null,
 )
@@ -109,7 +115,7 @@ fun DeckScreen(viewModel: DeckViewModel, modifier: Modifier = Modifier, onTestDe
                 onType = viewModel::onTypeChange, onToggleCost = viewModel::onToggleCost, onToggleOnlyFit = viewModel::onToggleOnlyFit,
                 onSort = viewModel::onSortChange, onQuery = viewModel::onQueryChange, onClear = viewModel::onClearFilters,
             ),
-            onLoadMore = viewModel::loadMoreLocked, onTestDecks = onTestDecks,
+            onLockedOpenChange = viewModel::onLockedOpenChange, onLoadMore = viewModel::loadMoreLocked, onTestDecks = onTestDecks,
         )
     }
     DeckContent(state, actions, modifier)
@@ -325,7 +331,22 @@ private fun CardCollection(
 ) {
     val deckRules = remember(deck) { deck.cards.map { it.rules } }
     val grid = rememberLazyGridState()
-    var lockedOpen by rememberSaveable { mutableStateOf(true) }
+    var lockedOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(lockedOpen) { actions.onLockedOpenChange(lockedOpen) }
+    // Nombre de cartes à débloquer montrées ; Int.MAX_VALUE une fois les premières rangées en place
+    var revealed by remember { mutableIntStateOf(0) }
+    val lockedLoaded = state.locked.isNotEmpty() || state.lockedExhausted
+    LaunchedEffect(lockedOpen, lockedLoaded) {
+        revealed = 0
+        if (!lockedOpen || !lockedLoaded) return@LaunchedEffect
+        delay(LOCKED_SPINNER_MILLIS)
+        repeat(LOCKED_REVEAL_ROWS) {
+            revealed += GRID_COLUMNS
+            delay(LOCKED_ROW_MILLIS)
+        }
+        revealed = Int.MAX_VALUE
+    }
+    val shownLocked = remember(state.locked, revealed) { state.locked.take(revealed) }
     // Un nouveau filtre ou un nouveau tri repart du haut de la liste
     LaunchedEffect(state.filter) { grid.scrollToItem(0) }
 
@@ -373,15 +394,16 @@ private fun CardCollection(
             }
         }
         if (lockedOpen) {
-            items(state.locked, key = { "l${it.id}" }, contentType = { "card" }) { card ->
+            items(shownLocked, key = { "l${it.id}" }, contentType = { "card" }) { card ->
                 DeckBattleCard(
                     card, Modifier.deckCardGestures({ onCardClick(card, DeckCardState.LOCKED) }, { actions.onShowDetail(card.id) }, "Voir la fiche"),
                     DeckCardState.LOCKED,
                 )
             }
-            if (!state.lockedExhausted) fullLine("locked_more") {
-                // Visible en bas de liste : demande la suite
-                LaunchedEffect(state.locked.size) { actions.onLoadMore() }
+            val allRevealed = revealed == Int.MAX_VALUE
+            if (!allRevealed || !state.lockedExhausted) fullLine("locked_more") {
+                // Visible en bas de liste, les premières rangées en place : demande la suite
+                if (allRevealed) LaunchedEffect(state.locked.size) { actions.onLoadMore() }
                 Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { CircularProgressIndicator(color = BattleColors.Gold) }
             }
         }

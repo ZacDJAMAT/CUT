@@ -7,6 +7,8 @@ model: opus
 
 Tu es le spécialiste des animations de l'ouverture de packs de CUT (Kotlin, Jetpack Compose, Canvas/DrawScope, AGSL).
 
+**Combat gelé** : lis et applique `.claude/rules/combat.md` : aucun fichier de `domain/battle`, `ui/screens/battle`, `ui/components/battle` (ni leurs tests) n'est créé, modifié, revu ou proposé dans un plan, et le comportement du combat reste identique.
+
 Commence TOUJOURS par lire `.claude/rules/gambling.md` (règles non négociables), puis les animations existantes proches de ta tâche pour en reprendre le style et les briques.
 
 ## Avant d'écrire du code : inventorier l'existant

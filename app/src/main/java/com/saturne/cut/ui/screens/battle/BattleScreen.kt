@@ -308,22 +308,30 @@ fun BattleContent(
                 val interactive = !state.isResolving && !state.isFinished
                 // Le chrono du tour ne court que pendant que le joueur joue : pas pendant une annonce, un déroulé ou une fenêtre ouverte
                 val turnClockRunning = interactive && announcement == null && state.detail == null && !confirmAbandon
+                // Pose d'une carte choisie au toucher (le dépôt par glisser a son propre retour, dans la main)
+                val placeInRoom = { room: Int ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    actions.onPlaceInRoom(room)
+                }
                 RoomsRow(
                     state, dropState, density, interactive,
                     canPlace = actions.canPlace,
                     onRoomClick = { room ->
                         // Une carte est choisie et la pose est légale : on la pose. Sinon, la salle s'explique (rien de refusé en silence).
                         val selected = state.selectedCardId
-                        if (interactive && selected != null && actions.canPlace(selected, room)) actions.onPlaceInRoom(room) else roomInfo = room
+                        if (interactive && selected != null && actions.canPlace(selected, room)) placeInRoom(room) else roomInfo = room
                     },
                     onRoomLongClick = { roomInfo = it },
                     onLaneClick = { room ->
                         // Toucher le couloir d'une salle ne fait que poser la carte sélectionnée ; l'information passe par la stèle
                         val selected = state.selectedCardId
-                        if (interactive && selected != null && actions.canPlace(selected, room)) actions.onPlaceInRoom(room)
+                        if (interactive && selected != null && actions.canPlace(selected, room)) placeInRoom(room)
                     },
                     onCardClick = { actions.onShowDetail(it.id) },
-                    onCardUndo = { actions.onUndoCard(it) },
+                    onCardUndo = {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onUndoCard(it)
+                    },
                     onBoardCenter = { boardCenterY = it },
                     combat = combat,
                     // clipToBounds : l'effet 3D des salles ne peut jamais déborder sur les bandeaux ni sur la main

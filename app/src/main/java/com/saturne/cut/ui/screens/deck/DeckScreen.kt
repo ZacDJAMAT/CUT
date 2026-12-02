@@ -238,7 +238,10 @@ internal fun DeckContent(
         }
 
         Column(Modifier.fillMaxSize()) {
-            DeckTabs(state.decks, onSelect = actions.onSelectDeck, onClear = { clearing = true }, onTestDecks = actions.onTestDecks)
+            DeckTabs(state.decks, onSelect = { id ->
+                if (id != deck.id) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                actions.onSelectDeck(id)
+            }, onClear = { clearing = true }, onTestDecks = actions.onTestDecks)
             val headerHeight = remember { mutableIntStateOf(0) }
             FoldingPage(
                 headerHeight,
@@ -267,7 +270,13 @@ internal fun DeckContent(
                         DeckInfoBar(
                             deck, compact, selected, replacing,
                             onToggleCompact = { compact = !compact },
-                            onRemove = { selected?.let { actions.onRemove(it.id) }; selectedId = null },
+                            onRemove = {
+                                selected?.let {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    actions.onRemove(it.id)
+                                }
+                                selectedId = null
+                            },
                             onDetail = { selected?.let { actions.onShowDetail(it.id) } },
                             onCancel = { replacingId = null; selectedId = null },
                             modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
@@ -316,7 +325,12 @@ internal fun DeckContent(
         ClapBurstOverlay(trigger = burst, origin = burstOrigin)
     }
     if (clearing && deck != null) {
-        ClearDeckDialog(deck.number, onConfirm = { actions.onClear(); clearing = false; selectedId = null }, onDismiss = { clearing = false })
+        ClearDeckDialog(deck.number, onConfirm = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            actions.onClear()
+            clearing = false
+            selectedId = null
+        }, onDismiss = { clearing = false })
     }
 }
 

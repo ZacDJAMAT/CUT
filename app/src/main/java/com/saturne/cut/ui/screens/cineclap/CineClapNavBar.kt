@@ -2,22 +2,16 @@ package com.saturne.cut.ui.screens.cineclap
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.Theaters
@@ -30,22 +24,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
@@ -67,15 +60,16 @@ internal fun cineClapTabs(deckAlert: Boolean) = listOf(
 internal const val BATTLE_TAB_LABEL = "BATAILLE DE SALLES"
 
 private val NavBarHeight = 66.dp
-private val MarkerShape = CutCornerShape(topStart = 16.dp, topEnd = 16.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
 private val BarFace = listOf(BattleColors.CinemaPetrolLight, BattleColors.FilmPerforation)
-private val MarkerFace = listOf(Color(0xFF2E9BD6), Color(0xFF155A80), BattleColors.CinemaPetrolLight)
-private val MarkerRim = listOf(BattleColors.Gold, BattleColors.CinemaAmber.copy(alpha = 0.6f))
+private val SelectedFace = listOf(Color(0xFF2E9BD6), Color(0xFF155A80), BattleColors.CinemaPetrolLight)
+/** Tracé de la fissure, de haut en bas : écart horizontal (en dp) de chaque point, répartis régulièrement. */
+private val CrackJags = floatArrayOf(2f, -3f, 4f, 0f, -5f, 3f, -2f, 4f, -3f)
 
 /**
- * La barre de navigation du jeu CinéClap, posée au-dessus de celle de l'app : une bande de pellicule avec un repère sur la page affichée.
- * Le repère et la taille des icônes suivent le doigt pendant un glissement : [position] vaut 0 pour la première page, 1 pour
- * la deuxième, et les valeurs intermédiaires pendant le geste (lue à la mise en page et au dessin, sans recomposer).
+ * La barre de navigation du jeu CinéClap, posée au-dessus de celle de l'app : une bande de pellicule dont une fissure sépare les
+ * onglets, celui de la page affichée étant sur fond bleu. Le bleu et la taille des icônes suivent le doigt pendant un glissement :
+ * [position] vaut 0 pour la première page, 1 pour la deuxième, et les valeurs intermédiaires pendant le geste (lue au dessin, sans
+ * recomposer).
  */
 @Composable
 internal fun CineClapNavBar(
@@ -84,49 +78,69 @@ internal fun CineClapNavBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BoxWithConstraints(modifier.fillMaxWidth().height(NavBarHeight).filmStrip().padding(horizontal = 8.dp)) {
-        val tabWidth = maxWidth / tabs.size
-        val tabWidthPx = with(LocalDensity.current) { tabWidth.toPx() }
-        // Repère : lui et son icône tiennent dans la barre
-        Box(
-            Modifier
-                .offset { IntOffset((position() * tabWidthPx).roundToInt(), 0) }
-                .width(tabWidth)
-                .fillMaxHeight()
-                .padding(start = 4.dp, end = 4.dp, top = 5.dp, bottom = 4.dp)
-                .shadow(6.dp, MarkerShape)
-                .background(Brush.verticalGradient(MarkerFace), MarkerShape)
-                .border(2.dp, Brush.verticalGradient(MarkerRim), MarkerShape),
-        )
-        // Le repère glisse à chaque image ; l'onglet allumé ne change qu'une fois à mi-chemin, donc les onglets ne se recomposent pas
-        val current by remember { derivedStateOf { position().roundToInt().coerceIn(0, tabs.lastIndex) } }
-        Row(Modifier.fillMaxSize()) {
-            tabs.forEachIndexed { index, tab ->
-                NavTabItem(
-                    tab, selected = index == current, focus = { (1f - abs(position() - index)).coerceIn(0f, 1f) },
-                    Modifier.weight(1f),
-                ) { onSelect(index) }
-            }
+    // L'onglet allumé ne change qu'une fois à mi-chemin, donc les onglets ne se recomposent pas à chaque image
+    val current by remember { derivedStateOf { position().roundToInt().coerceIn(0, tabs.lastIndex) } }
+    Row(modifier.fillMaxWidth().height(NavBarHeight).crackedFilmStrip(tabs.size, position)) {
+        tabs.forEachIndexed { index, tab ->
+            NavTabItem(
+                tab, selected = index == current, focus = { focusOf(index, position()) },
+                Modifier.weight(1f),
+            ) { onSelect(index) }
         }
     }
 }
 
-/** Le fond de la barre : un morceau de pellicule, avec son liseré doré et ses deux rangées de perforations. */
-private fun Modifier.filmStrip(): Modifier = drawWithCache {
+/** À quel point la page [index] est affichée, de 0 à 1. */
+private fun focusOf(index: Int, position: Float): Float = (1f - abs(position - index)).coerceIn(0f, 1f)
+
+/**
+ * Le fond de la barre : un morceau de pellicule (liseré doré, perforations) coupé en [count] parts par des fissures. La part de
+ * l'onglet affiché passe au bleu, en fondu pendant un glissement.
+ */
+private fun Modifier.crackedFilmStrip(count: Int, position: () -> Float): Modifier = drawWithCache {
     val face = Brush.verticalGradient(BarFace)
+    val selectedFace = Brush.verticalGradient(SelectedFace)
     val hole = Size(7.dp.toPx(), 3.dp.toPx())
     val step = 15.dp.toPx()
     val corner = CornerRadius(1.dp.toPx())
     val rows = floatArrayOf(5.dp.toPx(), size.height - 8.dp.toPx())
     val rim = Size(size.width, 2.dp.toPx())
+    val part = size.width / count
+    val jagStep = size.height / (CrackJags.size - 1)
+    // Points de la fissure de rang [border] (entre les parts border - 1 et border) ; les bords de l'écran restent droits
+    fun jag(border: Int, i: Int) = border * part + if (border == 0 || border == count) 0f else CrackJags[i].dp.toPx()
+    val areas = List(count) { index ->
+        Path().apply {
+            moveTo(jag(index, 0), 0f)
+            for (i in CrackJags.indices) lineTo(jag(index + 1, i), i * jagStep)
+            for (i in CrackJags.indices.reversed()) lineTo(jag(index, i), i * jagStep)
+            close()
+        }
+    }
+    val cracks = List(count - 1) { border ->
+        Path().apply {
+            moveTo(jag(border + 1, 0), 0f)
+            for (i in 1..CrackJags.lastIndex) lineTo(jag(border + 1, i), i * jagStep)
+        }
+    }
+    val gap = Stroke(4.dp.toPx())
+    val edge = Stroke(1.dp.toPx())
     onDrawBehind {
         drawRect(face)
-        drawRect(BattleColors.CinemaAmber, size = rim)
+        areas.forEachIndexed { index, area ->
+            val focus = focusOf(index, position())
+            if (focus > 0f) drawPath(area, selectedFace, alpha = focus)
+        }
         var x = (step - hole.width) / 2f
         while (x < size.width) {
             rows.forEach { y -> drawRoundRect(Color.White.copy(alpha = 0.11f), Offset(x, y), hole, corner) }
             x += step
         }
+        cracks.forEach { crack ->
+            drawPath(crack, BattleColors.Ink, style = gap)
+            drawPath(crack, BattleColors.CinemaAmberGlow.copy(alpha = 0.7f), style = edge)
+        }
+        drawRect(BattleColors.CinemaAmber, size = rim)
     }
 }
 

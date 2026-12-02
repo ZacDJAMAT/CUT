@@ -79,6 +79,8 @@ data class BattleConfig(
     /** Effets tirables pour les salles. {NEUTRAL} : 3 salles neutres. */
     val enabledRoomEffects: Set<RoomEffect> = setOf(RoomEffect.NEUTRAL),
     val roomValues: RoomValues = RoomValues(),
+    /** Outil de test : salle imposée par position (null ou absente : tirée au hasard). */
+    val forcedRooms: List<RoomEffect?> = emptyList(),
     val sagaValues: SagaValues = SagaValues(),
 ) {
     fun energyAt(turn: Int): Int = energyByTurn[turn - 1]

@@ -41,8 +41,13 @@ internal object BattleTurnRunner {
     }
 
     /** Plan de l'IA, résolution, puis ouverture du tour suivant si la partie continue. À appeler hors thread principal. */
-    fun resolve(before: BattleState, planA: TurnPlan, ai: BattleAi, aiRandom: Random, config: BattleConfig): TurnOutcome {
-        val planB = ai.plan(PlayerView.of(before, Side.B, config), aiRandom)
+    fun resolve(
+        before: BattleState, planA: TurnPlan, ai: BattleAi, aiRandom: Random, config: BattleConfig,
+        /** Outil de test : énergie que l'IA s'autorise quand le joueur a une énergie illimitée. */
+        aiEnergyCap: Int = Int.MAX_VALUE,
+    ): TurnOutcome {
+        val view = PlayerView.of(before, Side.B, config)
+        val planB = ai.plan(view.copy(energy = minOf(view.energy, aiEnergyCap)), aiRandom)
         val sink = ListSink()
         return when (val r = BattleEngine.resolveTurn(before, planA, planB, config, sink)) {
             is TurnResolution.Rejected -> TurnOutcome.Failed(describe(r.error))

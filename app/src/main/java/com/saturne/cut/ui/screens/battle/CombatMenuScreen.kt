@@ -69,6 +69,8 @@ fun CombatMenuScreen(
     /** Nom du deck de test choisi ; il remplace alors le deck du joueur. */
     testDeckName: String? = null,
     onClearTestDeck: () -> Unit = {},
+    /** Outil de développement : ouvre « Salles de test ». Null dans une version publiée. */
+    onTestRooms: (() -> Unit)? = null,
 ) {
     var noDeckShown by rememberSaveable { mutableStateOf(false) }
     Box(modifier.fillMaxSize().then(if (background) Modifier.background(BattleColors.Ink) else Modifier)) {
@@ -92,8 +94,15 @@ fun CombatMenuScreen(
                     modifier = Modifier.fillMaxWidth().height(76.dp), enabled = canPlay || deck != null, attention = canPlay,
                 )
                 if (onTestDecks != null) {
-                    TextButton(onClick = onTestDecks) {
-                        Text("Decks de test", color = BattleColors.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        TextButton(onClick = onTestDecks) {
+                            Text("Decks de test", color = BattleColors.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        }
+                        if (onTestRooms != null) {
+                            TextButton(onClick = onTestRooms) {
+                                Text("Salles de test", color = BattleColors.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                 }
             }

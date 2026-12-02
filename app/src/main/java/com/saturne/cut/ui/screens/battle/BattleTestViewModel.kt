@@ -28,10 +28,16 @@ import kotlin.random.Random
  * Le déroulé d'un tour (révélation, puis une salle après l'autre) est piloté par l'écran, qui appelle [onCombatAdvance] après chaque pause.
  */
 class BattleTestViewModel(
-    private val config: BattleConfig = RealBattleConfig.WITH_ROOMS,
+    private val baseConfig: BattleConfig = RealBattleConfig.WITH_ROOMS,
     decks: List<NamedDeck> = RealDecks.all + MythicTestDecks.all,
 ) : ViewModel() {
     private val ai = GreedyAi()
+
+    /** Réglages de la partie en cours : ceux de base, ou ceux d'une salle de test. */
+    private var config: BattleConfig = baseConfig
+    private var roomTest: RoomTestSetup? = null
+    /** Numéro de la partie : change à chaque relance, même à graine identique. */
+    private var gameId = 0
 
     /** Decks fournis avec l'app. */
     private val builtIn: List<NamedDeck> = decks
@@ -215,7 +221,8 @@ class BattleTestViewModel(
         val motion = motionEnabled
         resolveJob = viewModelScope.launch {
             val result = withContext(Dispatchers.Default) {
-                when (val r = BattleTurnRunner.resolve(before, planA, ai, rnd, config)) {
+                val aiCap = if (roomTest?.unlimitedEnergy == true) baseConfig.energyAt(before.turn) else Int.MAX_VALUE
+                when (val r = BattleTurnRunner.resolve(before, planA, ai, rnd, config, aiCap)) {
                     is BattleTurnRunner.TurnOutcome.Done -> BattleTurnPresenter.prepare(r, config, motion)
                     is BattleTurnRunner.TurnOutcome.Failed -> r
                 }
@@ -318,10 +325,30 @@ class BattleTestViewModel(
         restart(newSeed)
     }
 
+    /** Outil de test : relance une partie avec les salles et les réglages de [setup]. */
+    fun startRoomTest(setup: RoomTestSetup) {
+        roomTest = setup
+        config = setup.applyTo(baseConfig)
+        onNewGame()
+    }
+
+    /** Parcours des salles de test : [step] vaut +1 (suivante) ou -1 (précédente). */
+    fun onRoomTestStep(step: Int) {
+        roomTest?.let { startRoomTest(it.moved(step)) }
+    }
+
+    /** Quitter le combat : fin du mode test, et une partie propre attend le prochain lancement. */
+    fun onLeaveBattle() {
+        roomTest = null
+        config = baseConfig
+        onNewGame()
+    }
+
     private fun restart(newSeed: Long) {
         resolveJob?.cancel()
         resolveJob = null
         posterPaths = emptyList()
+        gameId++
         seed = newSeed
         aiRandom = Random(newSeed * 31 + 2)
         val started = startGame()
@@ -397,6 +424,8 @@ class BattleTestViewModel(
             endGameVisible = endGameVisible && shown == null,
             detail = detail,
             seed = seed,
+            gameId = gameId,
+            roomTest = roomTest,
             decks = deckOptions,
             playerDeckId = playerDeckId,
             opponentDeckId = opponentDeckId,

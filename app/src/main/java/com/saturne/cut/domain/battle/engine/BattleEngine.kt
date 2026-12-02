@@ -14,7 +14,8 @@ object BattleEngine {
         require(deckA.size <= CardInstance.SIDE_B_OFFSET && deckB.size <= CardInstance.SIDE_B_OFFSET) { "deck trop grand" }
         val shuffledA = deckA.mapIndexed { i, d -> CardInstance(i, d) }.shuffled(random)
         val shuffledB = deckB.mapIndexed { i, d -> CardInstance(CardInstance.SIDE_B_OFFSET + i, d) }.shuffled(random)
-        val effects = drawRoomEffects(config, random)
+        val drawn = drawRoomEffects(config, random)
+        val effects = if (config.forcedRooms.isEmpty()) drawn else withForced(drawn, config, random)
         val rooms = effects.mapIndexed { i, e -> RoomState(i, e, revealed = false, seatsA = emptyList(), seatsB = emptyList()) }
         val hand = config.startingHandSize
         val a = PlayerState(shuffledA.drop(hand), shuffledA.take(hand), 0)
@@ -195,6 +196,13 @@ object BattleEngine {
                 sink.emit(AuraComputed(room.index, side, s.card.instanceId, atk[i], pv[i], s.damage))
             }
         }
+    }
+
+    /** Salles imposées à leur position ; les autres sont tirées parmi les effets restants. */
+    private fun withForced(drawn: List<RoomEffect>, config: BattleConfig, random: Random): List<RoomEffect> {
+        val others = config.enabledRoomEffects.sortedBy { it.ordinal }.filter { it !in config.forcedRooms }.shuffled(random)
+        var next = 0
+        return drawn.mapIndexed { i, fallback -> config.forcedRooms.getOrNull(i) ?: others.getOrNull(next++) ?: fallback }
     }
 
     private fun drawRoomEffects(config: BattleConfig, random: Random): List<RoomEffect> {

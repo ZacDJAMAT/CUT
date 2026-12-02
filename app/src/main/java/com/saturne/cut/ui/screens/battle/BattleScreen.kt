@@ -114,7 +114,7 @@ fun BattleScreen(
     val motion = rememberSystemMotionEnabled()
     LaunchedEffect(motion) { viewModel.setMotionEnabled(motion) }
     // Quitter le mode combat termine la partie : le retour au menu repart toujours d'une partie propre
-    val exit = remember(viewModel, onExit) { { viewModel.onNewGame(); onExit() } }
+    val exit = remember(viewModel, onExit) { { viewModel.onLeaveBattle(); onExit() } }
     val actions = remember(viewModel, exit) {
         BattleActions(
             onSelectCard = viewModel::onSelectCard, onPlaceInRoom = viewModel::onPlaceInRoom, onDropCard = viewModel::onDropCard,
@@ -124,7 +124,7 @@ fun BattleScreen(
             onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() }, onReplaySameSeed = viewModel::onReplaySameSeed,
-            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onChooseStat = viewModel::onChooseStat, onExit = exit,
+            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onChooseStat = viewModel::onChooseStat, onExit = exit, onRoomTestStep = viewModel::onRoomTestStep,
         )
     }
     PreloadPosters(state.posterPaths)
@@ -304,7 +304,7 @@ fun BattleContent(
                 ) {
                     when {
                         combat?.focusRoom != null && !combat.roomEffect -> CombatProgress(combat.focusRoom, state.rooms.size)
-                        else -> StatusBanners(state)
+                        else -> if (state.roomTest != null && state.errorText == null) RoomTestBar(state, actions) else StatusBanners(state)
                     }
                 }
 

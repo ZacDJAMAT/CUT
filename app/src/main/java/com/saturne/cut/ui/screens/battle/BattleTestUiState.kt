@@ -185,6 +185,9 @@ data class BattleTestUiState(
     val choicePrompt: String? = null,
     val log: List<String> = emptyList(),
     val seed: Long = 0L,
+    val gameId: Int = 0,
+    /** Outil de test : réglages de la salle de test en cours (null en partie normale). */
+    val roomTest: RoomTestSetup? = null,
     val decks: List<DeckOption> = emptyList(),
     val playerDeckId: String = "",
     val opponentDeckId: String = "",

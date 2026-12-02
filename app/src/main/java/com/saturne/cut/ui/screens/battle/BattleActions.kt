@@ -25,4 +25,5 @@ class BattleActions(
     val onSelectOpponentDeck: (String) -> Unit = {},
     val onChooseStat: (StatChoice) -> Unit = {},
     val onExit: () -> Unit = {},
+    val onRoomTestStep: (Int) -> Unit = {},
 )

@@ -33,6 +33,7 @@ import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
 import com.saturne.cut.ui.screens.battle.BattleScreen
 import com.saturne.cut.ui.screens.battle.BattleTestViewModel
 import com.saturne.cut.ui.screens.battle.CombatMenuScreen
+import com.saturne.cut.ui.screens.battle.RoomTestDialog
 import com.saturne.cut.ui.screens.battle.DeckPickerDialog
 import com.saturne.cut.ui.screens.battle.VERSUS_FADE_MS
 import com.saturne.cut.ui.screens.battle.VersusScreen
@@ -67,6 +68,7 @@ fun CineClapHub(debugTools: Boolean, onFullScreenChange: (Boolean) -> Unit, modi
     // Écran « Versus » entre le bouton Jouer et le plateau : la partie (annonce et chrono) ne démarre qu'après
     var inVersus by rememberSaveable { mutableStateOf(false) }
     var testPickerOpen by rememberSaveable { mutableStateOf(false) }
+    var roomPickerOpen by rememberSaveable { mutableStateOf(false) }
     // Deck de test choisi exprès par un développeur
     var pickedTestDeck by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(inBattle, inVersus) { onFullScreenChange(inBattle || inVersus) }
@@ -120,6 +122,7 @@ fun CineClapHub(debugTools: Boolean, onFullScreenChange: (Boolean) -> Unit, modi
                                         onPlay = { inVersus = true },
                                         onEditDeck = { goTo(DECK_PAGE) },
                                         onTestDecks = if (debugTools) ({ testPickerOpen = true }) else null,
+                                        onTestRooms = if (debugTools) ({ roomPickerOpen = true }) else null,
                                         testDeckName = testDeck?.let { battleState.playerName },
                                         onClearTestDeck = {
                                             pickedTestDeck = null
@@ -130,6 +133,17 @@ fun CineClapHub(debugTools: Boolean, onFullScreenChange: (Boolean) -> Unit, modi
                             }
                             val tabs = cineClapTabs(deckAlert = activeDeck != null && !activeDeck.ready)
                             CineClapNavBar(tabs, position = { pager.currentPage + pager.currentPageOffsetFraction }, onSelect = goTo)
+                        }
+                        if (debugTools && roomPickerOpen) {
+                            // Aucun deck valide requis : la partie part tout de suite, sans écran « Versus »
+                            RoomTestDialog(
+                                onStart = { setup ->
+                                    roomPickerOpen = false
+                                    battleViewModel.startRoomTest(setup)
+                                    inBattle = true
+                                },
+                                onClose = { roomPickerOpen = false },
+                            )
                         }
                         if (testPickerOpen) {
                             DeckPickerDialog(

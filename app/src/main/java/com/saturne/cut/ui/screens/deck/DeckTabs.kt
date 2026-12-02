@@ -1,7 +1,10 @@
 package com.saturne.cut.ui.screens.deck
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,12 +12,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Menu
@@ -32,12 +35,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -49,16 +56,22 @@ import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattlePreviewSurface
 import com.saturne.cut.ui.components.battle.HexBadge
 import com.saturne.cut.ui.components.battle.OctagonShape
-import com.saturne.cut.ui.components.battle.SlantedShape
 import com.saturne.cut.ui.components.battle.rememberMotionEnabled
 
-private val GoldFace = Brush.verticalGradient(listOf(Color(0xFFFFEBA8), BattleColors.Gold, Color(0xFFD9A52B)))
 private val DeckTabsHeight = 60.dp
+private val TabsLineHeight = 3.dp
+private val SelectedTabHeight = 52.dp
+private val RestTabHeight = 42.dp
+private val TabGap = 2.dp
+private val TabCorner = 12.dp
+
+/** L'onglet choisi finit sur l'or du liseré : les deux ne font qu'une seule forme, ouverte sur la page. */
+private val SelectedTabFace = listOf(Color(0xFFFFEBA8), BattleColors.Gold, BattleColors.Gold)
 
 /**
- * Les cinq decks du joueur sur des onglets numérotés, comme les cinq jeux de cartes d'un jeu de cartes à collectionner : l'onglet
- * doré est le deck affiché **et** celui avec lequel on joue. Le menu à gauche vide le deck ([onTestDecks] : outil de
- * développement, null dans une version publiée).
+ * Les cinq decks du joueur sur des intercalaires numérotés : l'onglet doré, plus haut et fondu dans le liseré, est le deck affiché
+ * **et** celui avec lequel on joue. Un deck vide est en pointillés, un deck complet porte une coche. Le menu à gauche vide le deck
+ * ([onTestDecks] : outil de développement, null dans une version publiée).
  */
 @Composable
 internal fun DeckTabs(
@@ -74,71 +87,90 @@ internal fun DeckTabs(
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(BattleColors.CinemaPetrolLight, BattleColors.CinemaPetrol)))
             .drawBehind {
-                drawRect(BattleColors.CinemaAmber.copy(alpha = 0.75f), topLeft = Offset(0f, size.height - 2.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()))
+                val line = TabsLineHeight.toPx()
+                drawRect(BattleColors.Gold, topLeft = Offset(0f, size.height - line), size = Size(size.width, line))
             }
             .statusBarsPadding(),
     ) {
         Row(
             Modifier.fillMaxWidth().height(DeckTabsHeight).padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            DeckMenuButton(onClear, onTestDecks)
-            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                decks.forEach { deck -> DeckTab(deck, Modifier.weight(1f), onClick = { onSelect(deck.id) }) }
+            Box(Modifier.fillMaxHeight().padding(bottom = TabsLineHeight), contentAlignment = Alignment.Center) {
+                DeckMenuButton(onClear, onTestDecks)
             }
+            DeckTabStrip(decks, onSelect, Modifier.weight(1f).fillMaxHeight())
         }
     }
 }
 
+/** Les onglets sont dessinés d'un seul tenant : le fond doré glisse par-dessus les autres d'un deck à l'autre. */
+@Composable
+private fun DeckTabStrip(decks: List<DeckSummary>, onSelect: (Long) -> Unit, modifier: Modifier) {
+    val motion = rememberMotionEnabled()
+    val position = animateFloatAsState(
+        decks.indexOfFirst { it.isActive }.coerceAtLeast(0).toFloat(),
+        if (motion) spring(dampingRatio = Spring.DampingRatioLowBouncy, stiffness = Spring.StiffnessMediumLow) else snap(),
+        label = "deckTabPosition",
+    )
+    Row(
+        modifier.drawBehind {
+            if (decks.isEmpty()) return@drawBehind
+            val slot = size.width / decks.size
+            val gap = TabGap.toPx()
+            val line = TabsLineHeight.toPx()
+            val corner = CornerRadius(TabCorner.toPx())
+            fun tab(index: Float, height: Float, bottom: Float) = Path().apply {
+                val left = index * slot + gap
+                addRoundRect(RoundRect(Rect(left, size.height - height, left + slot - 2 * gap, bottom), topLeft = corner, topRight = corner))
+            }
+
+            val dashes = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+            val solid = Stroke(1.dp.toPx())
+            decks.forEachIndexed { index, deck ->
+                val path = tab(index.toFloat(), RestTabHeight.toPx(), size.height - line)
+                val empty = deck.filled == 0 && deck.unplaced.isEmpty()
+                if (!empty) drawPath(path, BattleColors.Panel)
+                drawPath(path, BattleColors.Mine.copy(alpha = if (empty) 0.35f else 0.55f), style = if (empty) dashes else solid)
+            }
+            val height = SelectedTabHeight.toPx()
+            drawPath(tab(position.value, height, size.height), Brush.verticalGradient(SelectedTabFace, size.height - height, size.height))
+        },
+    ) {
+        decks.forEach { deck -> DeckTab(deck, Modifier.weight(1f).fillMaxHeight(), onClick = { onSelect(deck.id) }) }
+    }
+}
+
+/** Le numéro et la coche d'un onglet, au-dessus du fond dessiné par la bande ; toute la case est touchable. */
 @Composable
 private fun DeckTab(deck: DeckSummary, modifier: Modifier, onClick: () -> Unit) {
-    val motion = rememberMotionEnabled()
     val selected = deck.isActive
-    val scale = animateFloatAsState(
-        if (selected) 1.12f else 1f,
-        if (motion) spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium) else spring(stiffness = Spring.StiffnessHigh),
-        label = "deckTab",
-    )
-    val slant = with(LocalDensity.current) { 9.dp.toPx() }
-    val shape = remember(slant) { SlantedShape(slant) }
+    val empty = deck.filled == 0 && deck.unplaced.isEmpty()
     val state = when {
         deck.isComplete -> "complet"
-        deck.filled == 0 -> "vide"
+        empty -> "vide"
         else -> "incomplet"
     }
+    val color by animateColorAsState(
+        when {
+            selected -> Color(0xFF3A2A00)
+            empty -> BattleColors.OnDarkMuted.copy(alpha = 0.6f)
+            else -> BattleColors.OnDark
+        },
+        label = "deckTabNumber",
+    )
+    val height by animateDpAsState(if (selected) SelectedTabHeight else RestTabHeight, label = "deckTabHeight")
     Box(
         modifier
-            .height(54.dp)
             .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .semantics { contentDescription = "Deck ${deck.number}, $state" + if (selected) ", deck de combat" else "" },
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.BottomCenter,
     ) {
-        Box(
-            Modifier
-                .size(width = 44.dp, height = 38.dp)
-                .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-                .clip(shape)
-                .background(if (selected) GoldFace else Brush.verticalGradient(listOf(Color(0xFF283044), BattleColors.Panel)), shape)
-                .border(if (selected) 2.dp else 1.dp, if (selected) Color.White else BattleColors.Mine.copy(alpha = 0.45f), shape),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                "${deck.number}", color = if (selected) Color(0xFF3A2A00) else BattleColors.OnDarkMuted,
-                fontSize = 22.sp, fontWeight = FontWeight.Black,
-            )
-        }
-        if (deck.isComplete) {
-            HexBadge("✓", BattleColors.Pv, "Deck complet", Modifier.align(Alignment.TopEnd).padding(top = 1.dp), size = 17.dp, shape = OctagonShape)
-        }
-        if (selected) {
-            // Repère sous l'onglet : la flèche dorée qui pointe vers le deck affiché
-            Box(
-                Modifier.align(Alignment.BottomCenter).size(width = 16.dp, height = 7.dp).drawBehind {
-                    val arrow = Path().apply { moveTo(0f, 0f); lineTo(size.width, 0f); lineTo(size.width / 2f, size.height); close() }
-                    drawPath(arrow, BattleColors.Gold)
-                },
-            )
+        Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
+            Text("${deck.number}", color = color, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            if (deck.isComplete) {
+                HexBadge("✓", BattleColors.Pv, "Deck complet", Modifier.align(Alignment.TopEnd), size = 17.dp, shape = OctagonShape)
+            }
         }
     }
 }

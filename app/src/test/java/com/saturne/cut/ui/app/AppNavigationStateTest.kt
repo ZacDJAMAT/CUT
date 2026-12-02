@@ -42,14 +42,14 @@ class AppNavigationStateTest {
     }
 
     @Test
-    fun `collection et profil posent leur propre coque`() {
+    fun `la coque consomme l'inset du bas pour boosters, collection et profil`() {
+        assertTrue(tabOwnsShellInsets(AppTab.BOOSTERS))
         assertTrue(tabOwnsShellInsets(AppTab.COLLECTION))
         assertTrue(tabOwnsShellInsets(AppTab.PROFILE))
     }
 
     @Test
-    fun `boosters et combat gardent leurs insets inchanges`() {
-        assertFalse(tabOwnsShellInsets(AppTab.BOOSTERS))
+    fun `combat garde ses insets inchanges`() {
         assertFalse(tabOwnsShellInsets(AppTab.COMBAT))
     }
 }

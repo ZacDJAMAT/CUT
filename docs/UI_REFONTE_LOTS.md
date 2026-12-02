@@ -51,13 +51,14 @@ Codes de constats : **B** bloquant, **C** à corriger, **S** suggestion (1re pas
 
 ## Lot 3 : Onglet Boosters · ~1 j · `gambling-developer` (règles gambling)
 
-- [ ] **B2** : `TopGachaHud` délègue à `AppTopBar("Boosters")`. Fondu et condition `showHud` identiques ; remplacer le `padding(top = 64.dp)` codé en dur par une hauteur réservée.
-- [ ] **C5** : double marge basse (`PackOpeningScreen.kt:96`) : inset uniquement en plein écran. À vérifier sur appareil.
-- [ ] **N1** (bloquant) : `BackHandler` en révélation (passe au bilan) et au bilan (envoi vers la collection).
-- [ ] **N2** (bloquant) : bouton « Envoyer dans la collection » fixé en bas, hors de la grille.
-- [ ] **N11** : compteur « 2 / 5 » pendant la révélation ; **N21** : « PASSER » toujours visible, cible ≥ 48 dp.
-- [ ] **N12** : en-tête de bilan (« Ton pack · 2 nouvelles »).
-- [ ] **N10 / N18** : `OwnedCountBadge` et grille adaptative dans `PackSummaryView`.
+- [x] **B2** : `TopGachaHud` supprimé, `FadingHud` affiche `AppTopBar("Boosters")` avec la seule encoche latérale (displayCutout horizontal), la racine appliquant les barres système. Fondu et condition `showHud` identiques ; le bilan réserve `AppTopBarDefaults.Height` au lieu du `padding(top = 64.dp)`.
+- [x] **C5** : `tabOwnsShellInsets` inclut Boosters (option A) : la coque consomme l'inset du bas sous la barre de navigation, la marge de barre système de l'écran ne joue plus qu'en plein écran. À vérifier sur appareil.
+- [x] **N1** (bloquant) : un seul `BackHandler` piloté par `packBackAction` : en révélation il passe au bilan, au bilan il envoie vers la collection ; absorbé pendant la sortie du sachet, le saut et l'envoi.
+- [x] **N2** (bloquant) : bouton « Envoyer dans la collection » fixé en bas, hors de la grille.
+- [ ] **N11** : compteur « 2 / 5 » pendant la révélation : abandonné (décision utilisateur 2026-12-02), les pastilles de progression restent.
+- [x] **N21** : « PASSER » cible ≥ 48 dp, texte dans `strings.xml` ; visibilité inchangée (décision : masqué pendant les animations de cartes).
+- [ ] **N12** : en-tête de bilan (« Ton pack · 2 nouvelles ») : abandonné (décision utilisateur 2026-12-02).
+- [x] **N10 / N18** : grille adaptative faite dans `PackSummaryView` ; badge abandonné : doublons retirés du bilan (plus de nombre d'exemplaires), seules les pastilles « nouvelle » restent.
 
 ## Lot 4 : Onglet Collection · ~1 j · `game-developer`
 

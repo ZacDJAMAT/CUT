@@ -62,7 +62,12 @@ val ROOT_BACK_TARGET: AppTab = AppTab.BOOSTERS
 fun rootBackEnabled(tab: AppTab, inGame: Boolean): Boolean = tab != ROOT_BACK_TARGET && !inGame
 
 /**
- * Onglets dont les pages posent leur propre coque (`CutTabScaffold`) : la coque de l'app leur consomme l'inset du bas,
- * déjà occupé par la barre de navigation. Boosters et Combat gèrent leurs insets eux-mêmes et ne reçoivent rien de plus.
+ * Onglets dont la coque de l'app consomme l'inset du bas, déjà occupé par la barre de navigation : leurs pages ne le
+ * comptent pas une seconde fois. Collection et Profil posent leur propre coque (`CutTabScaffold`) ; Boosters garde sa
+ * marge de barre système, qui tombe ainsi à zéro sous la barre de navigation et reprend l'inset complet en plein écran
+ * (la coque ne consomme alors plus rien). Combat gère ses insets lui-même et ne reçoit rien de plus.
  */
-fun tabOwnsShellInsets(tab: AppTab): Boolean = tab == AppTab.COLLECTION || tab == AppTab.PROFILE
+fun tabOwnsShellInsets(tab: AppTab): Boolean = when (tab) {
+    AppTab.BOOSTERS, AppTab.COLLECTION, AppTab.PROFILE -> true
+    AppTab.COMBAT -> false
+}

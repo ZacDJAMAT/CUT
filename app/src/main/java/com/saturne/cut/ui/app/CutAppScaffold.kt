@@ -71,7 +71,7 @@ fun CutAppScaffold(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(bottom = bottom)
-                    // Collection et Profil : le bas est déjà pris par la barre, leurs pages ne le comptent pas une seconde fois
+                    // Boosters, Collection et Profil : le bas est déjà pris par la barre, leurs pages ne le comptent pas une seconde fois
                     .then(if (tabOwnsShellInsets(nav.currentTab)) Modifier.consumeWindowInsets(PaddingValues(bottom = bottom)) else Modifier)
             ) {
                 when (val tab = nav.currentTab) {

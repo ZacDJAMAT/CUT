@@ -81,7 +81,6 @@ internal fun CardStackRevealView(
     pack: BoosterPackResult,
     currentIndex: Int,
     isAutoSkipping: Boolean,
-    ownedCounts: Map<String, Int>,
     newCardIds: Set<String>,
     animateEntrance: Boolean,
     onCardTapOrSwipe: () -> Unit,
@@ -167,7 +166,6 @@ internal fun CardStackRevealView(
                             index = i,
                             scene = scene,
                             isNew = card.id in newCardIds,
-                            ownedCount = ownedCounts[card.id] ?: 1,
                             isPointerDown = isPointerDown,
                         )
                     }

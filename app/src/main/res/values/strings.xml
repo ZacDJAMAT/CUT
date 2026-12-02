@@ -14,8 +14,13 @@
     <!-- Composants partagés -->
     <string name="top_bar_back">Retour</string>
     <string name="action_retry">Réessayer</string>
-    <string name="owned_badge_new">NOUVELLE</string>
+    <string name="owned_badge_new">NEW</string>
     <string name="owned_badge_count">×%1$d</string>
+
+    <!-- Boosters -->
+    <string name="pack_skip">PASSER</string>
+    <string name="pack_send_to_collection">ENVOYER DANS LA COLLECTION</string>
+    <string name="pack_summary_new_card">Nouvelle carte</string>
 
     <!-- Collection -->
     <string name="collection_progress_details">Détails de la collection</string>

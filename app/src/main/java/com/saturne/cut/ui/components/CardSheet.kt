@@ -14,28 +14,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.intl.LocaleList
-import androidx.compose.ui.text.style.Hyphens
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -45,19 +38,16 @@ import com.saturne.cut.domain.model.CardCredit
 import com.saturne.cut.domain.model.CardDetails
 import com.saturne.cut.domain.model.CardSection
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.MythTitleBrush
-import com.saturne.cut.ui.components.battle.drawMythDivider
-import com.saturne.cut.ui.components.battle.mythDividerBrush
+import com.saturne.cut.ui.components.sheet.SheetBody
+import com.saturne.cut.ui.components.sheet.SheetSoft
+import com.saturne.cut.ui.components.sheet.SheetSpacing
+import com.saturne.cut.ui.components.sheet.SheetTitle
 
 // Fiche d'une carte : une seule colonne centrée qui défile vers le bas, chaque rubrique sous un titre au style de celui du mythe.
 // Elle occupe toujours au moins la hauteur disponible : avec peu d'informations, les images grandissent et l'espace se répartit.
 
 /** En dessous de cette longueur, un synopsis ou une biographie est « court » : texte et images grandissent. */
 private const val SHORT_STORY_LENGTH = 320
-
-private val Soft = BattleColors.CinemaSilver
-
-private val JustifiedStyle = TextStyle(hyphens = Hyphens.Auto, lineBreak = LineBreak.Paragraph, localeList = LocaleList("fr-FR"))
 
 /** Nombre de colonnes d'affiches : moins il y a à lire ou à montrer, plus elles sont grandes. */
 internal fun workColumns(count: Int, storyLength: Int): Int = when {
@@ -91,34 +81,34 @@ internal fun CardSheetContent(
     val storyLength = details.sections.filterIsInstance<CardSection.Story>().sumOf { it.text.length }
     var order = 0
     Column(
-        modifier.fillMaxWidth().heightIn(min = minHeight).padding(horizontal = 22.dp, vertical = 8.dp),
+        modifier.fillMaxWidth().heightIn(min = minHeight).padding(horizontal = SheetSpacing.Horizontal, vertical = 8.dp),
         verticalArrangement = Arrangement.SpaceEvenly,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         if (mythTitle != null) {
             Block(order++, reveal) {
                 SheetTitle(mythTitle, accent, fontSize = 23.sp)
-                mythDescription?.takeIf { it.isNotBlank() }?.let { Body(it, fontSize = 16.sp, weight = FontWeight.SemiBold) }
+                mythDescription?.takeIf { it.isNotBlank() }?.let { SheetBody(it, fontSize = 16.sp, weight = FontWeight.SemiBold) }
             }
         }
         if (details.tagline != null || details.genres.isNotEmpty()) {
             Block(order++, reveal) {
                 details.tagline?.let {
                     Text(
-                        "« $it »", color = Soft, fontSize = 16.sp, lineHeight = 23.sp, fontStyle = FontStyle.Italic, textAlign = TextAlign.Center,
+                        "« $it »", color = SheetSoft, fontSize = 16.sp, lineHeight = 23.sp, fontStyle = FontStyle.Italic, textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.size(10.dp))
                 }
-                if (details.genres.isNotEmpty()) Body(details.genres.joinToString("  ·  "), fontSize = 14.sp, weight = FontWeight.Bold)
+                if (details.genres.isNotEmpty()) SheetBody(details.genres.joinToString("  ·  "), fontSize = 14.sp, weight = FontWeight.Bold)
             }
         }
         details.sections.forEach { section ->
             Block(order++, reveal) {
                 SheetTitle(section.title, accent)
                 when (section) {
-                    is CardSection.Lines -> section.lines.forEach { Body(it, fontSize = 16.sp) }
+                    is CardSection.Lines -> section.lines.forEach { SheetBody(it, fontSize = 16.sp) }
                     // Texte long : justifié, avec césure française pour éviter les grands blancs entre les mots
-                    is CardSection.Story -> Body(
+                    is CardSection.Story -> SheetBody(
                         section.text, fontSize = if (section.text.length < SHORT_STORY_LENGTH) 18.sp else 16.sp,
                         align = TextAlign.Justify, modifier = Modifier.fillMaxWidth(),
                     )
@@ -127,7 +117,7 @@ internal fun CardSheetContent(
                 }
             }
         }
-        notice?.let { Block(order, reveal) { Body(it, fontSize = 15.sp) } }
+        notice?.let { Block(order, reveal) { SheetBody(it, fontSize = 15.sp) } }
     }
 }
 
@@ -135,7 +125,7 @@ internal fun CardSheetContent(
 @Composable
 private fun Block(order: Int, reveal: () -> Float, content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 14.dp).graphicsLayer {
+        Modifier.fillMaxWidth().padding(vertical = SheetSpacing.Section).graphicsLayer {
             val start = 0.3f + 0.09f * order.coerceAtMost(4)
             val p = ((reveal() - start) / (1f - start)).coerceIn(0f, 1f)
             alpha = p
@@ -143,38 +133,6 @@ private fun Block(order: Int, reveal: () -> Float, content: @Composable () -> Un
         },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) { content() }
-}
-
-/** Titre de rubrique, au style du titre du mythe : lettres d'or et filet à losange. */
-@Composable
-private fun SheetTitle(title: String, accent: Color, fontSize: TextUnit = 17.sp) {
-    Text(
-        title.uppercase(),
-        style = TextStyle(
-            brush = MythTitleBrush, fontSize = fontSize, lineHeight = fontSize * 1.25f, fontWeight = FontWeight.Black, letterSpacing = 1.5.sp,
-            textAlign = TextAlign.Center,
-        ),
-    )
-    Box(
-        Modifier.padding(top = 6.dp, bottom = 12.dp).size(180.dp, 12.dp).drawWithCache {
-            val line = mythDividerBrush()
-            onDrawBehind { drawMythDivider(line, accent) }
-        },
-    )
-}
-
-@Composable
-private fun Body(
-    text: String,
-    fontSize: TextUnit,
-    modifier: Modifier = Modifier,
-    weight: FontWeight = FontWeight.Normal,
-    align: TextAlign = TextAlign.Center,
-) {
-    Text(
-        text, color = BattleColors.OnDark, fontSize = fontSize, lineHeight = fontSize * 1.5f, fontWeight = weight, textAlign = align, modifier = modifier,
-        style = if (align == TextAlign.Justify) LocalTextStyle.current.merge(JustifiedStyle) else LocalTextStyle.current,
-    )
 }
 
 /** Des images avec leur légende, en [columns] colonnes ; une dernière rangée incomplète reste centrée. */
@@ -194,7 +152,7 @@ private fun CreditGrid(credits: List<CardCredit>, columns: Int, image: @Composab
                             textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         )
                         credit.detail?.let {
-                            Text(it, color = Soft, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(it, color = SheetSoft, fontSize = 12.sp, lineHeight = 16.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -220,7 +178,7 @@ private fun Poster(credit: CardCredit) {
 private fun CreditImage(credit: CardCredit, size: TmdbImageSize, shape: Shape, modifier: Modifier) {
     val url = remember(credit.imagePath) { TmdbNetworkClient.buildPosterUrl(credit.imagePath, size) }
     Box(modifier.clip(shape).background(Color.White.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
-        Text(credit.name.take(1).uppercase(), color = Soft, fontSize = 26.sp, fontWeight = FontWeight.Black)
+        Text(credit.name.take(1).uppercase(), color = SheetSoft, fontSize = 26.sp, fontWeight = FontWeight.Black)
         if (url != null) {
             AsyncImage(model = url, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
         }

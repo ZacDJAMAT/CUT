@@ -33,5 +33,14 @@ data class CollectedCardEntity(
 
     // Année de sortie (films et séries) pour le tri ; null pour les personnes et les cartes obtenues avant la v2
     @ColumnInfo(name = "release_year")
-    val releaseYear: Int? = null
+    val releaseYear: Int? = null,
+
+    // Synchronisation avec le compte (v3) : exemplaires obtenus pendant la session de cet appareil,
+    // et indicateur « pas encore envoyés ». En invité, local_count suit count et dirty reste vrai :
+    // à la connexion, toute la collection invitée part dans le compte.
+    @ColumnInfo(name = "local_count", defaultValue = "0")
+    val localCount: Int = 0,
+
+    @ColumnInfo(defaultValue = "0")
+    val dirty: Boolean = false
 )

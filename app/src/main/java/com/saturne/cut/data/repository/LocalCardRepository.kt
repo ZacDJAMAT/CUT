@@ -16,6 +16,9 @@ import kotlinx.coroutines.withContext
 
 data class CardWeight(val id: Int, val weight: Double)
 
+/** Sous la limite historique de 999 paramètres de SQLite (Android 10 et moins). */
+private const val MAX_IDS_PER_QUERY = 500
+
 class LocalCardRepository(context: Context) {
     private val db by lazy { CutDatabase.create(context) }
     private var cachedWeightedPool: Map<CardRarity, List<CardWeight>>? = null
@@ -79,6 +82,13 @@ class LocalCardRepository(context: Context) {
         val entitiesById = db.cardDao().byIds(ids).associateBy { it.id }
         ids.mapNotNull { id -> entitiesById[id]?.toModel() }
     }
+
+    /**
+     * Cartes complètes pour des identifiants de la collection (texte), dans leur ordre ; un identifiant inconnu du catalogue est ignoré.
+     * Par tranches : SQLite limite le nombre de paramètres d'une requête `IN (...)` sur les anciens Android.
+     */
+    suspend fun getCardsByCollectionIds(ids: List<String>): List<CutCardModel> =
+        ids.mapNotNull { it.toIntOrNull() }.chunked(MAX_IDS_PER_QUERY).flatMap { getCardsBySqlIds(it) }
 
     /** Codes de filtre du catalogue (voir [KindFilterCode]) : acteurs et réalisateurs sont filtrés séparément. */
     private fun kindsToMediaTypes(kinds: Set<CardKind>): List<Int> = kinds.map { kind ->

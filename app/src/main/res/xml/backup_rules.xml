@@ -1,13 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Sample backup rules file; uncomment and customize as necessary.
+   Règles de sauvegarde (Android 11 et moins).
    See https://developer.android.com/guide/topics/data/autobackup
-   for details.
    Note: This file is ignored for devices older than API 31
    See https://developer.android.com/about/versions/12/backup-restore
 -->
 <full-backup-content>
-    <!--
-   <include domain="sharedpref" path="."/>
-   <exclude domain="sharedpref" path="device.xml"/>
--->
+    <!-- Session de publication de la collection : propre à l'appareil (voir AccountPrefs). Une copie restaurée
+         ferait écrire deux appareils sous la même session du compte. -->
+    <exclude domain="sharedpref" path="account_device_session.xml" />
 </full-backup-content>

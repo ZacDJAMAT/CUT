@@ -75,4 +75,43 @@ interface CollectionDao {
     
     @Query("SELECT SUM(count) FROM collected_cards")
     fun observeTotalCardCount(): Flow<Int?>
+
+    // =========================================================================
+    // SYNCHRONISATION AVEC LE COMPTE
+    // =========================================================================
+
+    @Query("SELECT * FROM collected_cards")
+    suspend fun getAll(): List<CollectedCardEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertOrUpdateAll(cards: List<CollectedCardEntity>)
+
+    @Query("DELETE FROM collected_cards")
+    suspend fun deleteAll()
+
+    /** Cartes dont la part locale n'est pas encore envoyée, par lots (un lot Firestore est limité en écritures). */
+    @Query("SELECT * FROM collected_cards WHERE dirty = 1 ORDER BY id LIMIT :limit")
+    suspend fun getDirty(limit: Int): List<CollectedCardEntity>
+
+    /**
+     * Marque une carte comme envoyée, sauf si sa part locale a changé depuis l'envoi
+     * (une ouverture de pack pendant l'écriture réseau) : elle repartira au prochain tour.
+     */
+    @Query("UPDATE collected_cards SET dirty = 0 WHERE id = :id AND local_count = :sentLocalCount")
+    suspend fun clearDirtyIfUnchanged(id: String, sentLocalCount: Int)
+
+    /** Base restaurée d'une sauvegarde : les parts locales appartenaient à l'appareil d'origine. */
+    @Query("UPDATE collected_cards SET local_count = 0, dirty = 0")
+    suspend fun resetLocalShares()
+
+    /** La collection distante a été effacée : tout redevient à envoyer, part locale = total. */
+    @Query("UPDATE collected_cards SET local_count = count, dirty = 1")
+    suspend fun markAllUnsent()
+
+    @Query("SELECT COUNT(*) FROM collected_cards WHERE dirty = 1")
+    fun observeDirtyCount(): Flow<Int>
+
+    /** Collection entière, meilleures cartes d'abord (même ordre que la photo initiale de la vitrine). */
+    @Query("SELECT * FROM collected_cards ORDER BY rarity_id DESC, notoriety_score DESC, id ASC")
+    fun observeRanking(): Flow<List<CollectedCardEntity>>
 }

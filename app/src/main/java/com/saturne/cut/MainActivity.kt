@@ -1,6 +1,5 @@
 package com.saturne.cut
 
-import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -12,23 +11,17 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
-import androidx.compose.material.icons.filled.LocalActivity
-import androidx.compose.material.icons.filled.Collections
-import androidx.compose.material.icons.filled.SportsKabaddi
-import androidx.compose.material3.*
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.boundsInRoot
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.ui.app.AppSessionViewModel
+import com.saturne.cut.ui.app.AppTab
+import com.saturne.cut.ui.app.CutNavigationBar
 import com.saturne.cut.ui.components.CardZoomHost
 import com.saturne.cut.ui.screens.packopening.PackOpeningScreen
 import com.saturne.cut.ui.screens.battle.BattleScreen
@@ -36,6 +29,7 @@ import com.saturne.cut.ui.screens.battle.BattleTestViewModel
 import com.saturne.cut.ui.screens.battle.CombatMenuScreen
 import com.saturne.cut.ui.screens.battle.DeckPickerDialog
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
+import com.saturne.cut.ui.screens.profile.ProfileScreen
 import com.saturne.cut.ui.screens.splash.CutSplashScreen
 import com.saturne.cut.ui.screens.simulator.GachaSimulatorScreen
 import com.saturne.cut.ui.theme.CUTTheme
@@ -50,17 +44,19 @@ class MainActivity : ComponentActivity() {
             CUTTheme {
                 var splashDone by rememberSaveable { mutableStateOf(false) }
 
-                // currentTab : 0 = Boosters, 1 = Collection, 2 = Simulateur (debug uniquement), 3 = Combat
-                var currentTab by remember { mutableIntStateOf(0) }
-                // Comme les outils de l'écran de combat : l'onglet de tests n'existe que dans une build debuggable
-                val context = LocalContext.current
-                val debugTools = remember(context) {
-                    (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                var currentTab by remember { mutableStateOf(AppTab.BOOSTERS) }
+                // Droits selon le rôle du compte ; une build debuggable garde tous ses outils (AccessPolicy)
+                val appSessionViewModel: AppSessionViewModel = viewModel()
+                val chrome by appSessionViewModel.uiState.collectAsState()
+                val access = chrome.access
+                // Rôle retiré pendant que l'onglet de tests est ouvert : retour aux boosters
+                LaunchedEffect(access.devTab) {
+                    if (!access.devTab && currentTab == AppTab.DEV_TESTS) currentTab = AppTab.BOOSTERS
                 }
 
                 // Onglet Combat : menu (false) ou partie en cours (true)
                 var inBattle by rememberSaveable { mutableStateOf(false) }
-                val inGame = currentTab == 3 && inBattle
+                val inGame = currentTab == AppTab.COMBAT && inBattle
 
                 var catalogTransferInProgress by remember { mutableStateOf(false) }
                 // Centre de l'onglet Collection : les cartes d'un pack ouvert s'y envolent
@@ -79,36 +75,15 @@ class MainActivity : ComponentActivity() {
                                 visible = !packOpeningFullScreen,
                                 enter = expandVertically(expandFrom = Alignment.Top),
                                 exit = shrinkVertically(shrinkTowards = Alignment.Top),
-                            ) { NavigationBar(
-                                containerColor = Color(0xFF14111D),
-                                contentColor = Color.White
                             ) {
-                                NavigationBarItem(
-                                    selected = currentTab == 0,
-                                    onClick = { currentTab = 0 },
-                                    icon = { Icon(Icons.Default.LocalActivity, contentDescription = "Packs") },
-                                    label = { Text("Boosters") }
+                                CutNavigationBar(
+                                    currentTab = currentTab,
+                                    onTabSelected = { currentTab = it },
+                                    showDevTab = access.devTab,
+                                    chrome = chrome,
+                                    onCollectionTabPositioned = { collectionTabCenter = it },
                                 )
-                                NavigationBarItem(
-                                    selected = currentTab == 1,
-                                    onClick = { currentTab = 1 },
-                                    modifier = Modifier.onGloballyPositioned { collectionTabCenter = it.boundsInRoot().center },
-                                    icon = { Icon(Icons.Default.Collections, contentDescription = "Collection") },
-                                    label = { Text("Collection") }
-                                )
-                                if (debugTools) NavigationBarItem(
-                                    selected = currentTab == 2,
-                                    onClick = { currentTab = 2 },
-                                    icon = { Icon(Icons.Default.Analytics, contentDescription = "Tests") },
-                                    label = { Text("Tests DEV") }
-                                )
-                                NavigationBarItem(
-                                    selected = currentTab == 3,
-                                    onClick = { currentTab = 3 },
-                                    icon = { Icon(Icons.Default.SportsKabaddi, contentDescription = "Combat") },
-                                    label = { Text("Combat") }
-                                )
-                            } }
+                            }
                         }
                     ) { innerPadding ->
                         Box(
@@ -117,7 +92,7 @@ class MainActivity : ComponentActivity() {
                                 .padding(bottom = if (inGame || packOpeningFullScreen) 0.dp else innerPadding.calculateBottomPadding())
                         ) {
                             when (currentTab) {
-                                0 -> PackOpeningScreen(
+                                AppTab.BOOSTERS -> PackOpeningScreen(
                                     onFullScreenChange = { packOpeningFullScreen = it },
                                     collectionTabCenter = collectionTabCenter,
                                     onCatalogTransferStateChange = { isTransferring ->
@@ -125,18 +100,22 @@ class MainActivity : ComponentActivity() {
                                             catalogTransferInProgress = true
                                         } else if (catalogTransferInProgress) {
                                             catalogTransferInProgress = false
-                                            currentTab = 0
+                                            currentTab = AppTab.BOOSTERS
                                         }
                                     },
                                 )
-                                1 -> CardGalleryScreen()
-                                2 -> if (debugTools) GachaSimulatorScreen()
-                                3 -> {
+                                AppTab.COLLECTION -> CardGalleryScreen()
+                                AppTab.DEV_TESTS -> if (access.devTab) GachaSimulatorScreen()
+                                AppTab.COMBAT -> {
                                     // Le même ViewModel sert au menu (choix du deck) et à la partie : le deck choisi y reste
                                     val battleViewModel: BattleTestViewModel = viewModel()
                                     var deckPickerOpen by rememberSaveable { mutableStateOf(false) }
                                     if (inBattle) {
-                                        BattleScreen(onExit = { inBattle = false }, viewModel = battleViewModel)
+                                        BattleScreen(
+                                            onExit = { inBattle = false },
+                                            viewModel = battleViewModel,
+                                            debugTools = access.battleDebugTools,
+                                        )
                                     } else {
                                         val battleState by battleViewModel.uiState.collectAsState()
                                         CombatMenuScreen(
@@ -154,6 +133,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 }
+                                AppTab.PROFILE -> ProfileScreen()
                             }
                         }
                     }

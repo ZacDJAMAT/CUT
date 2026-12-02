@@ -1,11 +1,13 @@
 package com.saturne.cut.data.local
 
+import com.saturne.cut.domain.battle.fixtures.CardVisual
 import com.saturne.cut.domain.battle.model.CardDef
 import com.saturne.cut.domain.battle.model.FilmDef
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.domain.battle.model.PersonDef
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.domain.deck.DeckCard
 
 /** Identifiant de combat d'une carte de la base : `c<id de la base>`. */
 fun battleId(cardId: Int): String = "c$cardId"
@@ -78,3 +80,17 @@ fun CardEntity.toBattleDef(personRole: CardKind? = null, castingWorkIds: Collect
         )
     }
 }
+
+/** Type de la carte, une personne jouant sa spécialité de la base (acteur si inconnue). */
+fun CardEntity.cardKind(): CardKind = when (mediaType) {
+    MediaTypeCode.MOVIE -> CardKind.MOVIE
+    MediaTypeCode.TV -> CardKind.SERIES
+    else -> if (personRole == PersonRoleCode.DIRECTOR) CardKind.DIRECTOR else CardKind.ACTOR
+}
+
+/** La carte vue par les règles de deck ; null sans coût (base sans stats). */
+fun CardEntity.toDeckCard(): DeckCard? = cost?.let {
+    DeckCard(id, isPerson = mediaType == MediaTypeCode.PERSON, cost = it, isMythic = rarityId - 1 == CardRarity.MYTHIC.ordinal)
+}
+
+fun CardEntity.toVisual(): CardVisual = CardVisual(title, imagePath, releaseYear, cardKind(), tmdbId)

@@ -35,7 +35,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.saturne.cut.ui.components.battle.BattleColors
 
 /**
- * Choix du deck du joueur, ouvert par le bouton « Deck » du menu de combat. Chaque deck montre son style de jeu, les
+ * Outil de développement, ouvert depuis l'écran des decks : jouer avec un deck fourni avec l'app. Chaque deck montre son style de jeu, les
  * totaux de ses films et, sur demande, ses 12 cartes. L'adversaire est tiré au hasard parmi les autres decks à chaque partie.
  */
 @Composable
@@ -58,10 +58,10 @@ fun DeckPickerDialog(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Choisir votre deck", color = BattleColors.Gold, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            Text("Decks de test", color = BattleColors.Gold, fontSize = 20.sp, fontWeight = FontWeight.Black)
             Text(
-                "Cinq decks du même niveau (même coût, mêmes personnes), qui diffèrent par le style de leurs films. " +
-                    "L'adversaire joue un des quatre autres, tiré au hasard à chaque partie.",
+                "Decks fournis avec l'app, pour les essais. L'adversaire joue un des 5 decks d'équilibrage, tiré au hasard " +
+                    "à chaque partie.",
                 color = BattleColors.OnDarkMuted, fontSize = 13.sp, lineHeight = 18.sp,
             )
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {

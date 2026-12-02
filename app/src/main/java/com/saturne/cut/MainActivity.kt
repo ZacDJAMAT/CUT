@@ -16,7 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.LocalActivity
 import androidx.compose.material.icons.filled.Collections
-import androidx.compose.material.icons.filled.SportsKabaddi
+import androidx.compose.material.icons.filled.MovieFilter
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -28,13 +28,9 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.ui.components.CardZoomHost
 import com.saturne.cut.ui.screens.packopening.PackOpeningScreen
-import com.saturne.cut.ui.screens.battle.BattleScreen
-import com.saturne.cut.ui.screens.battle.BattleTestViewModel
-import com.saturne.cut.ui.screens.battle.CombatMenuScreen
-import com.saturne.cut.ui.screens.battle.DeckPickerDialog
+import com.saturne.cut.ui.screens.cineclap.CineClapHub
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.splash.CutSplashScreen
 import com.saturne.cut.ui.screens.simulator.GachaSimulatorScreen
@@ -50,7 +46,7 @@ class MainActivity : ComponentActivity() {
             CUTTheme {
                 var splashDone by rememberSaveable { mutableStateOf(false) }
 
-                // currentTab : 0 = Boosters, 1 = Collection, 2 = Simulateur (debug uniquement), 3 = Combat
+                // currentTab : 0 = Boosters, 1 = Collection, 2 = Simulateur (debug uniquement), 3 = CinéClap
                 var currentTab by remember { mutableIntStateOf(0) }
                 // Comme les outils de l'écran de combat : l'onglet de tests n'existe que dans une build debuggable
                 val context = LocalContext.current
@@ -58,9 +54,9 @@ class MainActivity : ComponentActivity() {
                     (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
                 }
 
-                // Onglet Combat : menu (false) ou partie en cours (true)
-                var inBattle by rememberSaveable { mutableStateOf(false) }
-                val inGame = currentTab == 3 && inBattle
+                // Onglet CinéClap : une partie en cours prend tout l'écran (le hub le signale), barre de navigation comprise
+                var combatFullScreen by remember { mutableStateOf(false) }
+                val fullScreenCombat = currentTab == 3 && combatFullScreen
 
                 var catalogTransferInProgress by remember { mutableStateOf(false) }
                 // Centre de l'onglet Collection : les cartes d'un pack ouvert s'y envolent
@@ -72,10 +68,10 @@ class MainActivity : ComponentActivity() {
                 CardZoomHost {
                     Scaffold(
                         bottomBar = {
-                            // Pendant une partie, la barre de navigation est masquée : l'écran de partie occupe tout l'écran
-                            // et sort vers le menu Combat (abandon, fin de partie, « Quitter le mode combat »).
+                            // Pendant une partie, la barre de navigation est masquée : l'écran occupe tout l'écran
+                            // et sort vers le menu CinéClap (abandon, fin de partie, « Quitter le mode combat »).
                             // Pendant l'ouverture d'un pack, elle est retirée puis remonte pour recevoir les cartes envoyées dans la collection.
-                            if (!inGame) AnimatedVisibility(
+                            if (!fullScreenCombat) AnimatedVisibility(
                                 visible = !packOpeningFullScreen,
                                 enter = expandVertically(expandFrom = Alignment.Top),
                                 exit = shrinkVertically(shrinkTowards = Alignment.Top),
@@ -105,8 +101,8 @@ class MainActivity : ComponentActivity() {
                                 NavigationBarItem(
                                     selected = currentTab == 3,
                                     onClick = { currentTab = 3 },
-                                    icon = { Icon(Icons.Default.SportsKabaddi, contentDescription = "Combat") },
-                                    label = { Text("Combat") }
+                                    icon = { Icon(Icons.Default.MovieFilter, contentDescription = "CinéClap") },
+                                    label = { Text("CinéClap") }
                                 )
                             } }
                         }
@@ -114,7 +110,7 @@ class MainActivity : ComponentActivity() {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(bottom = if (inGame || packOpeningFullScreen) 0.dp else innerPadding.calculateBottomPadding())
+                                .padding(bottom = if (fullScreenCombat || packOpeningFullScreen) 0.dp else innerPadding.calculateBottomPadding())
                         ) {
                             when (currentTab) {
                                 0 -> PackOpeningScreen(
@@ -131,29 +127,7 @@ class MainActivity : ComponentActivity() {
                                 )
                                 1 -> CardGalleryScreen()
                                 2 -> if (debugTools) GachaSimulatorScreen()
-                                3 -> {
-                                    // Le même ViewModel sert au menu (choix du deck) et à la partie : le deck choisi y reste
-                                    val battleViewModel: BattleTestViewModel = viewModel()
-                                    var deckPickerOpen by rememberSaveable { mutableStateOf(false) }
-                                    if (inBattle) {
-                                        BattleScreen(onExit = { inBattle = false }, viewModel = battleViewModel)
-                                    } else {
-                                        val battleState by battleViewModel.uiState.collectAsState()
-                                        CombatMenuScreen(
-                                            onPlay = { inBattle = true },
-                                            onDeck = { deckPickerOpen = true },
-                                            deckName = battleState.playerName,
-                                        )
-                                        if (deckPickerOpen) {
-                                            DeckPickerDialog(
-                                                decks = battleState.decks,
-                                                selectedId = battleState.playerDeckId,
-                                                onSelect = battleViewModel::onSelectPlayerDeck,
-                                                onClose = { deckPickerOpen = false },
-                                            )
-                                        }
-                                    }
-                                }
+                                3 -> CineClapHub(debugTools, onFullScreenChange = { combatFullScreen = it })
                             }
                         }
                     }

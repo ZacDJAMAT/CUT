@@ -101,8 +101,8 @@ fun CardDetailContent(detail: CardDetailUi, modifier: Modifier = Modifier) {
             }
         }
         detail.mythic?.let { MythicPanel(it) }
-        detail.saga?.let { saga -> Section("Saga") { SagaPanel(saga, c.rarity, c.kind) } }
-        if (detail.castingLinks.isNotEmpty()) Section("Casting") {
+        detail.saga?.let { saga -> DetailSection("Saga") { SagaPanel(saga, c.rarity, c.kind) } }
+        if (detail.castingLinks.isNotEmpty()) DetailSection("Casting") {
             detail.castingLinks.forEach { CastingRow(it, c.rarity, c.kind) }
         }
     }
@@ -224,7 +224,7 @@ private fun LocationPill(text: String) {
 }
 
 @Composable
-private fun Section(title: String, content: @Composable () -> Unit) {
+internal fun DetailSection(title: String, content: @Composable () -> Unit) {
     Column(Modifier.padding(top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(

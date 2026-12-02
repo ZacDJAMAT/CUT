@@ -37,6 +37,8 @@ fun EnergyOrb(
     total: Int = remaining,
     modifier: Modifier = Modifier,
     size: Dp = 68.dp,
+    /** Ce que le nombre compte, pour le lecteur d'écran. */
+    description: String = "Énergie restante : $remaining",
 ) {
     val motion = rememberMotionEnabled()
     val pulse = remember { Animatable(1f) }
@@ -57,7 +59,7 @@ fun EnergyOrb(
             modifier = Modifier
                 .size(size)
                 .semantics(mergeDescendants = true) {
-                    contentDescription = "Énergie restante : $remaining"
+                    contentDescription = description
                 }
                 .graphicsLayer {
                     scaleX = pulse.value

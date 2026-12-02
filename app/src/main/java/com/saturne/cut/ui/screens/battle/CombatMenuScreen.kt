@@ -1,8 +1,9 @@
 package com.saturne.cut.ui.screens.battle
 
 import android.content.res.Configuration
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,71 +11,145 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Style
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.ui.components.battle.BattleBackdrop
 import com.saturne.cut.ui.components.battle.BattleColors
+import com.saturne.cut.ui.components.battle.HexBadge
+import com.saturne.cut.ui.components.battle.MythTitleBrush
+import com.saturne.cut.ui.components.battle.OctagonShape
 import com.saturne.cut.ui.components.battle.SlantedButton
 import com.saturne.cut.ui.components.battle.SlantedVariant
+import com.saturne.cut.ui.screens.deck.ActiveDeckStatus
 
 /**
- * Menu du mode combat : titre, bouton « Jouer » au centre et accès au choix du deck ([deckName] : deck choisi, affiché sur le bouton).
- * La barre de navigation de l'app reste visible au-dessous.
+ * Page « Bataille de salles » : le titre, le deck avec lequel on joue (le deck affiché sur la page Deck) et le bouton de lancement.
+ * Sans deck complet, le bouton devient « Compléter mon deck » et mène à la page Deck ([canPlay] est alors faux ; une version de
+ * développement peut toujours jouer avec les decks fournis). [deck] : null le temps du chargement.
  */
 @Composable
-fun CombatMenuScreen(onPlay: () -> Unit, onDeck: () -> Unit, modifier: Modifier = Modifier, deckName: String? = null) {
-    Box(modifier.fillMaxSize().background(BattleColors.Ink)) {
-        BattleBackdrop(Modifier.fillMaxSize())
+fun CombatMenuScreen(
+    deck: ActiveDeckStatus?,
+    canPlay: Boolean,
+    onPlay: () -> Unit,
+    onEditDeck: () -> Unit,
+    modifier: Modifier = Modifier,
+    background: Boolean = true,
+) {
+    Box(modifier.fillMaxSize().then(if (background) Modifier.background(BattleColors.Ink) else Modifier)) {
+        if (background) BattleBackdrop(Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("CINÉCLAP", color = BattleColors.OnDark, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-            }
+            Text(
+                "CINÉCLAP", color = BattleColors.OnDarkMuted, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+            )
+            Spacer(Modifier.weight(1f))
+            Hero()
             Spacer(Modifier.weight(1f))
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                SlantedButton(
-                    "JOUER",
-                    onClick = onPlay,
-                    variant = SlantedVariant.ACTION,
-                    leaning = false,
-                    modifier = Modifier.fillMaxWidth().height(72.dp),
-                )
-                OutlinedButton(
-                    onClick = onDeck,
-                    border = BorderStroke(1.dp, BattleColors.OnDarkMuted),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = BattleColors.OnDark),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                ) {
-                    Icon(Icons.Filled.Style, contentDescription = null, modifier = Modifier.padding(end = 8.dp))
-                    Text(if (deckName.isNullOrBlank()) "Deck" else "Deck : $deckName", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                DeckTile(deck, onEditDeck)
+                if (canPlay) {
+                    SlantedButton(
+                        "JOUER", onClick = onPlay, variant = SlantedVariant.ACTION, leaning = false,
+                        modifier = Modifier.fillMaxWidth().height(76.dp), attention = deck?.ready == true,
+                    )
+                } else {
+                    SlantedButton(
+                        "COMPLÉTER MON DECK", onClick = onEditDeck, variant = SlantedVariant.ACTION, leaning = false,
+                        modifier = Modifier.fillMaxWidth().height(76.dp), enabled = deck != null, attention = deck != null,
+                    )
                 }
             }
-            Spacer(Modifier.weight(1f))
         }
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Menu combat")
+/** Le titre de la page : trois badges de salle et le nom du mode en lettres d'or. */
 @Composable
-private fun CombatMenuPreview() = CombatMenuScreen(onPlay = {}, onDeck = {})
+private fun Hero() {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            (1..3).forEach { room ->
+                HexBadge(
+                    "$room", BattleColors.CinemaPetrolLight, "Salle $room", size = if (room == 2) 52.dp else 42.dp,
+                    borderColor = BattleColors.CinemaAmberGlow, shape = OctagonShape,
+                )
+            }
+        }
+        Text(
+            "BATAILLE\nDE SALLES", textAlign = TextAlign.Center,
+            style = TextStyle(brush = MythTitleBrush, fontSize = 38.sp, fontWeight = FontWeight.Black, letterSpacing = 3.sp, lineHeight = 42.sp),
+            modifier = Modifier.semantics { heading() },
+        )
+        Text("Trois salles, un deck, un cinéma à conquérir.", color = BattleColors.OnDarkMuted, fontSize = 14.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** Le deck de combat : son numéro et son état. La toucher ouvre la page Deck. */
+@Composable
+private fun DeckTile(deck: ActiveDeckStatus?, onEditDeck: () -> Unit) {
+    val ready = deck?.ready == true
+    val accent = if (ready) BattleColors.ValidDrop else BattleColors.PvHurt
+    val shape = RoundedCornerShape(16.dp)
+    val state = when {
+        deck == null -> "…"
+        ready -> "Prêt à jouer"
+        else -> "Incomplet · ${deck.filled}/${DeckStructure.SIZE}"
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(BattleColors.CinemaPetrolLight, BattleColors.CinemaPetrol)))
+            .border(1.5.dp, accent.copy(alpha = 0.8f), shape)
+            .clickable(onClickLabel = "Modifier le deck", role = Role.Button, onClick = onEditDeck)
+            .padding(12.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "Deck ${deck?.number ?: ""} : $state" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        HexBadge(deck?.number?.toString() ?: "–", BattleColors.Gold, "Deck ${deck?.number ?: ""}", size = 48.dp, textColor = Color(0xFF3A2A00), borderColor = Color.White)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("TON DECK", color = BattleColors.OnDarkMuted, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+            Text(state, color = accent, fontSize = 17.sp, fontWeight = FontWeight.Black)
+        }
+        Text("MODIFIER ›", color = BattleColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 700, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Bataille de salles : deck prêt")
+@Composable
+private fun CombatMenuReadyPreview() = CombatMenuScreen(ActiveDeckStatus(1, 12, true), canPlay = true, onPlay = {}, onEditDeck = {})
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 700, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Bataille de salles : deck incomplet")
+@Composable
+private fun CombatMenuIncompletePreview() = CombatMenuScreen(ActiveDeckStatus(3, 9, false), canPlay = false, onPlay = {}, onEditDeck = {})
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 700, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Bataille de salles : chargement")
+@Composable
+private fun CombatMenuLoadingPreview() = CombatMenuScreen(null, canPlay = false, onPlay = {}, onEditDeck = {})

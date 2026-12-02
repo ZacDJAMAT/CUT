@@ -131,6 +131,22 @@ interface CardDao {
         offset: Int
     ): List<CardEntity>
 
+    /**
+     * Une page du catalogue pour la construction de deck, par coût puis par titre. [persons] : 0 films et séries, 1 personnes,
+     * -1 tout. [costMask] : un bit par coût exact, le bit 5 pour « 5 et plus » (0 : tous les coûts). Les cartes sans stats de combat ne
+     * peuvent pas entrer dans un deck : elles sont écartées.
+     */
+    @Query("""
+        SELECT * FROM cards
+        WHERE cost IS NOT NULL
+          AND (:hasQuery = 0 OR title LIKE '%' || :query || '%')
+          AND (:persons = -1 OR (media_type = 2) = :persons)
+          AND (:costMask = 0 OR ((:costMask >> MIN(cost, 5)) & 1) = 1)
+        ORDER BY cost ASC, notoriety_score DESC, id ASC
+        LIMIT :limit OFFSET :offset
+    """)
+    suspend fun deckCatalogPage(query: String, hasQuery: Int, persons: Int, costMask: Int, limit: Int, offset: Int): List<CardEntity>
+
     @Query("SELECT * FROM cards WHERE (:mediaType IS NULL OR media_type = :mediaType) AND (:rarityId IS NULL OR rarity_id = :rarityId) ORDER BY notoriety_score DESC LIMIT :limit")
     suspend fun filterCards(mediaType: Int?, rarityId: Int?, limit: Int = 50): List<CardEntity>
 

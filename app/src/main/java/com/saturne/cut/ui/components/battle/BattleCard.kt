@@ -235,6 +235,8 @@ fun BattleCard(
     width: Dp = size.widthDp.dp,
     /** Vrai : l'appelant dessine les pastilles lui-même ; la carte n'affiche que le corps. */
     statsOverlay: Boolean = false,
+    /** Hors combat (construction de deck) : la carte est grisée comme une carte injouable, et ce texte dit pourquoi. */
+    unavailable: String? = null,
 ) {
     val m = remember(size) { metricsFor(size) }
     val motion = rememberMotionEnabled()
@@ -252,9 +254,10 @@ fun BattleCard(
     val flop = card.status == CardStatus.FLOP || shattered || (card.eliminatedAtMs > 0 && !motion)
     val pending = card.status == CardStatus.PENDING
     val tooExpensive = energyAvailable != null && size != CardSize.BOARD && card.costsMoreThan(energyAvailable)
-    val description = remember(card, tooExpensive) {
+    val greyed = tooExpensive || unavailable != null
+    val description = remember(card, tooExpensive, unavailable) {
         if (card.hidden) "Carte adverse cachée"
-        else cardDescription(card) + if (tooExpensive) ", coût supérieur à l'énergie disponible" else ""
+        else cardDescription(card) + (unavailable?.let { ", $it" } ?: if (tooExpensive) ", coût supérieur à l'énergie disponible" else "")
     }
     val borderColor = when {
         selected || dragging -> Color.White
@@ -321,7 +324,7 @@ fun BattleCard(
                 val punch = if (igniteT.value < 1f) ignitePunch(igniteT.value) else 1f
                 if (punch != 1f) { scaleX *= punch; scaleY *= punch }
             }
-            .then(if (tooExpensive) Modifier.greyscale() else Modifier)
+            .then(if (greyed) Modifier.greyscale() else Modifier)
             .clearAndSetSemantics { contentDescription = description },
     ) {
         // Flammes de l'aura : derrière la carte, elles débordent autour d'elle (surtout vers le haut)
@@ -350,7 +353,7 @@ fun BattleCard(
                     displayHeight = height,
                     tmdbSize = size.tmdbSize(),
                     modifier = Modifier.fillMaxSize(),
-                    desaturate = flop || tooExpensive,
+                    desaturate = flop || greyed,
                 )
             }
 
@@ -441,7 +444,7 @@ fun BattleCard(
             if (card.boostAtk != 0 || card.boostPv != 0) BoostNumbers(card.boostAtk, card.boostPv, card.boostDelayMillis, motion, m.stampSp)
 
             // Voile sombre subtil opaque si non jouable (sans découpe ni texte parasite)
-            if (tooExpensive) {
+            if (greyed) {
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.28f)))
             }
 

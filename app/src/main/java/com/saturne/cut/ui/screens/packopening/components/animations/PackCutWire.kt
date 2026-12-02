@@ -11,22 +11,22 @@ import kotlin.math.sin
 
 /*
  * Fil lumineux de la découpe : un filament fin posé sur le bord coupé du corps (juste sous la ligne, pas sur le rabat),
- * du bord de départ jusqu'à la pointe de la découpe. Discret : un trait d'un dp, un halo à peine plus large et une
- * petite étincelle à la pointe qui grésille faiblement. NEUTRE (blanc et cyan) pour toutes les raretés, il passe la
+ * du bord de départ jusqu'à la pointe de la découpe. Bien visible sans voler la vedette à l'éclair : un trait d'un dp et
+ * demi, un halo cyan et une petite étincelle à la pointe qui grésille faiblement. NEUTRE (blanc et cyan) pour toutes les raretés, il passe la
  * main à l'éclair quand le sachet cède, puis au liseré du bord ouvert, de la même famille de couleurs.
  */
 
-private val WireCore = 1.dp
-private val WireHalo = 4.dp
-private const val WIRE_CORE_ALPHA = 0.9f
-private const val WIRE_HALO_ALPHA = 0.3f
+private val WireCore = 1.5.dp
+private val WireHalo = 7.dp
+private const val WIRE_CORE_ALPHA = 1f
+private const val WIRE_HALO_ALPHA = 0.55f
 
 /** Le fil s'allume sur les premiers pourcents de la découpe au lieu d'apparaître d'un coup. */
 private const val WIRE_FADE_IN_PROGRESS = 0.04f
 
 /** Étincelle à la pointe : petite lueur ronde, légèrement plus vive que le fil. */
-private val SparkRadius = 6.dp
-private const val SPARK_ALPHA = 0.85f
+private val SparkRadius = 9.dp
+private const val SPARK_ALPHA = 1f
 
 /**
  * Grésillement : deux sinus de fréquences entières sur l'horloge des pointillés (2,4 s), soit environ 10 et 17 Hz,
@@ -39,15 +39,16 @@ private const val FLICKER_AMP_B = 0.05f
 private const val TWO_PI_F = (2 * PI).toFloat()
 
 /** Le fil n'est qu'à peine visible au bord de départ et se renforce vers la pointe. */
-private const val WIRE_TAIL_ALPHA = 0.25f
-private const val WIRE_BODY_ALPHA = 0.8f
+private const val WIRE_TAIL_ALPHA = 0.45f
+private const val WIRE_BODY_ALPHA = 0.9f
 private const val WIRE_BODY_STOP = 0.7f
-private const val HALO_BODY_ALPHA = 0.5f
+private const val HALO_TAIL_ALPHA = 0.2f
+private const val HALO_BODY_ALPHA = 0.7f
 private const val HALO_BODY_STOP = 0.6f
 /** Cœur blanc de l'étincelle, puis bord cyan qui se fond. */
 private const val SPARK_CORE_STOP = 0.25f
 private const val SPARK_EDGE_STOP = 0.55f
-private const val SPARK_EDGE_ALPHA = 0.45f
+private const val SPARK_EDGE_ALPHA = 0.6f
 
 /*
  * Pinceaux en espace unité (voir UnitSpace.kt) : le long du fil, de 0 (bord de départ) à 1 (pointe), le trait se
@@ -59,7 +60,7 @@ private val WireCoreBrush = Brush.horizontalGradient(
     endX = 1f,
 )
 private val WireHaloBrush = Brush.horizontalGradient(
-    0f to RimCyan.copy(alpha = 0f), HALO_BODY_STOP to RimCyan.copy(alpha = HALO_BODY_ALPHA), 1f to RimCyan,
+    0f to RimCyan.copy(alpha = HALO_TAIL_ALPHA), HALO_BODY_STOP to RimCyan.copy(alpha = HALO_BODY_ALPHA), 1f to RimCyan,
     startX = 0f,
     endX = 1f,
 )

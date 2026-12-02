@@ -12,7 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
@@ -60,7 +63,7 @@ internal fun DeckBattleCard(card: DeckCardItem, modifier: Modifier = Modifier, s
         CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale)) {
             ProvideMotionEnabled(false) {
                 BattleCard(
-                    card.toFace(), CardSize.HAND, Modifier.alpha(alpha),
+                    card.toFace(), CardSize.HAND, Modifier.fade(alpha),
                     selected = state == DeckCardState.IN_DECK || state == DeckCardState.SELECTED,
                     unavailable = when (state) {
                         DeckCardState.UNFIT -> "sans place dans le deck"
@@ -73,6 +76,19 @@ internal fun DeckBattleCard(card: DeckCardItem, modifier: Modifier = Modifier, s
         if (state == DeckCardState.IN_DECK) {
             HexBadge("✓", BattleColors.Pv, "Dans le deck", Modifier.align(Alignment.Center), size = maxWidth * 0.42f)
         }
+    }
+}
+
+/**
+ * Transparence qui ne rogne pas les pastilles : `Modifier.alpha` coupe le dessin aux bords de la carte, alors qu'elles
+ * débordent. La couche hors écran est donc plus grande que la carte.
+ */
+private fun Modifier.fade(alpha: Float): Modifier = if (alpha == 1f) this else drawWithContent {
+    val paint = Paint().apply { this.alpha = alpha }
+    drawIntoCanvas { canvas ->
+        canvas.saveLayer(Rect(-size.width * 0.2f, -size.height * 0.2f, size.width * 1.2f, size.height * 1.2f), paint)
+        drawContent()
+        canvas.restore()
     }
 }
 

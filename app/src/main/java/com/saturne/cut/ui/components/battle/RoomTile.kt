@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -90,10 +91,11 @@ import kotlin.time.Duration.Companion.milliseconds
 enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM,
     BIG_SCREEN, MIDNIGHT, MATINEE, MASTERCLASS, RED_CARPET, FESTIVAL, RETROSPECTIVE, MARATHON, EIGHTIES, CLASSIC, NEW_RELEASES, HOMAGE,
     VIDEO_STORE, EDITING_ROOM, RECALL, VIP, POPCORN_BAR, CRITIC, DARK_ROOM, FLOP_ROOM, CONVENTION,
+    EXCLUSIVE, BOX_OFFICE, TICKET_BOOTH, PREMIERE, FREE_SCREENING, INTIMATE, LOBBY,
     HIDDEN,
 }
 
-/** Modèle d'affichage d'une salle. Les 4 sièges de chaque camp sont `null` si vides. */
+/** Modèle d'affichage d'une salle. Un siège vide vaut `null` ; la liste a la taille du nombre de sièges de la salle. */
 /** Totaux ATK et PV d'une salle avant l'effet qui vient de les changer, et délai (ms) avant que la stèle affiche les nouveaux. */
 @Immutable
 data class RoomTotalsBefore(val myPv: Int, val myAtk: Int, val theirPv: Int, val theirAtk: Int, val delayMillis: Int)
@@ -129,9 +131,13 @@ data class RoomUi(
     val totalsBefore: RoomTotalsBefore? = null,
     /** Jeu mortel (rejeu du tour uniquement) : parcours du point laser sur les cartes adverses de cette salle, ou null. */
     val deadly: DeadlyPlan? = null,
+    /** Loge : cinq sièges en dé, le centre réservé à une personne. */
+    val lobby: Boolean = false,
+    /** Box-office : le camp qui mène est celui qui a le plus d'ATK. */
+    val scoredByAtk: Boolean = false,
 ) {
-    val lead: RoomLead get() = roomLead(myPv, theirPv)
-    val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= SEATS_PER_SIDE
+    val lead: RoomLead get() = if (scoredByAtk) roomLead(myAtk, theirAtk) else roomLead(myPv, theirPv)
+    val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= mySlots.size
 }
 
 /** Carte de la main touchée par l'effet d'une salle, avec le libellé du bonus ou du malus. */
@@ -172,6 +178,8 @@ fun RoomTile(
     onLaneClick: () -> Unit = {},
     onCardClick: (CardFaceUi) -> Unit = {},
     onCardUndo: (String) -> Unit = {},
+    /** Loge : la carte en main est une personne, le siège central peut la recevoir. */
+    centerOpen: Boolean = false,
 ) {
     val motion = rememberMotionEnabled()
     val stelaReport = LocalStelaReport.current
@@ -182,7 +190,7 @@ fun RoomTile(
         tween(if (motion) 120 else 0),
         label = "frame",
     )
-    val status = roomStatusText(room.revealed, room.revealTurn, room.mySlots.count { it != null })
+    val status = roomStatusText(room.revealed, room.revealTurn, room.mySlots.count { it != null }, room.mySlots.size)
     val compact = density != BattleDensity.COMFORTABLE
     val description = "${if (room.revealed) room.name else "Salle non révélée"}. ${if (room.revealed) room.effectText else ""} $status. " +
         "Vous : ${room.myPv} PV, ${room.myAtk} ATK. Adversaire : ${room.theirPv} PV, ${room.theirAtk} ATK." +
@@ -286,6 +294,7 @@ fun RoomTile(
                 slotW = slotW,
                 showSlots = false,
                 mirrored = true,
+                lobby = room.lobby,
                 onCardClick = onCardClick,
                 modifier = gridMeasure(stelaReport, room.deadly?.mySide == false, TOP_GRID_KEY_BASE - room.index),
             )
@@ -313,6 +322,8 @@ fun RoomTile(
                 slots = room.mySlots,
                 slotW = slotW,
                 showSlots = hover == DragHover.VALID,
+                lobby = room.lobby,
+                centerOpen = centerOpen,
                 onCardClick = onCardClick,
                 onCardUndo = onCardUndo,
                 modifier = gridMeasure(stelaReport, room.deadly?.mySide == true, BOTTOM_GRID_KEY_BASE - room.index),
@@ -356,6 +367,13 @@ internal fun roomThemeGradient(art: RoomArt): Brush = when (art) {
     RoomArt.DARK_ROOM -> Brush.verticalGradient(listOf(Color(0xFF1C1C20), Color(0xFF0E0E11), Color(0xFF050506)))
     RoomArt.FLOP_ROOM -> Brush.verticalGradient(listOf(Color(0xFF4A3318), Color(0xFF261A0C), Color(0xFF120C05)))
     RoomArt.CONVENTION -> Brush.verticalGradient(listOf(Color(0xFF183A5A), Color(0xFF0C1E30), Color(0xFF060E17)))
+    RoomArt.EXCLUSIVE -> Brush.verticalGradient(listOf(Color(0xFF4D1A2A), Color(0xFF280D15), Color(0xFF12060A)))
+    RoomArt.BOX_OFFICE -> Brush.verticalGradient(listOf(Color(0xFF244A22), Color(0xFF132611), Color(0xFF081108)))
+    RoomArt.TICKET_BOOTH -> Brush.verticalGradient(listOf(Color(0xFF553018), Color(0xFF2C180C), Color(0xFF140B05)))
+    RoomArt.PREMIERE -> Brush.verticalGradient(listOf(Color(0xFF2B2766), Color(0xFF161434), Color(0xFF0A0918)))
+    RoomArt.FREE_SCREENING -> Brush.verticalGradient(listOf(Color(0xFF14504A), Color(0xFF0A2926), Color(0xFF041211)))
+    RoomArt.INTIMATE -> Brush.verticalGradient(listOf(Color(0xFF4A2A14), Color(0xFF26150A), Color(0xFF110904)))
+    RoomArt.LOBBY -> Brush.verticalGradient(listOf(Color(0xFF3E3350), Color(0xFF201A2A), Color(0xFF0F0C14)))
     RoomArt.HIDDEN -> Brush.verticalGradient(listOf(Color(0xFF351A47), Color(0xFF1A0D24), Color(0xFF0C0612)))
 }
 
@@ -509,6 +527,7 @@ private fun CentralRoomStela(
             atk = shown.theirAtk,
             isMine = false,
             isWinner = room.revealed && shown.lead == RoomLead.THEIRS,
+            scoredByAtk = room.scoredByAtk,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
@@ -521,6 +540,7 @@ private fun CentralRoomStela(
             atk = shown.myAtk,
             isMine = true,
             isWinner = room.revealed && shown.lead == RoomLead.MINE,
+            scoredByAtk = room.scoredByAtk,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -637,8 +657,9 @@ private fun StelaScoreBadge(
     isMine: Boolean,
     isWinner: Boolean,
     modifier: Modifier = Modifier,
+    scoredByAtk: Boolean = false,
 ) {
-    // Le chiffre PV du camp qui mène grossit puis revient à sa taille normale
+    // Le chiffre qui décide la salle (PV, ou ATK en Box-office), pour le camp qui mène, grossit puis revient à sa taille normale
     val motion = rememberMotionEnabled()
     val pulse = remember { Animatable(1f) }
     LaunchedEffect(isWinner) {
@@ -661,13 +682,22 @@ private fun StelaScoreBadge(
                 kind = StatKind.PV,
                 value = pv,
                 size = 30.dp,
-                textColor = if (isWinner) BattleColors.Gold else Color.White,
+                textColor = if (isWinner && !scoredByAtk) BattleColors.Gold else Color.White,
                 modifier = Modifier.graphicsLayer {
-                    scaleX = pulse.value
-                    scaleY = pulse.value
+                    scaleX = if (scoredByAtk) 1f else pulse.value
+                    scaleY = if (scoredByAtk) 1f else pulse.value
                 },
             )
-            StatBadge(kind = StatKind.ATK, value = atk, size = 30.dp)
+            StatBadge(
+                kind = StatKind.ATK,
+                value = atk,
+                size = 30.dp,
+                textColor = if (isWinner && scoredByAtk) BattleColors.Gold else Color.White,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = if (scoredByAtk) pulse.value else 1f
+                    scaleY = if (scoredByAtk) pulse.value else 1f
+                },
+            )
         }
     }
 }
@@ -806,52 +836,103 @@ private fun SlotGrid(
     onCardUndo: ((String) -> Unit)? = null,
     mirrored: Boolean = false,
     modifier: Modifier = Modifier,
+    lobby: Boolean = false,
+    centerOpen: Boolean = false,
 ) {
     val slotH = slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp)
+    if (lobby) {
+        LobbyGrid(slots, slotW, slotH, showSlots, centerOpen, onCardClick, onCardUndo, mirrored, modifier)
+        return
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(SlotGap)) {
         for (row in 0 until 2) {
             // Rangée des sièges affichée à cette position : inversée pour la grille adverse
             val logicalRow = if (mirrored) 1 - row else row
             Row(horizontalArrangement = Arrangement.spacedBy(SlotGap)) {
                 for (col in 0 until 2) {
-                    val card = slots.getOrNull(logicalRow * 2 + col)
-                    // La lueur est dessinée sous la carte, depuis le centre de l'emplacement
-                    Box(Modifier.size(slotW, slotH).then(placementGlowModifier(card?.id))) {
-                        if (card != null) {
-                            val isPending = card.status == CardStatus.PENDING
-                            var dragDistanceY by remember { mutableFloatStateOf(0f) }
-                            val cardModifier = if (isPending && onCardUndo != null) {
-                                Modifier
-                                    .pointerInput(card.id) {
-                                        detectDragGestures(
-                                            onDragStart = { dragDistanceY = 0f },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                dragDistanceY += dragAmount.y
-                                            },
-                                            onDragEnd = {
-                                                if (dragDistanceY > 25f) {
-                                                    onCardUndo(card.id)
-                                                }
-                                            },
-                                        )
-                                    }
-                                    .cardClickable { onCardUndo(card.id) }
-                            } else {
-                                Modifier.cardClickable { onCardClick(card) }
-                            }
-                            BattleCard(
-                                card = card,
-                                size = CardSize.BOARD,
-                                width = slotW,
-                                modifier = cardModifier.slotJitter(card.id),
-                            )
-                        } else if (showSlots) {
-                            EmptySlot(slotW, slotH)
-                        }
-                    }
+                    val index = logicalRow * 2 + col
+                    // Salle Intimiste : seuls les sièges de la salle se dessinent
+                    Seat(slots.getOrNull(index), slotW, slotH, showSlots && index < slots.size, onCardClick, onCardUndo)
                 }
             }
+        }
+    }
+}
+
+/** Loge : même empreinte qu'une grille 2×2, cartes réduites en dé à 5 ; la première personne arrivée prend le centre. */
+@Composable
+private fun LobbyGrid(
+    slots: List<CardFaceUi?>,
+    slotW: Dp,
+    slotH: Dp,
+    showSlots: Boolean,
+    centerOpen: Boolean,
+    onCardClick: (CardFaceUi) -> Unit,
+    onCardUndo: ((String) -> Unit)?,
+    mirrored: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val center = slots.indexOfFirst { it?.personBonus != null }
+    val faces = arrayOfNulls<CardFaceUi>(LOBBY_CENTER + 1)
+    slots.forEachIndexed { i, card -> if (card != null) faces[lobbySeat(center, i)] = card }
+    Box(modifier.size(slotW * 2 + SlotGap, slotH * 2 + SlotGap)) {
+        // Le centre est dessiné en dernier : il passe au-dessus des coins
+        for (place in 0..LOBBY_CENTER) {
+            val (x, y) = lobbyOffset(place, slotW.value, slotH.value, SlotGap.value, mirrored)
+            val card = faces[place]
+            val open = showSlots && (place != LOBBY_CENTER || centerOpen)
+            key(card?.id ?: "place$place") {
+                Box(Modifier.offset(x.dp, y.dp)) {
+                    Seat(card, slotW * LOBBY_CARD_SCALE, slotH * LOBBY_CARD_SCALE, open, onCardClick, onCardUndo)
+                }
+            }
+        }
+    }
+}
+
+/** Un siège : la carte posée (annulable tant qu'elle est en attente) ou l'emplacement libre pendant une pose valide. */
+@Composable
+private fun Seat(
+    card: CardFaceUi?,
+    width: Dp,
+    height: Dp,
+    showEmpty: Boolean,
+    onCardClick: (CardFaceUi) -> Unit,
+    onCardUndo: ((String) -> Unit)?,
+) {
+    // La lueur est dessinée sous la carte, depuis le centre de l'emplacement
+    Box(Modifier.size(width, height).then(placementGlowModifier(card?.id))) {
+        if (card != null) {
+            val isPending = card.status == CardStatus.PENDING
+            var dragDistanceY by remember { mutableFloatStateOf(0f) }
+            val cardModifier = if (isPending && onCardUndo != null) {
+                Modifier
+                    .pointerInput(card.id) {
+                        detectDragGestures(
+                            onDragStart = { dragDistanceY = 0f },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragDistanceY += dragAmount.y
+                            },
+                            onDragEnd = {
+                                if (dragDistanceY > 25f) {
+                                    onCardUndo(card.id)
+                                }
+                            },
+                        )
+                    }
+                    .cardClickable { onCardUndo(card.id) }
+            } else {
+                Modifier.cardClickable { onCardClick(card) }
+            }
+            BattleCard(
+                card = card,
+                size = CardSize.BOARD,
+                width = width,
+                modifier = cardModifier.slotJitter(card.id),
+            )
+        } else if (showEmpty) {
+            EmptySlot(width, height)
         }
     }
 }

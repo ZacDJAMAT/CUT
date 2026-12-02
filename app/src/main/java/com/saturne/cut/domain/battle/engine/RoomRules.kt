@@ -1,0 +1,43 @@
+package com.saturne.cut.domain.battle.engine
+
+import com.saturne.cut.domain.battle.model.*
+
+/**
+ * Règles de pose propres aux salles : nombre de sièges, coût et interdictions. CineClap/02-regles/salles.md.
+ * [effect] est toujours l'effet actif : une salle cachée se comporte comme une salle neutre (pose à l'aveugle).
+ */
+object RoomRules {
+    /** Sièges d'un camp dans une salle : moins en Salle Intimiste, un de plus en Loge. */
+    fun seatCount(effect: RoomEffect, config: BattleConfig): Int = when (effect) {
+        RoomEffect.INTIMATE -> config.roomValues.intimateSeats
+        RoomEffect.LOBBY -> config.seatsPerSide + config.roomValues.lobbyExtraSeats
+        else -> config.seatsPerSide
+    }
+
+    /** Plus grand nombre de sièges possible : taille des tampons de calcul. */
+    fun maxSeats(config: BattleConfig): Int = config.seatsPerSide + config.roomValues.lobbyExtraSeats
+
+    /** [seated] cartes déjà assises dont [films] films ou séries : [def] trouve-t-elle un siège ? Le siège en plus de la Loge est réservé aux personnes. */
+    fun canSeat(effect: RoomEffect, seated: Int, films: Int, def: CardDef, config: BattleConfig): Boolean =
+        seated < seatCount(effect, config) && (effect != RoomEffect.LOBBY || def is PersonDef || films < config.seatsPerSide)
+
+    fun canSeat(effect: RoomEffect, seats: List<SeatedCard>, def: CardDef, config: BattleConfig): Boolean =
+        canSeat(effect, seats.size, seats.count { it.card.def is FilmDef }, def, config)
+
+    /** Énergie à payer pour jouer [def] dans la salle au tour [turn]. */
+    fun playCost(effect: RoomEffect, def: CardDef, turn: Int, config: BattleConfig): Int {
+        val values = config.roomValues
+        return when {
+            effect == RoomEffect.PREMIERE -> minOf(def.cost, maxOf(values.premiereMinCost, def.cost - values.premiereDiscount))
+            effect == RoomEffect.FREE_SCREENING && turn == values.freeScreeningTurn -> 0
+            else -> def.cost
+        }
+    }
+
+    /** La salle refuse [def] ; [playedThisTurn] : cartes que ce camp y joue déjà ce tour-ci. */
+    fun forbids(effect: RoomEffect, def: CardDef, playedThisTurn: Int, config: BattleConfig): Boolean = when (effect) {
+        RoomEffect.EXCLUSIVE -> def.cost <= config.roomValues.exclusiveMaxForbiddenCost
+        RoomEffect.TICKET_BOOTH -> playedThisTurn >= config.roomValues.ticketCardsPerTurn
+        else -> false
+    }
+}

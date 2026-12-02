@@ -8,6 +8,7 @@ import com.saturne.cut.domain.battle.engine.MythicPower
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.CampContext
 import com.saturne.cut.domain.battle.engine.MoveValidator
+import com.saturne.cut.domain.battle.engine.RoomRules
 import com.saturne.cut.domain.battle.fixtures.CardVisuals
 import com.saturne.cut.domain.battle.fixtures.RoomInfo
 import com.saturne.cut.domain.battle.model.*
@@ -60,9 +61,15 @@ fun toUiState(
     val pendingInstances = pendingPlan.placements.mapNotNull { p ->
         me.hand.firstOrNull { it.instanceId == p.instanceId }?.let { it to p.roomIndex }
     }
-    val energyLeft = (me.energy - pendingInstances.sumOf { it.first.def.cost }).coerceAtLeast(0)
+    val spent = pendingInstances.sumOf { (card, room) -> RoomRules.playCost(state.rooms[room].activeEffect, card.def, state.turn, config) }
+    val energyLeft = (me.energy - spent).coerceAtLeast(0)
     val pendingIds = pendingInstances.mapTo(HashSet()) { it.first.instanceId }
-    val hand = me.hand.filter { it.instanceId !in pendingIds }.map(::handFace)
+    val hand = me.hand.filter { it.instanceId !in pendingIds }.map { card ->
+        // Coût le plus bas parmi les salles : la carte reste jouable si une salle la rend abordable
+        val cheapest = state.rooms.minOf { RoomRules.playCost(it.activeEffect, card.def, state.turn, config) }
+        val face = handFace(card)
+        if (cheapest == card.def.cost) face else face.copy(playCost = cheapest)
+    }
     val finished = state.outcome != null
     val rooms = roomsUi(state, config, pendingInstances)
     val selected = hand.firstOrNull { it.id == selectedInstanceId?.toString() }
@@ -107,7 +114,7 @@ fun buildEndGame(outcome: GameOutcome, rooms: List<RoomUi>): EndGameUi {
                 i, r.name, r.art,
                 when (c.byRoom.getOrNull(i)) { Side.A -> RoomResult.MINE; Side.B -> RoomResult.THEIRS; null -> RoomResult.TIED },
                 r.myPv, r.theirPv, r.myAtk, r.theirAtk,
-                star = star?.first, starIsMine = star?.second ?: true,
+                star = star?.first, starIsMine = star?.second ?: true, scoredByAtk = r.scoredByAtk,
             )
         },
         totalPvMine = c.totalPvA,
@@ -195,7 +202,7 @@ private fun roomUi(
     val theirs = sideView(room, Side.B, turn, config, emptyList(), hits, fx, camps.theirs)
     val preview = if (pending.isEmpty()) null else sideView(room, Side.A, turn, config, pending, hits, fx, camps.preview)
     val myFaces = if (preview == null) mine.faces else mine.faces + preview.faces.takeLast(pending.size)
-    val capacity = config.seatsPerSide
+    val capacity = RoomRules.seatCount(room.activeEffect, config)
     return RoomUi(
         index = room.index,
         art = if (room.revealed) RoomArt.valueOf(room.effect.name) else RoomArt.HIDDEN,
@@ -204,8 +211,11 @@ private fun roomUi(
         shortEffect = if (room.revealed) info.shortText else "",
         revealTurn = RoomInfo.revealTurn(room.index, config),
         revealed = room.revealed,
-        theirSlots = List(capacity) { theirs.faces.getOrNull(it) },
-        mySlots = List(capacity) { myFaces.getOrNull(it) },
+        // Salle Intimiste : les cartes en trop (flop à la révélation) restent visibles
+        theirSlots = List(maxOf(capacity, theirs.faces.size)) { theirs.faces.getOrNull(it) },
+        mySlots = List(maxOf(capacity, myFaces.size)) { myFaces.getOrNull(it) },
+        lobby = room.activeEffect == RoomEffect.LOBBY,
+        scoredByAtk = room.activeEffect == RoomEffect.BOX_OFFICE,
         theirPv = theirs.pv, theirAtk = theirs.atk, myPv = mine.pv, myAtk = mine.atk,
         previewPv = preview?.pv, previewAtk = preview?.atk,
         handBonuses = if (room.revealed) handBonuses(room.effect, hand, config) else emptyList(),
@@ -288,7 +298,7 @@ private fun sideView(
             is PersonDef -> {
                 val multiplier = livingFilms.ifEmpty { listOf(noFilm) }
                     .maxOf { AuraCalculator.multiplier(def, it, effect, turn, config) }
-                val active = effect != RoomEffect.SILENT_FILM
+                val active = effect != RoomEffect.SILENT_FILM && !s.flopped
                 personFace(s.card, status, multiplier, active, AuraCalculator.personBonus(def, effect, config))
             }
             is FilmDef -> if (side == Side.B && PlayerView.isCassetteHidden(turn, s)) {
@@ -356,7 +366,7 @@ private fun hiddenFace(card: CardInstance, status: CardStatus): CardFaceUi = Car
 private fun stickersFor(def: FilmDef, seats: List<SeatedCard>, index: Int, effect: RoomEffect, config: BattleConfig): List<StickerKind> {
     val partners = if (def.sagaId == null) 0 else AuraCalculator.sagaPartners(seats, index, def, config.sagaValues.maxPartners)
     val casting = if (effect == RoomEffect.SILENT_FILM) emptyList() else seats.mapNotNull { seat ->
-        (seat.card.def as? PersonDef)?.takeIf { def.id in it.castingLinks }
+        (seat.card.def as? PersonDef)?.takeIf { !seat.flopped && def.id in it.castingLinks }
     }.map { if (it.kind == CardKind.ACTOR) StickerKind.STAR else StickerKind.MEGAPHONE }
     return List(partners) { StickerKind.POPCORN } + casting
 }
@@ -658,6 +668,7 @@ private fun seatedDetail(
             if (silent && seats.any { it.card.def is PersonDef }) lines += "Film Muet : les bonus des personnes sont désactivés dans cette salle."
             if (!silent) for (s in seats) {
                 val p = s.card.def as? PersonDef ?: continue
+                if (s.flopped) continue
                 val m = AuraCalculator.multiplier(p, plainDef, effect, turn, config)
                 val bonus = AuraCalculator.personBonus(p, effect, config)
                 val gain = bonus * m
@@ -680,6 +691,12 @@ private fun seatedDetail(
             )
         }
         is PersonDef -> {
+            if (seat.flopped) {
+                return CardDetailUi(
+                    face, year, atkBase = 0, atkBonus = 0,
+                    bonusLines = listOf("FLOP : la carte garde sa place et ne donne plus de bonus."), baseFace = handFace(seat.card),
+                )
+            }
             val lines = ArrayList<String>()
             val films = seats.filter { it.card.def is FilmDef && !it.flopped }.map { it.card.def as FilmDef }
             when {

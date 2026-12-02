@@ -79,6 +79,8 @@ internal object BattleTurnRunner {
     /** Message affiché pour un refus, ou null : un manque d'énergie ne produit aucun message, la carte ne se pose simplement pas. */
     fun describe(error: PlanError): String? = when (error) {
         is PlanError.NotEnoughEnergy -> null
+        // Refus silencieux : la salle ne s'éclaire pas, cela suffit
+        is PlanError.CardNotAllowed -> null
         is PlanError.RoomFull -> "Salle pleine"
         is PlanError.CardNotInHand -> "Carte indisponible"
         is PlanError.DuplicateCard -> "Déjà posée"

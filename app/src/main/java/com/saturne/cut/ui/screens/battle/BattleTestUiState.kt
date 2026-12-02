@@ -119,6 +119,8 @@ data class EndRoomUi(
     val star: CardFaceUi? = null,
     /** Camp de [star] : vrai si c'est un de vos films. */
     val starIsMine: Boolean = true,
+    /** Box-office : la salle s'est jouée à l'ATK. */
+    val scoredByAtk: Boolean = false,
 )
 
 /** Écran de fin de partie. Tout est calculé par le moteur (captures et victoire) ; ici on ne fait que présenter. */

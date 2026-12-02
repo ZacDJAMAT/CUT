@@ -21,6 +21,9 @@ import com.saturne.cut.ui.components.battle.CLIFFHANGER_MILLIS
 import com.saturne.cut.ui.components.battle.CLIFFHANGER_RESUME_MILLIS
 import com.saturne.cut.ui.components.battle.DeadlyPlan
 import com.saturne.cut.ui.components.battle.deadlyPlan
+import com.saturne.cut.ui.components.battle.LOBBY_CENTER
+import com.saturne.cut.ui.components.battle.LOBBY_SEAT_BASE
+import com.saturne.cut.ui.components.battle.lobbySeat
 import com.saturne.cut.ui.components.battle.deadlyTotalMs
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomUi
@@ -214,7 +217,7 @@ object CombatSequenceBuilder {
         val slots = if (owner == Side.A) room.mySlots else room.theirSlots
         return created.mapNotNull { c ->
             val seat = slots.indexOfFirst { it?.id == c.card.instanceId.toString() }
-            if (seat < 0) null else FigurineSpawn(seat, slots[seat]!!)
+            if (seat < 0) null else FigurineSpawn(placeOf(slots, seat, room.lobby), slots[seat]!!)
         }.takeIf { it.isNotEmpty() }
     }
 
@@ -237,7 +240,9 @@ object CombatSequenceBuilder {
         val inTop = side == Side.B
         val room = roomsUi(previous, config).firstOrNull { it.index == fromRoom } ?: return null
         val face = (if (inTop) room.theirSlots else room.mySlots).getOrNull(fromSeat) ?: return null
-        return TrickMove(fromRoom, fromSeat, moved?.toRoom, toSeat, inTop, face)
+        val fromPlace = placeOf(previous, fromRoom, side, fromSeat)
+        val toPlace = if (moved == null) fromPlace else placeOf(current, moved.toRoom, side, toSeat)
+        return TrickMove(fromRoom, fromPlace, moved?.toRoom, toPlace, inTop, face)
     }
 
     /** Parcours du laser de Jeu mortel : les cartes encore debout du camp visé dans la salle de [flop], la carte éliminée en dernier ; null si introuvable. */
@@ -247,7 +252,7 @@ object CombatSequenceBuilder {
         val slots = if (mySide) room.mySlots else room.theirSlots
         val target = slots.indexOfFirst { it?.id == flop.instanceId.toString() }.takeIf { it >= 0 } ?: return null
         val alive = slots.indices.filter { slots[it] != null && slots[it]!!.status != CardStatus.FLOP }
-        return deadlyPlan(alive, target, seed = flop.instanceId, mySide = mySide)
+        return deadlyPlan(alive.map { placeOf(slots, it, room.lobby) }, placeOf(slots, target, room.lobby), seed = flop.instanceId, mySide = mySide)
     }
 
     /** Premiers mots : le visage de la carte vue, son rang et la taille de la main d'où elle sort. */
@@ -276,7 +281,15 @@ object CombatSequenceBuilder {
         var x = 0f
         for (room in state.rooms) for (side in Side.entries) {
             val i = room.seats(side).indexOfFirst { it.card.instanceId == id }
-            if (i >= 0) x = (room.index + 0.5f + (if (i % 2 == 0) -DONUT_COLUMN_OFFSET else DONUT_COLUMN_OFFSET)) / state.rooms.size
+            if (i >= 0) {
+                val place = placeOf(state, room.index, side, i)
+                val offset = when {
+                    place == LOBBY_SEAT_BASE + LOBBY_CENTER -> 0f
+                    place % 2 == 0 -> -DONUT_COLUMN_OFFSET
+                    else -> DONUT_COLUMN_OFFSET
+                }
+                x = (room.index + 0.5f + offset) / state.rooms.size
+            }
         }
         donutArrivalMillis(x)
     }
@@ -417,9 +430,10 @@ object CombatSequenceBuilder {
             // Raccord invisible : la corde part de La Corde, dont on lit le siège sur le plateau d'avant le déplacement
             val originSeat = previous.rooms.firstOrNull { it.index == trigger.roomIndex }?.seats(trigger.side)
                 ?.indexOfFirst { it.card.instanceId == trigger.instanceId }?.coerceAtLeast(0) ?: 0
+            val originPlace = placeOf(previous, trigger.roomIndex, trigger.side, originSeat)
             val scene = sceneOf(
                 trigger, hasHits = hits.isNotEmpty(), hasBoosts = boosts.isNotEmpty(), deadly = deadlyPlan, flopRoom = flop?.roomIndex,
-                roomCount = before.rooms.size, trick = trick, seen = seenCard, originSeat = originSeat, spawns = spawns,
+                roomCount = before.rooms.size, trick = trick, seen = seenCard, originSeat = originPlace, spawns = spawns,
                 choice = if (trigger.ability == MythicAbility.CHOISIS_TON_HISTOIRE) bandersnatchChoice(boosts[trigger.instanceId]) else null,
             )
             val deadly = deadlyPlan != null
@@ -616,7 +630,10 @@ object CombatSequenceBuilder {
                     CombatFrame(
                         roomsUi(shownState, config, fx = fx), (if (resume) CLIFFHANGER_RESUME_MILLIS else CLIFFHANGER_MILLIS).toLong(),
                         focusRoom = room.index, hand = handFaces(),
-                        scene = AbilityScene(MythicAbility.CLIFFHANGER, side == Side.A, room.index, current.rooms.size, originSeat = i, resume = resume),
+                        scene = AbilityScene(
+                            MythicAbility.CLIFFHANGER, side == Side.A, room.index, current.rooms.size,
+                            originSeat = placeOf(current, room.index, side, i), resume = resume,
+                        ),
                     ),
                 )
             }
@@ -646,7 +663,10 @@ object CombatSequenceBuilder {
             frames.add(
                 CombatFrame(
                     rooms, SANS_PELLICULE_MILLIS.toLong(), focusRoom = room.index, hand = handFaces(),
-                    scene = AbilityScene(MythicAbility.SANS_PELLICULE, side == Side.A, room.index, before.rooms.size, originSeat = i),
+                    scene = AbilityScene(
+                        MythicAbility.SANS_PELLICULE, side == Side.A, room.index, before.rooms.size,
+                        originSeat = placeOf(current, room.index, side, i),
+                    ),
                 ),
             )
         }
@@ -682,8 +702,18 @@ object CombatSequenceBuilder {
     /** Le plateau de la scène de Trucage : le siège de la carte visée est vide, les autres cartes gardent leur place. */
     internal fun withoutTrickCard(rooms: List<RoomUi>, trick: TrickMove): List<RoomUi> = rooms.map { room ->
         if (room.index != trick.fromRoom) room
-        else if (trick.inTopGrid) room.copy(theirSlots = room.theirSlots.mapIndexed { i, card -> if (i == trick.fromSeat) null else card })
-        else room.copy(mySlots = room.mySlots.mapIndexed { i, card -> if (i == trick.fromSeat) null else card })
+        else if (trick.inTopGrid) room.copy(theirSlots = room.theirSlots.map { card -> if (card?.id == trick.face.id) null else card })
+        else room.copy(mySlots = room.mySlots.map { card -> if (card?.id == trick.face.id) null else card })
+    }
+
+    /** Place visuelle (celle que les animations dessinent) du siège [index] : en Loge, le dé à 5 remplace la grille 2×2. */
+    private fun placeOf(slots: List<CardFaceUi?>, index: Int, lobby: Boolean): Int =
+        if (!lobby) index else LOBBY_SEAT_BASE + lobbySeat(slots.indexOfFirst { it?.personBonus != null }, index)
+
+    private fun placeOf(state: BattleState, roomIndex: Int, side: Side, index: Int): Int {
+        val room = state.rooms.firstOrNull { it.index == roomIndex } ?: return index
+        if (room.activeEffect != RoomEffect.LOBBY) return index
+        return LOBBY_SEAT_BASE + lobbySeat(room.seats(side).indexOfFirst { it.card.def is PersonDef }, index)
     }
 
     /** Salles fermées par une Psychose de ce tour : chaînes en place, et [closing] : la salle dont le cadenas se ferme à cet instant. */

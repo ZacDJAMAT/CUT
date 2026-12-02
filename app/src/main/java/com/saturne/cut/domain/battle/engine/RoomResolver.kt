@@ -16,6 +16,7 @@ internal object RoomResolver {
                 RoomEffect.VIDEO_STORE -> videoStore(st, index, config, sink)
                 RoomEffect.FLOP_ROOM -> flopRoom(st, index, config, sink)
                 RoomEffect.CONVENTION -> convention(st, index, config, sink)
+                RoomEffect.EXCLUSIVE, RoomEffect.TICKET_BOOTH, RoomEffect.INTIMATE -> evict(st, index, config, sink)
                 else -> st
             }
         }
@@ -124,7 +125,7 @@ internal object RoomResolver {
     private fun flopRoom(state: BattleState, index: Int, config: BattleConfig, sink: EventSink): BattleState {
         val perRoom = config.roomValues.flopRoomTokensPerRoom
         val others = state.rooms.filter { it.index != index }
-        if (others.none { r -> Side.entries.any { r.seats(it).size < config.seatsPerSide } }) return state
+        if (others.none { r -> Side.entries.any { RoomRules.canSeat(r.activeEffect, r.seats(it), TokenDefs.NAVET, config) } }) return state
         sink.emitLazy { RoomTriggered(index, RoomEffect.FLOP_ROOM) }
         var st = state
         val recalled = ArrayList<Pair<Int, List<Side>>>()
@@ -133,7 +134,7 @@ internal object RoomResolver {
             for (side in Side.entries) {
                 repeat(perRoom) {
                     val room = st.rooms[other.index]
-                    if (room.seats(side).size >= config.seatsPerSide) return@repeat
+                    if (!RoomRules.canSeat(room.activeEffect, room.seats(side), TokenDefs.NAVET, config)) return@repeat
                     val card = CardInstance(st.nextTokenId, TokenDefs.NAVET)
                     sink.emitLazy { TokenCreated(side, room.index, card, true) }
                     val seat = SeatedCard(card, flopped = true, placedTurn = st.turn)
@@ -163,7 +164,8 @@ internal object RoomResolver {
                 if (other.index == index) continue
                 for (seat in other.seats(side)) {
                     val here = st.rooms[index]
-                    if (seat.card.def !is PersonDef || here.seats(side).size >= config.seatsPerSide) continue
+                    if (seat.card.def !is PersonDef || seat.flopped) continue
+                    if (!RoomRules.canSeat(here.activeEffect, here.seats(side), seat.card.def, config)) continue
                     if (!triggered) {
                         triggered = true
                         sink.emitLazy { RoomTriggered(index, RoomEffect.CONVENTION) }
@@ -177,6 +179,41 @@ internal object RoomResolver {
             }
         }
         return st
+    }
+
+    /**
+     * Pose à l'aveugle : à la révélation, les cartes que la salle refuse deviennent flop (aucun remboursement).
+     * Exclusif et Guichet ne visent que les cartes jouées ici (ni jetons ni cartes déplacées) ; Guichet garde la première de
+     * chaque tour. Salle Intimiste : tout ce qui dépasse ses sièges.
+     */
+    private fun evict(state: BattleState, index: Int, config: BattleConfig, sink: EventSink): BattleState {
+        var room = state.rooms[index]
+        val effect = room.effect
+        var triggered = false
+        for (side in Side.entries) {
+            val playedByTurn = HashMap<Int, Int>()
+            val seats = room.seats(side).mapIndexed { i, seat ->
+                val played = !seat.moved && !TokenDefs.isToken(seat.card.def)
+                val refused = when {
+                    effect == RoomEffect.INTIMATE -> i >= config.roomValues.intimateSeats
+                    !played -> false
+                    else -> {
+                        val before = playedByTurn.getOrDefault(seat.placedTurn, 0)
+                        playedByTurn[seat.placedTurn] = before + 1
+                        RoomRules.forbids(effect, seat.card.def, before, config)
+                    }
+                }
+                if (!refused || seat.flopped) return@mapIndexed seat
+                if (!triggered) {
+                    triggered = true
+                    sink.emitLazy { RoomTriggered(index, effect) }
+                }
+                sink.emitLazy { CardFlopped(side, seat.card.instanceId, index) }
+                seat.copy(flopped = true)
+            }
+            room = room.withSeats(side, seats)
+        }
+        return if (triggered) replaceRoom(state, room) else state
     }
 
     // --- Outils ----------------------------------------------------------------------------------

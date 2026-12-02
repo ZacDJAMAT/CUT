@@ -54,8 +54,8 @@ object BattleEngine {
         MoveValidator.validate(state, Side.A, planA, config)?.let { return TurnResolution.Rejected(Side.A, it) }
         MoveValidator.validate(state, Side.B, planB, config)?.let { return TurnResolution.Rejected(Side.B, it) }
 
-        var st = place(state, Side.A, planA, sink)
-        st = place(st, Side.B, planB, sink)
+        var st = place(state, Side.A, planA, config, sink)
+        st = place(st, Side.B, planB, config, sink)
         sink.emitLazy { CardsRevealed(st.turn) }
         st = RoomResolver.onPlacement(st, planA, planB, sink, config)
         st = AbilityResolver.onReveal(st, planA, planB, config, sink)
@@ -88,15 +88,15 @@ object BattleEngine {
         }
     }
 
-    private fun place(state: BattleState, side: Side, plan: TurnPlan, sink: EventSink): BattleState {
+    private fun place(state: BattleState, side: Side, plan: TurnPlan, config: BattleConfig, sink: EventSink): BattleState {
         if (plan.placements.isEmpty()) return state
         val player = state.player(side)
         var rooms = state.rooms
         var spent = 0
         for (p in plan.placements) {
             val card = player.hand.first { it.instanceId == p.instanceId }
-            spent += card.def.cost
             val room = rooms[p.roomIndex]
+            spent += RoomRules.playCost(room.activeEffect, card.def, state.turn, config)
             val seat = room.seats(side).size
             rooms = rooms.toMutableList().also { it[p.roomIndex] = room.withSeats(side, room.seats(side) + SeatedCard(card, placedTurn = state.turn)) }
             sink.emitLazy { CardPlaced(side, card.instanceId, p.roomIndex, seat) }
@@ -111,7 +111,7 @@ object BattleEngine {
      * 3) combat de chaque salle (salle pas encore au combat, Drive-in et Temps figé le sautent).
      */
     private fun resolveRooms(state: BattleState, config: BattleConfig, sink: EventSink): BattleState {
-        val n = config.seatsPerSide
+        val n = RoomRules.maxSeats(config)
         val count = state.rooms.size
         val atkA = Array(count) { IntArray(n) }; val pvA = Array(count) { IntArray(n) }
         val atkB = Array(count) { IntArray(n) }; val pvB = Array(count) { IntArray(n) }

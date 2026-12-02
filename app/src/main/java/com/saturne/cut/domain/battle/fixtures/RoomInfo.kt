@@ -39,6 +39,8 @@ data class RoomInfo(
             RoomEffect.VIDEO_STORE, RoomEffect.EDITING_ROOM, RoomEffect.RECALL,
             RoomEffect.VIP, RoomEffect.POPCORN_BAR, RoomEffect.CRITIC,
             RoomEffect.DARK_ROOM, RoomEffect.FLOP_ROOM, RoomEffect.CONVENTION,
+            RoomEffect.EXCLUSIVE, RoomEffect.BOX_OFFICE, RoomEffect.TICKET_BOOTH, RoomEffect.PREMIERE,
+            RoomEffect.FREE_SCREENING, RoomEffect.INTIMATE, RoomEffect.LOBBY,
             RoomEffect.NEUTRAL,
         )
 
@@ -164,6 +166,39 @@ data class RoomInfo(
                 "Convention : à la révélation, vos acteurs et réalisateurs des autres salles viennent ici, tant qu'il reste des sièges.", "🎪",
                 "Personnes réunies",
             )
+            RoomEffect.EXCLUSIVE -> RoomInfo(
+                effect, "Exclusif",
+                "Exclusif : les cartes à ${values.exclusiveMaxForbiddenCost} énergie ne peuvent pas être jouées ici.", "🚫",
+                "Pas de coût ${values.exclusiveMaxForbiddenCost}",
+            )
+            RoomEffect.BOX_OFFICE -> RoomInfo(
+                effect, "Box-office", "Box-office : la salle revient au camp qui a le plus d'ATK ici, et non de PV.", "💰",
+                "Capture à l'ATK",
+            )
+            RoomEffect.TICKET_BOOTH -> RoomInfo(
+                effect, "Guichet",
+                "Guichet : ${cards(values.ticketCardsPerTurn)} par tour et par camp ici ; les films et séries y gagnent +${values.ticketPvBonus} PV.",
+                "🎟️", "${values.ticketCardsPerTurn} par tour, +${values.ticketPvBonus} PV",
+            )
+            RoomEffect.PREMIERE -> RoomInfo(
+                effect, "Avant-première",
+                "Avant-première : les cartes posées ici coûtent ${values.premiereDiscount} énergie de moins (minimum ${values.premiereMinCost}).",
+                "🎬", "Coût −${values.premiereDiscount}",
+            )
+            RoomEffect.FREE_SCREENING -> RoomInfo(
+                effect, "Séance Gratuite",
+                "Séance Gratuite : au tour ${values.freeScreeningTurn}, les cartes posées ici ne coûtent pas d'énergie.", "🎁",
+                "T${values.freeScreeningTurn} gratuit",
+            )
+            RoomEffect.INTIMATE -> RoomInfo(
+                effect, "Salle Intimiste",
+                "Salle Intimiste : ${values.intimateSeats} sièges par camp ; les films et séries y gagnent +${values.intimateAtkBonus} ATK.",
+                "🕯️", "${values.intimateSeats} sièges, +${values.intimateAtkBonus} ATK",
+            )
+            RoomEffect.LOBBY -> RoomInfo(
+                effect, "Loge", "Loge : un siège de plus au centre, réservé à un acteur ou un réalisateur.", "🛋️",
+                "+${values.lobbyExtraSeats} siège casting",
+            )
         }
 
         private fun cards(count: Int) = if (count == 1) "une carte" else "$count cartes"
@@ -193,6 +228,10 @@ data class RoomInfo(
                 CardBonus("+${values.classicPvBonus} PV", positive = true)
             effect == RoomEffect.NEW_RELEASES && def is FilmDef && def.releaseYear?.let { it >= values.newReleasesFirstYear } == true ->
                 CardBonus("+${values.newReleasesAtkBonus} ATK", positive = true)
+            effect == RoomEffect.EXCLUSIVE && def.cost <= values.exclusiveMaxForbiddenCost -> CardBonus("Interdite", positive = false)
+            effect == RoomEffect.TICKET_BOOTH && def is FilmDef -> CardBonus("+${values.ticketPvBonus} PV", positive = true)
+            effect == RoomEffect.PREMIERE && def.cost > values.premiereMinCost -> CardBonus("Coût −${values.premiereDiscount}", positive = true)
+            effect == RoomEffect.INTIMATE && def is FilmDef -> CardBonus("+${values.intimateAtkBonus} ATK", positive = true)
             else -> null
         }
     }

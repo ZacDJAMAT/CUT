@@ -57,7 +57,7 @@ object MythicPower {
     }
 
     private fun hasPerson(seats: List<SeatedCard>, kind: CardKind): Boolean =
-        seats.any { it.card.def is PersonDef && it.card.def.kind == kind }
+        seats.any { !it.flopped && it.card.def is PersonDef && it.card.def.kind == kind }
 
     private fun alliesAlive(seats: List<SeatedCard>, index: Int, maxRarity: CardRarity?): Int =
         seats.indices.count { j ->

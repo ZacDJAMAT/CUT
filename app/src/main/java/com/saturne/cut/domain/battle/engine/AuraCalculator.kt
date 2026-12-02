@@ -85,6 +85,8 @@ object AuraCalculator {
             var atk = def.atk
             var pv = def.pv
             if (eff == RoomEffect.IMAX) atk += values.imaxAtkBonus
+            if (eff == RoomEffect.INTIMATE) atk += values.intimateAtkBonus
+            if (eff == RoomEffect.TICKET_BOOTH) pv += values.ticketPvBonus
             if (eff == RoomEffect.ART_HOUSE && def.rarity <= CardRarity.RARE) pv += values.artHousePvBonus
             val year = def.releaseYear
             if (year != null) {
@@ -107,6 +109,7 @@ object AuraCalculator {
             if (personsActive && ability != MythicAbility.SANS_TRUCAGE) {
                 for (j in seats.indices) {
                     val person = seats[j].card.def as? PersonDef ?: continue
+                    if (seats[j].flopped) continue
                     var m = multiplier(person, def, eff, turn, config)
                     if (directorsBoosted && person.kind == CardKind.DIRECTOR) {
                         m = minOf(config.maxPersonMultiplier, m + MythicValues.SACRE_MULTIPLIER)
@@ -184,7 +187,7 @@ object AuraCalculator {
     internal fun otherFilmAlive(seats: List<SeatedCard>, index: Int): Boolean =
         seats.indices.any { it != index && !seats[it].flopped && seats[it].card.def is FilmDef }
 
-    private fun actors(seats: List<SeatedCard>): Int = seats.count { it.card.def is PersonDef && it.card.def.kind == CardKind.ACTOR }
+    private fun actors(seats: List<SeatedCard>): Int = seats.count { !it.flopped && it.card.def is PersonDef && it.card.def.kind == CardKind.ACTOR }
 
     /** Vrai s'il y a ici un autre film vivant ou un acteur dans le camp. */
     internal fun hasPartner(seats: List<SeatedCard>, index: Int): Boolean = seats.indices.any { j ->
@@ -254,7 +257,7 @@ object AuraCalculator {
     private fun hasCastingLink(seats: List<SeatedCard>, film: FilmDef): Boolean {
         for (s in seats) {
             val person = s.card.def as? PersonDef ?: continue
-            if (film.id in person.castingLinks) return true
+            if (!s.flopped && film.id in person.castingLinks) return true
         }
         return false
     }

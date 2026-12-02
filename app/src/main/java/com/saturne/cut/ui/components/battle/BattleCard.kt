@@ -590,7 +590,7 @@ private fun Modifier.tiltTowardCenter(dx: Float, dy: Float): Modifier = graphics
  * Vrai si la carte coûte plus d'énergie que la réserve (carte vivante seulement).
  * Source unique : le grisage de la carte et le blocage du glisser-déposer en dépendent.
  */
-internal fun CardFaceUi.costsMoreThan(energy: Int): Boolean = status == CardStatus.ALIVE && cost > energy
+internal fun CardFaceUi.costsMoreThan(energy: Int): Boolean = status == CardStatus.ALIVE && (playCost ?: cost) > energy
 
 /** Grise tout le contenu, corps et pastilles de stats compris, en passant par une couche hors écran (les pastilles débordent de la carte, d'où la marge). */
 private fun Modifier.greyscale(): Modifier = this.drawWithContent {

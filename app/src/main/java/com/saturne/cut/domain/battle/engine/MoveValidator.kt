@@ -2,6 +2,7 @@ package com.saturne.cut.domain.battle.engine
 
 import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.FilmDef
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.domain.battle.model.Side
 import com.saturne.cut.domain.battle.model.TurnPlan
@@ -23,18 +24,24 @@ object MoveValidator {
         val hand = state.player(side).hand
         val energy = state.player(side).energy
         val placements = plan.placements
-        val seatsUsed = IntArray(state.rooms.size) { state.rooms[it].seats(side).size }
+        val seated = IntArray(state.rooms.size) { state.rooms[it].seats(side).size }
+        val films = IntArray(state.rooms.size) { r -> state.rooms[r].seats(side).count { it.card.def is FilmDef } }
+        val played = IntArray(state.rooms.size)
         var spent = 0
         for (i in placements.indices) {
             val p = placements[i]
-            if (p.roomIndex !in seatsUsed.indices) return PlanError.InvalidRoom(p.roomIndex)
+            if (p.roomIndex !in seated.indices) return PlanError.InvalidRoom(p.roomIndex)
             for (j in 0 until i) if (placements[j].instanceId == p.instanceId) return PlanError.DuplicateCard(p.instanceId)
             val card = hand.firstOrNull { it.instanceId == p.instanceId } ?: return PlanError.CardNotInHand(p.instanceId)
-            spent += card.def.cost
+            val effect = state.rooms[p.roomIndex].activeEffect
+            spent += RoomRules.playCost(effect, card.def, state.turn, config)
             if (spent > energy) return PlanError.NotEnoughEnergy(spent, energy)
             if (isRoomLocked(state, side, p.roomIndex)) return PlanError.RoomLocked(p.roomIndex)
-            if (seatsUsed[p.roomIndex] >= config.seatsPerSide) return PlanError.RoomFull(p.roomIndex)
-            seatsUsed[p.roomIndex]++
+            if (RoomRules.forbids(effect, card.def, played[p.roomIndex], config)) return PlanError.CardNotAllowed(p.roomIndex)
+            if (!RoomRules.canSeat(effect, seated[p.roomIndex], films[p.roomIndex], card.def, config)) return PlanError.RoomFull(p.roomIndex)
+            seated[p.roomIndex]++
+            played[p.roomIndex]++
+            if (card.def is FilmDef) films[p.roomIndex]++
         }
         return null
     }

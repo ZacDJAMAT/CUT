@@ -73,6 +73,9 @@ internal fun RoomsRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val selectedId = state.selectedCardId
+            // Loge : le siège central ne s'ouvre qu'à un acteur ou un réalisateur
+            val movingId = dropState.draggedCardId ?: selectedId
+            val personInHand = movingId != null && state.hand.any { it.id == movingId && it.personBonus != null }
             state.rooms.forEach { room ->
                 key(room.index) {
                     // Carte choisie au toucher : les salles où elle est posable s'éclairent (cadre doré et emplacements), comme pendant un glisser
@@ -94,6 +97,7 @@ internal fun RoomsRow(
                         onLaneClick = { onLaneClick(room.index) },
                         onCardClick = onCardClick,
                         onCardUndo = onCardUndo,
+                        centerOpen = personInHand,
                     )
                 }
             }

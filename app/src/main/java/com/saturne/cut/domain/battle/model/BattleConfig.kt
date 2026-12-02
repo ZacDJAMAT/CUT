@@ -33,6 +33,15 @@ data class RoomValues(
     /** Part des PV restants perdue : 1 / diviseur, arrondie au supérieur. */
     val criticPvDivisor: Int = 2,
     val flopRoomTokensPerRoom: Int = 1,
+    val exclusiveMaxForbiddenCost: Int = 1,
+    val ticketCardsPerTurn: Int = 1,
+    val ticketPvBonus: Int = 2,
+    val premiereDiscount: Int = 1,
+    val premiereMinCost: Int = 1,
+    val freeScreeningTurn: Int = 6,
+    val intimateSeats: Int = 2,
+    val intimateAtkBonus: Int = 3,
+    val lobbyExtraSeats: Int = 1,
 )
 
 /**

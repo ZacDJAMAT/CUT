@@ -59,4 +59,18 @@ enum class RoomEffect {
     FLOP_ROOM,
     /** Convention : les personnes des autres salles viennent ici. */
     CONVENTION,
+    /** Exclusif : cartes à petit coût interdites. */
+    EXCLUSIVE,
+    /** Box-office : la salle se capture à l'ATK. */
+    BOX_OFFICE,
+    /** Guichet : une carte par tour et par camp, films et séries renforcés. */
+    TICKET_BOOTH,
+    /** Avant-première : les cartes posées ici coûtent moins cher. */
+    PREMIERE,
+    /** Séance Gratuite : au dernier tour, les cartes posées ici sont gratuites. */
+    FREE_SCREENING,
+    /** Salle Intimiste : moins de sièges, plus d'ATK. */
+    INTIMATE,
+    /** Loge : un siège en plus, réservé à une personne. */
+    LOBBY,
 }

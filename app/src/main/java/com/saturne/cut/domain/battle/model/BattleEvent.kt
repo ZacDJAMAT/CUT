@@ -70,6 +70,8 @@ data class OpponentCardSeen(val viewer: Side, val instanceId: Int) : BattleEvent
  */
 data class RoomCaptured(
     val roomIndex: Int, val winner: Side?, val pvA: Int, val pvB: Int, val bonusPvA: Int, val bonusPvB: Int,
+    /** Box-office : la salle s'est jouée à l'ATK ([atkA] contre [atkB]) et non aux PV. */
+    val byAtk: Boolean = false, val atkA: Int = 0, val atkB: Int = 0,
 ) : BattleEvent
 
 data class GameEnded(val outcome: GameOutcome) : BattleEvent

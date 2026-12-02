@@ -17,6 +17,8 @@ data class SeatedCard(
     val atkMod: Int = 0,
     /** Bonus ou malus de PV posé par une capacité mythique (Salaire égal, Soprano, Jurassic Park...), persistant. */
     val pvMod: Int = 0,
+    /** Déplacée par une capacité : elle n'a pas été jouée dans cette salle. */
+    val moved: Boolean = false,
 )
 
 data class RoomState(

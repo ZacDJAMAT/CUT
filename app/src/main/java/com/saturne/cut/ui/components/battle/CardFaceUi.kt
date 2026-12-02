@@ -42,6 +42,8 @@ data class CardFaceUi(
     val hitAmount: Int = 0,
     val atkBase: Int = atk,
     val costBase: Int = cost,
+    /** Carte de la main : coût le plus bas parmi les salles quand l'une d'elles fait une remise ; null sinon. */
+    val playCost: Int? = null,
     /** PV d'origine de la carte, sans bonus de salle ni aura : référence du chiffre de PV (vert au-dessus, rouge en dessous). */
     val pvBase: Int = pvMax,
     /** Autocollants des bonus de saga et de casting appliqués à ce film ou cette série (en salle ou en attente de pose) ; vide en main et pour un flop. */

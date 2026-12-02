@@ -35,10 +35,14 @@ internal object BattleLogFormatter {
                 is BonusEnergyGained -> if (e.side == Side.A) "Vous gagnez +${e.amount} énergie au tour suivant" else null
                 // Information cachée : seul le joueur voit la carte révélée par Premiers mots
                 is OpponentCardSeen -> if (e.viewer == Side.A) "Vous voyez ${n(e.instanceId)} dans la main adverse" else null
-                is RoomCaptured -> "${room(e.roomIndex).replaceFirstChar { it.uppercase() }} : " + when (e.winner) {
-                    Side.A -> "à vous (${e.pvA} contre ${e.pvB})"
-                    Side.B -> "à l'adversaire (${e.pvB} contre ${e.pvA})"
-                    null -> "égalité (${e.pvA})"
+                is RoomCaptured -> "${room(e.roomIndex).replaceFirstChar { it.uppercase() }} : " + run {
+                    val mine = if (e.byAtk) "${e.atkA} ATK" else "${e.pvA}"
+                    val theirs = if (e.byAtk) "${e.atkB} ATK" else "${e.pvB}"
+                    when (e.winner) {
+                        Side.A -> "à vous ($mine contre $theirs)"
+                        Side.B -> "à l'adversaire ($theirs contre $mine)"
+                        null -> "égalité ($mine)"
+                    }
                 }
                 else -> null
             }

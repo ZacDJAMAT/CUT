@@ -1,0 +1,42 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(db)/documents/users/$(request.auth.uid))
+        && get(/databases/$(db)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    // Les règles n'ont pas de boucle : chacune des 5 places possibles de la vitrine est vérifiée
+    function showcaseSlotOk(items, i) { return items.size() <= i || items[i] is string; }
+    function validShowcase(items) {
+      return items is list && items.size() <= 5
+        && showcaseSlotOk(items, 0) && showcaseSlotOk(items, 1) && showcaseSlotOk(items, 2)
+        && showcaseSlotOk(items, 3) && showcaseSlotOk(items, 4);
+    }
+    function validProfile(d) {
+      return d.displayName is string && d.displayName.size() >= 3 && d.displayName.size() <= 20
+        && (!('showcase' in d) || validShowcase(d.showcase));
+    }
+    match /users/{uid} {
+      allow get: if isSelf(uid) || isAdmin();
+      allow list: if isAdmin();
+      // Création : rôle joueur, e-mail du compte authentifié, date d'inscription posée par le serveur
+      allow create: if isSelf(uid) && request.resource.data.role == 'player'
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.createdAt == request.time
+        && validProfile(request.resource.data);
+      allow update: if (isSelf(uid) && validProfile(request.resource.data)
+                         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'createdAt', 'email']))
+                    || (isAdmin() && request.auth.uid != uid
+                         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt'])
+                         && request.resource.data.role in ['player', 'tester', 'admin']);
+      allow delete: if isSelf(uid);
+      match /cards/{cardId} {
+        allow read, delete: if isSelf(uid);
+        allow create, update: if isSelf(uid) && request.resource.data.counts is map
+          && request.resource.data.firstAt is map && request.resource.data.rarityId is int;
+      }
+    }
+  }
+}

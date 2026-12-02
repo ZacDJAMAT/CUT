@@ -69,7 +69,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,12 +90,13 @@ import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.IntroClock
 import com.saturne.cut.ui.components.battle.MYTHIC_INTRO_ENTRY_MS
 import com.saturne.cut.ui.components.battle.MythTitle
-import com.saturne.cut.ui.components.battle.MythTitleBrush
 import com.saturne.cut.ui.components.battle.ProjectorBackdrop
 import com.saturne.cut.ui.components.battle.ProjectorBeam
 import com.saturne.cut.ui.components.battle.mythTextReveal
 import com.saturne.cut.ui.components.battle.rememberEffectTime
 import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
+import com.saturne.cut.ui.components.sheet.SheetSpacing
+import com.saturne.cut.ui.components.sheet.SheetText
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.LegendaryBackdrop
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MythicCardAuraOverlay
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.rememberGyroscopeParallax
@@ -539,7 +539,7 @@ private fun SheetHeader(
     onThumbPositioned: (Rect) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 22.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(horizontal = SheetSpacing.Horizontal, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Spacer(
             Modifier.size(ThumbHeight * CardDimensions.ASPECT_RATIO, ThumbHeight).onGloballyPositioned {
                 onThumbPositioned(Rect(it.positionInWindow(), Size(it.size.width.toFloat(), it.size.height.toFloat())))
@@ -553,13 +553,10 @@ private fun SheetHeader(
             },
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(
-                card.name, color = BattleColors.OnDark, fontSize = 21.sp, lineHeight = 26.sp, fontWeight = FontWeight.Black,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            Text(card.kind.label, color = BattleColors.CinemaSilver, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text(card.name, style = SheetText.HeaderName, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(card.kind.label, style = SheetText.HeaderLabel)
             if (headline.isNotEmpty() && !card.kind.isPerson) {
-                Text(headline.joinToString("  •  "), color = BattleColors.CinemaSilver, fontSize = 13.sp, lineHeight = 18.sp)
+                Text(headline.joinToString("  •  "), style = SheetText.HeaderDetail)
             }
         }
     }
@@ -584,10 +581,7 @@ private fun SheetHandle(clock: IntroClock, reveal: () -> Float, enabled: Boolean
                 drawLine(BattleColors.Gold, top, Offset(size.width - stroke, size.height - stroke), stroke, StrokeCap.Round)
             },
         )
-        Text(
-            "PLUS D'INFORMATIONS",
-            style = TextStyle(brush = MythTitleBrush, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 2.5.sp),
-        )
+        Text("PLUS D'INFORMATIONS", style = SheetText.Action)
     }
 }
 

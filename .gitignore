@@ -21,3 +21,6 @@ local.properties
 
 # Réglages Claude Code personnels (les agents, skills et règles de .claude/ sont partagés)
 /.claude/settings.local.json
+
+# Configuration Firebase propre à chaque projet : jamais versionnée (la build reste verte sans elle)
+app/google-services.json

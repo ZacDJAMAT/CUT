@@ -103,13 +103,16 @@ import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
-fun BattleScreen(onExit: () -> Unit = {}, viewModel: BattleTestViewModel = viewModel()) {
+fun BattleScreen(
+    onExit: () -> Unit = {},
+    viewModel: BattleTestViewModel = viewModel(),
+    // Outils de debug : par défaut selon la build ; l'app les accorde aussi aux testeurs et admins (AccessPolicy)
+    debugTools: Boolean = (LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+) {
     val state by viewModel.uiState.collectAsState()
     // UN seul observateur du réglage « réduire les animations » pour tout l'écran
     val motion = rememberSystemMotionEnabled()
     LaunchedEffect(motion) { viewModel.setMotionEnabled(motion) }
-    val context = LocalContext.current
-    val debugTools = remember(context) { (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0 }
     // Quitter le mode combat termine la partie : le retour au menu repart toujours d'une partie propre
     val exit = remember(viewModel, onExit) { { viewModel.onNewGame(); onExit() } }
     val actions = remember(viewModel, exit) {

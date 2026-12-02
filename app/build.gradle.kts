@@ -15,6 +15,11 @@ val localProperties = Properties().apply {
 }
 val tmdbApiKey: String = localProperties.getProperty("TMDB_API_KEY")?.trim('"') ?: ""
 
+// Comptes CUT (Firebase) : actifs seulement si le fichier de configuration Firebase est présent.
+// Sans lui, la build reste verte et l'app fonctionne en invité.
+val hasGoogleServices = file("google-services.json").exists()
+if (hasGoogleServices) apply(plugin = "com.google.gms.google-services")
+
 android {
     namespace = "com.saturne.cut"
     compileSdk {
@@ -28,6 +33,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
+        buildConfigField("boolean", "ACCOUNTS_ENABLED", "$hasGoogleServices")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -93,4 +99,11 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.8.7")
     // LocalLifecycleOwner pour lier le capteur de parallaxe au cycle de vie
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+
+    // Comptes CUT : authentification e-mail/mot de passe et Firestore (profil, rôle, vitrine, collection)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.firebase.firestore)
+    // Task.await() des API Firebase dans les coroutines
+    implementation(libs.kotlinx.coroutines.play.services)
 }

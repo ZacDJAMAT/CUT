@@ -53,12 +53,17 @@ class CollectionRepository(context: Context) {
                             notorietyScore = card.notorietyScore ?: 0.0,
                             title = card.name,
                             // `subtitle` = année de sortie pour les films et séries uniquement
-                            releaseYear = if (mediaType == MediaTypeCode.PERSON) null else card.subtitle?.trim()?.toIntOrNull()
+                            releaseYear = if (mediaType == MediaTypeCode.PERSON) null else card.subtitle?.trim()?.toIntOrNull(),
+                            // Exemplaire obtenu sur cet appareil : il partira dans le compte (aucun réseau ici)
+                            localCount = 1,
+                            dirty = true
                         )
                     )
                 } else {
-                    // On l'avait déjà, on incrémente le compte
-                    userDao.update(existing.copy(count = existing.count + 1))
+                    // On l'avait déjà, on incrémente le compte (et la part de cet appareil, à envoyer)
+                    userDao.update(
+                        existing.copy(count = existing.count + 1, localCount = existing.localCount + 1, dirty = true)
+                    )
                 }
             }
         }

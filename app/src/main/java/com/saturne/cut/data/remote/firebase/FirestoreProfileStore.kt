@@ -1,0 +1,85 @@
+package com.saturne.cut.data.remote.firebase
+
+import com.google.firebase.firestore.FieldPath
+import com.google.firebase.firestore.FieldValue
+import com.google.firebase.firestore.FirebaseFirestore
+import com.saturne.cut.domain.account.AccountException
+import com.saturne.cut.domain.account.ProfileStore
+import com.saturne.cut.domain.account.Role
+import com.saturne.cut.domain.account.UserCursor
+import com.saturne.cut.domain.account.UserPage
+import com.saturne.cut.domain.account.UserProfile
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.tasks.await
+
+/** Profils des comptes CUT dans Firestore (`users/{uid}`). */
+class FirestoreProfileStore(private val firestore: FirebaseFirestore) : ProfileStore {
+
+    private val users get() = firestore.collection(USERS_COLLECTION)
+
+    override fun observeProfile(uid: String): Flow<UserProfile?> = callbackFlow {
+        val registration = users.document(uid).addSnapshotListener { snapshot, error ->
+            if (error != null) {
+                close(AccountException(error.toAccountErrorKind(), error))
+            } else {
+                trySend(snapshot?.toUserProfile())
+            }
+        }
+        awaitClose { registration.remove() }
+    }
+
+    override suspend fun createProfileIfMissing(uid: String, email: String, displayName: String): Result<Unit> =
+        firebaseCall {
+            val document = users.document(uid)
+            if (!document.get().await().exists()) document.set(newProfileFields(email, displayName)).await()
+            Unit
+        }
+
+    override suspend fun updateDisplayName(uid: String, displayName: String): Result<Unit> = update(
+        uid, UserFields.DISPLAY_NAME to displayName,
+    )
+
+    override suspend fun updateShowcase(uid: String, cardIds: List<String>?): Result<Unit> = update(
+        // Champ supprimé = vitrine automatique (les règles acceptent son absence)
+        uid, UserFields.SHOWCASE to (cardIds ?: FieldValue.delete()),
+    )
+
+    override suspend fun setRole(uid: String, role: Role): Result<Unit> = update(
+        uid, UserFields.ROLE to role.storageKey,
+    )
+
+    override suspend fun listUsers(afterCursor: UserCursor?): Result<UserPage> = firebaseCall {
+        // L'identifiant du document départage deux e-mails égaux : la pagination ne saute ni ne répète personne
+        val ordered = users.orderBy(UserFields.EMAIL).orderBy(FieldPath.documentId()).limit(USERS_PAGE_SIZE.toLong())
+        val query = if (afterCursor == null) ordered else ordered.startAfter(afterCursor.email, afterCursor.uid)
+        val documents = query.get().await().documents
+        val last = documents.lastOrNull()
+        UserPage(
+            users = documents.mapNotNull { it.toUserProfile() },
+            // Page pleine : il peut en rester d'autres, on reprendra après le dernier document lu
+            nextCursor = if (documents.size == USERS_PAGE_SIZE && last != null) {
+                UserCursor(last.getString(UserFields.EMAIL).orEmpty(), last.id)
+            } else {
+                null
+            },
+        )
+    }
+
+    override suspend fun deleteProfile(uid: String): Result<Unit> = firebaseCall {
+        users.document(uid).delete().await()
+        Unit
+    }
+
+    /** Mise à jour d'un champ, horodatée : les règles n'acceptent que les champs modifiés plus `updatedAt`. */
+    private suspend fun update(uid: String, change: Pair<String, Any>): Result<Unit> = firebaseCall {
+        users.document(uid).update(mapOf(change, UserFields.UPDATED_AT to FieldValue.serverTimestamp())).await()
+        Unit
+    }
+
+    private companion object {
+        /** Taille d'une page de la liste d'administration. */
+        const val USERS_PAGE_SIZE = 50
+    }
+}

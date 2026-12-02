@@ -193,6 +193,18 @@ class CombatSequenceBuilderTest {
         assertEquals(listOf("10", "11"), room.intermission!!.mySlotsBefore.mapNotNull { it?.id })
     }
 
+    /** salles.md, Sièges et flops, 11 : le clap part de la carte flop et montre la carte revenue. */
+    @Test
+    fun ouverture_remake_laCarteResteFlopJusquAuClap() {
+        val flop = Kit.seat(10, Kit.film("A", 1, 6), damage = 6, flopped = true)
+        val before = Kit.state(4, listOf(Kit.room(0, a = listOf(flop), effect = RoomEffect.REMAKE))).copy(phase = TurnPhase.IDLE)
+        val room = open(before).second.single().rooms[0]
+        assertEquals(CardStatus.ALIVE, room.mySlots.first()!!.status)
+        val revived = room.remake!!.revived.single()
+        assertEquals(CardStatus.FLOP, revived.before.status)
+        assertTrue(revived.mine)
+    }
+
     private fun open(before: BattleState): Pair<BattleState, List<CombatFrame>> {
         val sink = ListSink()
         val state = BattleEngine.beginTurn(before, Kit.config, sink)

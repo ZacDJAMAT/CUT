@@ -39,6 +39,7 @@ object BattleEngine {
         var next = state.copy(turn = turn, phase = TurnPhase.PLANNING, rooms = rooms)
         // Le ménage passe avant les effets de révélation : un Navet arrivé à cet instant garde son siège un tour
         next = RoomResolver.intermission(next, sink)
+        next = RoomResolver.remake(next, config, sink)
         next = RoomResolver.onReveal(next, rooms.filter { it.revealed && !state.rooms[it.index].revealed }.map { it.index }, config, sink)
         val roomEnergy = RoomResolver.energyBonus(next, config, sink)
         for (side in Side.entries) {
@@ -66,6 +67,7 @@ object BattleEngine {
         st = resolveRooms(st, config, sink)
         // Au dernier tour, une carte piochée ne servirait plus
         if (!config.isLastTurn(st.turn)) st = RoomResolver.recall(st, state, config, sink)
+        st = noteFlops(st)
 
         if (config.isLastTurn(st.turn)) {
             val captures = CaptureResolver.capture(st, config, sink)
@@ -76,6 +78,14 @@ object BattleEngine {
             st = st.copy(phase = TurnPhase.IDLE)
         }
         return TurnResolution.Resolved(st)
+    }
+
+    /** Date les flops du tour, quelle qu'en soit la cause (combat, capacité, salle, jeton). */
+    private fun noteFlops(state: BattleState): BattleState {
+        fun List<SeatedCard>.noted() =
+            if (none { it.flopped && it.floppedTurn == 0 }) this
+            else map { if (it.flopped && it.floppedTurn == 0) it.copy(floppedTurn = state.turn) else it }
+        return state.copy(rooms = state.rooms.map { it.copy(seatsA = it.seatsA.noted(), seatsB = it.seatsB.noted()) })
     }
 
     /** Pioche une carte si le deck le permet (la main n'a pas de limite) ; partagée avec les capacités et les salles. */

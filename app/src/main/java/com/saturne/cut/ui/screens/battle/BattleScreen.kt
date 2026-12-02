@@ -70,6 +70,7 @@ import com.saturne.cut.ui.components.battle.CardSize
 import com.saturne.cut.ui.components.battle.ClapBurstOverlay
 import com.saturne.cut.ui.components.battle.IgniteBlastOverlay
 import com.saturne.cut.ui.components.battle.IgniteBlastState
+import com.saturne.cut.ui.components.battle.RemakeFlashWash
 import com.saturne.cut.ui.components.battle.LocalIgniteBlast
 import com.saturne.cut.ui.components.battle.PandoraWaveOverlay
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_LIFT_MS
@@ -348,6 +349,8 @@ fun BattleContent(
         }
 
         IgniteBlastOverlay(blastState, Modifier.fillMaxSize())
+        // Remake : le flash du clap éblouit tout l'écran, pas seulement sa salle
+        if (motion) state.rooms.firstOrNull { it.remake != null }?.remake?.let { RemakeFlashWash(it, Modifier.fillMaxSize()) }
         // Animation sur mesure de la capacité dont on voit les effets (Sortie estivale : vague de chaleur)
         combat?.scene?.let { scene ->
             when (scene.ability) {

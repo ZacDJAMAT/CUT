@@ -75,4 +75,6 @@ enum class RoomEffect {
     LOBBY,
     /** Entracte : les cartes flop sont retirées à l'ouverture de chaque tour. */
     INTERMISSION,
+    /** Remake : à un tour donné, la plus ancienne carte flop de chaque camp revient. */
+    REMAKE,
 }

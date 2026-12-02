@@ -41,7 +41,7 @@ data class RoomInfo(
             RoomEffect.DARK_ROOM, RoomEffect.FLOP_ROOM, RoomEffect.CONVENTION,
             RoomEffect.EXCLUSIVE, RoomEffect.BOX_OFFICE, RoomEffect.TICKET_BOOTH, RoomEffect.PREMIERE,
             RoomEffect.FREE_SCREENING, RoomEffect.INTIMATE, RoomEffect.LOBBY,
-            RoomEffect.INTERMISSION,
+            RoomEffect.INTERMISSION, RoomEffect.REMAKE,
             RoomEffect.NEUTRAL,
         )
 
@@ -203,6 +203,12 @@ data class RoomInfo(
             RoomEffect.INTERMISSION -> RoomInfo(
                 effect, "Entracte", "Entracte : au début de chaque tour, les cartes flop sont retirées d'ici et libèrent leur siège.", "🍿",
                 "Flops retirés",
+            )
+            RoomEffect.REMAKE -> RoomInfo(
+                effect, "Remake",
+                "Remake : au début du tour ${values.remakeTurn}, la plus ancienne carte flop de chaque camp revient ici avec " +
+                    "${if (values.remakePvDivisor == 2) "la moitié" else "1/${values.remakePvDivisor}"} de ses PV de base.",
+                "🔁", "Retour tour ${values.remakeTurn}",
             )
         }
 

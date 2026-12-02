@@ -241,6 +241,8 @@ fun BattleCard(
     lightningMotion: Boolean = rememberMotionEnabled(),
     /** Faux : pas d'éclairs, même sur une mythique (carte pas encore acquise). */
     lightning: Boolean = true,
+    /** Faux : carte flop grisée et voilée sans son tampon (Remake : le tampon s'arrache à part). */
+    flopStamp: Boolean = true,
 ) {
     val m = remember(size) { metricsFor(size) }
     val motion = rememberMotionEnabled()
@@ -420,14 +422,14 @@ fun BattleCard(
             StickerStack(card.stickers, card.id, m.stickerSize, m.stickerBottom, m.inset)
 
             // Tampon FLOP animé
-            if (flop) {
+            if (flop) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.5f)))
+            if (flop && flopStamp) {
                 val stamp = remember { Animatable(0f) }
                 LaunchedEffect(Unit) {
                     if (motion) stamp.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) else stamp.snapTo(1f)
                 }
                 val stampScale: () -> Float = { 1.9f - 0.9f * stamp.value }
                 val stampAlpha: () -> Float = { (stamp.value * 3f).coerceIn(0f, 1f) }
-                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.5f)))
                 Text(
                     "FLOP", color = BattleColors.PvCritical, fontSize = m.stampSp.sp, fontWeight = FontWeight.Black, maxLines = 1,
                     modifier = Modifier.align(Alignment.Center)

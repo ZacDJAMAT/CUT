@@ -56,6 +56,9 @@ data class AbilityFizzled(val side: Side, val targetInstanceId: Int, val roomInd
 /** Une carte quitte le plateau pour de bon (Entracte) : son siège se libère et les cartes suivantes avancent. */
 data class CardRemoved(val side: Side, val instanceId: Int, val roomIndex: Int) : BattleEvent
 
+/** Une carte flop revit sur son siège (Remake) avec [damage] dégâts. */
+data class CardRevived(val side: Side, val instanceId: Int, val roomIndex: Int, val damage: Int) : BattleEvent
+
 /** Jeton créé sur le plateau ([flopped] pour un Navet). */
 data class TokenCreated(val side: Side, val roomIndex: Int, val card: CardInstance, val flopped: Boolean) : BattleEvent
 

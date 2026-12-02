@@ -459,7 +459,7 @@ private fun DrawScope.drawSparkleShader(
 }
 
 /** Dessine une barre zébrée cinéma en relief : tranche sombre, bandes chromées dégradées et reflet brillant. */
-private fun DrawScope.drawStripedBar(
+internal fun DrawScope.drawStripedBar(
     left: Float,
     top: Float,
     width: Float,

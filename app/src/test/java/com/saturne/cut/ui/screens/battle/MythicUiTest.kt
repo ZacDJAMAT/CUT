@@ -610,7 +610,7 @@ class MythicUiTest {
             while (state.phase == TurnPhase.PLANNING) {
                 val planA = ai.plan(com.saturne.cut.domain.battle.ai.PlayerView.of(state, Side.A, cfg), rnd)
                 val done = BattleTurnRunner.resolve(state, planA, ai, rnd, cfg) as BattleTurnRunner.TurnOutcome.Done
-                assertEquals("${a.id}/${b.id} graine $seed tour ${state.turn}", seats(done.state), seats(CombatSequenceBuilder.apply(state, done.events)))
+                assertEquals("${a.id}/${b.id} graine $seed tour ${state.turn}", seats(done.beforeTurnStart), seats(CombatSequenceBuilder.apply(state, done.events)))
                 CombatSequenceBuilder.build(state, done.events, cfg)
                 state = done.state
             }

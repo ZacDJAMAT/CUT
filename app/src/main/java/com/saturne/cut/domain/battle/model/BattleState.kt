@@ -19,6 +19,8 @@ data class SeatedCard(
     val pvMod: Int = 0,
     /** Déplacée par une capacité : elle n'a pas été jouée dans cette salle. */
     val moved: Boolean = false,
+    /** Tour à la fin duquel la carte était flop pour la première fois (0 : pas encore noté) ; départage la plus ancienne (Remake). */
+    val floppedTurn: Int = 0,
 )
 
 data class RoomState(

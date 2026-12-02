@@ -31,6 +31,10 @@ import com.saturne.cut.ui.components.battle.FigurineSpawn
 import com.saturne.cut.ui.components.battle.INTERMISSION_MILLIS
 import com.saturne.cut.ui.components.battle.INTERMISSION_SWAP_MILLIS
 import com.saturne.cut.ui.components.battle.IntermissionUi
+import com.saturne.cut.ui.components.battle.REMAKE_MILLIS
+import com.saturne.cut.ui.components.battle.REMAKE_SWAP_MILLIS
+import com.saturne.cut.ui.components.battle.RemakeUi
+import com.saturne.cut.ui.components.battle.RevivedSeat
 import com.saturne.cut.ui.components.battle.RoomTotalsBefore
 import com.saturne.cut.ui.components.battle.INFILTRATION_MILLIS
 import com.saturne.cut.ui.components.battle.PRODUITS_FIZZLE_MILLIS
@@ -81,6 +85,8 @@ object CombatSequenceBuilder {
     const val ROOM_EFFECT_MILLIS = 1600L
     /** Entracte : le rideau, puis un temps pour voir les cartes à leur nouvelle place. */
     const val INTERMISSION_FRAME_MILLIS = INTERMISSION_MILLIS + 300L
+    /** Remake : le faisceau, le clap et le retour, puis un temps pour lire la carte revenue. */
+    const val REMAKE_FRAME_MILLIS = REMAKE_MILLIS + 400L
 
     /** Le bonus que Choisis ton histoire a donné, lu sur le gain constaté : de l'ATK, sinon des PV (le choix par défaut) ; null s'il n'y a rien à montrer. */
     internal fun bandersnatchChoice(boost: CardBoost?): StatChoice? = when {
@@ -121,6 +127,9 @@ object CombatSequenceBuilder {
             )
         }
         is CardRemoved -> st.copy(rooms = update(st.rooms, e.roomIndex, e.side) { seats -> seats.filter { it.card.instanceId != e.instanceId } })
+        is CardRevived -> st.copy(rooms = update(st.rooms, e.roomIndex, e.side) { seats ->
+            seats.map { if (it.card.instanceId == e.instanceId) it.copy(flopped = false, damage = e.damage) else it }
+        })
         is TokenCreated -> st.copy(rooms = update(st.rooms, e.roomIndex, e.side) {
             it + SeatedCard(e.card, flopped = e.flopped, placedTurn = hands.turn)
         })
@@ -611,6 +620,11 @@ object CombatSequenceBuilder {
                 rooms = behindCurtain(roomsUi(previous, config), rooms, trigger.roomIndex)
                 hold = INTERMISSION_FRAME_MILLIS
             }
+            if (trigger.effect == RoomEffect.REMAKE) {
+                val revived = g.filterIsInstance<CardRevived>().mapTo(HashSet()) { it.instanceId.toString() }
+                rooms = underClap(roomsUi(previous, config), rooms, trigger.roomIndex, revived)
+                hold = REMAKE_FRAME_MILLIS
+            }
             CombatFrame(
                 rooms, hold,
                 focusRoom = trigger.roomIndex, hand = state.playerA.hand.filter { it.instanceId !in waiting }.map(::handFace),
@@ -629,6 +643,18 @@ object CombatSequenceBuilder {
         room.copy(
             intermission = IntermissionUi(theirSlotsBefore = old.theirSlots, mySlotsBefore = old.mySlots),
             totalsBefore = RoomTotalsBefore(old.myPv, old.myAtk, old.theirPv, old.theirAtk, delayMillis = INTERMISSION_SWAP_MILLIS),
+        )
+    }
+
+    /** Remake : les cartes [revived] restent flop à l'écran jusqu'au claquement du clap, les totaux de la salle aussi. */
+    private fun underClap(before: List<RoomUi>, after: List<RoomUi>, roomIndex: Int, revived: Set<String>): List<RoomUi> = after.map { room ->
+        if (room.index != roomIndex) return@map room
+        val old = before.first { it.index == roomIndex }
+        fun seats(slots: List<CardFaceUi?>, mine: Boolean) =
+            slots.mapIndexedNotNull { i, card -> card?.takeIf { it.id in revived }?.let { RevivedSeat(mine, i, it) } }
+        room.copy(
+            remake = RemakeUi(seats(old.mySlots, mine = true) + seats(old.theirSlots, mine = false)),
+            totalsBefore = RoomTotalsBefore(old.myPv, old.myAtk, old.theirPv, old.theirAtk, delayMillis = REMAKE_SWAP_MILLIS),
         )
     }
 

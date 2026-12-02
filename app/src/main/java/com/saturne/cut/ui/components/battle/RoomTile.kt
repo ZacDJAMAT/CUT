@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
@@ -92,7 +93,7 @@ import kotlin.time.Duration.Companion.milliseconds
 enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM,
     BIG_SCREEN, MIDNIGHT, MATINEE, MASTERCLASS, RED_CARPET, FESTIVAL, RETROSPECTIVE, MARATHON, EIGHTIES, CLASSIC, NEW_RELEASES, HOMAGE,
     VIDEO_STORE, EDITING_ROOM, RECALL, VIP, POPCORN_BAR, CRITIC, DARK_ROOM, FLOP_ROOM, CONVENTION,
-    EXCLUSIVE, BOX_OFFICE, TICKET_BOOTH, PREMIERE, FREE_SCREENING, INTIMATE, LOBBY, INTERMISSION,
+    EXCLUSIVE, BOX_OFFICE, TICKET_BOOTH, PREMIERE, FREE_SCREENING, INTIMATE, LOBBY, INTERMISSION, REMAKE,
     HIDDEN,
 }
 
@@ -138,6 +139,8 @@ data class RoomUi(
     val scoredByAtk: Boolean = false,
     /** Entracte (rejeu du tour uniquement) : le rideau se ferme sur cette salle et cache le départ des flops. */
     val intermission: IntermissionUi? = null,
+    /** Remake (rejeu du tour uniquement) : les cartes qui reviennent sous le faisceau et le clap. */
+    val remake: RemakeUi? = null,
 ) {
     val lead: RoomLead get() = if (scoredByAtk) roomLead(myAtk, theirAtk) else roomLead(myPv, theirPv)
     val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= mySlots.size
@@ -216,6 +219,8 @@ fun RoomTile(
         val swapped by remember(curtainClock) { derivedStateOf { curtainClock.value >= INTERMISSION_SWAP_MILLIS } }
         val behind = intermission?.takeIf { !swapped }
         val slide = { intermissionSlide(curtainClock.value) }
+        val remake = room.remake
+        val remakeClock = rememberRemakeClock(remake, motion)
         // La salle s'adapte à sa hauteur (stèle puis sièges rétrécissent) : son contenu ne déborde jamais sur la main
         val fit = roomFit(maxHeight.value, colWidth.value, roomStelaGapDp(density))
         val slotW = fit.slotWidthDp.dp
@@ -303,6 +308,8 @@ fun RoomTile(
                 slotsBefore = intermission?.takeIf { swapped }?.theirSlotsBefore,
                 slide = slide,
                 quiet = intermission != null,
+                remake = remake,
+                remakeClock = remakeClock,
                 slotW = slotW,
                 showSlots = false,
                 mirrored = true,
@@ -335,6 +342,8 @@ fun RoomTile(
                 slotsBefore = intermission?.takeIf { swapped }?.mySlotsBefore,
                 slide = slide,
                 quiet = intermission != null,
+                remake = remake,
+                remakeClock = remakeClock,
                 slotW = slotW,
                 showSlots = hover == DragHover.VALID,
                 lobby = room.lobby,
@@ -347,6 +356,9 @@ fun RoomTile(
 
         // Entracte : le rideau passe devant tout ce que contient la colonne
         if (intermission != null && motion) IntermissionCurtain({ curtainClock.value }, Modifier.matchParentSize().zIndex(4f))
+        if (remake != null && motion) {
+            RemakeOverlay(remake, { remakeClock.value }, slotW, slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp), SlotGap, Modifier.matchParentSize().zIndex(4f))
+        }
         // Salle fermée : deux chaînes croisées et un cadenas au centre, les cartes restent visibles dessous
         if (room.chained) RoomChains(room.chainsClosing, Modifier.matchParentSize().zIndex(2f))
         // Jeu mortel : symboles du générique et point laser, dessinés ici pour tomber exactement sur les cartes de la salle
@@ -392,6 +404,7 @@ internal fun roomThemeGradient(art: RoomArt): Brush = when (art) {
     RoomArt.INTIMATE -> Brush.verticalGradient(listOf(Color(0xFF4A2A14), Color(0xFF26150A), Color(0xFF110904)))
     RoomArt.LOBBY -> Brush.verticalGradient(listOf(Color(0xFF3E3350), Color(0xFF201A2A), Color(0xFF0F0C14)))
     RoomArt.INTERMISSION -> Brush.verticalGradient(listOf(Color(0xFF55182E), Color(0xFF2B0B18), Color(0xFF14040B)))
+    RoomArt.REMAKE -> Brush.verticalGradient(listOf(Color(0xFF4C4018), Color(0xFF26200C), Color(0xFF110E05)))
     RoomArt.HIDDEN -> Brush.verticalGradient(listOf(Color(0xFF351A47), Color(0xFF1A0D24), Color(0xFF0C0612)))
 }
 
@@ -861,6 +874,8 @@ private fun SlotGrid(
     slide: () -> Float = { 1f },
     /** Les cartes changent de siège sans avoir été posées : pas de lueur de pose. */
     quiet: Boolean = false,
+    remake: RemakeUi? = null,
+    remakeClock: State<Float>? = null,
 ) {
     val slotH = slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp)
     if (lobby) {
@@ -883,7 +898,11 @@ private fun SlotGrid(
                         translationY = (fromRow - row) * (slotH + SlotGap).toPx() * left
                     }
                     // Salle Intimiste : seuls les sièges de la salle se dessinent
-                    Seat(card, slotW, slotH, showSlots && index < slots.size, onCardClick, onCardUndo, slideModifier, quiet)
+                    val revived = remake?.revived?.firstOrNull { it.mine != mirrored && it.index == index && it.before.id == card?.id }
+                    Seat(
+                        card, slotW, slotH, showSlots && index < slots.size, onCardClick, onCardUndo, slideModifier, quiet,
+                        revivedFrom = revived?.before, remakeClock = remakeClock,
+                    )
                 }
             }
         }
@@ -932,6 +951,9 @@ private fun Seat(
     onCardUndo: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
     quiet: Boolean = false,
+    /** Remake : la face flop que la carte quitte au claquement du clap, au rythme de [remakeClock]. */
+    revivedFrom: CardFaceUi? = null,
+    remakeClock: State<Float>? = null,
 ) {
     // La lueur est dessinée sous la carte, depuis le centre de l'emplacement
     Box(modifier.size(width, height).then(placementGlowModifier(card?.id, quiet))) {
@@ -958,12 +980,16 @@ private fun Seat(
             } else {
                 Modifier.cardClickable { onCardClick(card) }
             }
-            BattleCard(
-                card = card,
-                size = CardSize.BOARD,
-                width = width,
-                modifier = cardModifier.slotJitter(card.id),
-            )
+            if (revivedFrom != null && remakeClock != null) {
+                RevivingCard(card, revivedFrom, remakeClock, width, cardModifier.slotJitter(card.id))
+            } else {
+                BattleCard(
+                    card = card,
+                    size = CardSize.BOARD,
+                    width = width,
+                    modifier = cardModifier.slotJitter(card.id),
+                )
+            }
         } else if (showEmpty) {
             EmptySlot(width, height)
         }

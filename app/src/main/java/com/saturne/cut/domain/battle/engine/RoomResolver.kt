@@ -42,6 +42,39 @@ internal object RoomResolver {
     }
 
     /**
+     * Remake : à l'ouverture du tour [RoomValues.remakeTurn], le film ou la série flop depuis le plus longtemps de chaque camp
+     * (siège le plus bas à égalité, jamais un Navet) revit avec une part de ses PV de base.
+     */
+    fun remake(state: BattleState, config: BattleConfig, sink: EventSink): BattleState {
+        if (state.turn != config.roomValues.remakeTurn) return state
+        var st = state
+        for (room in state.rooms) {
+            if (room.activeEffect != RoomEffect.REMAKE) continue
+            val targets = Side.entries.map { side ->
+                val seats = room.seats(side)
+                seats.indices
+                    .filter { seats[it].flopped && seats[it].card.def is FilmDef && seats[it].card.def !== TokenDefs.NAVET }
+                    .minByOrNull { seats[it].floppedTurn }
+            }
+            if (targets.all { it == null }) continue
+            sink.emitLazy { RoomTriggered(room.index, room.effect) }
+            var next = room
+            for (side in Side.entries) {
+                val i = targets[side.ordinal] ?: continue
+                val seats = next.seats(side)
+                val seat = seats[i]
+                val pv = (seat.card.def as FilmDef).pv
+                val divisor = config.roomValues.remakePvDivisor
+                val damage = pv - (pv + divisor - 1) / divisor
+                sink.emitLazy { CardRevived(side, seat.card.instanceId, room.index, damage) }
+                next = next.withSeats(side, seats.mapIndexed { j, s -> if (j == i) s.copy(flopped = false, damage = damage, floppedTurn = 0) else s })
+            }
+            st = replaceRoom(st, next)
+        }
+        return st
+    }
+
+    /**
      * Carré VIP et Bar à Popcorn : énergie en plus au début du tour, selon les PV restants de chaque camp dans la salle
      * (rien à égalité). Renvoie le bonus de chaque camp, indexé par [Side.ordinal].
      */

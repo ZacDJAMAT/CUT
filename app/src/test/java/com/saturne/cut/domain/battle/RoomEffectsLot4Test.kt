@@ -70,4 +70,43 @@ class RoomEffectsLot4Test {
         val next = begin(Kit.resolve(s))
         assertTrue(next.rooms[0].seatsA.isEmpty())
     }
+
+    // --- Remake (salles.md, Sièges et flops, 11) ---
+
+    private fun flop(instanceId: Int, id: String, pv: Int, turn: Int) =
+        seat(instanceId, film(id, 1, pv), damage = pv, flopped = true).copy(floppedTurn = turn)
+
+    @Test fun remake_oldestFlopOfEachCampReturnsWithHalfItsBasePvRoundedUp() {
+        val sink = ListSink()
+        val a = listOf(flop(0, "A", 8, turn = 4), flop(1, "B", 7, turn = 3))
+        val b = listOf(flop(12, "X", 10, turn = 4))
+        val s = begin(idle(4, listOf(room(0, a = a, b = b, effect = RoomEffect.REMAKE))), sink)
+        assertEquals(listOf(true, false), s.rooms[0].seatsA.map { it.flopped })
+        assertEquals(3, s.rooms[0].seatsA[1].damage)
+        assertEquals(5, s.rooms[0].seatsB[0].damage)
+        assertEquals(listOf(1, 12), sink.of<CardRevived>().map { it.instanceId })
+    }
+
+    @Test fun remake_sameTurn_lowestSeatReturns() {
+        val s = begin(idle(4, listOf(room(0, a = listOf(flop(0, "A", 6, 3), flop(1, "B", 6, 3)), effect = RoomEffect.REMAKE))))
+        assertEquals(listOf(false, true), s.rooms[0].seatsA.map { it.flopped })
+    }
+
+    @Test fun remake_ignoresNavets() {
+        val navet = seat(0, TokenDefs.NAVET, flopped = true).copy(floppedTurn = 1)
+        val s = begin(idle(4, listOf(room(0, a = listOf(navet, flop(1, "A", 6, 3)), effect = RoomEffect.REMAKE))))
+        assertEquals(listOf(true, false), s.rooms[0].seatsA.map { it.flopped })
+    }
+
+    @Test fun remake_onlyOnItsTurn() {
+        for (turn in listOf(3, 5)) {
+            val s = begin(idle(turn, listOf(room(0, a = listOf(flop(0, "A", 6, 2)), effect = RoomEffect.REMAKE))))
+            assertTrue(s.rooms[0].seatsA.single().flopped)
+        }
+    }
+
+    @Test fun flops_areDatedWithTheTurnTheyHappen() {
+        val s = Kit.state(3, listOf(room(0, a = listOf(seat(0, film("A", 0, 5))), b = listOf(seat(12, film("X", 9, 90))))))
+        assertEquals(3, Kit.resolve(s).rooms[0].seatsA.single().floppedTurn)
+    }
 }

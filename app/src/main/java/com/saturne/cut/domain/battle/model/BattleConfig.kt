@@ -3,6 +3,9 @@ package com.saturne.cut.domain.battle.model
 /** Valeurs chiffrées des salles. CineClap/02-regles/salles.md [PROVISOIRE]. */
 data class RoomValues(
     val imaxAtkBonus: Int = 1,
+    /** Remake : tour où les cartes reviennent, et part des PV de base rendue (1 sur ce nombre, arrondie au supérieur). */
+    val remakeTurn: Int = 5,
+    val remakePvDivisor: Int = 2,
     val artHousePvBonus: Int = 2,
     val armoredMaxLossPerTurn: Int = 3,
     val openCastingMultiplierBonus: Int = 1,

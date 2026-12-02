@@ -32,6 +32,12 @@ class DeckRulesTest {
         assertTrue(DeckRules.layout(deck.shuffled(kotlin.random.Random(3))).isComplete)
     }
 
+    @Test fun twoPersonsOfCostFiveFitButNotAThird() {
+        val deck = listOf(person(5), person(5))
+        assertEquals(DeckAddError.NO_FREE_SLOT, DeckRules.addError(deck, person(4)))
+        assertNull(DeckRules.addError(deck, person(3)))
+    }
+
     @Test fun aThirdFilmOfCostFiveOrFourHasNoSlot() {
         val deck = listOf(film(4), film(5))
         assertEquals(DeckAddError.NO_FREE_SLOT, DeckRules.addError(deck, film(4)))
@@ -39,7 +45,7 @@ class DeckRulesTest {
     }
 
     @Test fun costsAboveEverySlotAreRefused() {
-        assertEquals(DeckAddError.COST_NOT_ALLOWED, DeckRules.addError(emptyList(), person(5)))
+        assertEquals(DeckAddError.COST_NOT_ALLOWED, DeckRules.addError(emptyList(), person(6)))
         assertEquals(DeckAddError.COST_NOT_ALLOWED, DeckRules.addError(emptyList(), film(6)))
     }
 

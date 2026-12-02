@@ -9,7 +9,7 @@ object DeckStructure {
     val FILM_MAX_COSTS: List<Int> = listOf(1, 1, 2, 2, 3, 3, 4, 5)
 
     /** Coût maximum des 4 cases de personnes. */
-    val PERSON_MAX_COSTS: List<Int> = listOf(2, 2, 3, 4)
+    val PERSON_MAX_COSTS: List<Int> = listOf(3, 3, 5, 5)
 
     /** Les 12 cases, films puis personnes. */
     val slots: List<DeckSlot> =

@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.deck
 
+import com.saturne.cut.data.local.MediaTypeCode
 import com.saturne.cut.domain.deck.DeckCard
 import com.saturne.cut.domain.deck.DeckRules
 import com.saturne.cut.domain.deck.DeckStructure
@@ -51,13 +52,20 @@ internal fun summarize(id: Long, number: Int, isActive: Boolean, cards: List<Dec
     )
 }
 
-enum class DeckTypeFilter(val label: String, val persons: Int) {
-    ALL("TOUT", -1),
-    FILMS("FILMS", 0),
-    PERSONS("CASTING", 1),
+/** Un type de carte qu'on peut montrer ; [mediaTypes] : ses codes dans le catalogue. */
+enum class DeckTypeFilter(val label: String, val mediaType: Int) {
+    FILMS("FILMS", MediaTypeCode.MOVIE),
+    SERIES("SÉRIES", MediaTypeCode.TV),
+    PERSONS("CASTING", MediaTypeCode.PERSON);
+
+    fun accepts(kind: CardKind): Boolean = when (this) {
+        FILMS -> kind == CardKind.MOVIE
+        SERIES -> kind == CardKind.SERIES
+        PERSONS -> kind.isPerson
+    }
 }
 
-/** Tri de la collection : le coût et le nom vont du petit au grand, le reste du plus fort au plus faible. */
+/** Critère de tri de la collection ; le sens est donné à part. */
 enum class DeckSort(val label: String) {
     COST("COÛT"),
     RARITY("RARETÉ"),
@@ -65,35 +73,43 @@ enum class DeckSort(val label: String) {
     PV("PV"),
     NAME("NOM");
 
-    fun comparator(): Comparator<DeckCardItem> = when (this) {
-        COST -> compareBy<DeckCardItem> { it.rules.cost }.thenByDescending { it.rarity }
-        RARITY -> compareByDescending<DeckCardItem> { it.rarity }.thenBy { it.rules.cost }
-        ATK -> compareByDescending<DeckCardItem> { it.attack }.thenBy { it.rules.cost }
-        PV -> compareByDescending<DeckCardItem> { it.health }.thenBy { it.rules.cost }
-        NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
-    }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy { it.id }
+    /** Le critère suivant, en boucle : le bouton de tri avance d'un cran à chaque appui. */
+    fun next(): DeckSort = entries[(ordinal + 1) % entries.size]
+
+    /** [ascending] ne retourne que le critère choisi : à égalité, l'ordre reste par coût, titre puis identifiant. */
+    fun comparator(ascending: Boolean): Comparator<DeckCardItem> {
+        val key: Comparator<DeckCardItem> = when (this) {
+            COST -> compareBy { it.rules.cost }
+            RARITY -> compareBy { it.rarity }
+            ATK -> compareBy { it.attack }
+            PV -> compareBy { it.health }
+            NAME -> compareBy(String.CASE_INSENSITIVE_ORDER) { it.title }
+        }
+        return (if (ascending) key else key.reversed())
+            .thenBy { it.rules.cost }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.title }.thenBy { it.id }
+    }
 }
 
 /**
- * [costs] : coûts **exacts** montrés, de 1 à [DeckStructure.COST_FILTER_MAX] (le dernier regroupe les coûts plus grands) ; vide :
- * tous les coûts. [onlyFit] : cache les cartes qui ne peuvent plus entrer dans le deck affiché.
+ * [types] et [costs] : ce qui est montré, à choix multiple ; vide : tout. [costs] contient des coûts **exacts**, de 1 à
+ * [DeckStructure.COST_FILTER_MAX] (le dernier regroupe les coûts plus grands).
  */
 data class DeckFilter(
     val query: String = "",
-    val type: DeckTypeFilter = DeckTypeFilter.ALL,
+    val types: Set<DeckTypeFilter> = emptySet(),
     val costs: Set<Int> = emptySet(),
-    val onlyFit: Boolean = false,
     val sort: DeckSort = DeckSort.COST,
+    val ascending: Boolean = true,
 ) {
-    /** Les coûts demandés au catalogue, un bit par pastille (le bit 5 pour « 5 et plus ») ; 0 : tous. */
+    /** Les coûts demandés au catalogue, un bit par orbe (le bit 5 pour « 5 et plus ») ; 0 : tous. */
     fun costMask(): Int = costs.fold(0) { mask, cost -> mask or (1 shl DeckRules.costBucket(cost)) }
 
-    /** Vrai si une recherche, un type ou un coût restreint la collection (le tri et « compatibles » ne comptent pas). */
-    val isRestricting: Boolean get() = query.isNotBlank() || type != DeckTypeFilter.ALL || costs.isNotEmpty()
+    /** Vrai si une recherche, un type ou un coût restreint la collection (le tri ne compte pas). */
+    val isRestricting: Boolean get() = query.isNotBlank() || types.isNotEmpty() || costs.isNotEmpty()
 
     fun matches(card: DeckCardItem): Boolean =
         (query.isBlank() || card.title.contains(query.trim(), ignoreCase = true)) &&
-            (type == DeckTypeFilter.ALL || card.rules.isPerson == (type == DeckTypeFilter.PERSONS)) &&
+            (types.isEmpty() || types.any { it.accepts(card.kind) }) &&
             (costs.isEmpty() || DeckRules.costBucket(card.rules.cost) in costs)
 }
 

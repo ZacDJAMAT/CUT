@@ -75,7 +75,7 @@ internal object DeckPreviewData {
         val decks = fiveDecks(activeIndex)
         return DeckUiState(
             isLoading = false, decks = decks, selectedDeck = decks[activeIndex],
-            owned = allOwned.sortedWith(DeckSort.COST.comparator()), ownedTotal = allOwned.size,
+            owned = allOwned.sortedWith(DeckSort.COST.comparator(ascending = true)), ownedTotal = allOwned.size,
             locked = locked, lockedExhausted = true,
         )
     }

@@ -41,10 +41,10 @@ class DeckRepository(context: Context) {
         catalog.cardDao().linksAmong(ids).groupBy({ it.personCardId }, { it.workCardId })
     }
 
-    suspend fun catalogPage(query: String, persons: Int, costMask: Int, offset: Int, limit: Int): List<CardEntity> =
+    suspend fun catalogPage(query: String, mediaTypes: List<Int>, costMask: Int, offset: Int, limit: Int): List<CardEntity> =
         withContext(Dispatchers.IO) {
             val trimmed = query.trim()
-            catalog.cardDao().deckCatalogPage(trimmed, if (trimmed.isEmpty()) 0 else 1, persons, costMask, limit, offset)
+            catalog.cardDao().deckCatalogPage(trimmed, if (trimmed.isEmpty()) 0 else 1, mediaTypes, if (mediaTypes.isEmpty()) 0 else 1, costMask, limit, offset)
         }
 
     /**

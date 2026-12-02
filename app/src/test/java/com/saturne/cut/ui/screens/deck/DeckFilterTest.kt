@@ -45,18 +45,37 @@ class DeckFilterTest {
     }
 
     @Test fun typeAndQueryNarrowTheList() {
-        assertEquals(listOf("Ed Wood"), cards.filter { DeckFilter(type = DeckTypeFilter.PERSONS).matches(it) }.map { it.title })
+        assertEquals(listOf("Ed Wood"), cards.filter { DeckFilter(types = setOf(DeckTypeFilter.PERSONS)).matches(it) }.map { it.title })
         assertEquals(listOf("Dune"), cards.filter { DeckFilter(query = " dun ").matches(it) }.map { it.title })
         assertFalse(DeckFilter(query = "zzz").matches(cards.first()))
     }
 
     @Test fun sortingByCostThenRarityThenName() {
-        val sorted = cards.sortedWith(DeckSort.COST.comparator()).map { it.title }
+        val sorted = cards.sortedWith(DeckSort.COST.comparator(ascending = true)).map { it.title }
         assertEquals(listOf("Alien", "Brazil", "Ed Wood", "Casino", "Dune"), sorted)
     }
 
-    @Test fun sortingByRarityPutsTheRarestFirst() {
-        assertEquals("Dune", cards.sortedWith(DeckSort.RARITY.comparator()).first().title)
+    @Test fun descendingRarityPutsTheRarestFirst() {
+        assertEquals("Dune", cards.sortedWith(DeckSort.RARITY.comparator(ascending = false)).first().title)
+    }
+
+    @Test fun directionOnlyReversesTheChosenKey() {
+        // Le coût 3 réunit Brazil et Ed Wood : à égalité, ils restent par titre dans les deux sens
+        val sorted = cards.sortedWith(DeckSort.COST.comparator(ascending = false)).map { it.title }
+        assertEquals(listOf("Dune", "Casino", "Brazil", "Ed Wood", "Alien"), sorted)
+    }
+
+    @Test fun seriesAreFilteredApartFromFilms() {
+        val series = film("Fargo", 2).copy(kind = CardKind.SERIES)
+        val all = cards + series
+        assertEquals(listOf("Fargo"), all.filter { DeckFilter(types = setOf(DeckTypeFilter.SERIES)).matches(it) }.map { it.title })
+        assertFalse(DeckFilter(types = setOf(DeckTypeFilter.FILMS)).matches(series))
+        assertEquals(all.size - 1, all.count { DeckFilter(types = setOf(DeckTypeFilter.FILMS, DeckTypeFilter.SERIES)).matches(it) })
+    }
+
+    @Test fun theSortButtonLoopsThroughEveryCriterion() {
+        assertEquals(DeckSort.RARITY, DeckSort.COST.next())
+        assertEquals(DeckSort.COST, DeckSort.NAME.next())
     }
 
     @Test fun personsSortByTheirBonusInTheirStat() {
@@ -65,12 +84,12 @@ class DeckFilterTest {
         assertEquals(9, actor.attack)
         assertEquals(0, actor.health)
         assertEquals(7, director.health)
-        assertEquals(listOf("Acteur", "Réalisateur"), listOf(director, actor).sortedWith(DeckSort.ATK.comparator()).map { it.title })
+        assertEquals(listOf("Acteur", "Réalisateur"), listOf(director, actor).sortedWith(DeckSort.ATK.comparator(ascending = false)).map { it.title })
     }
 
     @Test fun onlyTheRestrictionsCountAsRestricting() {
         assertFalse(DeckFilter().isRestricting)
-        assertFalse(DeckFilter(onlyFit = true, sort = DeckSort.NAME).isRestricting)
+        assertFalse(DeckFilter(sort = DeckSort.NAME, ascending = false).isRestricting)
         assertTrue(DeckFilter(costs = setOf(1)).isRestricting)
         assertTrue(DeckFilter(query = "a").isRestricting)
     }

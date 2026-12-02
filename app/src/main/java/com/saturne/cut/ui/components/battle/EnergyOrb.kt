@@ -39,11 +39,15 @@ fun EnergyOrb(
     size: Dp = 68.dp,
     /** Ce que le nombre compte, pour le lecteur d'écran. */
     description: String = "Énergie restante : $remaining",
+    /** Texte affiché dans l'orbe, quand ce n'est pas un simple entier (« 5+ », « 3,2 »). */
+    label: String = remaining.toString(),
+    /** Faux : l'orbe seule, sans flamme, éclairs ni pulsation, pour les écrans qui en montrent plusieurs. */
+    animated: Boolean = true,
 ) {
     val motion = rememberMotionEnabled()
     val pulse = remember { Animatable(1f) }
     LaunchedEffect(remaining) {
-        if (motion) {
+        if (motion && animated) {
             pulse.animateTo(1.18f, tween(70))
             pulse.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
         }
@@ -52,8 +56,8 @@ fun EnergyOrb(
     EffectBox(
         size = size,
         modifier = modifier,
-        flame = ElectricFlame,
-        lightning = true,
+        flame = if (animated) ElectricFlame else null,
+        lightning = animated,
     ) {
         Box(
             modifier = Modifier
@@ -64,7 +68,7 @@ fun EnergyOrb(
                 .graphicsLayer {
                     scaleX = pulse.value
                     scaleY = pulse.value
-                    shadowElevation = 10.dp.toPx()
+                    if (animated) shadowElevation = 10.dp.toPx()
                 }
                 .drawWithCache {
                     val c = Offset(this.size.width / 2f, this.size.height / 2f)
@@ -117,12 +121,12 @@ fun EnergyOrb(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            val textSize = fixedSp(size * 0.48f)
+            val textSize = fixedSp(size * if (label.length > 2) 0.38f else 0.48f)
 
             Box(contentAlignment = Alignment.Center) {
                 // Contour noir
                 Text(
-                    text = remaining.toString(),
+                    text = label,
                     color = Color.Black,
                     fontSize = textSize,
                     fontWeight = FontWeight.Black,
@@ -135,7 +139,7 @@ fun EnergyOrb(
                 )
                 // Texte blanc
                 Text(
-                    text = remaining.toString(),
+                    text = label,
                     color = Color.White,
                     fontSize = textSize,
                     fontWeight = FontWeight.Black,

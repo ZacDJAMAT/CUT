@@ -1,6 +1,11 @@
 package com.saturne.cut.ui.screens.deck
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -22,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -31,10 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -65,28 +66,28 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattlePreviewSurface
+import com.saturne.cut.ui.components.battle.EnergyOrb
 import com.saturne.cut.ui.components.battle.SlantedShape
 
-private val GoldFace = Brush.verticalGradient(listOf(Color(0xFFFFEBA8), BattleColors.Gold, Color(0xFFD9A52B)))
 private val ChipShape = RoundedCornerShape(10.dp)
 
 /** Ce que la barre de filtres peut demander. */
 internal class FilterActions(
-    val onType: (DeckTypeFilter) -> Unit = {},
+    val onType: (DeckTypeFilter?) -> Unit = {},
     val onToggleCost: (Int) -> Unit = {},
-    val onToggleOnlyFit: () -> Unit = {},
-    val onSort: (DeckSort) -> Unit = {},
+    val onNextSort: () -> Unit = {},
+    val onToggleDirection: () -> Unit = {},
     val onQuery: (String) -> Unit = {},
     val onClear: () -> Unit = {},
 )
 
-/** Nombre de filtres actifs, affiché sur le bouton « Filtres » quand le panneau est replié. */
-private fun DeckFilter.activeCount(): Int = costs.size + (if (type != DeckTypeFilter.ALL) 1 else 0) + (if (onlyFit) 1 else 0)
+/** Nombre de filtres actifs, affiché dans le bouton « Filtres ». */
+private fun DeckFilter.activeCount(): Int = types.size + costs.size
 
 /**
- * Une seule ligne au repos : « Filtres » (le panneau se déploie dessous), la recherche et le tri. Le panneau regroupe le type,
- * les coûts **exacts** (on peut en allumer plusieurs, aucun allumé = tous) et « Compatibles », qui cache ce qui ne peut plus
- * entrer dans le deck. Il reste replié tant qu'on ne l'ouvre pas, pour laisser la place à la collection.
+ * Une seule ligne au repos : « Filtres » (le panneau se déploie dessous), la recherche, le sens du tri et le critère de tri. Le
+ * panneau regroupe les types et les coûts **exacts**, en orbes d'énergie ; on peut en allumer plusieurs, aucun allumé = tout. Il
+ * reste replié tant qu'on ne l'ouvre pas, pour laisser la place à la collection.
  */
 @Composable
 internal fun DeckFilterBar(filter: DeckFilter, actions: FilterActions, modifier: Modifier = Modifier, initiallyOpen: Boolean = false) {
@@ -101,7 +102,8 @@ internal fun DeckFilterBar(filter: DeckFilter, actions: FilterActions, modifier:
                 Spacer(Modifier.weight(1f))
                 SquareButton(Icons.Filled.Search, "Rechercher une carte") { searching = true }
             }
-            SortButton(filter.sort, actions.onSort)
+            DirectionButton(filter.ascending, actions.onToggleDirection)
+            SortButton(filter.sort, actions.onNextSort)
         }
         AnimatedVisibility(
             visible = open && !searching,
@@ -110,45 +112,51 @@ internal fun DeckFilterBar(filter: DeckFilter, actions: FilterActions, modifier:
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    DeckTypeFilter.entries.forEach { type -> TypeTab(type, filter.type == type, Modifier.weight(1f)) { actions.onType(type) } }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (1..DeckStructure.COST_FILTER_MAX).forEach { cost ->
-                        CostChip(cost, cost in filter.costs, Modifier.weight(1f)) { actions.onToggleCost(cost) }
+                    TypeTab("TOUT", filter.types.isEmpty(), Modifier.weight(1f)) { actions.onType(null) }
+                    DeckTypeFilter.entries.forEach { type ->
+                        TypeTab(type.label, type in filter.types, Modifier.weight(1f)) { actions.onType(type) }
                     }
-                    FitChip(filter.onlyFit, Modifier.weight(2.4f), actions.onToggleOnlyFit)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    (1..DeckStructure.COST_FILTER_MAX).forEach { cost ->
+                        CostOrb(cost, cost in filter.costs, anySelected = filter.costs.isNotEmpty()) { actions.onToggleCost(cost) }
+                    }
                 }
             }
         }
     }
 }
 
-/** Bouton « Filtres » : ouvre ou replie le panneau, avec le nombre de filtres actifs en pastille dorée. */
+/** Bouton « Filtres » : ouvre ou replie le panneau. Des filtres actifs le passent en or et l'élargissent pour dire combien. */
 @Composable
 private fun FilterToggle(open: Boolean, active: Int, onClick: () -> Unit) {
     val description = "Filtres" + if (active > 0) ", $active actifs" else ""
-    Box(
+    val tint = if (active > 0) BattleColors.Gold else BattleColors.OnDark
+    val border = when {
+        active > 0 -> BattleColors.Gold
+        open -> Color.White
+        else -> BattleColors.Mine.copy(alpha = 0.45f)
+    }
+    Row(
         Modifier
-            .size(48.dp)
+            .height(48.dp)
+            .widthIn(min = 48.dp)
             .clip(ChipShape)
             .background(if (open) Brush.verticalGradient(listOf(Color(0xFF3F8AD6), Color(0xFF1B4F8C))) else Brush.verticalGradient(listOf(Color(0xFF283044), BattleColors.Panel)))
-            .border(1.dp, if (open) Color.White else BattleColors.Mine.copy(alpha = 0.45f), ChipShape)
+            .border(if (active > 0) 1.5.dp else 1.dp, border, ChipShape)
             .clickable(onClickLabel = description, role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = description },
-        contentAlignment = Alignment.Center,
+            .semantics(mergeDescendants = true) { contentDescription = description }
+            .padding(horizontal = 13.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
     ) {
-        Icon(Icons.Filled.Tune, contentDescription = null, tint = BattleColors.OnDark, modifier = Modifier.size(22.dp))
-        if (active > 0) {
-            Box(
-                Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape).background(GoldFace),
-                contentAlignment = Alignment.Center,
-            ) { Text("$active", color = Color(0xFF3A2A00), fontSize = 11.sp, fontWeight = FontWeight.Black) }
-        }
+        Icon(Icons.Filled.Tune, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        if (active > 0) Text("$active", color = tint, fontSize = 17.sp, fontWeight = FontWeight.Black, modifier = Modifier.clearAndSetSemantics { })
     }
 }
 
 @Composable
-private fun TypeTab(type: DeckTypeFilter, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun TypeTab(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val slant = with(LocalDensity.current) { 9.dp.toPx() }
     val shape = remember(slant) { SlantedShape(slant) }
     Box(
@@ -157,48 +165,48 @@ private fun TypeTab(type: DeckTypeFilter, selected: Boolean, modifier: Modifier,
             .clip(shape)
             .background(if (selected) Brush.verticalGradient(listOf(Color(0xFF3F8AD6), Color(0xFF1B4F8C))) else Brush.verticalGradient(listOf(Color(0xFF283044), BattleColors.Panel)))
             .border(1.dp, if (selected) Color.White else BattleColors.Mine.copy(alpha = 0.4f), shape)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+            .selectable(selected = selected, role = Role.Checkbox, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(type.label, color = if (selected) Color.White else BattleColors.OnDarkMuted, fontSize = 13.sp, fontWeight = FontWeight.Black)
+        Text(label, color = if (selected) Color.White else BattleColors.OnDarkMuted, fontSize = 13.sp, fontWeight = FontWeight.Black)
     }
 }
 
-/** Pastille de coût exact ; la dernière, « 5+ », reçoit aussi les coûts plus grands. */
+/**
+ * Orbe de coût exact ; la dernière, « 5+ », reçoit aussi les coûts plus grands. L'orbe choisie est cerclée d'or, et les autres
+ * s'effacent dès qu'il y a un choix.
+ */
 @Composable
-private fun CostChip(cost: Int, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun CostOrb(cost: Int, selected: Boolean, anySelected: Boolean, onClick: () -> Unit) {
     val label = if (cost == DeckStructure.COST_FILTER_MAX) "$cost+" else "$cost"
     Box(
-        modifier
-            .heightIn(min = 40.dp)
-            .clip(ChipShape)
-            .background(if (selected) GoldFace else Brush.verticalGradient(listOf(Color(0xFF283044), BattleColors.Panel)))
-            .border(if (selected) 2.dp else 1.dp, if (selected) Color.White else BattleColors.Energy.copy(alpha = 0.55f), ChipShape)
+        Modifier
+            .size(52.dp)
+            .clip(CircleShape)
+            .border(2.dp, if (selected) BattleColors.Gold else Color.Transparent, CircleShape)
             .selectable(selected = selected, role = Role.Checkbox, onClick = onClick)
-            .semantics { contentDescription = "Coût $label" },
+            .semantics(mergeDescendants = true) { contentDescription = "Coût $label" },
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = if (selected) Color(0xFF3A2A00) else BattleColors.EnergyGlow, fontSize = 18.sp, fontWeight = FontWeight.Black)
+        EnergyOrb(
+            remaining = cost, label = label, animated = false, size = 44.dp, description = "",
+            modifier = Modifier.alpha(if (anySelected && !selected) 0.4f else 1f).clearAndSetSemantics { },
+        )
     }
 }
 
-/** Interrupteur « Compatibles » : seules les cartes qui peuvent entrer dans le deck (ou y remplacer une autre). */
+/** Sens du tri : chevron vers le haut pour croissant, vers le bas pour décroissant ; un appui l'inverse. */
 @Composable
-private fun FitChip(checked: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Row(
-        modifier
-            .heightIn(min = 40.dp)
-            .clip(ChipShape)
-            .background(if (checked) Brush.verticalGradient(listOf(Color(0xFF3FBF78), Color(0xFF1F7A4A))) else Brush.verticalGradient(listOf(Color(0xFF283044), BattleColors.Panel)))
-            .border(if (checked) 2.dp else 1.dp, if (checked) Color.White else BattleColors.Mine.copy(alpha = 0.4f), ChipShape)
-            .toggleable(value = checked, role = Role.Switch, onValueChange = { onClick() })
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+private fun DirectionButton(ascending: Boolean, onClick: () -> Unit) {
+    val description = if (ascending) "Tri croissant" else "Tri décroissant"
+    Box(
+        Modifier.size(48.dp).clip(ChipShape).background(BattleColors.Panel).border(1.dp, BattleColors.Gold.copy(alpha = 0.7f), ChipShape)
+            .clickable(onClickLabel = "Inverser le sens du tri", role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Text(
-            (if (checked) "✓ " else "") + "COMPATIBLES", color = if (checked) Color.White else BattleColors.OnDarkMuted,
-            fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1,
+        Icon(
+            if (ascending) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, contentDescription = description,
+            tint = BattleColors.Gold, modifier = Modifier.size(28.dp),
         )
     }
 }
@@ -212,34 +220,16 @@ private fun SquareButton(icon: androidx.compose.ui.graphics.vector.ImageVector, 
     ) { Icon(icon, contentDescription = description, tint = BattleColors.OnDark, modifier = Modifier.size(22.dp)) }
 }
 
-/** Tri : le mot du tri en cours dans un bouton, qui ouvre la liste. */
+/** Critère de tri : chaque appui passe au suivant. Largeur fixe, pour que les boutons voisins ne bougent pas. */
 @Composable
-private fun SortButton(sort: DeckSort, onSort: (DeckSort) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        Row(
-            Modifier.height(48.dp).widthIn(min = 78.dp).clip(ChipShape).background(BattleColors.Panel).border(1.dp, BattleColors.Gold.copy(alpha = 0.7f), ChipShape)
-                .clickable(onClickLabel = "Changer le tri", role = Role.Button) { open = true }
-                .padding(horizontal = 10.dp)
-                .semantics(mergeDescendants = true) { contentDescription = "Tri : ${sort.label}" },
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-        ) {
-            Text("↕ ${sort.label}", color = BattleColors.Gold, fontSize = 12.sp, fontWeight = FontWeight.Black, maxLines = 1)
-        }
-        DropdownMenu(open, onDismissRequest = { open = false }, containerColor = BattleColors.Panel) {
-            DeckSort.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            option.label, color = if (option == sort) BattleColors.Gold else BattleColors.OnDark,
-                            fontWeight = if (option == sort) FontWeight.Black else FontWeight.Normal, style = MaterialTheme.typography.bodyLarge,
-                        )
-                    },
-                    onClick = { open = false; onSort(option) },
-                )
-            }
-        }
+private fun SortButton(sort: DeckSort, onNext: () -> Unit) {
+    Box(
+        Modifier.height(48.dp).width(88.dp).clip(ChipShape).background(BattleColors.Panel).border(1.dp, BattleColors.Gold.copy(alpha = 0.7f), ChipShape)
+            .clickable(onClickLabel = "Trier par ${sort.next().label}", role = Role.Button, onClick = onNext)
+            .semantics(mergeDescendants = true) { contentDescription = "Tri : ${sort.label}" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(sort.label, color = BattleColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black, maxLines = 1)
     }
 }
 
@@ -279,12 +269,15 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () ->
     )
 }
 
-@Preview(widthDp = 400, name = "Filtres : repos, coûts 1-3 et compatibles, recherche")
+@Preview(widthDp = 400, name = "Filtres : repos, types et coûts choisis, recherche")
 @Composable
 private fun DeckFilterBarPreview() = BattlePreviewSurface {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         DeckFilterBar(DeckFilter(), FilterActions())
-        DeckFilterBar(DeckFilter(type = DeckTypeFilter.FILMS, costs = setOf(1, 2, 3), onlyFit = true, sort = DeckSort.RARITY), FilterActions(), initiallyOpen = true)
+        DeckFilterBar(
+            DeckFilter(types = setOf(DeckTypeFilter.SERIES), costs = setOf(1, 3), sort = DeckSort.RARITY, ascending = false),
+            FilterActions(), initiallyOpen = true,
+        )
         DeckFilterBar(DeckFilter(query = "Dune", costs = setOf(5)), FilterActions())
     }
 }
@@ -292,5 +285,5 @@ private fun DeckFilterBarPreview() = BattlePreviewSurface {
 @Preview(widthDp = 340, name = "Filtres : petit écran")
 @Composable
 private fun DeckFilterBarSmallPreview() = BattlePreviewSurface {
-    DeckFilterBar(DeckFilter(type = DeckTypeFilter.PERSONS, costs = setOf(2, 4), onlyFit = true), FilterActions(), initiallyOpen = true)
+    DeckFilterBar(DeckFilter(types = setOf(DeckTypeFilter.PERSONS), costs = setOf(2, 4)), FilterActions(), initiallyOpen = true)
 }

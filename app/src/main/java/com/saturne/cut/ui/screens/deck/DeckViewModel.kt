@@ -161,22 +161,25 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onQueryChange(query: String) = filter.update { it.copy(query = query) }
 
-    fun onTypeChange(type: DeckTypeFilter) = filter.update { it.copy(type = type) }
+    /** Onglet de type : allume ou éteint ce type, plusieurs peuvent être allumés ; null (« Tout ») les éteint tous. */
+    fun onToggleType(type: DeckTypeFilter?) = filter.update {
+        it.copy(types = if (type == null) emptySet() else if (type in it.types) it.types - type else it.types + type)
+    }
 
-    /** Pastille de coût : allume ou éteint ce coût exact, plusieurs peuvent être allumés. */
+    /** Orbe de coût : allume ou éteint ce coût exact, plusieurs peuvent être allumés. */
     fun onToggleCost(cost: Int) = filter.update { it.copy(costs = if (cost in it.costs) it.costs - cost else it.costs + cost) }
 
-    fun onClearFilters() = filter.update { it.copy(query = "", type = DeckTypeFilter.ALL, costs = emptySet()) }
+    fun onClearFilters() = filter.update { it.copy(query = "", types = emptySet(), costs = emptySet()) }
 
-    fun onToggleOnlyFit() = filter.update { it.copy(onlyFit = !it.onlyFit) }
+    fun onNextSort() = filter.update { it.copy(sort = it.sort.next()) }
 
-    fun onSortChange(sort: DeckSort) = filter.update { it.copy(sort = sort) }
+    fun onToggleSortDirection() = filter.update { it.copy(ascending = !it.ascending) }
 
     /** Toucher une case vide : n'affiche que les cartes qui y entrent, c'est-à-dire de son type et de son coût ou moins. */
     fun onSlotFilter(isPerson: Boolean, maxCost: Int) = filter.update {
         it.copy(
-            type = if (isPerson) DeckTypeFilter.PERSONS else DeckTypeFilter.FILMS,
-            costs = (1..DeckRules.costBucket(maxCost)).toSet(), onlyFit = true,
+            types = if (isPerson) setOf(DeckTypeFilter.PERSONS) else setOf(DeckTypeFilter.FILMS, DeckTypeFilter.SERIES),
+            costs = (1..DeckRules.costBucket(maxCost)).toSet(),
         )
     }
 
@@ -201,7 +204,7 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
             val found = ArrayList<CardEntity>()
             // Les cartes possédées sont retirées après lecture : on continue tant que la tranche est trop maigre
             while (found.size < LOCKED_STEP && !page.exhausted) {
-                val raw = repository.catalogPage(current.query, current.type.persons, current.costMask(), page.offset, LOCKED_PAGE)
+                val raw = repository.catalogPage(current.query, current.types.map { it.mediaType }, current.costMask(), page.offset, LOCKED_PAGE)
                 found += raw.filter { it.id !in owned }
                 page = page.copy(offset = page.offset + raw.size, exhausted = raw.size < LOCKED_PAGE)
             }
@@ -226,13 +229,10 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
             summarize(deck.id, index + 1, deck.isActive, deck.cardIdList().mapNotNull { cards[it] }.map(::toItem))
         }
         val summary = summaries.firstOrNull { it.isActive } ?: summaries.firstOrNull()
-        val deckRules = summary?.cards?.map { it.rules }.orEmpty()
         val shown = owned.map(::toItem)
             .filter { input.filter.matches(it) }
-            .filter { !input.filter.onlyFit || summary == null || it.id in summary.cardIds || DeckRules.addError(deckRules, it.rules) == null ||
-                DeckRules.replaceableBy(deckRules, it.rules).isNotEmpty() }
             // Les cartes déjà dans le deck passent après les autres : le haut de la liste ne montre que ce qu'on peut encore ajouter
-            .sortedWith(compareBy<DeckCardItem> { summary != null && it.id in summary.cardIds }.then(input.filter.sort.comparator()))
+            .sortedWith(compareBy<DeckCardItem> { summary != null && it.id in summary.cardIds }.then(input.filter.sort.comparator(input.filter.ascending)))
         return DeckUiState(
             isLoading = false,
             decks = summaries,

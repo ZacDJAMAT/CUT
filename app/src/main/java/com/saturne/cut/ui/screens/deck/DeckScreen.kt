@@ -123,8 +123,8 @@ fun DeckScreen(viewModel: DeckViewModel, modifier: Modifier = Modifier, onTestDe
             onRemove = viewModel::onRemoveCard, onReplace = viewModel::onReplaceCard, onShowDetail = viewModel::onShowDetail,
             onSlot = { viewModel.onSlotFilter(it.isPerson, it.maxCost) },
             filters = FilterActions(
-                onType = viewModel::onTypeChange, onToggleCost = viewModel::onToggleCost, onToggleOnlyFit = viewModel::onToggleOnlyFit,
-                onSort = viewModel::onSortChange, onQuery = viewModel::onQueryChange, onClear = viewModel::onClearFilters,
+                onType = viewModel::onToggleType, onToggleCost = viewModel::onToggleCost,
+                onNextSort = viewModel::onNextSort, onToggleDirection = viewModel::onToggleSortDirection, onQuery = viewModel::onQueryChange, onClear = viewModel::onClearFilters,
             ),
             onLockedOpenChange = viewModel::onLockedOpenChange, onLoadMore = viewModel::loadMoreLocked, onTestDecks = onTestDecks,
         )
@@ -515,7 +515,7 @@ private fun EmptyCollection(noCards: Boolean, filter: DeckFilter, onClear: () ->
             if (noCards) "Aucune carte pour l'instant : ouvre un booster !" else "Aucune de tes cartes ne correspond.",
             color = BattleColors.OnDarkMuted, fontSize = 14.sp, textAlign = TextAlign.Center,
         )
-        if (!noCards && (filter.isRestricting || filter.onlyFit)) PillButton("EFFACER LES FILTRES", PillStyle.NEUTRAL, onClear)
+        if (!noCards && filter.isRestricting) PillButton("EFFACER LES FILTRES", PillStyle.NEUTRAL, onClear)
     }
 }
 

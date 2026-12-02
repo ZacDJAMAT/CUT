@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattlePreviewSurface
-import com.saturne.cut.ui.components.battle.HexBadge
+import com.saturne.cut.ui.components.battle.EnergyOrb
 import java.util.Locale
 
 /** Coût moyen à la française, une décimale : « 3,2 ». */
@@ -88,7 +88,7 @@ internal fun DeckInfoBar(
     }
 }
 
-/** Coût moyen du deck : le chiffre dans la pastille de coût des cartes, pour qu'on le lise comme un coût. */
+/** Coût moyen du deck : le chiffre dans une orbe d'énergie, comme les coûts du filtre. */
 @Composable
 private fun AverageCost(average: Double) {
     val text = formatAverageCost(average)
@@ -100,7 +100,7 @@ private fun AverageCost(average: Double) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        HexBadge(text, BattleColors.Energy, "Coût moyen $text", size = 42.dp)
+        EnergyOrb(remaining = 0, label = text, animated = false, size = 44.dp, description = "Coût moyen $text")
         Text("COÛT MOYEN", color = BattleColors.OnDarkMuted, fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
     }
 }

@@ -35,6 +35,23 @@ class AccountErrorMessagesTest {
     }
 
     @Test
+    fun `la connexion Google ne parle pas de mot de passe`() {
+        listOf(AccountErrorKind.INVALID_CREDENTIALS, AccountErrorKind.RECENT_LOGIN_REQUIRED).forEach { kind ->
+            assertFalse("$kind parle de mot de passe", AccountErrorMessages.forGoogle(kind).contains("mot de passe"))
+        }
+        assertEquals(
+            AccountErrorMessages.forKind(AccountErrorKind.NO_GOOGLE_ACCOUNT),
+            AccountErrorMessages.forGoogle(AccountErrorKind.NO_GOOGLE_ACCOUNT),
+        )
+    }
+
+    @Test
+    fun `une adresse deja inscrite renvoie vers le compte CUT`() {
+        val message = AccountErrorMessages.forKind(AccountErrorKind.ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL)
+        assertTrue(message.contains("compte CUT") && message.contains("mot de passe"))
+    }
+
+    @Test
     fun `le message de pseudo rappelle les longueurs`() {
         val message = AccountErrorMessages.forDisplayName(DisplayNameIssue.TOO_LONG)
         assertTrue(message.contains("3") && message.contains("20"))

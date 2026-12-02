@@ -1,15 +1,23 @@
 package com.saturne.cut.domain.account
 
-/** Utilisateur authentifié, tel que vu par la passerelle d'authentification. */
+/**
+ * Utilisateur authentifié, tel que vu par la passerelle d'authentification.
+ * @property method méthode de connexion du compte (compte CUT ou Google)
+ * @property displayName nom fourni par Google ; sert seulement de pseudo par défaut à la création du profil
+ */
 data class AuthUser(
     val uid: String,
     val email: String,
+    val method: AuthMethod = AuthMethod.EMAIL,
+    val displayName: String? = null,
 )
 
 /**
  * Profil d'un compte CUT (document `users/{uid}`).
  * @property createdAtMillis date d'inscription ; null tant que l'horodatage serveur n'est pas revenu
- * @property showcase vitrine choisie par l'utilisateur ; null = vitrine automatique (meilleures cartes)
+ * @property showcase vitrine enregistrée, dans l'ordre ; null = jamais configurée (une liste vide est une vitrine vide)
+ * @property authMethod méthode de connexion du compte ; null pour un profil créé avant ce champ.
+ *   Elle distingue deux comptes de même e-mail dans l'administration des rôles.
  */
 data class UserProfile(
     val uid: String,
@@ -18,6 +26,7 @@ data class UserProfile(
     val role: Role,
     val createdAtMillis: Long?,
     val showcase: List<String>?,
+    val authMethod: AuthMethod? = null,
 )
 
 /** État de la session sur l'appareil. */
@@ -32,5 +41,12 @@ sealed interface SessionState {
      * Compte connecté.
      * @property profile null tant que le document de profil n'est pas lu (ou pas encore créé)
      */
-    data class SignedIn(val user: AuthUser, val profile: UserProfile?) : SessionState
+    data class SignedIn(val user: AuthUser, val profile: UserProfile?) : SessionState {
+        /**
+         * Pseudo à afficher : celui du profil, sinon le pseudo par défaut qu'il recevra. Profil et barre de navigation
+         * lisent cette même source, l'avatar ne change donc pas d'initiale en attendant le profil.
+         */
+        val shownDisplayName: String
+            get() = profile?.displayName?.takeIf { it.isNotBlank() } ?: DisplayNameRules.defaultFor(user.email, user.displayName)
+    }
 }

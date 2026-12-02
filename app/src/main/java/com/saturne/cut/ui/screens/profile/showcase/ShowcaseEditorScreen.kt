@@ -41,7 +41,6 @@ import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetError
-import com.saturne.cut.ui.components.sheet.SheetLinkButton
 import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
 import com.saturne.cut.ui.components.sheet.SheetSpacing
 import com.saturne.cut.ui.components.sheet.SheetTopBar
@@ -78,7 +77,6 @@ fun ShowcaseEditorScreen(onClose: () -> Unit, modifier: Modifier = Modifier, vie
         onBack = onClose,
         onCardToggle = viewModel::onCardToggle,
         onSave = viewModel::onSave,
-        onAutomatic = viewModel::onAutomatic,
         modifier = modifier,
     )
 }
@@ -89,7 +87,6 @@ private fun ShowcaseEditorContent(
     onBack: () -> Unit,
     onCardToggle: (String) -> Unit,
     onSave: () -> Unit,
-    onAutomatic: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier.fillMaxSize().background(SheetColors.Background).statusBarsPadding()) {
@@ -113,7 +110,6 @@ private fun ShowcaseEditorContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(GRID_SPACING),
         ) {
-            SheetLinkButton("Automatique", onAutomatic, enabled = !state.saving, color = BattleColors.Gold)
             SheetPrimaryButton("Enregistrer", onSave, Modifier.weight(1f), enabled = !state.loading, busy = state.saving)
         }
     }

@@ -15,6 +15,14 @@ enum class AccountErrorKind {
     RECENT_LOGIN_REQUIRED,
     PERMISSION_DENIED,
     INVALID_DISPLAY_NAME,
+    /** L'adresse du compte Google est déjà inscrite avec un mot de passe (compte CUT). */
+    ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL,
+    /** La confirmation a été faite avec un autre compte que celui qui est connecté. */
+    WRONG_ACCOUNT,
+    /** Aucun compte Google sur l'appareil à proposer. */
+    NO_GOOGLE_ACCOUNT,
+    /** Connexion Google impossible ici (services Google absents, configuration incomplète). */
+    GOOGLE_UNAVAILABLE,
     /** Des cartes d'un autre compte, déconnecté sans prévenir, attendent encore d'être envoyées. */
     PREVIOUS_ACCOUNT_UNSAVED,
     UNAVAILABLE,
@@ -28,7 +36,7 @@ class AccountException(val kind: AccountErrorKind, cause: Throwable? = null) : E
 val Throwable.accountErrorKind: AccountErrorKind
     get() = (this as? AccountException)?.kind ?: AccountErrorKind.UNKNOWN
 
-/** Authentification par compte CUT (e-mail et mot de passe). */
+/** Authentification : compte CUT (e-mail et mot de passe) ou compte Google. */
 interface AuthGateway {
     /** Utilisateur connecté, émis à chaque changement (connexion, déconnexion, session révoquée). */
     val currentUser: Flow<AuthUser?>
@@ -40,10 +48,27 @@ interface AuthGateway {
     suspend fun signUp(email: String, password: String): Result<AuthUser>
     suspend fun sendPasswordReset(email: String): Result<Unit>
 
-    /** Confirme le mot de passe de l'utilisateur courant, exigé avant une opération sensible. */
-    suspend fun reauthenticate(password: String): Result<Unit>
+    /** Connexion (ou création du compte s'il n'existe pas) avec le jeton d'identité d'un compte Google. */
+    suspend fun signInWithGoogle(idToken: String): Result<AuthUser>
+
+    /** Confirme l'identité de l'utilisateur courant, exigé avant une opération sensible. */
+    suspend fun reauthenticate(proof: ReauthProof): Result<Unit>
     suspend fun deleteCurrentUser(): Result<Unit>
     fun signOut()
+}
+
+/**
+ * Mémoire des identifiants de l'appareil (sélecteur de comptes Google). La vider à la déconnexion
+ * fait revenir le choix du compte à la connexion suivante au lieu d'une reconnexion automatique.
+ */
+fun interface CredentialStateCleaner {
+    /** Échec toléré : la déconnexion du compte a déjà eu lieu. */
+    suspend fun clear()
+
+    companion object {
+        /** Build sans connexion Google : rien à oublier. */
+        val NONE = CredentialStateCleaner {}
+    }
 }
 
 /**
@@ -64,12 +89,12 @@ interface ProfileStore {
     /** Profil observé en temps réel ; null tant que le document n'existe pas. */
     fun observeProfile(uid: String): Flow<UserProfile?>
 
-    /** Crée le profil (rôle joueur) s'il n'existe pas encore ; ne touche pas à un profil existant. */
-    suspend fun createProfileIfMissing(uid: String, email: String, displayName: String): Result<Unit>
+    /** Crée le profil (rôle joueur, méthode de connexion) s'il n'existe pas encore ; ne touche pas à un profil existant. */
+    suspend fun createProfileIfMissing(uid: String, email: String, displayName: String, authMethod: AuthMethod): Result<Unit>
     suspend fun updateDisplayName(uid: String, displayName: String): Result<Unit>
 
-    /** @param cardIds vitrine choisie ; null revient à la vitrine automatique */
-    suspend fun updateShowcase(uid: String, cardIds: List<String>?): Result<Unit>
+    /** @param cardIds vitrine choisie, dans l'ordre ; une liste vide est enregistrée telle quelle */
+    suspend fun updateShowcase(uid: String, cardIds: List<String>): Result<Unit>
     suspend fun setRole(uid: String, role: Role): Result<Unit>
 
     /** Comptes triés par e-mail, par pages ; [afterCursor] vient de [UserPage.nextCursor]. */

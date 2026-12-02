@@ -4,6 +4,7 @@ import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.saturne.cut.domain.account.AccountException
+import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.account.ProfileStore
 import com.saturne.cut.domain.account.Role
 import com.saturne.cut.domain.account.UserCursor
@@ -30,20 +31,23 @@ class FirestoreProfileStore(private val firestore: FirebaseFirestore) : ProfileS
         awaitClose { registration.remove() }
     }
 
-    override suspend fun createProfileIfMissing(uid: String, email: String, displayName: String): Result<Unit> =
-        firebaseCall {
-            val document = users.document(uid)
-            if (!document.get().await().exists()) document.set(newProfileFields(email, displayName)).await()
-            Unit
-        }
+    override suspend fun createProfileIfMissing(
+        uid: String,
+        email: String,
+        displayName: String,
+        authMethod: AuthMethod,
+    ): Result<Unit> = firebaseCall {
+        val document = users.document(uid)
+        if (!document.get().await().exists()) document.set(newProfileFields(email, displayName, authMethod)).await()
+        Unit
+    }
 
     override suspend fun updateDisplayName(uid: String, displayName: String): Result<Unit> = update(
         uid, UserFields.DISPLAY_NAME to displayName,
     )
 
-    override suspend fun updateShowcase(uid: String, cardIds: List<String>?): Result<Unit> = update(
-        // Champ supprimé = vitrine automatique (les règles acceptent son absence)
-        uid, UserFields.SHOWCASE to (cardIds ?: FieldValue.delete()),
+    override suspend fun updateShowcase(uid: String, cardIds: List<String>): Result<Unit> = update(
+        uid, UserFields.SHOWCASE to cardIds,
     )
 
     override suspend fun setRole(uid: String, role: Role): Result<Unit> = update(

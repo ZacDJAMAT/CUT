@@ -3,10 +3,13 @@ package com.saturne.cut.data.account
 import com.saturne.cut.domain.account.AccountErrorKind
 import com.saturne.cut.domain.account.AccountException
 import com.saturne.cut.domain.account.AuthGateway
+import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.account.AuthUser
 import com.saturne.cut.domain.account.CollectionOwnershipStore
+import com.saturne.cut.domain.account.CredentialStateCleaner
 import com.saturne.cut.domain.account.LocalCollectionStore
 import com.saturne.cut.domain.account.ProfileStore
+import com.saturne.cut.domain.account.ReauthProof
 import com.saturne.cut.domain.account.RemoteCollectionStore
 import com.saturne.cut.domain.account.Role
 import com.saturne.cut.domain.account.UserCursor
@@ -26,6 +29,16 @@ import kotlinx.coroutines.flow.map
 internal class FakeAuth(private val password: String = "secret") : AuthGateway {
     val user = MutableStateFlow<AuthUser?>(null)
     var deleted = false
+
+    /** Comptes Google connus, par jeton d'identité ; un jeton absent est refusé comme par Firebase. */
+    val googleAccounts = mutableMapOf<String, AuthUser>()
+
+    /** Ajoute un compte Google et renvoie le jeton qui l'ouvre. */
+    fun googleToken(email: String, name: String?): String {
+        val token = "jeton-$email"
+        googleAccounts[token] = AuthUser("uid-$email", email, AuthMethod.GOOGLE, name)
+        return token
+    }
     override val currentUser: Flow<AuthUser?> = user
     override fun currentUserNow(): AuthUser? = user.value
 
@@ -35,9 +48,20 @@ internal class FakeAuth(private val password: String = "secret") : AuthGateway {
 
     override suspend fun signUp(email: String, password: String) = signIn(email, password)
     override suspend fun sendPasswordReset(email: String) = Result.success(Unit)
-    override suspend fun reauthenticate(password: String): Result<Unit> =
-        if (password == this.password) Result.success(Unit)
-        else Result.failure(AccountException(AccountErrorKind.INVALID_CREDENTIALS))
+    override suspend fun signInWithGoogle(idToken: String): Result<AuthUser> =
+        googleAccounts[idToken]?.let { Result.success(it.also { account -> user.value = account }) }
+            ?: Result.failure(AccountException(AccountErrorKind.INVALID_CREDENTIALS))
+
+    override suspend fun reauthenticate(proof: ReauthProof): Result<Unit> = when (proof) {
+        is ReauthProof.Password ->
+            if (proof.password == password) Result.success(Unit)
+            else Result.failure(AccountException(AccountErrorKind.INVALID_CREDENTIALS))
+        is ReauthProof.GoogleToken -> when (googleAccounts[proof.idToken]?.uid) {
+            null -> Result.failure(AccountException(AccountErrorKind.INVALID_CREDENTIALS))
+            user.value?.uid -> Result.success(Unit)
+            else -> Result.failure(AccountException(AccountErrorKind.WRONG_ACCOUNT))
+        }
+    }
 
     override suspend fun deleteCurrentUser(): Result<Unit> {
         deleted = true
@@ -52,13 +76,23 @@ internal class FakeAuth(private val password: String = "secret") : AuthGateway {
 
 internal class FakeProfiles : ProfileStore {
     val created = mutableMapOf<String, String>()
+    val methods = mutableMapOf<String, AuthMethod>()
     override fun observeProfile(uid: String): Flow<UserProfile?> = flowOf(null)
-    override suspend fun createProfileIfMissing(uid: String, email: String, displayName: String): Result<Unit> {
-        created.putIfAbsent(uid, displayName)
+    override suspend fun createProfileIfMissing(
+        uid: String,
+        email: String,
+        displayName: String,
+        authMethod: AuthMethod,
+    ): Result<Unit> {
+        if (created.putIfAbsent(uid, displayName) == null) methods[uid] = authMethod
         return Result.success(Unit)
     }
     override suspend fun updateDisplayName(uid: String, displayName: String) = Result.success(Unit)
-    override suspend fun updateShowcase(uid: String, cardIds: List<String>?) = Result.success(Unit)
+    val showcases = mutableMapOf<String, List<String>>()
+    override suspend fun updateShowcase(uid: String, cardIds: List<String>): Result<Unit> {
+        showcases[uid] = cardIds
+        return Result.success(Unit)
+    }
     override suspend fun setRole(uid: String, role: Role) = Result.success(Unit)
     override suspend fun listUsers(afterCursor: UserCursor?) = Result.success(UserPage(emptyList(), null))
     var deleteFails = false
@@ -117,6 +151,14 @@ internal class FakeLocal : LocalCollectionStore {
         cards.value = cards.value.map { if (it.id in sentIds) it.copy(dirty = false) else it }
     }
     override fun observeDirtyCount(): Flow<Int> = cards.map { list -> list.count { it.dirty } }
+}
+
+/** Compte les oublis du sélecteur de comptes Google. */
+internal class FakeCredentialState : CredentialStateCleaner {
+    var clears = 0
+    override suspend fun clear() {
+        clears++
+    }
 }
 
 internal class FakeOwnership : CollectionOwnershipStore {

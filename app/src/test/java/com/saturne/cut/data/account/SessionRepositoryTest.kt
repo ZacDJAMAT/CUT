@@ -2,7 +2,9 @@ package com.saturne.cut.data.account
 
 import com.saturne.cut.domain.account.AccountErrorKind
 import com.saturne.cut.domain.account.ActiveSession
+import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.account.AuthUser
+import com.saturne.cut.domain.account.ReauthProof
 import com.saturne.cut.domain.account.SessionState
 import com.saturne.cut.domain.account.accountErrorKind
 import com.saturne.cut.domain.collection.OwnedCard
@@ -63,6 +65,7 @@ class SessionRepositoryTest {
         assertEquals(ActiveSession("uid-joe@cut.fr", "S1"), repository.activeSession.value)
         assertEquals("uid-joe@cut.fr", ownership.owner)
         assertEquals("joe", profiles.created["uid-joe@cut.fr"])
+        assertEquals(AuthMethod.EMAIL, profiles.methods["uid-joe@cut.fr"])
     }
 
     @Test
@@ -146,7 +149,7 @@ class SessionRepositoryTest {
         repository.signIn("joe@cut.fr", "secret")
         remote.cards["uid-joe@cut.fr"] = mutableListOf(remoteCard("a", mapOf("S1" to 1)))
 
-        val result = repository.deleteAccount("faux")
+        val result = repository.deleteAccount(ReauthProof.Password("faux"))
 
         assertEquals(AccountErrorKind.INVALID_CREDENTIALS, result.exceptionOrNull()?.accountErrorKind)
         assertTrue(remote.cards.containsKey("uid-joe@cut.fr"))
@@ -158,7 +161,7 @@ class SessionRepositoryTest {
         repository.signIn("joe@cut.fr", "secret")
         local.cards.value = listOf(card("a", 1))
 
-        assertTrue(repository.deleteAccount("secret").isSuccess)
+        assertTrue(repository.deleteAccount(ReauthProof.Password("secret")).isSuccess)
 
         assertTrue(auth.deleted)
         assertTrue(profiles.created.isEmpty())

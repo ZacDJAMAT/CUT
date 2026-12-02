@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetSpacing
@@ -49,6 +50,7 @@ fun ProfileContent(
         ProfileStatsSection(state.stats, Modifier.padding(vertical = SheetSpacing.Section))
         AccountActionsSection(
             canManageRoles = state.canManageRoles,
+            canResetPassword = identity.authMethod == AuthMethod.EMAIL,
             busy = state.busy,
             notice = state.notice,
             onManageRoles = actions.onManageRoles,

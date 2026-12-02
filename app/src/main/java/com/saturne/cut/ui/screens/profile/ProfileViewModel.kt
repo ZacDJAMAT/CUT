@@ -8,13 +8,17 @@ import com.saturne.cut.appContainer
 import com.saturne.cut.data.account.SignOutResult
 import com.saturne.cut.data.repository.CollectionRepository
 import com.saturne.cut.domain.account.AccessPolicy
+import com.saturne.cut.domain.account.AccountErrorKind
+import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.account.DisplayNameRules
+import com.saturne.cut.domain.account.ReauthProof
 import com.saturne.cut.domain.account.Role
 import com.saturne.cut.domain.account.SessionState
 import com.saturne.cut.domain.account.accountErrorKind
 import com.saturne.cut.domain.collection.CollectionProgress
 import com.saturne.cut.domain.collection.ShowcasePicker
 import com.saturne.cut.ui.screens.auth.AccountErrorMessages
+import com.saturne.cut.ui.screens.auth.GoogleTokenResult
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,7 +96,10 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun onDeleteAccountClick() = _uiState.update { it.copy(dialog = ProfileDialog.DeleteAccount(), notice = null) }
+    fun onDeleteAccountClick() = _uiState.update { state ->
+        val withGoogle = state.identity?.authMethod == AuthMethod.GOOGLE
+        state.copy(dialog = ProfileDialog.DeleteAccount(withGoogle = withGoogle), notice = null)
+    }
 
     fun onDeletePasswordChange(password: String) = _uiState.update { state ->
         val dialog = state.dialog as? ProfileDialog.DeleteAccount ?: return@update state
@@ -106,11 +113,29 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update { it.copy(dialog = dialog.copy(error = "Saisissez votre mot de passe.")) }
             return
         }
-        runBusy {
-            sessions.deleteAccount(dialog.password).onFailure { error ->
-                val message = AccountErrorMessages.forPasswordConfirmation(error.accountErrorKind)
-                _uiState.update { it.copy(dialog = dialog.copy(password = "", error = message)) }
-            }
+        runBusy { deleteAccount(ReauthProof.Password(dialog.password), dialog, AccountErrorMessages::forPasswordConfirmation) }
+    }
+
+    /**
+     * Le sélecteur Google s'ouvre pour confirmer la suppression : les actions sont figées jusqu'à son issue.
+     * @return faux si une opération est déjà en cours (double appui) : le sélecteur ne doit pas s'ouvrir
+     */
+    fun onDeleteGoogleRequestStarted(): Boolean {
+        if (_uiState.value.busy) return false
+        _uiState.update { it.copy(busy = true, notice = null) }
+        return true
+    }
+
+    /** Issue de la confirmation par Google ; une fermeture du sélecteur laisse simplement le dialogue ouvert. */
+    fun onDeleteGoogleResult(result: GoogleTokenResult) {
+        // Dialogue fermé entre-temps (déconnexion) : la suppression n'est plus demandée
+        val dialog = _uiState.value.dialog as? ProfileDialog.DeleteAccount ?: return _uiState.update { it.copy(busy = false) }
+        when (result) {
+            is GoogleTokenResult.Token ->
+                launchBusy { deleteAccount(ReauthProof.GoogleToken(result.idToken), dialog, AccountErrorMessages::forGoogle) }
+            GoogleTokenResult.Cancelled -> _uiState.update { it.copy(busy = false) }
+            is GoogleTokenResult.Failed ->
+                _uiState.update { it.copy(busy = false, dialog = dialog.copy(error = AccountErrorMessages.forGoogle(result.kind))) }
         }
     }
 
@@ -123,10 +148,26 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         is SignOutResult.PendingCards -> _uiState.update { it.copy(dialog = ProfileDialog.PendingSignOut(result.count)) }
     }
 
+    /** Suppression confirmée par [proof] ; un échec reste affiché dans le dialogue, traduit par [messageFor]. */
+    private suspend fun deleteAccount(
+        proof: ReauthProof,
+        dialog: ProfileDialog.DeleteAccount,
+        messageFor: (AccountErrorKind) -> String,
+    ) {
+        sessions.deleteAccount(proof).onFailure { error ->
+            _uiState.update { it.copy(dialog = dialog.copy(password = "", error = messageFor(error.accountErrorKind))) }
+        }
+    }
+
     /** Une seule opération de compte à la fois : les actions sont figées pendant [block]. */
     private fun runBusy(block: suspend () -> Unit) {
         if (_uiState.value.busy) return
         _uiState.update { it.copy(busy = true, notice = null) }
+        launchBusy(block)
+    }
+
+    /** Exécute [block] alors que l'état est déjà « occupé », et le libère à la fin, même en cas d'échec. */
+    private fun launchBusy(block: suspend () -> Unit) {
         viewModelScope.launch {
             try {
                 block()
@@ -156,14 +197,17 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    /** Vitrine résolue à chaque changement de la collection ou du choix enregistré ; les cartes ne sont rechargées que si elle change. */
+    /**
+     * Vitrine enregistrée, privée des cartes qui ne sont plus possédées (sans remplacement) ; les cartes
+     * ne sont rechargées que si elle change. Ouvrir des packs ne la modifie donc pas.
+     */
     private fun observeShowcase(): Flow<ProfileShowcase> {
         val saved = sessions.state.map { (it as? SessionState.SignedIn)?.profile?.showcase }.distinctUntilChanged()
         return combine(saved, container.collectionSync.observeRanking()) { choice, owned ->
-            (choice == null) to ShowcasePicker.resolve(choice, owned).map { it.id }
+            ShowcasePicker.resolve(choice, owned).map { it.id }
         }
             .distinctUntilChanged()
-            .mapLatest { (automatic, ids) -> ProfileShowcase(catalog.getCardsByCollectionIds(ids), automatic) }
+            .mapLatest { ids -> ProfileShowcase(catalog.getCardsByCollectionIds(ids)) }
     }
 }
 
@@ -175,7 +219,7 @@ private fun SessionState.toPhase(): ProfilePhase = when (this) {
 
 /** Avant la lecture du profil, l'e-mail suffit à montrer un profil provisoire. */
 private fun SessionState.SignedIn.toIdentity(): ProfileIdentity {
-    val name = profile?.displayName ?: DisplayNameRules.defaultFor(user.email)
+    val name = shownDisplayName
     return ProfileIdentity(
         displayName = name,
         avatarInitial = ProfileLabels.avatarInitial(name),
@@ -183,5 +227,6 @@ private fun SessionState.SignedIn.toIdentity(): ProfileIdentity {
         roleLabel = ProfileLabels.role(profile?.role ?: Role.PLAYER),
         memberSince = ProfileLabels.memberSince(profile?.createdAtMillis),
         profileLoaded = profile != null,
+        authMethod = user.method,
     )
 }

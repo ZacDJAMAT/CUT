@@ -47,14 +47,9 @@ class ShowcaseSelectionTest {
     }
 
     @Test
-    fun `une selection vide s'enregistre comme vitrine automatique`() {
-        assertNull(ShowcaseSelection.toSaved(emptyList()))
-        assertEquals(listOf("a"), ShowcaseSelection.toSaved(listOf("a")))
-    }
-
-    @Test
     fun `la selection de depart est la vitrine affichee`() {
-        assertEquals(ShowcasePicker.resolve(null, owned).map { it.id }, ShowcaseSelection.initial(null, owned))
         assertEquals(listOf("c2", "c6"), ShowcaseSelection.initial(listOf("c2", "absente", "c6"), owned))
+        assertEquals(emptyList<String>(), ShowcaseSelection.initial(emptyList(), owned))
+        assertEquals(emptyList<String>(), ShowcaseSelection.initial(null, owned))
     }
 }

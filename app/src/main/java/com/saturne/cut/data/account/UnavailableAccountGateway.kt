@@ -3,8 +3,10 @@ package com.saturne.cut.data.account
 import com.saturne.cut.domain.account.AccountErrorKind
 import com.saturne.cut.domain.account.AccountException
 import com.saturne.cut.domain.account.AuthGateway
+import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.account.AuthUser
 import com.saturne.cut.domain.account.ProfileStore
+import com.saturne.cut.domain.account.ReauthProof
 import com.saturne.cut.domain.account.RemoteCollectionStore
 import com.saturne.cut.domain.account.Role
 import com.saturne.cut.domain.account.UserCursor
@@ -30,15 +32,21 @@ object UnavailableAccountGateway : AuthGateway, ProfileStore, RemoteCollectionSt
     override suspend fun signIn(email: String, password: String): Result<AuthUser> = unavailable()
     override suspend fun signUp(email: String, password: String): Result<AuthUser> = unavailable()
     override suspend fun sendPasswordReset(email: String): Result<Unit> = unavailable()
-    override suspend fun reauthenticate(password: String): Result<Unit> = unavailable()
+    override suspend fun signInWithGoogle(idToken: String): Result<AuthUser> = unavailable()
+    override suspend fun reauthenticate(proof: ReauthProof): Result<Unit> = unavailable()
     override suspend fun deleteCurrentUser(): Result<Unit> = unavailable()
     override fun signOut() = Unit
 
     // --- Profils ---
     override fun observeProfile(uid: String): Flow<UserProfile?> = flowOf(null)
-    override suspend fun createProfileIfMissing(uid: String, email: String, displayName: String): Result<Unit> = unavailable()
+    override suspend fun createProfileIfMissing(
+        uid: String,
+        email: String,
+        displayName: String,
+        authMethod: AuthMethod,
+    ): Result<Unit> = unavailable()
     override suspend fun updateDisplayName(uid: String, displayName: String): Result<Unit> = unavailable()
-    override suspend fun updateShowcase(uid: String, cardIds: List<String>?): Result<Unit> = unavailable()
+    override suspend fun updateShowcase(uid: String, cardIds: List<String>): Result<Unit> = unavailable()
     override suspend fun setRole(uid: String, role: Role): Result<Unit> = unavailable()
     override suspend fun listUsers(afterCursor: UserCursor?): Result<UserPage> = unavailable()
     override suspend fun deleteProfile(uid: String): Result<Unit> = unavailable()

@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.profile
 
+import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.collection.CollectionProgress
 import com.saturne.cut.domain.model.CutCardModel
 
@@ -22,6 +23,7 @@ enum class ProfilePhase {
  * Identité du compte, déjà mise en forme.
  * @property memberSince date d'inscription ; null tant que le serveur ne l'a pas fixée
  * @property profileLoaded faux tant que le profil distant n'est pas lu : le pseudo n'est pas encore modifiable
+ * @property authMethod méthode de connexion : elle décide de la réinitialisation et de la confirmation proposées
  */
 data class ProfileIdentity(
     val displayName: String,
@@ -30,6 +32,7 @@ data class ProfileIdentity(
     val roleLabel: String,
     val memberSince: String?,
     val profileLoaded: Boolean,
+    val authMethod: AuthMethod,
 )
 
 /**
@@ -45,8 +48,6 @@ data class ProfileStats(
 /** Vitrine du profil : cartes complètes, dans l'ordre d'affichage. */
 data class ProfileShowcase(
     val cards: List<CutCardModel> = emptyList(),
-    /** Vrai si l'utilisateur n'a rien choisi : ce sont ses meilleures cartes. */
-    val automatic: Boolean = true,
 )
 
 /** Dialogue ouvert par-dessus le profil (un seul à la fois). */
@@ -56,8 +57,15 @@ sealed interface ProfileDialog {
     /** Des cartes ne sont pas encore envoyées au compte : la déconnexion les perdrait. */
     data class PendingSignOut(val pendingCards: Int) : ProfileDialog
 
-    /** Suppression du compte, confirmée par le mot de passe. */
-    data class DeleteAccount(val password: String = "", val error: String? = null) : ProfileDialog
+    /**
+     * Suppression du compte, confirmée par le mot de passe ou, pour un compte Google, par Google.
+     * @property withGoogle la confirmation passe par le sélecteur de comptes Google (aucun champ à saisir)
+     */
+    data class DeleteAccount(
+        val password: String = "",
+        val error: String? = null,
+        val withGoogle: Boolean = false,
+    ) : ProfileDialog
 }
 
 /**

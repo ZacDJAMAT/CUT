@@ -29,6 +29,7 @@ import com.saturne.cut.ui.components.sheet.SheetLabelValue
 import com.saturne.cut.ui.components.sheet.SheetSoft
 import com.saturne.cut.ui.components.sheet.SheetText
 import com.saturne.cut.ui.screens.profile.ProfileIdentity
+import com.saturne.cut.ui.screens.profile.ProfileLabels
 
 private val AVATAR_SIZE = 88.dp
 private val AVATAR_BORDER_WIDTH = 2.dp
@@ -36,7 +37,7 @@ private val AVATAR_INITIAL_SIZE = 40.sp
 private val EDIT_ICON_SIZE = 18.dp
 private val INFO_SPACING = 12.dp
 
-/** Identité du compte : avatar à l'initiale, pseudo modifiable, e-mail, rôle et date d'inscription. */
+/** Identité du compte : avatar à l'initiale, pseudo modifiable, e-mail, méthode de connexion, rôle et date d'inscription. */
 @Composable
 fun ProfileIdentitySection(
     identity: ProfileIdentity,
@@ -62,6 +63,7 @@ fun ProfileIdentitySection(
             verticalArrangement = Arrangement.spacedBy(INFO_SPACING),
         ) {
             SheetLabelValue("E-mail", identity.email)
+            SheetLabelValue("Connexion", ProfileLabels.authMethod(identity.authMethod))
             identity.memberSince?.let { SheetLabelValue("Membre depuis le", it) }
         }
     }

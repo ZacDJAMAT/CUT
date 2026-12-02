@@ -20,7 +20,7 @@ enum class ChromeSession { UNAVAILABLE, GUEST, SIGNED_IN }
 
 /**
  * Ce que l'habillage de l'app (barre de navigation, outils) doit savoir de la session.
- * @property avatarInitial initiale du pseudo affichée sur l'onglet Profil ; null hors connexion ou profil pas encore lu
+ * @property avatarInitial initiale du pseudo affichée sur l'onglet Profil ; null hors connexion
  */
 data class AppChromeState(
     val access: Access = AccessPolicy.resolve(role = null, debuggableBuild = false),
@@ -57,7 +57,7 @@ class AppSessionViewModel(application: Application) : AndroidViewModel(applicati
         is SessionState.SignedIn -> AppChromeState(
             access = AccessPolicy.resolve(session.profile?.role, debuggableBuild),
             session = ChromeSession.SIGNED_IN,
-            avatarInitial = session.profile?.displayName?.let(DisplayNameRules::initialOf),
+            avatarInitial = DisplayNameRules.initialOf(session.shownDisplayName),
         )
     }
 }

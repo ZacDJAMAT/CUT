@@ -28,6 +28,8 @@ data class AccountDialogActions(
     val onConfirmSignOut: () -> Unit,
     val onDeletePasswordChange: (String) -> Unit,
     val onConfirmDelete: () -> Unit,
+    /** Confirmation de la suppression d'un compte Google : ouvre le sélecteur de comptes Google. */
+    val onConfirmDeleteWithGoogle: () -> Unit,
     val onDismiss: () -> Unit,
 )
 
@@ -62,20 +64,24 @@ fun AccountDialogs(dialog: ProfileDialog?, busy: Boolean, actions: AccountDialog
         }
         is ProfileDialog.DeleteAccount -> SheetDialog(
             title = "Supprimer le compte",
-            confirmLabel = "Supprimer",
-            onConfirm = actions.onConfirmDelete,
+            confirmLabel = if (dialog.withGoogle) "Confirmer avec Google" else "Supprimer",
+            onConfirm = if (dialog.withGoogle) actions.onConfirmDeleteWithGoogle else actions.onConfirmDelete,
             onDismiss = actions.onDismiss,
             busy = busy,
             danger = true,
         ) {
             SheetBody(
-                "Votre compte, votre profil et votre collection en ligne seront définitivement effacés. Confirmez avec votre mot de passe.",
+                "Votre compte, votre profil et votre collection en ligne seront définitivement effacés. " +
+                    if (dialog.withGoogle) "Confirmez avec votre compte Google." else "Confirmez avec votre mot de passe.",
                 fontSize = 15.sp,
             )
-            SheetTextField(
-                dialog.password, actions.onDeletePasswordChange, "Mot de passe",
-                enabled = !busy, password = true, imeAction = ImeAction.Done,
-            )
+            // Un compte Google n'a pas de mot de passe CUT : Google confirme l'identité à sa place
+            if (!dialog.withGoogle) {
+                SheetTextField(
+                    dialog.password, actions.onDeletePasswordChange, "Mot de passe",
+                    enabled = !busy, password = true, imeAction = ImeAction.Done,
+                )
+            }
             dialog.error?.let { SheetError(it) }
         }
     }

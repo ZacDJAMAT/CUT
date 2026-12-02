@@ -1,6 +1,7 @@
 package com.saturne.cut.domain.collection
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ShowcasePickerTest {
@@ -23,13 +24,25 @@ class ShowcasePickerTest {
     private fun ids(cards: List<OwnedCard>) = cards.map { it.id }
 
     @Test
-    fun `sans vitrine enregistree on montre les 5 meilleures`() {
-        assertEquals(listOf("m1", "l2", "l1", "e1", "e2"), ids(ShowcasePicker.resolve(null, owned)))
+    fun `la photo initiale prend les 5 meilleures d'une vitrine jamais configuree`() {
+        assertEquals(listOf("m1", "l2", "l1", "e1", "e2"), ShowcasePicker.initialSnapshot(null, owned))
     }
 
     @Test
-    fun `l'ordre est stable a rarete et notoriete egales`() {
-        assertEquals(ids(ShowcasePicker.resolve(null, owned)), ids(ShowcasePicker.resolve(null, owned.reversed())))
+    fun `l'ordre de la photo est stable a rarete et notoriete egales`() {
+        assertEquals(ShowcasePicker.initialSnapshot(null, owned), ShowcasePicker.initialSnapshot(null, owned.reversed()))
+    }
+
+    @Test
+    fun `pas de photo pour une vitrine deja configuree, meme vide, ni sans carte`() {
+        assertNull(ShowcasePicker.initialSnapshot(emptyList(), owned))
+        assertNull(ShowcasePicker.initialSnapshot(listOf("c1"), owned))
+        assertNull(ShowcasePicker.initialSnapshot(null, emptyList()))
+    }
+
+    @Test
+    fun `moins de 5 cartes donnent une photo plus courte`() {
+        assertEquals(listOf("c1"), ShowcasePicker.initialSnapshot(null, owned.take(1)))
     }
 
     @Test
@@ -45,14 +58,14 @@ class ShowcasePickerTest {
     }
 
     @Test
-    fun `une vitrine sans carte encore possedee retombe sur l'automatique`() {
-        assertEquals(ids(ShowcasePicker.resolve(null, owned)), ids(ShowcasePicker.resolve(listOf("x"), owned)))
-        assertEquals(ids(ShowcasePicker.resolve(null, owned)), ids(ShowcasePicker.resolve(emptyList(), owned)))
+    fun `une carte plus possedee disparait sans etre remplacee`() {
+        assertEquals(emptyList<String>(), ids(ShowcasePicker.resolve(listOf("x"), owned)))
+        assertEquals(listOf("c1"), ids(ShowcasePicker.resolve(listOf("vendue", "c1"), owned)))
     }
 
     @Test
-    fun `moins de 5 cartes possedees donnent une vitrine plus courte`() {
-        assertEquals(listOf("c1"), ids(ShowcasePicker.resolve(null, owned.take(1))))
-        assertEquals(emptyList<String>(), ids(ShowcasePicker.resolve(null, emptyList())))
+    fun `une vitrine vide ou jamais configuree reste vide`() {
+        assertEquals(emptyList<String>(), ids(ShowcasePicker.resolve(emptyList(), owned)))
+        assertEquals(emptyList<String>(), ids(ShowcasePicker.resolve(null, owned)))
     }
 }

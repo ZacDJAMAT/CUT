@@ -4,16 +4,20 @@ import android.app.Application
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.saturne.cut.data.account.AccountPrefs
+import com.saturne.cut.data.account.InitialShowcaseSnapshot
 import com.saturne.cut.data.account.SessionRepository
 import com.saturne.cut.data.account.UnavailableAccountGateway
+import com.saturne.cut.data.remote.firebase.CredentialManagerStateCleaner
 import com.saturne.cut.data.remote.firebase.FirebaseAuthGateway
 import com.saturne.cut.data.remote.firebase.FirebaseAvailability
 import com.saturne.cut.data.remote.firebase.FirestoreCollectionStore
 import com.saturne.cut.data.remote.firebase.FirestoreProfileStore
+import com.saturne.cut.data.remote.firebase.GoogleSignInConfig
 import com.saturne.cut.data.repository.CollectionSyncRepository
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.data.sync.CollectionSyncer
 import com.saturne.cut.domain.account.AuthGateway
+import com.saturne.cut.domain.account.CredentialStateCleaner
 import com.saturne.cut.domain.account.ProfileStore
 import com.saturne.cut.domain.account.RemoteCollectionStore
 import kotlinx.coroutines.CoroutineScope
@@ -39,6 +43,12 @@ class AppContainer(application: Application) {
     private val remoteCollection: RemoteCollectionStore =
         firestore?.let(::FirestoreCollectionStore) ?: UnavailableAccountGateway
 
+    /**
+     * Client OAuth web à présenter à Google pour la connexion avec Google ; null si la build n'est pas
+     * configurée pour Google (ou sans comptes) : le bouton Google est alors masqué.
+     */
+    val googleServerClientId: String? = if (accountsAvailable) GoogleSignInConfig.serverClientId(application) else null
+
     /** Profils distants : lecture et changement de rôle pour l'écran d'administration. */
     val profileStore: ProfileStore = firestore?.let(::FirestoreProfileStore) ?: UnavailableAccountGateway
 
@@ -59,6 +69,7 @@ class AppContainer(application: Application) {
         localCollection = collectionSync,
         ownership = AccountPrefs(application),
         scope = applicationScope,
+        credentialState = if (googleServerClientId != null) CredentialManagerStateCleaner(application) else CredentialStateCleaner.NONE,
     )
 
     private val collectionSyncer = CollectionSyncer(
@@ -68,9 +79,19 @@ class AppContainer(application: Application) {
         scope = applicationScope,
     )
 
+    /** Vitrine jamais configurée : photo unique des meilleures cartes, enregistrée dans le profil. */
+    private val initialShowcase = InitialShowcaseSnapshot(
+        sessions = sessionRepository.state,
+        activeSession = sessionRepository.activeSession,
+        ranking = collectionSync.observeRanking(),
+        save = sessionRepository::updateShowcase,
+        scope = applicationScope,
+    )
+
     /** Démarre les tâches de fond (appelé une fois par [com.saturne.cut.CutApplication]). */
     fun start() {
         sessionRepository.start()
         collectionSyncer.start()
+        initialShowcase.start()
     }
 }

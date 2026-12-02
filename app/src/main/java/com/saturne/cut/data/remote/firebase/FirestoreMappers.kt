@@ -2,6 +2,7 @@ package com.saturne.cut.data.remote.firebase
 
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
+import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.account.Role
 import com.saturne.cut.domain.account.UserProfile
 import com.saturne.cut.domain.collection.OwnedCard
@@ -23,6 +24,7 @@ internal object UserFields {
     const val CREATED_AT = "createdAt"
     const val UPDATED_AT = "updatedAt"
     const val SHOWCASE = "showcase"
+    const val AUTH_METHOD = "authMethod"
 }
 
 internal object CardFields {
@@ -46,13 +48,18 @@ internal fun DocumentSnapshot.toUserProfile(): UserProfile? {
         // Horodatage serveur pas encore revenu : null (comportement par défaut de getTimestamp)
         createdAtMillis = getTimestamp(UserFields.CREATED_AT)?.toDate()?.time,
         showcase = (get(UserFields.SHOWCASE) as? List<*>)?.filterIsInstance<String>(),
+        authMethod = AuthMethod.fromStorage(getString(UserFields.AUTH_METHOD)),
     )
 }
 
-/** Nouveau profil : toujours joueur, seul rôle accepté par les règles à la création. */
-internal fun newProfileFields(email: String, displayName: String): Map<String, Any> = mapOf(
+/**
+ * Nouveau profil : toujours joueur, seul rôle accepté par les règles à la création. La méthode de connexion
+ * y est figée (les règles la comparent au fournisseur du jeton) : deux comptes de même e-mail restent distincts.
+ */
+internal fun newProfileFields(email: String, displayName: String, authMethod: AuthMethod): Map<String, Any> = mapOf(
     UserFields.DISPLAY_NAME to displayName,
     UserFields.EMAIL to email,
+    UserFields.AUTH_METHOD to authMethod.storageKey,
     UserFields.ROLE to Role.PLAYER.storageKey,
     UserFields.CREATED_AT to FieldValue.serverTimestamp(),
     UserFields.UPDATED_AT to FieldValue.serverTimestamp(),

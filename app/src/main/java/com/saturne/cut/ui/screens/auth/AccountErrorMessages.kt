@@ -20,6 +20,13 @@ object AccountErrorMessages {
         AccountErrorKind.RECENT_LOGIN_REQUIRED -> "Par sécurité, confirmez à nouveau votre mot de passe."
         AccountErrorKind.PERMISSION_DENIED -> "Action refusée pour ce compte."
         AccountErrorKind.INVALID_DISPLAY_NAME -> forDisplayName(DisplayNameIssue.TOO_SHORT)
+        AccountErrorKind.ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL ->
+            "Cette adresse e-mail a déjà un compte CUT : connectez-vous avec votre e-mail et votre mot de passe."
+        AccountErrorKind.WRONG_ACCOUNT -> "Ce n'est pas le compte connecté : choisissez le même compte."
+        AccountErrorKind.NO_GOOGLE_ACCOUNT ->
+            "Aucun compte Google sur cet appareil. Ajoutez-en un dans les paramètres Android, puis réessayez."
+        AccountErrorKind.GOOGLE_UNAVAILABLE ->
+            "Connexion avec Google impossible pour le moment. Réessayez, ou utilisez votre compte CUT."
         AccountErrorKind.PREVIOUS_ACCOUNT_UNSAVED ->
             "Des cartes du compte précédent ne sont pas encore sauvegardées : reconnecte-toi d'abord à ce compte."
         AccountErrorKind.UNAVAILABLE -> "Les comptes ne sont pas disponibles dans cette version de l'application."
@@ -29,6 +36,13 @@ object AccountErrorMessages {
     /** Variante pour une confirmation par mot de passe seul (suppression du compte) : l'e-mail n'y est pas saisi. */
     fun forPasswordConfirmation(kind: AccountErrorKind): String = when (kind) {
         AccountErrorKind.INVALID_CREDENTIALS -> "Mot de passe incorrect."
+        else -> forKind(kind)
+    }
+
+    /** Variante pour la connexion ou la confirmation par Google : aucun mot de passe n'y est saisi. */
+    fun forGoogle(kind: AccountErrorKind): String = when (kind) {
+        AccountErrorKind.INVALID_CREDENTIALS -> "Google a refusé la connexion. Réessayez."
+        AccountErrorKind.RECENT_LOGIN_REQUIRED -> "Par sécurité, confirmez à nouveau avec Google."
         else -> forKind(kind)
     }
 

@@ -3,6 +3,7 @@ package com.saturne.cut.data.account
 import com.saturne.cut.domain.account.AccountErrorKind
 import com.saturne.cut.domain.account.ActiveSession
 import com.saturne.cut.domain.account.AuthUser
+import com.saturne.cut.domain.account.ReauthProof
 import com.saturne.cut.domain.account.accountErrorKind
 import com.saturne.cut.domain.collection.OwnedCard
 import com.saturne.cut.domain.collection.RemoteCard
@@ -141,7 +142,7 @@ class SessionRobustnessTest {
         local.cards.value = listOf(card("a", 4, dirty = false).copy(localCount = 1))
         profiles.deleteFails = true
 
-        assertFalse(repository.deleteAccount("secret").isSuccess)
+        assertFalse(repository.deleteAccount(ReauthProof.Password("secret")).isSuccess)
 
         val restored = local.cards.value.single()
         assertEquals(4, restored.localCount)

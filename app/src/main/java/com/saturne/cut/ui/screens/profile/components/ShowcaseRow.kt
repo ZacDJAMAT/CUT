@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.collection.ShowcasePicker
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.model.CutCardModel
@@ -27,7 +26,6 @@ import com.saturne.cut.ui.components.ScaledCutCard
 import com.saturne.cut.ui.components.ZoomedCard
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.clickableWithBounds
-import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetLinkButton
 import com.saturne.cut.ui.components.sheet.SheetTitle
@@ -61,11 +59,12 @@ fun ShowcaseRow(
             }
         }
         Spacer(Modifier.height(SLOT_SPACING))
-        SheetBody(
-            if (showcase.automatic) "Automatique : vos meilleures cartes." else "Choisie par vous.",
-            fontSize = 13.sp,
+        // Vitrine vide (aucune carte choisie ou plus possédée) : on invite à la composer
+        SheetLinkButton(
+            if (showcase.cards.isEmpty()) "Choisir mes cartes" else "Modifier la vitrine",
+            onEdit,
+            color = BattleColors.Gold,
         )
-        SheetLinkButton("Modifier la vitrine", onEdit, color = BattleColors.Gold)
     }
 }
 
@@ -78,7 +77,7 @@ private fun ShowcaseCard(card: CutCardModel, onClick: (Rect) -> Unit) {
     }
 }
 
-/** Emplacement libre : la collection compte moins de cinq cartes. */
+/** Emplacement libre : la vitrine compte moins de cinq cartes. */
 @Composable
 private fun EmptySlot() {
     Box(

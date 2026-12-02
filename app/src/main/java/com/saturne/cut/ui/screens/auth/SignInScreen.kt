@@ -3,6 +3,7 @@ package com.saturne.cut.ui.screens.auth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -12,6 +13,8 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -22,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetError
@@ -35,11 +39,20 @@ import com.saturne.cut.ui.components.sheet.SheetTitle
 /** Largeur maximale du formulaire : il reste lisible sur tablette. */
 private val FORM_MAX_WIDTH = 420.dp
 private val FIELD_SPACING = 12.dp
+private val SEPARATOR_TEXT_PADDING = 12.dp
+private val SEPARATOR_TEXT_SIZE = 14.sp
 
-/** Connexion au compte CUT, ou création d'un compte (onglet « Connexion » en invité). */
+/**
+ * Connexion au compte CUT, création d'un compte, ou connexion avec Google (onglet « Connexion » en invité).
+ * Le bouton Google n'apparaît que si la build est configurée pour Google.
+ */
 @Composable
 fun SignInScreen(modifier: Modifier = Modifier, viewModel: SignInViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
+    val onGoogle = rememberGoogleSignInLauncher(
+        onStarted = viewModel::onGoogleRequestStarted,
+        onResult = viewModel::onGoogleResult,
+    )
     SignInContent(
         state = state,
         onEmailChange = viewModel::onEmailChange,
@@ -48,6 +61,7 @@ fun SignInScreen(modifier: Modifier = Modifier, viewModel: SignInViewModel = vie
         onModeChange = viewModel::onModeChange,
         onSubmit = viewModel::onSubmit,
         onForgotPassword = viewModel::onForgotPassword,
+        onGoogle = onGoogle,
         modifier = modifier,
     )
 }
@@ -61,6 +75,7 @@ private fun SignInContent(
     onModeChange: (SignInMode) -> Unit,
     onSubmit: () -> Unit,
     onForgotPassword: () -> Unit,
+    onGoogle: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val signUp = state.mode == SignInMode.SIGN_UP
@@ -101,7 +116,30 @@ private fun SignInContent(
                 enabled = !state.busy,
                 color = SheetSoft,
             )
+            // Google crée le compte s'il n'existe pas : le bouton sert en connexion comme en création
+            onGoogle?.let { GoogleSection(onClick = it, busy = state.busy) }
         }
+    }
+}
+
+/** Seconde méthode de connexion, séparée du formulaire par « ou ». */
+@Composable
+private fun GoogleSection(onClick: () -> Unit, busy: Boolean) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(FIELD_SPACING))
+        OrSeparator()
+        Spacer(Modifier.height(FIELD_SPACING))
+        SheetPrimaryButton(text = "Continuer avec Google", onClick = onClick, enabled = !busy)
+    }
+}
+
+/** Filet de part et d'autre de « ou », aux couleurs des champs du formulaire. */
+@Composable
+private fun OrSeparator() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        HorizontalDivider(Modifier.weight(1f), color = BattleColors.CinemaSilverDark)
+        Text("ou", color = SheetSoft, fontSize = SEPARATOR_TEXT_SIZE, modifier = Modifier.padding(horizontal = SEPARATOR_TEXT_PADDING))
+        HorizontalDivider(Modifier.weight(1f), color = BattleColors.CinemaSilverDark)
     }
 }
 

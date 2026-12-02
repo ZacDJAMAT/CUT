@@ -111,7 +111,7 @@ interface CollectionDao {
     @Query("SELECT COUNT(*) FROM collected_cards WHERE dirty = 1")
     fun observeDirtyCount(): Flow<Int>
 
-    /** Collection entière, meilleures cartes d'abord (même ordre que la vitrine automatique). */
+    /** Collection entière, meilleures cartes d'abord (même ordre que la photo initiale de la vitrine). */
     @Query("SELECT * FROM collected_cards ORDER BY rarity_id DESC, notoriety_score DESC, id ASC")
     fun observeRanking(): Flow<List<CollectedCardEntity>>
 }

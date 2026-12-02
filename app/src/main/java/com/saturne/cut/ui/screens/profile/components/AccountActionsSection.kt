@@ -18,12 +18,14 @@ private val ACTION_SPACING = 8.dp
 
 /**
  * Gestion du compte : rôles (administrateurs), mot de passe, déconnexion et suppression.
+ * @param canResetPassword faux pour un compte Google : il n'a pas de mot de passe CUT à réinitialiser
  * @param busy une opération est en cours : les actions sont figées et la déconnexion montre l'attente
  * @param notice confirmation ou erreur de la dernière action
  */
 @Composable
 fun AccountActionsSection(
     canManageRoles: Boolean,
+    canResetPassword: Boolean,
     busy: Boolean,
     notice: String?,
     onManageRoles: () -> Unit,
@@ -41,7 +43,7 @@ fun AccountActionsSection(
         if (canManageRoles) SheetPrimaryButton("Gérer les rôles", onManageRoles, enabled = !busy)
         SheetPrimaryButton("Se déconnecter", onSignOut, busy = busy)
         notice?.let { SheetBody(it, fontSize = 14.sp) }
-        SheetLinkButton("Réinitialiser le mot de passe", onResetPassword, enabled = !busy)
+        if (canResetPassword) SheetLinkButton("Réinitialiser le mot de passe", onResetPassword, enabled = !busy)
         SheetLinkButton("Supprimer le compte", onDeleteAccount, enabled = !busy, color = SheetColors.Danger)
     }
 }

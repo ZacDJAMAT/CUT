@@ -6,13 +6,16 @@ import com.saturne.cut.domain.account.ActiveSession
 import com.saturne.cut.domain.account.AuthGateway
 import com.saturne.cut.domain.account.AuthUser
 import com.saturne.cut.domain.account.CollectionOwnershipStore
+import com.saturne.cut.domain.account.CredentialStateCleaner
 import com.saturne.cut.domain.account.DisplayNameRules
 import com.saturne.cut.domain.account.LocalCollectionStore
 import com.saturne.cut.domain.account.ProfileStore
+import com.saturne.cut.domain.account.ReauthProof
 import com.saturne.cut.domain.account.RemoteCollectionStore
 import com.saturne.cut.domain.account.SessionState
 import com.saturne.cut.domain.account.UserProfile
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +51,9 @@ sealed interface SignOutResult {
  *
  * Un seul [Mutex] sérialise ces opérations et les changements d'authentification : une connexion
  * et la notification Firebase qui la suit ne fusionnent jamais deux fois la collection.
+ * Compte CUT et compte Google suivent le même chemin une fois authentifiés.
+ *
+ * @param credentialState mémoire du sélecteur de comptes Google, vidée à chaque sortie du compte
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionRepository(
@@ -58,6 +64,7 @@ class SessionRepository(
     private val localCollection: LocalCollectionStore,
     ownership: CollectionOwnershipStore,
     private val scope: CoroutineScope,
+    private val credentialState: CredentialStateCleaner = CredentialStateCleaner.NONE,
     newSessionId: () -> String = { UUID.randomUUID().toString() },
     private val flushTimeout: Duration = FLUSH_TIMEOUT,
 ) {
@@ -65,9 +72,12 @@ class SessionRepository(
     private val attachment = CollectionAttachment(remoteCollection, localCollection, ownership, newSessionId)
     private val _activeSession = MutableStateFlow<ActiveSession?>(null)
 
-    /** Session dont le profil manquant a déjà été recréé : une seule tentative réussie par session. */
-    @Volatile
-    private var profileRepairedForSession: String? = null
+    /**
+     * Session pour laquelle la création du profil manquant a déjà été tentée. Une seule tentative par session,
+     * réussie ou non : un refus du serveur annule l'écriture locale, le profil observé repasse à null, et
+     * retenter à chaque émission tournerait en boucle serrée.
+     */
+    private val profileRepairAttempt = AtomicReference<String?>(null)
 
     /** Session ouverte (collection rattachée au compte) : la synchronisation ne tourne que pendant celle-ci. */
     val activeSession: StateFlow<ActiveSession?> = _activeSession.asStateFlow()
@@ -97,6 +107,16 @@ class SessionRepository(
     }
 
     /**
+     * Connexion avec Google, compte distinct d'un compte CUT de même adresse ; Firebase le crée s'il n'existe pas
+     * et son profil prend le nom Google pour pseudo. Même rattachement de la collection qu'un compte CUT, mais la garde
+     * des cartes non sauvegardées refuse après l'authentification : un nouvel utilisateur refusé reste sans profil.
+     */
+    suspend fun signInWithGoogle(idToken: String): Result<Unit> = mutex.withLock {
+        val user = auth.signInWithGoogle(idToken).getOrElse { return@withLock Result.failure(it) }
+        attachOrSignOut(user)
+    }
+
+    /**
      * Crée le compte, son profil avec le pseudo choisi, puis y verse la collection invitée.
      * Tout se fait sous le verrou : la notification Firebase du nouveau compte ne peut pas créer
      * le profil avant nous avec le pseudo par défaut.
@@ -110,7 +130,7 @@ class SessionRepository(
         }
         val user = auth.signUp(email, password).getOrElse { return@withLock Result.failure(it) }
         // Échec toléré : le profil sera recréé (pseudo par défaut) une fois la session ouverte
-        profiles.createProfileIfMissing(user.uid, user.email, DisplayNameRules.clean(displayName))
+        profiles.createProfileIfMissing(user.uid, user.email, DisplayNameRules.clean(displayName), user.method)
         attachOrSignOut(user)
     }
 
@@ -122,8 +142,8 @@ class SessionRepository(
         return profiles.updateDisplayName(uid, DisplayNameRules.clean(displayName))
     }
 
-    /** @param cardIds vitrine choisie ; null revient à la vitrine automatique */
-    suspend fun updateShowcase(cardIds: List<String>?): Result<Unit> {
+    /** @param cardIds vitrine choisie, dans l'ordre ; une liste vide reste une vitrine vide */
+    suspend fun updateShowcase(cardIds: List<String>): Result<Unit> {
         val uid = auth.currentUserNow()?.uid ?: return failure(AccountErrorKind.INVALID_CREDENTIALS)
         return profiles.updateShowcase(uid, cardIds)
     }
@@ -140,17 +160,18 @@ class SessionRepository(
         _activeSession.value = null
         auth.signOut()
         attachment.becomeGuest()
+        credentialState.clear()
         SignOutResult.Done
     }
 
     /**
      * Supprime le compte et ses données, puis repasse l'appareil en invité, collection vide.
-     * Le mot de passe est toujours redemandé : Firebase l'exige pour une session ancienne, et le vérifier
-     * avant d'effacer quoi que ce soit évite un compte à moitié supprimé.
+     * L'identité est toujours redemandée ([proof] : mot de passe ou jeton Google) : Firebase l'exige pour une
+     * session ancienne, et la vérifier avant d'effacer quoi que ce soit évite un compte à moitié supprimé.
      */
-    suspend fun deleteAccount(password: String): Result<Unit> = mutex.withLock {
+    suspend fun deleteAccount(proof: ReauthProof): Result<Unit> = mutex.withLock {
         val user = auth.currentUserNow() ?: return@withLock failure(AccountErrorKind.INVALID_CREDENTIALS)
-        auth.reauthenticate(password).getOrElse { return@withLock Result.failure(it) }
+        auth.reauthenticate(proof).getOrElse { return@withLock Result.failure(it) }
         // Synchronisation arrêtée : elle ne doit pas réécrire les cartes qu'on efface
         val session = _activeSession.value
         _activeSession.value = null
@@ -159,7 +180,10 @@ class SessionRepository(
             .onSuccess { remoteCardsErased = true }
             .mapCatching { profiles.deleteProfile(user.uid).getOrThrow() }
             .mapCatching { auth.deleteCurrentUser().getOrThrow() }
-            .onSuccess { attachment.becomeGuest() }
+            .onSuccess {
+                attachment.becomeGuest()
+                credentialState.clear()
+            }
             .onFailure {
                 // Cartes déjà effacées du compte : toute la collection locale doit repartir à la reprise
                 if (remoteCardsErased) localCollection.markAllUnsent()
@@ -210,12 +234,16 @@ class SessionRepository(
         return Result.success(Unit)
     }
 
-    /** Recrée le profil manquant avec un pseudo par défaut, au plus une fois par session (échec toléré). */
+    /**
+     * Crée le profil manquant (premier passage d'un compte Google, création échouée) avec un pseudo par défaut
+     * tiré du nom Google ou de l'e-mail : une seule tentative par session, l'échec est toléré sans relance.
+     */
     private suspend fun repairProfile(user: AuthUser) {
         val session = _activeSession.value ?: return
-        if (session.uid != user.uid || profileRepairedForSession == session.sessionId) return
-        profiles.createProfileIfMissing(user.uid, user.email, DisplayNameRules.defaultFor(user.email))
-            .onSuccess { profileRepairedForSession = session.sessionId }
+        if (session.uid != user.uid) return
+        // Marquée avant l'appel : deux émissions simultanées du profil absent ne lancent qu'une création
+        if (profileRepairAttempt.getAndSet(session.sessionId) == session.sessionId) return
+        profiles.createProfileIfMissing(user.uid, user.email, DisplayNameRules.defaultFor(user.email, user.displayName), user.method)
     }
 
     private fun <T> failure(kind: AccountErrorKind): Result<T> = Result.failure(AccountException(kind))

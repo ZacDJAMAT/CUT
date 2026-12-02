@@ -106,7 +106,7 @@ private fun ListFooter(state: RoleAdminUiState, onLoadMore: () -> Unit, onRetry:
     }
 }
 
-/** Un compte : pseudo et e-mail, puis son rôle, qui ouvre le menu des rôles. Sa propre ligne est grisée. */
+/** Un compte : pseudo, e-mail et méthode de connexion (deux comptes peuvent partager un e-mail), puis son rôle, qui ouvre le menu des rôles. Sa propre ligne est grisée. */
 @Composable
 private fun UserRoleRow(user: UserProfile, isSelf: Boolean, enabled: Boolean, updating: Boolean, onRoleChange: (Role) -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -116,7 +116,7 @@ private fun UserRoleRow(user: UserProfile, isSelf: Boolean, enabled: Boolean, up
                 if (isSelf) "${user.displayName} (vous)" else user.displayName,
                 color = BattleColors.OnDark, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            Text(user.email, style = SheetText.HeaderDetail, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(ProfileLabels.accountLine(user.email, user.authMethod), style = SheetText.HeaderDetail, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box {
             if (updating) {

@@ -16,6 +16,8 @@ object DisplayNameRules {
 
     private val WHITESPACE = Regex("\\s+")
     private val NOT_NAME_CHAR = Regex("[^\\p{L}\\p{N}_\\- ]")
+    /** Caractères invisibles : contrôle, format (U+200B, U+200E…), séparateurs de ligne et de paragraphe. */
+    private val INVISIBLE_CHAR = Regex("[\\p{Cc}\\p{Cf}\\p{Zl}\\p{Zp}]")
 
     /** Retire les espaces superflus : « Jean   Luc » et « Jean Luc » sont le même pseudo. */
     fun clean(raw: String): String = raw.trim().replace(WHITESPACE, " ")
@@ -43,6 +45,21 @@ object DisplayNameRules {
             .takeCodePoints(MAX_LENGTH_CHARS)
             .trim()
         return if (validate(prefix) == null) prefix else FALLBACK_NAME
+    }
+
+    /**
+     * Pseudo par défaut d'un compte : le nom fourni par Google s'il est exploitable (espaces superflus et
+     * caractères invisibles retirés, tronqué à la longueur maximale), sinon celui tiré de l'adresse e-mail.
+     * Les apostrophes et accents du nom sont gardés : c'est le nom que la personne s'est donné.
+     */
+    fun defaultFor(email: String, providerName: String?): String {
+        val name = providerName
+            // Les blancs (tabulation, saut de ligne) séparent deux mots : normalisés d'abord en espaces,
+            // puis les caractères invisibles restants disparaissent sans couper le mot qui les contient
+            ?.let { clean(clean(it).replace(INVISIBLE_CHAR, "")) }
+            ?.takeCodePoints(MAX_LENGTH_CHARS)
+            ?.trim()
+        return if (name != null && validate(name) == null) name else defaultFor(email)
     }
 
     /** Initiale de l'avatar (premier caractère Unicode, en majuscule) ; null pour un pseudo vide. */

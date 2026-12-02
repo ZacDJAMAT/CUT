@@ -106,4 +106,8 @@ dependencies {
     implementation(libs.firebase.firestore)
     // Task.await() des API Firebase dans les coroutines
     implementation(libs.kotlinx.coroutines.play.services)
+    // Connexion avec Google : sélecteur de comptes (Credential Manager) et jeton d'identité Google
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services.auth)
+    implementation(libs.googleid)
 }

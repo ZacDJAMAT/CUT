@@ -18,16 +18,31 @@ service cloud.firestore {
       return d.displayName is string && d.displayName.size() >= 3 && d.displayName.size() <= 20
         && (!('showcase' in d) || validShowcase(d.showcase));
     }
+    // Méthode de connexion du profil : absente (profil ancien) ou celle du jeton qui le crée.
+    // Un compte par fournisseur : un même e-mail peut avoir un compte CUT et un compte Google.
+    function validAuthMethod(d) {
+      return !('authMethod' in d)
+        || (d.authMethod == 'email' && request.auth.token.firebase.sign_in_provider == 'password')
+        || (d.authMethod == 'google' && request.auth.token.firebase.sign_in_provider == 'google.com');
+    }
+    // E-mail du profil : celui du jeton. Un compte Google (un compte par fournisseur) n'a pas d'e-mail principal,
+    // donc pas d'e-mail dans le jeton : le profil porte alors celui du fournisseur Google, lu par l'app.
+    function validNewEmail(d) {
+      return (request.auth.token.get('email', null) != null && d.email == request.auth.token.email)
+        || (request.auth.token.get('email', null) == null
+            && request.auth.token.firebase.sign_in_provider == 'google.com' && d.email is string);
+    }
     match /users/{uid} {
       allow get: if isSelf(uid) || isAdmin();
       allow list: if isAdmin();
-      // Création : rôle joueur, e-mail du compte authentifié, date d'inscription posée par le serveur
+      // Création : rôle joueur, e-mail et méthode du compte authentifié, date d'inscription posée par le serveur
       allow create: if isSelf(uid) && request.resource.data.role == 'player'
-        && request.resource.data.email == request.auth.token.email
+        && validNewEmail(request.resource.data)
         && request.resource.data.createdAt == request.time
+        && validAuthMethod(request.resource.data)
         && validProfile(request.resource.data);
       allow update: if (isSelf(uid) && validProfile(request.resource.data)
-                         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'createdAt', 'email']))
+                         && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'createdAt', 'email', 'authMethod']))
                     || (isAdmin() && request.auth.uid != uid
                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt'])
                          && request.resource.data.role in ['player', 'tester', 'admin']);

@@ -54,12 +54,9 @@ class ShowcaseEditorViewModel(application: Application) : AndroidViewModel(appli
         if (state.saving) state else state.copy(selection = ShowcaseSelection.toggle(state.selection, cardId), error = null)
     }
 
-    fun onSave() = save(ShowcaseSelection.toSaved(_uiState.value.selection))
-
-    /** « Automatique » : efface le choix, la vitrine montre de nouveau les meilleures cartes. */
-    fun onAutomatic() = save(null)
-
-    private fun save(cardIds: List<String>?) {
+    /** Enregistre la sélection telle quelle : une sélection vide donne une vitrine vide. */
+    fun onSave() {
+        val cardIds = _uiState.value.selection
         if (_uiState.value.saving) return
         _uiState.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {

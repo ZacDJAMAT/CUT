@@ -15,10 +15,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.domain.account.AccountErrorKind
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.screens.admin.RoleAdminScreen
+import com.saturne.cut.ui.screens.auth.GoogleTokenResult
 import com.saturne.cut.ui.screens.auth.SignInScreen
+import com.saturne.cut.ui.screens.auth.rememberGoogleSignInLauncher
 import com.saturne.cut.ui.screens.profile.components.AccountDialogActions
 import com.saturne.cut.ui.screens.profile.components.AccountDialogs
 import com.saturne.cut.ui.screens.profile.components.AccountsUnavailableContent
@@ -44,6 +47,11 @@ fun ProfileScreen(modifier: Modifier = Modifier, viewModel: ProfileViewModel = v
         if (!signedIn || (page == ProfilePage.ROLE_ADMIN && !state.canManageRoles)) page = ProfilePage.HOME
     }
     BackHandler(enabled = signedIn && page != ProfilePage.HOME) { page = ProfilePage.HOME }
+    // Confirmation de la suppression d'un compte Google ; sans configuration Google, l'échec s'affiche dans le dialogue
+    val googleReauth = rememberGoogleSignInLauncher(
+        onStarted = viewModel::onDeleteGoogleRequestStarted,
+        onResult = viewModel::onDeleteGoogleResult,
+    ) ?: { viewModel.onDeleteGoogleResult(GoogleTokenResult.Failed(AccountErrorKind.GOOGLE_UNAVAILABLE)) }
 
     when (state.phase) {
         ProfilePhase.LOADING -> Box(modifier.fillMaxSize().background(SheetColors.Background), contentAlignment = Alignment.Center) {
@@ -68,6 +76,7 @@ fun ProfileScreen(modifier: Modifier = Modifier, viewModel: ProfileViewModel = v
                     onConfirmSignOut = viewModel::onConfirmSignOut,
                     onDeletePasswordChange = viewModel::onDeletePasswordChange,
                     onConfirmDelete = viewModel::onConfirmDelete,
+                    onConfirmDeleteWithGoogle = googleReauth,
                     onDismiss = viewModel::onDismissDialog,
                 ),
                 modifier = modifier,

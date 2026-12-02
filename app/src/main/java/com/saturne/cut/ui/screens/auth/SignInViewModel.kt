@@ -13,8 +13,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Connexion et création d'un compte CUT. Une réussite n'a rien à afficher ici : la session passe à « connecté »
- * et le profil remplace ce formulaire.
+ * Connexion et création d'un compte CUT, ou connexion avec Google (le jeton arrive de l'interface).
+ * Une réussite n'a rien à afficher ici : la session passe à « connecté » et le profil remplace ce formulaire.
  */
 class SignInViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -62,6 +62,23 @@ class SignInViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /**
+     * Le sélecteur de comptes Google s'ouvre : le formulaire est figé jusqu'à son issue.
+     * @return faux si une demande est déjà en cours (double appui) : le sélecteur ne doit pas s'ouvrir
+     */
+    fun onGoogleRequestStarted(): Boolean {
+        if (_uiState.value.busy) return false
+        _uiState.update { it.copy(busy = true, error = null, info = null) }
+        return true
+    }
+
+    /** Issue du sélecteur Google ; une fermeture par le joueur n'est pas une erreur. */
+    fun onGoogleResult(result: GoogleTokenResult) = when (result) {
+        is GoogleTokenResult.Token -> onGoogleToken(result.idToken)
+        GoogleTokenResult.Cancelled -> _uiState.update { it.copy(busy = false) }
+        is GoogleTokenResult.Failed -> _uiState.update { it.copy(busy = false, error = AccountErrorMessages.forGoogle(result.kind)) }
+    }
+
     /** « Mot de passe oublié » : envoie l'e-mail de réinitialisation à l'adresse saisie. */
     fun onForgotPassword() {
         val state = _uiState.value
@@ -77,6 +94,19 @@ class SignInViewModel(application: Application) : AndroidViewModel(application) 
                 result.fold(
                     onSuccess = { current.copy(busy = false, info = "E-mail de réinitialisation envoyé à ${state.email}.") },
                     onFailure = { current.copy(busy = false, error = AccountErrorMessages.forKind(it.accountErrorKind)) },
+                )
+            }
+        }
+    }
+
+    /** Connexion avec le jeton Google ; réussie, la session passe à « connecté » et le profil remplace ce formulaire. */
+    private fun onGoogleToken(idToken: String) {
+        viewModelScope.launch {
+            val result = sessions.signInWithGoogle(idToken)
+            _uiState.update { current ->
+                result.fold(
+                    onSuccess = { current.copy(busy = false, password = "") },
+                    onFailure = { current.copy(busy = false, error = AccountErrorMessages.forGoogle(it.accountErrorKind)) },
                 )
             }
         }

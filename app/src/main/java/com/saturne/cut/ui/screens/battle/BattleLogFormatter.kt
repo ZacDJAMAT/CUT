@@ -24,6 +24,7 @@ internal object BattleLogFormatter {
                         Side.B -> " pour l'adversaire"
                         null -> ""
                     }
+                is CardRemoved -> "${n(e.instanceId)} quitte la ${room(e.roomIndex)}"
                 is DamageDealt -> if (e.source == DamageDealt.ROOM_SOURCE) "${n(e.targetInstanceId)} perd ${e.amount} PV (${room(e.roomIndex)})"
                 else "${side(e.attacker)} inflige ${e.amount} à ${n(e.targetInstanceId)} (${room(e.roomIndex)})"
                 is CardFlopped -> "Flop : ${n(e.instanceId)} (${room(e.roomIndex)})"

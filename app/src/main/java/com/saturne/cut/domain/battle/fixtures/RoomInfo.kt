@@ -41,6 +41,7 @@ data class RoomInfo(
             RoomEffect.DARK_ROOM, RoomEffect.FLOP_ROOM, RoomEffect.CONVENTION,
             RoomEffect.EXCLUSIVE, RoomEffect.BOX_OFFICE, RoomEffect.TICKET_BOOTH, RoomEffect.PREMIERE,
             RoomEffect.FREE_SCREENING, RoomEffect.INTIMATE, RoomEffect.LOBBY,
+            RoomEffect.INTERMISSION,
             RoomEffect.NEUTRAL,
         )
 
@@ -198,6 +199,10 @@ data class RoomInfo(
             RoomEffect.LOBBY -> RoomInfo(
                 effect, "Loge", "Loge : un siège de plus au centre, réservé à un acteur ou un réalisateur.", "🛋️",
                 "+${values.lobbyExtraSeats} siège casting",
+            )
+            RoomEffect.INTERMISSION -> RoomInfo(
+                effect, "Entracte", "Entracte : au début de chaque tour, les cartes flop sont retirées d'ici et libèrent leur siège.", "🍿",
+                "Flops retirés",
             )
         }
 

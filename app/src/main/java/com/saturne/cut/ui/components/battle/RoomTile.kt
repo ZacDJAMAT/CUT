@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
@@ -91,7 +92,7 @@ import kotlin.time.Duration.Companion.milliseconds
 enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM,
     BIG_SCREEN, MIDNIGHT, MATINEE, MASTERCLASS, RED_CARPET, FESTIVAL, RETROSPECTIVE, MARATHON, EIGHTIES, CLASSIC, NEW_RELEASES, HOMAGE,
     VIDEO_STORE, EDITING_ROOM, RECALL, VIP, POPCORN_BAR, CRITIC, DARK_ROOM, FLOP_ROOM, CONVENTION,
-    EXCLUSIVE, BOX_OFFICE, TICKET_BOOTH, PREMIERE, FREE_SCREENING, INTIMATE, LOBBY,
+    EXCLUSIVE, BOX_OFFICE, TICKET_BOOTH, PREMIERE, FREE_SCREENING, INTIMATE, LOBBY, INTERMISSION,
     HIDDEN,
 }
 
@@ -135,6 +136,8 @@ data class RoomUi(
     val lobby: Boolean = false,
     /** Box-office : le camp qui mène est celui qui a le plus d'ATK. */
     val scoredByAtk: Boolean = false,
+    /** Entracte (rejeu du tour uniquement) : le rideau se ferme sur cette salle et cache le départ des flops. */
+    val intermission: IntermissionUi? = null,
 ) {
     val lead: RoomLead get() = if (scoredByAtk) roomLead(myAtk, theirAtk) else roomLead(myPv, theirPv)
     val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= mySlots.size
@@ -207,6 +210,12 @@ fun RoomTile(
             .graphicsLayer { scaleX = zoom; scaleY = zoom },
     ) {
         val colWidth = maxWidth
+        // Entracte : les cartes d'avant restent à l'écran jusqu'à ce que le rideau soit fermé
+        val intermission = room.intermission
+        val curtainClock = rememberIntermissionClock(intermission, motion)
+        val swapped by remember(curtainClock) { derivedStateOf { curtainClock.value >= INTERMISSION_SWAP_MILLIS } }
+        val behind = intermission?.takeIf { !swapped }
+        val slide = { intermissionSlide(curtainClock.value) }
         // La salle s'adapte à sa hauteur (stèle puis sièges rétrécissent) : son contenu ne déborde jamais sur la main
         val fit = roomFit(maxHeight.value, colWidth.value, roomStelaGapDp(density))
         val slotW = fit.slotWidthDp.dp
@@ -290,7 +299,10 @@ fun RoomTile(
         ) {
             // 1. Grille 2×2 des cartes adverses (Haut, miroir de la nôtre : la rangée près de la stèle se remplit en premier)
             SlotGrid(
-                slots = room.theirSlots,
+                slots = behind?.theirSlotsBefore ?: room.theirSlots,
+                slotsBefore = intermission?.takeIf { swapped }?.theirSlotsBefore,
+                slide = slide,
+                quiet = intermission != null,
                 slotW = slotW,
                 showSlots = false,
                 mirrored = true,
@@ -319,7 +331,10 @@ fun RoomTile(
 
             // 3. Grille 2×2 des cartes du joueur (Bas)
             SlotGrid(
-                slots = room.mySlots,
+                slots = behind?.mySlotsBefore ?: room.mySlots,
+                slotsBefore = intermission?.takeIf { swapped }?.mySlotsBefore,
+                slide = slide,
+                quiet = intermission != null,
                 slotW = slotW,
                 showSlots = hover == DragHover.VALID,
                 lobby = room.lobby,
@@ -330,6 +345,8 @@ fun RoomTile(
             )
         }
 
+        // Entracte : le rideau passe devant tout ce que contient la colonne
+        if (intermission != null && motion) IntermissionCurtain({ curtainClock.value }, Modifier.matchParentSize().zIndex(4f))
         // Salle fermée : deux chaînes croisées et un cadenas au centre, les cartes restent visibles dessous
         if (room.chained) RoomChains(room.chainsClosing, Modifier.matchParentSize().zIndex(2f))
         // Jeu mortel : symboles du générique et point laser, dessinés ici pour tomber exactement sur les cartes de la salle
@@ -374,6 +391,7 @@ internal fun roomThemeGradient(art: RoomArt): Brush = when (art) {
     RoomArt.FREE_SCREENING -> Brush.verticalGradient(listOf(Color(0xFF14504A), Color(0xFF0A2926), Color(0xFF041211)))
     RoomArt.INTIMATE -> Brush.verticalGradient(listOf(Color(0xFF4A2A14), Color(0xFF26150A), Color(0xFF110904)))
     RoomArt.LOBBY -> Brush.verticalGradient(listOf(Color(0xFF3E3350), Color(0xFF201A2A), Color(0xFF0F0C14)))
+    RoomArt.INTERMISSION -> Brush.verticalGradient(listOf(Color(0xFF55182E), Color(0xFF2B0B18), Color(0xFF14040B)))
     RoomArt.HIDDEN -> Brush.verticalGradient(listOf(Color(0xFF351A47), Color(0xFF1A0D24), Color(0xFF0C0612)))
 }
 
@@ -838,6 +856,11 @@ private fun SlotGrid(
     modifier: Modifier = Modifier,
     lobby: Boolean = false,
     centerOpen: Boolean = false,
+    /** Entracte : sièges d'avant le retrait des flops ; les cartes restantes glissent de leur ancienne place ([slide] de 0 à 1). */
+    slotsBefore: List<CardFaceUi?>? = null,
+    slide: () -> Float = { 1f },
+    /** Les cartes changent de siège sans avoir été posées : pas de lueur de pose. */
+    quiet: Boolean = false,
 ) {
     val slotH = slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp)
     if (lobby) {
@@ -851,8 +874,16 @@ private fun SlotGrid(
             Row(horizontalArrangement = Arrangement.spacedBy(SlotGap)) {
                 for (col in 0 until 2) {
                     val index = logicalRow * 2 + col
+                    val card = slots.getOrNull(index)
+                    val from = if (card == null || slotsBefore == null) -1 else slotsBefore.indexOfFirst { it?.id == card.id }
+                    val slideModifier = if (from < 0 || from == index) Modifier else Modifier.graphicsLayer {
+                        val left = 1f - slide()
+                        val fromRow = if (mirrored) 1 - from / 2 else from / 2
+                        translationX = (from % 2 - col) * (slotW + SlotGap).toPx() * left
+                        translationY = (fromRow - row) * (slotH + SlotGap).toPx() * left
+                    }
                     // Salle Intimiste : seuls les sièges de la salle se dessinent
-                    Seat(slots.getOrNull(index), slotW, slotH, showSlots && index < slots.size, onCardClick, onCardUndo)
+                    Seat(card, slotW, slotH, showSlots && index < slots.size, onCardClick, onCardUndo, slideModifier, quiet)
                 }
             }
         }
@@ -899,9 +930,11 @@ private fun Seat(
     showEmpty: Boolean,
     onCardClick: (CardFaceUi) -> Unit,
     onCardUndo: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
+    quiet: Boolean = false,
 ) {
     // La lueur est dessinée sous la carte, depuis le centre de l'emplacement
-    Box(Modifier.size(width, height).then(placementGlowModifier(card?.id))) {
+    Box(modifier.size(width, height).then(placementGlowModifier(card?.id, quiet))) {
         if (card != null) {
             val isPending = card.status == CardStatus.PENDING
             var dragDistanceY by remember { mutableFloatStateOf(0f) }
@@ -988,7 +1021,7 @@ half4 main(float2 coord) {
  * Pas de lueur au premier affichage, ni quand une carte est retirée. Repli en dégradé radial sous Android 13.
  */
 @Composable
-private fun placementGlowModifier(cardId: String?): Modifier {
+private fun placementGlowModifier(cardId: String?, quiet: Boolean = false): Modifier {
     val motion = rememberMotionEnabled()
     val progress = remember { Animatable(1f) }
     var firstComposition by remember { mutableStateOf(true) }
@@ -997,7 +1030,7 @@ private fun placementGlowModifier(cardId: String?): Modifier {
             firstComposition = false
             return@LaunchedEffect
         }
-        if (cardId != null && motion) {
+        if (cardId != null && motion && !quiet) {
             progress.snapTo(0f)
             progress.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
         }

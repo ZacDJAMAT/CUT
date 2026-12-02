@@ -74,4 +74,5 @@ internal fun roomTestChecklist(effect: RoomEffect): String = when (effect) {
     RoomEffect.FREE_SCREENING -> "Au tour 6, poser ici ne débite rien (énergie illimitée coupée)."
     RoomEffect.INTIMATE -> "2 emplacements. En position 3, 3 cartes à l'aveugle : la 3e flop."
     RoomEffect.LOBBY -> "5 en dé, centre réservé à une personne. Vérifier les animations mythiques."
+    RoomEffect.INTERMISSION -> "Après un flop, au tour suivant : le rideau se ferme, les flops partent, les cartes se resserrent."
 }

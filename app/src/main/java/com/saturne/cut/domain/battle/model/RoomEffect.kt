@@ -73,4 +73,6 @@ enum class RoomEffect {
     INTIMATE,
     /** Loge : un siège en plus, réservé à une personne. */
     LOBBY,
+    /** Entracte : les cartes flop sont retirées à l'ouverture de chaque tour. */
+    INTERMISSION,
 }

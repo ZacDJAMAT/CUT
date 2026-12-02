@@ -23,6 +23,24 @@ internal object RoomResolver {
         return st
     }
 
+    /** Entracte : à l'ouverture du tour (révélation comprise), tous les flops de la salle quittent le plateau. */
+    fun intermission(state: BattleState, sink: EventSink): BattleState {
+        var st = state
+        for (room in state.rooms) {
+            if (room.activeEffect != RoomEffect.INTERMISSION) continue
+            if (Side.entries.none { side -> room.seats(side).any { it.flopped } }) continue
+            sink.emitLazy { RoomTriggered(room.index, room.effect) }
+            var next = room
+            for (side in Side.entries) {
+                val (flops, alive) = room.seats(side).partition { it.flopped }
+                for (seat in flops) sink.emitLazy { CardRemoved(side, seat.card.instanceId, room.index) }
+                next = next.withSeats(side, alive)
+            }
+            st = replaceRoom(st, next)
+        }
+        return st
+    }
+
     /**
      * Carré VIP et Bar à Popcorn : énergie en plus au début du tour, selon les PV restants de chaque camp dans la salle
      * (rien à égalité). Renvoie le bonus de chaque camp, indexé par [Side.ordinal].

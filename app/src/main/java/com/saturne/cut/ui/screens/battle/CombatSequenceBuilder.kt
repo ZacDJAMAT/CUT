@@ -28,6 +28,10 @@ import com.saturne.cut.ui.components.battle.deadlyTotalMs
 import com.saturne.cut.ui.components.battle.RoomAttack
 import com.saturne.cut.ui.components.battle.RoomUi
 import com.saturne.cut.ui.components.battle.FigurineSpawn
+import com.saturne.cut.ui.components.battle.INTERMISSION_MILLIS
+import com.saturne.cut.ui.components.battle.INTERMISSION_SWAP_MILLIS
+import com.saturne.cut.ui.components.battle.IntermissionUi
+import com.saturne.cut.ui.components.battle.RoomTotalsBefore
 import com.saturne.cut.ui.components.battle.INFILTRATION_MILLIS
 import com.saturne.cut.ui.components.battle.PRODUITS_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.PRODUITS_MILLIS
@@ -75,6 +79,8 @@ object CombatSequenceBuilder {
     const val ATTACK_MILLIS = 2000L
     const val FLOP_MILLIS = 1200L
     const val ROOM_EFFECT_MILLIS = 1600L
+    /** Entracte : le rideau, puis un temps pour voir les cartes à leur nouvelle place. */
+    const val INTERMISSION_FRAME_MILLIS = INTERMISSION_MILLIS + 300L
 
     /** Le bonus que Choisis ton histoire a donné, lu sur le gain constaté : de l'ATK, sinon des PV (le choix par défaut) ; null s'il n'y a rien à montrer. */
     internal fun bandersnatchChoice(boost: CardBoost?): StatChoice? = when {
@@ -114,6 +120,7 @@ object CombatSequenceBuilder {
                 rooms = update(update(st.rooms, e.fromRoom, e.side) { seats -> seats.filter { it.card.instanceId != e.instanceId } }, e.toRoom, e.side) { it + seat },
             )
         }
+        is CardRemoved -> st.copy(rooms = update(st.rooms, e.roomIndex, e.side) { seats -> seats.filter { it.card.instanceId != e.instanceId } })
         is TokenCreated -> st.copy(rooms = update(st.rooms, e.roomIndex, e.side) {
             it + SeatedCard(e.card, flopped = e.flopped, placedTurn = hands.turn)
         })
@@ -589,6 +596,7 @@ object CombatSequenceBuilder {
         var current = state.copy(rooms = state.rooms.map { it.copy(seatsA = held.rooms[it.index].seatsA, seatsB = held.rooms[it.index].seatsB) })
         return groups.map { g ->
             val trigger = g.first() as RoomTriggered
+            val previous = current
             current = apply(current, g, state)
             val drawn = g.filterIsInstance<CardDrawn>().filter { it.side == Side.A }.map { it.instanceId }
             waiting.removeAll(drawn.toSet())
@@ -597,12 +605,31 @@ object CombatSequenceBuilder {
                 spawned = g.filterIsInstance<TokenCreated>().mapTo(HashSet()) { it.card.instanceId },
                 moved = g.filterIsInstance<CardMoved>().associate { it.instanceId to it.fromRoom - it.toRoom },
             )
+            var rooms = roomsUi(current, config, fx = fx)
+            var hold = maxOf(ROOM_EFFECT_MILLIS, DRAW_BASE_MILLIS + DRAW_PER_CARD_MILLIS * drawn.size)
+            if (trigger.effect == RoomEffect.INTERMISSION) {
+                rooms = behindCurtain(roomsUi(previous, config), rooms, trigger.roomIndex)
+                hold = INTERMISSION_FRAME_MILLIS
+            }
             CombatFrame(
-                roomsUi(current, config, fx = fx), maxOf(ROOM_EFFECT_MILLIS, DRAW_BASE_MILLIS + DRAW_PER_CARD_MILLIS * drawn.size),
+                rooms, hold,
                 focusRoom = trigger.roomIndex, hand = state.playerA.hand.filter { it.instanceId !in waiting }.map(::handFace),
                 drawn = drawn.mapTo(HashSet()) { it.toString() }, roomEffect = true, energy = energy,
             )
         }
+    }
+
+    /**
+     * Entracte : la salle garde ses cartes d'avant jusqu'à ce que le rideau soit fermé, ses totaux compris (The Room retirée
+     * change les stats). [before] et [after] : le plateau de part et d'autre du retrait.
+     */
+    private fun behindCurtain(before: List<RoomUi>, after: List<RoomUi>, roomIndex: Int): List<RoomUi> = after.map { room ->
+        if (room.index != roomIndex) return@map room
+        val old = before.first { it.index == roomIndex }
+        room.copy(
+            intermission = IntermissionUi(theirSlotsBefore = old.theirSlots, mySlotsBefore = old.mySlots),
+            totalsBefore = RoomTotalsBefore(old.myPv, old.myAtk, old.theirPv, old.theirAtk, delayMillis = INTERMISSION_SWAP_MILLIS),
+        )
     }
 
     /**

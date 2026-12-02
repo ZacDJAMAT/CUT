@@ -183,6 +183,16 @@ class CombatSequenceBuilderTest {
         assertTrue(openings > 0)
     }
 
+    /** salles.md, Sièges et flops, 9 : le rideau d'Entracte garde les cartes d'avant, puis montre la salle sans ses flops. */
+    @Test
+    fun ouverture_entracte_leRideauCacheLeDepartDesFlops() {
+        val seats = listOf(Kit.seat(10, Kit.film("A", 1, 5), flopped = true), Kit.seat(11, Kit.film("B", 1, 5)))
+        val before = Kit.state(2, listOf(Kit.room(0, a = seats, effect = RoomEffect.INTERMISSION))).copy(phase = TurnPhase.IDLE)
+        val room = open(before).second.single().rooms[0]
+        assertEquals(listOf("11"), room.mySlots.mapNotNull { it?.id })
+        assertEquals(listOf("10", "11"), room.intermission!!.mySlotsBefore.mapNotNull { it?.id })
+    }
+
     private fun open(before: BattleState): Pair<BattleState, List<CombatFrame>> {
         val sink = ListSink()
         val state = BattleEngine.beginTurn(before, Kit.config, sink)

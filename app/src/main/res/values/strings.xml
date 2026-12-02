@@ -1,5 +1,6 @@
 <resources>
     <string name="app_name">CUT</string>
+    <string name="logo_cut">CUT</string>
 
     <!-- Barre de navigation -->
     <string name="tab_boosters">Boosters</string>
@@ -9,4 +10,25 @@
 
     <!-- Profil -->
     <string name="profile_test_tools">Outils de test</string>
+
+    <!-- Composants partagés -->
+    <string name="top_bar_back">Retour</string>
+    <string name="action_retry">Réessayer</string>
+    <string name="owned_badge_new">NOUVELLE</string>
+    <string name="owned_badge_count">×%1$d</string>
+
+    <!-- Collection -->
+    <string name="collection_progress_details">Détails de la collection</string>
+    <string name="collection_progress_compact">%1$d\u00A0%%</string>
+    <string name="collection_progress_compact_low">&lt;\u00A01\u00A0%</string>
+    <string name="collection_load_error">Impossible de charger ta collection.</string>
+    <string name="collection_empty">Aucune carte pour l\'instant\u00A0: ouvre un booster\u00A0!</string>
+    <string name="collection_no_result">Aucun résultat.</string>
+
+    <!-- Profil et sous-pages -->
+    <string name="edit_display_name">Modifier le pseudo</string>
+    <string name="showcase_editor_title">Vitrine</string>
+    <string name="showcase_editor_hint">Choisis tes cartes dans l\'ordre d\'affichage. Sélection\u00A0: %2$d / %1$d</string>
+    <string name="showcase_editor_empty">Aucune carte dans ta collection.</string>
+    <string name="role_admin_title">Rôles</string>
 </resources>

@@ -1,6 +1,5 @@
 package com.saturne.cut.ui.screens.auth
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -19,12 +17,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.R
+import com.saturne.cut.ui.components.AppTopBar
+import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
@@ -79,45 +81,46 @@ private fun SignInContent(
     modifier: Modifier = Modifier,
 ) {
     val signUp = state.mode == SignInMode.SIGN_UP
-    Column(
-        modifier
-            .fillMaxSize()
-            .background(SheetColors.Background)
-            .statusBarsPadding()
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = SheetSpacing.Horizontal, vertical = SheetSpacing.Section),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Column(Modifier.widthIn(max = FORM_MAX_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(SheetSpacing.Section))
-            SheetTitle(if (signUp) "Créer un compte CUT" else "Compte CUT", SheetColors.Accent, fontSize = 23.sp)
-            SheetBody(
-                if (signUp) "Vos cartes obtenues sans compte seront ajoutées à votre nouveau compte."
-                else "Connectez-vous pour retrouver votre collection sur tous vos appareils.",
-                fontSize = 16.sp,
-            )
-            Spacer(Modifier.height(SheetSpacing.Section))
-            SignInFields(state, onEmailChange, onPasswordChange, onDisplayNameChange)
-            Spacer(Modifier.height(SheetSpacing.Section))
-            state.error?.let { SheetError(it) }
-            state.info?.let { SheetBody(it, fontSize = 14.sp) }
-            Spacer(Modifier.height(FIELD_SPACING))
-            SheetPrimaryButton(
-                text = if (signUp) "Créer le compte" else "Se connecter",
-                onClick = onSubmit,
-                busy = state.busy,
-            )
-            Spacer(Modifier.height(FIELD_SPACING))
-            if (!signUp) SheetLinkButton("Mot de passe oublié ?", onForgotPassword, enabled = !state.busy)
-            SheetLinkButton(
-                text = if (signUp) "Déjà un compte ? Se connecter" else "Pas encore de compte ? En créer un",
-                onClick = { onModeChange(if (signUp) SignInMode.SIGN_IN else SignInMode.SIGN_UP) },
-                enabled = !state.busy,
-                color = SheetSoft,
-            )
-            // Google crée le compte s'il n'existe pas : le bouton sert en connexion comme en création
-            onGoogle?.let { GoogleSection(onClick = it, busy = state.busy) }
+    // L'invité reste dans l'onglet Profil : même barre que la page du profil connecté
+    CutTabScaffold(modifier, topBar = { AppTopBar(stringResource(R.string.tab_profile)) }) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = SheetSpacing.Horizontal, vertical = SheetSpacing.Section),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(Modifier.widthIn(max = FORM_MAX_WIDTH), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.height(SheetSpacing.Section))
+                SheetTitle(if (signUp) "Créer un compte CUT" else "Compte CUT", SheetColors.Accent, fontSize = 23.sp)
+                SheetBody(
+                    if (signUp) "Vos cartes obtenues sans compte seront ajoutées à votre nouveau compte."
+                    else "Connectez-vous pour retrouver votre collection sur tous vos appareils.",
+                    fontSize = 16.sp,
+                )
+                Spacer(Modifier.height(SheetSpacing.Section))
+                SignInFields(state, onEmailChange, onPasswordChange, onDisplayNameChange)
+                Spacer(Modifier.height(SheetSpacing.Section))
+                state.error?.let { SheetError(it) }
+                state.info?.let { SheetBody(it, fontSize = 14.sp) }
+                Spacer(Modifier.height(FIELD_SPACING))
+                SheetPrimaryButton(
+                    text = if (signUp) "Créer le compte" else "Se connecter",
+                    onClick = onSubmit,
+                    busy = state.busy,
+                )
+                Spacer(Modifier.height(FIELD_SPACING))
+                if (!signUp) SheetLinkButton("Mot de passe oublié ?", onForgotPassword, enabled = !state.busy)
+                SheetLinkButton(
+                    text = if (signUp) "Déjà un compte ? Se connecter" else "Pas encore de compte ? En créer un",
+                    onClick = { onModeChange(if (signUp) SignInMode.SIGN_IN else SignInMode.SIGN_UP) },
+                    enabled = !state.busy,
+                    color = SheetSoft,
+                )
+                // Google crée le compte s'il n'existe pas : le bouton sert en connexion comme en création
+                onGoogle?.let { GoogleSection(onClick = it, busy = state.busy) }
+            }
         }
     }
 }

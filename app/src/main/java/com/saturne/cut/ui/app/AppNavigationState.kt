@@ -60,3 +60,9 @@ val ROOT_BACK_TARGET: AppTab = AppTab.BOOSTERS
  * Android fermer l'app. Pendant une partie, c'est l'écran de combat qui gère le retour.
  */
 fun rootBackEnabled(tab: AppTab, inGame: Boolean): Boolean = tab != ROOT_BACK_TARGET && !inGame
+
+/**
+ * Onglets dont les pages posent leur propre coque (`CutTabScaffold`) : la coque de l'app leur consomme l'inset du bas,
+ * déjà occupé par la barre de navigation. Boosters et Combat gèrent leurs insets eux-mêmes et ne reçoivent rien de plus.
+ */
+fun tabOwnsShellInsets(tab: AppTab): Boolean = tab == AppTab.COLLECTION || tab == AppTab.PROFILE

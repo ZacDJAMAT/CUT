@@ -1,15 +1,12 @@
 package com.saturne.cut.ui.screens.admin
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
@@ -26,22 +23,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.R
 import com.saturne.cut.domain.account.Role
 import com.saturne.cut.domain.account.UserProfile
+import com.saturne.cut.ui.components.AppTopBar
+import com.saturne.cut.ui.components.AppTopBarNavigation
+import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.sheet.SheetBody
-import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetError
 import com.saturne.cut.ui.components.sheet.SheetLinkButton
 import com.saturne.cut.ui.components.sheet.SheetSoft
 import com.saturne.cut.ui.components.sheet.SheetSpacing
 import com.saturne.cut.ui.components.sheet.SheetText
-import com.saturne.cut.ui.components.sheet.SheetTopBar
 import com.saturne.cut.ui.screens.profile.ProfileLabels
 
 private val ROW_VERTICAL_PADDING = 10.dp
@@ -73,8 +73,10 @@ private fun RoleAdminContent(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxSize().background(SheetColors.Background).statusBarsPadding()) {
-        SheetTopBar("Rôles", onBack)
+    CutTabScaffold(
+        modifier,
+        topBar = { AppTopBar(stringResource(R.string.role_admin_title), navigation = AppTopBarNavigation.Back(onBack)) },
+    ) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = SheetSpacing.Horizontal)) {
             items(state.users, key = { it.uid }) { user ->
                 UserRoleRow(

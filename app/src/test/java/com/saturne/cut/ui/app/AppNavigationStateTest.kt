@@ -40,4 +40,16 @@ class AppNavigationStateTest {
         // inGame n'est vrai en pratique que sur Combat ; la fonction ne regarde pas l'onglet dans ce cas
         assertFalse(rootBackEnabled(AppTab.COLLECTION, inGame = true))
     }
+
+    @Test
+    fun `collection et profil posent leur propre coque`() {
+        assertTrue(tabOwnsShellInsets(AppTab.COLLECTION))
+        assertTrue(tabOwnsShellInsets(AppTab.PROFILE))
+    }
+
+    @Test
+    fun `boosters et combat gardent leurs insets inchanges`() {
+        assertFalse(tabOwnsShellInsets(AppTab.BOOSTERS))
+        assertFalse(tabOwnsShellInsets(AppTab.COMBAT))
+    }
 }

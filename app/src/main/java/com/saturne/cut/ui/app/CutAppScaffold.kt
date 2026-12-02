@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -64,10 +66,13 @@ fun CutAppScaffold(
             }
         ) { innerPadding ->
             val fullScreen = nav.inGame || nav.packOpeningFullScreen
+            val bottom = if (fullScreen) 0.dp else innerPadding.calculateBottomPadding()
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(bottom = if (fullScreen) 0.dp else innerPadding.calculateBottomPadding())
+                    .padding(bottom = bottom)
+                    // Collection et Profil : le bas est déjà pris par la barre, leurs pages ne le comptent pas une seconde fois
+                    .then(if (tabOwnsShellInsets(nav.currentTab)) Modifier.consumeWindowInsets(PaddingValues(bottom = bottom)) else Modifier)
             ) {
                 when (val tab = nav.currentTab) {
                     AppTab.BOOSTERS -> tabStates.SaveableStateProvider(tab.name) {

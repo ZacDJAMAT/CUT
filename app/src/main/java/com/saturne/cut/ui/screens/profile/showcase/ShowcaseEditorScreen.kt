@@ -12,13 +12,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,21 +27,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.R
 import com.saturne.cut.domain.collection.ShowcasePicker
 import com.saturne.cut.domain.collection.ShowcaseSelection
+import com.saturne.cut.ui.components.AppTopBar
+import com.saturne.cut.ui.components.AppTopBarNavigation
+import com.saturne.cut.ui.components.CutEmptyState
+import com.saturne.cut.ui.components.CutLoadingState
+import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.components.ScaledCutCard
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.sheet.SheetBody
-import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetError
 import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
 import com.saturne.cut.ui.components.sheet.SheetSpacing
-import com.saturne.cut.ui.components.sheet.SheetTopBar
 
 private const val GRID_COLUMNS = 3
 private val GRID_SPACING = 10.dp
@@ -89,18 +92,19 @@ private fun ShowcaseEditorContent(
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxSize().background(SheetColors.Background).statusBarsPadding()) {
-        SheetTopBar("Vitrine", onBack)
+    CutTabScaffold(
+        modifier,
+        topBar = { AppTopBar(stringResource(R.string.showcase_editor_title), navigation = AppTopBarNavigation.Back(onBack)) },
+    ) {
         SheetBody(
-            "Touchez jusqu'à ${ShowcasePicker.SHOWCASE_SIZE} cartes, dans l'ordre d'affichage " +
-                "(${state.selection.size} / ${ShowcasePicker.SHOWCASE_SIZE}).",
+            stringResource(R.string.showcase_editor_hint, ShowcasePicker.SHOWCASE_SIZE, state.selection.size),
             fontSize = 14.sp,
             modifier = Modifier.fillMaxWidth().padding(horizontal = SheetSpacing.Horizontal),
         )
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
-                state.loading -> CircularProgressIndicator(color = BattleColors.Gold)
-                state.cards.isEmpty() -> SheetBody("Aucune carte dans votre collection.", fontSize = 15.sp)
+                state.loading -> CutLoadingState()
+                state.cards.isEmpty() -> CutEmptyState(stringResource(R.string.showcase_editor_empty))
                 else -> EditorGrid(state, onCardToggle)
             }
         }

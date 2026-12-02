@@ -1,23 +1,21 @@
 package com.saturne.cut.ui.screens.profile
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.R
 import com.saturne.cut.domain.account.AccountErrorKind
-import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.sheet.SheetColors
+import com.saturne.cut.ui.components.AppTopBar
+import com.saturne.cut.ui.components.CutLoadingState
+import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.screens.admin.RoleAdminScreen
 import com.saturne.cut.ui.screens.auth.GoogleTokenResult
 import com.saturne.cut.ui.screens.auth.SignInScreen
@@ -72,8 +70,8 @@ fun ProfileScreen(modifier: Modifier = Modifier, viewModel: ProfileViewModel = v
     ) ?: { viewModel.onDeleteGoogleResult(GoogleTokenResult.Failed(AccountErrorKind.GOOGLE_UNAVAILABLE)) }
 
     when (state.phase) {
-        ProfilePhase.LOADING -> Box(modifier.fillMaxSize().background(SheetColors.Background), contentAlignment = Alignment.Center) {
-            CircularProgressIndicator(color = BattleColors.Gold)
+        ProfilePhase.LOADING -> CutTabScaffold(modifier, topBar = { AppTopBar(stringResource(R.string.tab_profile)) }) {
+            CutLoadingState()
         }
         ProfilePhase.UNAVAILABLE -> AccountsUnavailableContent(modifier)
         ProfilePhase.GUEST -> SignInScreen(modifier)

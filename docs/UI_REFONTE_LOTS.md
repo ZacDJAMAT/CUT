@@ -41,13 +41,13 @@ Codes de constats : **B** bloquant, **C** à corriger, **S** suggestion (1re pas
 
 ## Lot 2 : Composants partagés et coque commune (transverse) · ~1 j · `game-developer`
 
-- [ ] **B2** : `ui/components/AppTopBar.kt` (titre, `None`/`Back`, actions, hauteur fixe, gestion des insets). Remplace `SheetTopBar` dans les sous-pages. D3, D5, D10.
-- [ ] **C5 / C6** : `CutTabScaffold` (fond commun, `consumeWindowInsets`, `safeDrawing` haut et côtés) ; retirer les `statusBarsPadding()` posés écran par écran (hors combat).
-- [ ] **C7** : `CutLoadingState`, `CutEmptyState(message, action?)`, `CutErrorState(message, onRetry)`.
-- [ ] `SectionHeader(title, trailing)` + `EditIconButton(onClick, contentDescription)`.
-- [ ] **N10** : `OwnedCountBadge(count, isNew)` ; **N15** : `DropdownTrigger(label, onClick)` ; **N18** : `CardDimensions.GRID_MIN_WIDTH`.
-- [ ] Poser `AppTopBar` sur les onglets Collection et Profil/Connexion. Boosters est traité au lot 3 ; pour Combat, voir D10.
-- [ ] `res/values/strings.xml` pour les textes touchés (D8, D9).
+- [x] **B2** : `ui/components/AppTopBar.kt` (titre, `None`/`Back`, actions, hauteur fixe, gestion des insets). Remplace `SheetTopBar` dans les sous-pages. D3, D5, D10.
+- [x] **C5 / C6** : `CutTabScaffold` (fond commun, `consumeWindowInsets`, `safeDrawing` haut et côtés) ; retirer les `statusBarsPadding()` posés écran par écran (hors combat).
+- [x] **C7** : `CutLoadingState`, `CutEmptyState(message, action?)`, `CutErrorState(message, onRetry)`.
+- [x] `EditIconButton(onClick, contentDescription)` (crayon du pseudo). `SectionHeader` reporté au lot 5.
+- [x] **N10** : `OwnedCountBadge(count, isNew)` ; **N15** : `DropdownTrigger(label, onClick)` ; **N18** : `CardGridDefaults.MinCellWidth` (hors périmètre gambling).
+- [x] Poser `AppTopBar` sur les onglets Collection et Profil/Connexion. Boosters est traité au lot 3 ; pour Combat, voir D10.
+- [x] `res/values/strings.xml` pour les textes touchés (D8, D9).
 
 ## Lot 3 : Onglet Boosters · ~1 j · `gambling-developer` (règles gambling)
 
@@ -70,6 +70,9 @@ Codes de constats : **B** bloquant, **C** à corriger, **S** suggestion (1re pas
 - [ ] **C7** : chargement, vide et erreur via les composants communs (un seul libellé pour le vide).
 - [ ] **S5** : pagination visible (fixée en bas ou indicateur dans le header).
 - [ ] **N10 / N18** : `OwnedCountBadge`, grille adaptative.
+- [ ] Dette : découper `CardGalleryScreen.kt` (> 300 lignes) : `AllCardsPager` → `GalleryPager.kt`, feuille de tri → `GallerySortSheet.kt`.
+- [ ] Erreur de chargement : le ViewModel ne met plus `e.localizedMessage` dans l'état (catégorie d'erreur + texte `strings.xml`), test à l'appui (sécurité, faible).
+- [ ] Compteur : description TalkBack « %1$d cartes sur %2$d » (`plurals`), état déplié/replié, libellé de remplacement pendant le chargement.
 
 ## Lot 5 : Onglet Profil, page principale et connexion · ~0,5 j · `game-developer`
 
@@ -79,7 +82,8 @@ Codes de constats : **B** bloquant, **C** à corriger, **S** suggestion (1re pas
 - [ ] **C3** : la page garde l'avatar, le pseudo, la vitrine et les stats. Icône ⚙️ dans le header qui ouvre la sous-page Compte (lot 6). Messages en Snackbar.
 - [ ] **S2** : stats du profil réduites à deux chiffres + lien vers Collection (plus de copie du menu de Collection).
 - [ ] **C11** : connexion : bouton principal → « ou » → Google en secondaire → liens en bas.
-- [ ] **N17** : registre unifié sur ces écrans.
+- [ ] **N17** : registre unifié sur ces écrans (« Vos cartes », « Connectez-vous » dans `SignInScreen`, « Vous jouez » dans `ProfileContent`), textes vers `strings.xml`.
+- [ ] Hiérarchie : « Profil » (header) au-dessus du pseudo et de « Compte CUT » ; retirer le `Spacer` en trop sous le header de la connexion. Option : `ProfileTabScaffold` commun.
 
 ## Lot 6 : Profil, sous-pages Compte et Administration · ~1 j · `game-developer` (+ `gambling-developer` pour le simulateur)
 

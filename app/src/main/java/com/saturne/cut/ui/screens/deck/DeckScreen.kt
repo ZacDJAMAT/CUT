@@ -196,7 +196,7 @@ internal fun DeckContent(
             replacing?.let { card -> DeckRules.replaceableBy(deckRules, card.rules).mapTo(HashSet()) { it.id } }
         }
 
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        Column(Modifier.fillMaxSize()) {
             DeckTabs(state.decks, onSelect = actions.onSelectDeck, onClear = { clearing = true }, onTestDecks = actions.onTestDecks)
             Column(Modifier.weight(1f).nestedScroll(connection)) {
                 DeckSlotsPanel(

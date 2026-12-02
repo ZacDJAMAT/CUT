@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.material.icons.Icons
@@ -67,21 +68,25 @@ internal fun DeckTabs(
     modifier: Modifier = Modifier,
     onTestDecks: (() -> Unit)? = null,
 ) {
-    Row(
+    // La bande part du haut de l'écran : son fond (et non le décor avec sa fumée) couvre la zone de la barre d'état
+    Box(
         modifier
             .fillMaxWidth()
-            .height(DeckTabsHeight)
             .background(Brush.verticalGradient(listOf(BattleColors.CinemaPetrolLight, BattleColors.CinemaPetrol)))
             .drawBehind {
                 drawRect(BattleColors.CinemaAmber.copy(alpha = 0.75f), topLeft = Offset(0f, size.height - 2.dp.toPx()), size = androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()))
             }
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .statusBarsPadding(),
     ) {
-        DeckMenuButton(onClear, onTestDecks)
-        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-            decks.forEach { deck -> DeckTab(deck, Modifier.weight(1f), onClick = { onSelect(deck.id) }) }
+        Row(
+            Modifier.fillMaxWidth().height(DeckTabsHeight).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            DeckMenuButton(onClear, onTestDecks)
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                decks.forEach { deck -> DeckTab(deck, Modifier.weight(1f), onClick = { onSelect(deck.id) }) }
+            }
         }
     }
 }

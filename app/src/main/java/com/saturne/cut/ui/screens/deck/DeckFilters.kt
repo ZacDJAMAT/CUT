@@ -1,7 +1,15 @@
 package com.saturne.cut.ui.screens.deck
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +30,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -71,30 +80,69 @@ internal class FilterActions(
     val onClear: () -> Unit = {},
 )
 
+/** Nombre de filtres actifs, affiché sur le bouton « Filtres » quand le panneau est replié. */
+private fun DeckFilter.activeCount(): Int = costs.size + (if (type != DeckTypeFilter.ALL) 1 else 0) + (if (onlyFit) 1 else 0)
+
 /**
- * Filtres de la collection, sur deux lignes. Le type et la recherche, le tri ; puis les coûts **exacts** (on peut en allumer
- * plusieurs, aucun allumé = tous) et « Compatibles », qui cache ce qui ne peut plus entrer dans le deck.
+ * Une seule ligne au repos : « Filtres » (le panneau se déploie dessous), la recherche et le tri. Le panneau regroupe le type,
+ * les coûts **exacts** (on peut en allumer plusieurs, aucun allumé = tous) et « Compatibles », qui cache ce qui ne peut plus
+ * entrer dans le deck. Il reste replié tant qu'on ne l'ouvre pas, pour laisser la place à la collection.
  */
 @Composable
-internal fun DeckFilterBar(filter: DeckFilter, actions: FilterActions, modifier: Modifier = Modifier) {
+internal fun DeckFilterBar(filter: DeckFilter, actions: FilterActions, modifier: Modifier = Modifier, initiallyOpen: Boolean = false) {
     var searching by rememberSaveable { mutableStateOf(filter.query.isNotEmpty()) }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    var open by rememberSaveable(initiallyOpen) { mutableStateOf(initiallyOpen) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (searching) {
                 SearchField(filter.query, actions.onQuery, onClose = { searching = false; actions.onQuery("") }, Modifier.weight(1f))
             } else {
-                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    DeckTypeFilter.entries.forEach { type -> TypeTab(type, filter.type == type, Modifier.weight(1f)) { actions.onType(type) } }
-                }
+                FilterToggle(open, filter.activeCount()) { open = !open }
+                Spacer(Modifier.weight(1f))
                 SquareButton(Icons.Filled.Search, "Rechercher une carte") { searching = true }
             }
             SortButton(filter.sort, actions.onSort)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            (1..DeckStructure.COST_FILTER_MAX).forEach { cost ->
-                CostChip(cost, cost in filter.costs, Modifier.weight(1f)) { actions.onToggleCost(cost) }
+        AnimatedVisibility(
+            visible = open && !searching,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    DeckTypeFilter.entries.forEach { type -> TypeTab(type, filter.type == type, Modifier.weight(1f)) { actions.onType(type) } }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (1..DeckStructure.COST_FILTER_MAX).forEach { cost ->
+                        CostChip(cost, cost in filter.costs, Modifier.weight(1f)) { actions.onToggleCost(cost) }
+                    }
+                    FitChip(filter.onlyFit, Modifier.weight(2.4f), actions.onToggleOnlyFit)
+                }
             }
-            FitChip(filter.onlyFit, Modifier.weight(2.4f), actions.onToggleOnlyFit)
+        }
+    }
+}
+
+/** Bouton « Filtres » : ouvre ou replie le panneau, avec le nombre de filtres actifs en pastille dorée. */
+@Composable
+private fun FilterToggle(open: Boolean, active: Int, onClick: () -> Unit) {
+    val description = "Filtres" + if (active > 0) ", $active actifs" else ""
+    Box(
+        Modifier
+            .size(48.dp)
+            .clip(ChipShape)
+            .background(if (open) Brush.verticalGradient(listOf(Color(0xFF3F8AD6), Color(0xFF1B4F8C))) else Brush.verticalGradient(listOf(Color(0xFF283044), BattleColors.Panel)))
+            .border(1.dp, if (open) Color.White else BattleColors.Mine.copy(alpha = 0.45f), ChipShape)
+            .clickable(onClickLabel = description, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Filled.Tune, contentDescription = null, tint = BattleColors.OnDark, modifier = Modifier.size(22.dp))
+        if (active > 0) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(3.dp).size(18.dp).clip(CircleShape).background(GoldFace),
+                contentAlignment = Alignment.Center,
+            ) { Text("$active", color = Color(0xFF3A2A00), fontSize = 11.sp, fontWeight = FontWeight.Black) }
         }
     }
 }
@@ -105,7 +153,7 @@ private fun TypeTab(type: DeckTypeFilter, selected: Boolean, modifier: Modifier,
     val shape = remember(slant) { SlantedShape(slant) }
     Box(
         modifier
-            .height(48.dp)
+            .height(40.dp)
             .clip(shape)
             .background(if (selected) Brush.verticalGradient(listOf(Color(0xFF3F8AD6), Color(0xFF1B4F8C))) else Brush.verticalGradient(listOf(Color(0xFF283044), BattleColors.Panel)))
             .border(1.dp, if (selected) Color.White else BattleColors.Mine.copy(alpha = 0.4f), shape)
@@ -122,7 +170,7 @@ private fun CostChip(cost: Int, selected: Boolean, modifier: Modifier, onClick: 
     val label = if (cost == DeckStructure.COST_FILTER_MAX) "$cost+" else "$cost"
     Box(
         modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = 40.dp)
             .clip(ChipShape)
             .background(if (selected) GoldFace else Brush.verticalGradient(listOf(Color(0xFF283044), BattleColors.Panel)))
             .border(if (selected) 2.dp else 1.dp, if (selected) Color.White else BattleColors.Energy.copy(alpha = 0.55f), ChipShape)
@@ -139,7 +187,7 @@ private fun CostChip(cost: Int, selected: Boolean, modifier: Modifier, onClick: 
 private fun FitChip(checked: Boolean, modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = 40.dp)
             .clip(ChipShape)
             .background(if (checked) Brush.verticalGradient(listOf(Color(0xFF3FBF78), Color(0xFF1F7A4A))) else Brush.verticalGradient(listOf(Color(0xFF283044), BattleColors.Panel)))
             .border(if (checked) 2.dp else 1.dp, if (checked) Color.White else BattleColors.Mine.copy(alpha = 0.4f), ChipShape)
@@ -236,7 +284,7 @@ private fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () ->
 private fun DeckFilterBarPreview() = BattlePreviewSurface {
     Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
         DeckFilterBar(DeckFilter(), FilterActions())
-        DeckFilterBar(DeckFilter(type = DeckTypeFilter.FILMS, costs = setOf(1, 2, 3), onlyFit = true, sort = DeckSort.RARITY), FilterActions())
+        DeckFilterBar(DeckFilter(type = DeckTypeFilter.FILMS, costs = setOf(1, 2, 3), onlyFit = true, sort = DeckSort.RARITY), FilterActions(), initiallyOpen = true)
         DeckFilterBar(DeckFilter(query = "Dune", costs = setOf(5)), FilterActions())
     }
 }
@@ -244,5 +292,5 @@ private fun DeckFilterBarPreview() = BattlePreviewSurface {
 @Preview(widthDp = 340, name = "Filtres : petit écran")
 @Composable
 private fun DeckFilterBarSmallPreview() = BattlePreviewSurface {
-    DeckFilterBar(DeckFilter(type = DeckTypeFilter.PERSONS, costs = setOf(2, 4), onlyFit = true), FilterActions())
+    DeckFilterBar(DeckFilter(type = DeckTypeFilter.PERSONS, costs = setOf(2, 4), onlyFit = true), FilterActions(), initiallyOpen = true)
 }

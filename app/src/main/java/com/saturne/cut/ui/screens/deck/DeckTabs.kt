@@ -54,8 +54,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattlePreviewSurface
-import com.saturne.cut.ui.components.battle.HexBadge
-import com.saturne.cut.ui.components.battle.OctagonShape
 import com.saturne.cut.ui.components.battle.rememberMotionEnabled
 
 private val DeckTabsHeight = 60.dp
@@ -70,7 +68,7 @@ private val SelectedTabFace = listOf(Color(0xFFFFEBA8), BattleColors.Gold, Battl
 
 /**
  * Les cinq decks du joueur sur des intercalaires numérotés : l'onglet doré, plus haut et fondu dans le liseré, est le deck affiché
- * **et** celui avec lequel on joue. Un deck vide est en pointillés, un deck complet porte une coche. Le menu à gauche vide le deck
+ * **et** celui avec lequel on joue. Un deck vide est en pointillés. Le menu à gauche vide le deck
  * ([onTestDecks] : outil de développement, null dans une version publiée).
  */
 @Composable
@@ -141,7 +139,7 @@ private fun DeckTabStrip(decks: List<DeckSummary>, onSelect: (Long) -> Unit, mod
     }
 }
 
-/** Le numéro et la coche d'un onglet, au-dessus du fond dessiné par la bande ; toute la case est touchable. */
+/** Le numéro d'un onglet, au-dessus du fond dessiné par la bande ; toute la case est touchable. */
 @Composable
 private fun DeckTab(deck: DeckSummary, modifier: Modifier, onClick: () -> Unit) {
     val selected = deck.isActive
@@ -168,9 +166,6 @@ private fun DeckTab(deck: DeckSummary, modifier: Modifier, onClick: () -> Unit) 
     ) {
         Box(Modifier.fillMaxWidth().height(height), contentAlignment = Alignment.Center) {
             Text("${deck.number}", color = color, fontSize = 22.sp, fontWeight = FontWeight.Black)
-            if (deck.isComplete) {
-                HexBadge("✓", BattleColors.Pv, "Deck complet", Modifier.align(Alignment.TopEnd), size = 17.dp, shape = OctagonShape)
-            }
         }
     }
 }

@@ -87,7 +87,10 @@ import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Visuel de salle choisi par le mapper (découplé de l'énumération du moteur). */
-enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM, HIDDEN }
+enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM,
+    BIG_SCREEN, MIDNIGHT, MATINEE, MASTERCLASS, RED_CARPET, FESTIVAL, RETROSPECTIVE, MARATHON, EIGHTIES, CLASSIC, NEW_RELEASES, HOMAGE,
+    HIDDEN,
+}
 
 /** Modèle d'affichage d'une salle. Les 4 sièges de chaque camp sont `null` si vides. */
 /** Totaux ATK et PV d'une salle avant l'effet qui vient de les changer, et délai (ms) avant que la stèle affiche les nouveaux. */
@@ -331,6 +334,18 @@ internal fun roomThemeGradient(art: RoomArt): Brush = when (art) {
     RoomArt.ARMORED -> Brush.verticalGradient(listOf(Color(0xFF323D47), Color(0xFF182026), Color(0xFF0B0E12)))
     RoomArt.OPEN_CASTING -> Brush.verticalGradient(listOf(Color(0xFF523F13), Color(0xFF291E09), Color(0xFF120C03)))
     RoomArt.SILENT_FILM -> Brush.verticalGradient(listOf(Color(0xFF383631), Color(0xFF1E1D1B), Color(0xFF0E0E0D)))
+    RoomArt.BIG_SCREEN -> Brush.verticalGradient(listOf(Color(0xFF4A1520), Color(0xFF260A11), Color(0xFF120508)))
+    RoomArt.MIDNIGHT -> Brush.verticalGradient(listOf(Color(0xFF1B1F55), Color(0xFF0E102D), Color(0xFF060714)))
+    RoomArt.MATINEE -> Brush.verticalGradient(listOf(Color(0xFF5A3F2A), Color(0xFF2E1F18), Color(0xFF150E0B)))
+    RoomArt.MASTERCLASS -> Brush.verticalGradient(listOf(Color(0xFF1F4038), Color(0xFF0F211D), Color(0xFF07100E)))
+    RoomArt.RED_CARPET -> Brush.verticalGradient(listOf(Color(0xFF5C1620), Color(0xFF300A11), Color(0xFF150407)))
+    RoomArt.FESTIVAL -> Brush.verticalGradient(listOf(Color(0xFF4C1E52), Color(0xFF27102A), Color(0xFF120714)))
+    RoomArt.RETROSPECTIVE -> Brush.verticalGradient(listOf(Color(0xFF463220), Color(0xFF231910), Color(0xFF100B07)))
+    RoomArt.MARATHON -> Brush.verticalGradient(listOf(Color(0xFF1E4426), Color(0xFF102414), Color(0xFF071009)))
+    RoomArt.EIGHTIES -> Brush.verticalGradient(listOf(Color(0xFF4A1757), Color(0xFF1A1240), Color(0xFF0A0820)))
+    RoomArt.CLASSIC -> Brush.verticalGradient(listOf(Color(0xFF3F3A28), Color(0xFF201D14), Color(0xFF0F0E09)))
+    RoomArt.NEW_RELEASES -> Brush.verticalGradient(listOf(Color(0xFF10464C), Color(0xFF092428), Color(0xFF041113)))
+    RoomArt.HOMAGE -> Brush.verticalGradient(listOf(Color(0xFF4A2340), Color(0xFF261221), Color(0xFF12080F)))
     RoomArt.HIDDEN -> Brush.verticalGradient(listOf(Color(0xFF351A47), Color(0xFF1A0D24), Color(0xFF0C0612)))
 }
 

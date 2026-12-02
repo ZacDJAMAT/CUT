@@ -2,10 +2,6 @@ package com.saturne.cut.domain.battle.model
 
 /**
  * Effets de salle implémentés. CineClap/02-regles/salles.md (valeurs dans [RoomValues], [PROVISOIRE]).
- *
- * TODO (décisions Q2/Q3 en attente, NON implémentés) : Grand Écran (dégâts doublés),
- * Tapis Rouge (+1 ATK acteurs), Masterclass (+2 PV réalisateurs). Les autres salles du pool de 42
- * ne font pas partie de la v1.
  */
 enum class RoomEffect {
     NEUTRAL,
@@ -21,4 +17,28 @@ enum class RoomEffect {
     OPEN_CASTING,
     /** Film Muet : bonus des personnes désactivés. */
     SILENT_FILM,
+    /** Grand Écran : dégâts doublés. */
+    BIG_SCREEN,
+    /** Séance de Minuit : combats plus tôt. */
+    MIDNIGHT,
+    /** Matinée : combats plus tard. */
+    MATINEE,
+    /** Masterclass : bonus des réalisateurs augmenté. */
+    MASTERCLASS,
+    /** Tapis Rouge : bonus des acteurs augmenté. */
+    RED_CARPET,
+    /** Festival : bonus « dernier jour » avancé. */
+    FESTIVAL,
+    /** Rétrospective : bonus de saga doublés (la décennie n'existe pas encore). */
+    RETROSPECTIVE,
+    /** Marathon : ATK pour les cartes d'une même saga réunies. */
+    MARATHON,
+    /** Années 80 : films et séries de la décennie renforcés. */
+    EIGHTIES,
+    /** Séance Classique : anciens films renforcés. */
+    CLASSIC,
+    /** Nouveautés : films et séries récents renforcés. */
+    NEW_RELEASES,
+    /** Hommage : films et séries liés par casting à une personne de la salle renforcés. */
+    HOMAGE,
 }

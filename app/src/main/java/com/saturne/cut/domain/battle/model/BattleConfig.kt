@@ -6,6 +6,24 @@ data class RoomValues(
     val artHousePvBonus: Int = 2,
     val armoredMaxLossPerTurn: Int = 3,
     val openCastingMultiplierBonus: Int = 1,
+    val bigScreenDamageFactor: Int = 2,
+    val midnightCombatStartTurn: Int = 2,
+    val matineeCombatStartTurn: Int = 4,
+    val masterclassPvBonus: Int = 2,
+    val redCarpetAtkBonus: Int = 1,
+    val festivalFirstTurn: Int = 3,
+    val retrospectiveSagaFactor: Int = 2,
+    val marathonMinCards: Int = 2,
+    val marathonAtkBonus: Int = 2,
+    val eightiesFirstYear: Int = 1980,
+    val eightiesLastYear: Int = 1989,
+    val eightiesPvBonus: Int = 2,
+    val eightiesAtkBonus: Int = 1,
+    val classicBeforeYear: Int = 1980,
+    val classicPvBonus: Int = 3,
+    val newReleasesFirstYear: Int = 2020,
+    val newReleasesAtkBonus: Int = 2,
+    val homagePvBonus: Int = 2,
 )
 
 /**
@@ -48,4 +66,11 @@ data class BattleConfig(
 ) {
     fun energyAt(turn: Int): Int = energyByTurn[turn - 1]
     fun isLastTurn(turn: Int): Boolean = turn == turns
+
+    /** Premier tour de combat d'une salle d'effet [effect]. */
+    fun combatStartTurnFor(effect: RoomEffect): Int = when (effect) {
+        RoomEffect.MIDNIGHT -> roomValues.midnightCombatStartTurn
+        RoomEffect.MATINEE -> roomValues.matineeCombatStartTurn
+        else -> combatStartTurn
+    }
 }

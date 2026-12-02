@@ -129,4 +129,18 @@ class CombatSequenceBuilderTest {
         BattleEngine.beginTurn(resolved, Kit.config, sink)
         assertTrue(CombatSequenceBuilder.build(before, sink.events, Kit.config).isEmpty())
     }
+
+    /** salles.md, Combat, 6 : au tour 2, une Séance de Minuit se bat et se voit à l'écran. */
+    @Test
+    fun seanceDeMinuit_auTourDeux_leCombatEstMontre() {
+        val before = Kit.state(
+            2, rooms = listOf(Kit.room(0, a = listOf(Kit.seat(0, a1)), b = listOf(Kit.seat(12, d1)), effect = RoomEffect.MIDNIGHT)),
+        )
+        val sink = ListSink()
+        val resolved = Kit.resolved(BattleEngine.resolveTurn(before, TurnPlan.EMPTY, TurnPlan.EMPTY, Kit.config, sink))
+        BattleEngine.beginTurn(resolved, Kit.config, sink)
+        val frames = CombatSequenceBuilder.build(before, sink.events, Kit.config)
+        assertTrue(frames.any { it.focusRoom == 0 && it.attack == RoomAttack.MINE })
+        assertTrue(frames.any { it.focusRoom == 0 && it.attack == RoomAttack.THEIRS })
+    }
 }

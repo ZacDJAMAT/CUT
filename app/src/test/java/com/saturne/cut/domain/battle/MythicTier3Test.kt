@@ -239,4 +239,11 @@ class MythicTier3Test {
         assertEquals(5, seats(after, 0, Side.B)[0].damage)
         assertTrue(boost > 0)
     }
+
+    /** salles.md, Combat, 4 : Grand Écran double aussi les dégâts d'une capacité. */
+    @Test fun sortieEstivale_isDoubledOnBigScreen() {
+        val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, film("B0", 1, 100))), effect = RoomEffect.BIG_SCREEN))
+        val after = placeA(myth("DM", MythicAbility.SORTIE_ESTIVALE), rooms = rooms)
+        assertEquals(16, seats(after, 0, Side.B)[0].damage)
+    }
 }

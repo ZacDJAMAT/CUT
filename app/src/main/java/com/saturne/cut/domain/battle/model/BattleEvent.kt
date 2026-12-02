@@ -4,7 +4,7 @@ package com.saturne.cut.domain.battle.model
 sealed interface BattleEvent
 
 enum class DrawSkipReason { HAND_FULL, DECK_EMPTY }
-enum class CombatSkipReason { ACT_ONE, DRIVE_IN, TEMPS_FIGE }
+enum class CombatSkipReason { ACT_ONE, DRIVE_IN, TEMPS_FIGE, MATINEE }
 
 data class TurnStarted(val turn: Int) : BattleEvent
 data class EnergySet(val side: Side, val energy: Int) : BattleEvent

@@ -49,7 +49,7 @@ object MythicPower {
             MythicAbility.INFILTRATION -> opponents.any { it.card.def === TokenDefs.NAVET }
             MythicAbility.SANS_TRUCAGE -> true
             MythicAbility.SANS_PELLICULE -> effect != RoomEffect.NEUTRAL
-            MythicAbility.DIRECT_PLANETAIRE -> turn >= config.combatStartTurn
+            MythicAbility.DIRECT_PLANETAIRE -> turn >= config.combatStartTurnFor(effect)
             // Active tant qu'elle est cachée, puis tant que la cassette retrouvée donne son bonus
             MythicAbility.CASSETTE_RETROUVEE -> true
             else -> false // « à la révélation » : une seule fois, animée par le rejeu du tour

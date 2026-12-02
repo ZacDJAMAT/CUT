@@ -153,7 +153,7 @@ internal object AbilityResolver {
         return modify(moved, room.index, side, bestId, MythicValues.RACCORD_BONUS, MythicValues.RACCORD_BONUS, sink)
     }
 
-    /** [MythicValues.SORTIE_ESTIVALE_DAMAGE] dégâts répartis dans chaque salle adverse (hors salles figées, plafond Salle Blindée respecté). */
+    /** [MythicValues.SORTIE_ESTIVALE_DAMAGE] dégâts répartis dans chaque salle adverse (hors salles figées, effets de dégâts de la salle appliqués). */
     private fun sortieEstivale(st: BattleState, side: Side, sourceId: Int, config: BattleConfig, sink: EventSink): BattleState {
         val enemy = side.opponent
         val share = IntArray(config.seatsPerSide.coerceAtLeast(st.rooms.maxOf { it.seats(enemy).size }))
@@ -161,8 +161,7 @@ internal object AbilityResolver {
         for (room in st.rooms) {
             if (isFrozen(room, st.turn)) continue
             val eff = effective(next, room, enemy, config)
-            val cap = if (room.activeEffect == RoomEffect.ARMORED) config.roomValues.armoredMaxLossPerTurn else Int.MAX_VALUE
-            val hit = CombatResolver.attack(room.index, side, MythicValues.SORTIE_ESTIVALE_DAMAGE, room.seats(enemy), eff.pv, cap, share, sink, sourceId)
+            val hit = CombatResolver.attack(room.index, side, MythicValues.SORTIE_ESTIVALE_DAMAGE, room.seats(enemy), eff.pv, room.activeEffect, config, share, sink, sourceId)
             next = replaceRoom(next, room.index) { it.withSeats(enemy, hit) }
         }
         return next

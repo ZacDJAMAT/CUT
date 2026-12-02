@@ -6,6 +6,7 @@ import com.saturne.cut.domain.battle.model.FilmDef
 import com.saturne.cut.domain.battle.model.PersonDef
 import com.saturne.cut.domain.battle.model.RoomEffect
 import com.saturne.cut.domain.battle.model.RoomValues
+import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 
 /** Effet d'une salle sur une carte posée ici : libellé court et sens (bonus ou malus). */
@@ -30,7 +31,12 @@ data class RoomInfo(
         /** Effets de salle implémentés, dans l'ordre d'affichage (NEUTRAL en dernier : salle sans effet). */
         val IMPLEMENTED: List<RoomEffect> = listOf(
             RoomEffect.IMAX, RoomEffect.ART_HOUSE, RoomEffect.DRIVE_IN, RoomEffect.ARMORED,
-            RoomEffect.OPEN_CASTING, RoomEffect.SILENT_FILM, RoomEffect.NEUTRAL,
+            RoomEffect.OPEN_CASTING, RoomEffect.SILENT_FILM,
+            RoomEffect.BIG_SCREEN, RoomEffect.MIDNIGHT, RoomEffect.MATINEE,
+            RoomEffect.MASTERCLASS, RoomEffect.RED_CARPET, RoomEffect.FESTIVAL,
+            RoomEffect.RETROSPECTIVE, RoomEffect.MARATHON, RoomEffect.EIGHTIES,
+            RoomEffect.CLASSIC, RoomEffect.NEW_RELEASES, RoomEffect.HOMAGE,
+            RoomEffect.NEUTRAL,
         )
 
         fun of(effect: RoomEffect, values: RoomValues = RoomValues()): RoomInfo = when (effect) {
@@ -56,6 +62,61 @@ data class RoomInfo(
             RoomEffect.SILENT_FILM -> RoomInfo(
                 effect, "Film Muet", "Film Muet : les bonus des acteurs et réalisateurs sont désactivés ici.", "🔇", "Bonus personnes coupés",
             )
+            RoomEffect.BIG_SCREEN -> RoomInfo(
+                effect, "Grand Écran", "Grand Écran : les dégâts infligés ici sont multipliés par ${values.bigScreenDamageFactor}.", "💥",
+                "Dégâts ×${values.bigScreenDamageFactor}",
+            )
+            RoomEffect.MIDNIGHT -> RoomInfo(
+                effect, "Séance de Minuit", "Séance de Minuit : les combats commencent ici au tour ${values.midnightCombatStartTurn}.", "🌙",
+                "Combat dès T${values.midnightCombatStartTurn}",
+            )
+            RoomEffect.MATINEE -> RoomInfo(
+                effect, "Matinée", "Matinée : les combats commencent ici au tour ${values.matineeCombatStartTurn}.", "🌅",
+                "Combat dès T${values.matineeCombatStartTurn}",
+            )
+            RoomEffect.MASTERCLASS -> RoomInfo(
+                effect, "Masterclass",
+                "Masterclass : les réalisateurs donnent +${values.masterclassPvBonus} PV de plus ici (avant multiplicateur).", "🎓",
+                "Réalisateurs +${values.masterclassPvBonus} PV",
+            )
+            RoomEffect.RED_CARPET -> RoomInfo(
+                effect, "Tapis Rouge",
+                "Tapis Rouge : les acteurs donnent +${values.redCarpetAtkBonus} ATK de plus ici (avant multiplicateur).", "🌟",
+                "Acteurs +${values.redCarpetAtkBonus} ATK",
+            )
+            RoomEffect.FESTIVAL -> RoomInfo(
+                effect, "Festival", "Festival : le bonus « dernier jour » des personnes s'applique ici dès le tour ${values.festivalFirstTurn}.", "🎉",
+                "Dernier jour dès T${values.festivalFirstTurn}",
+            )
+            RoomEffect.RETROSPECTIVE -> RoomInfo(
+                effect, "Rétrospective", "Rétrospective : les bonus de saga sont multipliés par ${values.retrospectiveSagaFactor} ici.", "📼",
+                "Saga ×${values.retrospectiveSagaFactor}",
+            )
+            RoomEffect.MARATHON -> RoomInfo(
+                effect, "Marathon",
+                "Marathon : à partir de ${values.marathonMinCards} films d'une même saga ici, ils gagnent +${values.marathonAtkBonus} ATK.", "🏃",
+                "Saga +${values.marathonAtkBonus} ATK",
+            )
+            RoomEffect.EIGHTIES -> RoomInfo(
+                effect, "Années 80",
+                "Années 80 : les films et séries sortis de ${values.eightiesFirstYear} à ${values.eightiesLastYear} gagnent +${values.eightiesPvBonus} PV et +${values.eightiesAtkBonus} ATK.",
+                "🕹️", "80s +${values.eightiesAtkBonus}/+${values.eightiesPvBonus}",
+            )
+            RoomEffect.CLASSIC -> RoomInfo(
+                effect, "Séance Classique",
+                "Séance Classique : les films sortis avant ${values.classicBeforeYear} gagnent +${values.classicPvBonus} PV.", "🎩",
+                "Classiques +${values.classicPvBonus} PV",
+            )
+            RoomEffect.NEW_RELEASES -> RoomInfo(
+                effect, "Nouveautés",
+                "Nouveautés : les films et séries sortis depuis ${values.newReleasesFirstYear} gagnent +${values.newReleasesAtkBonus} ATK.", "🆕",
+                "Récents +${values.newReleasesAtkBonus} ATK",
+            )
+            RoomEffect.HOMAGE -> RoomInfo(
+                effect, "Hommage",
+                "Hommage : les films et séries liés par casting à une de vos personnes ici gagnent +${values.homagePvBonus} PV.", "💐",
+                "Casting +${values.homagePvBonus} PV",
+            )
         }
 
         /** Tour où la salle d'index [roomIndex] (0, 1, 2) est révélée : 1, 2, 3 avec la configuration par défaut. */
@@ -69,6 +130,18 @@ data class RoomInfo(
             effect == RoomEffect.OPEN_CASTING && def is PersonDef ->
                 CardBonus("Multiplicateur +${values.openCastingMultiplierBonus}", positive = true)
             effect == RoomEffect.SILENT_FILM && def is PersonDef -> CardBonus("Bonus coupé", positive = false)
+            effect == RoomEffect.MASTERCLASS && def is PersonDef && def.kind == CardKind.DIRECTOR ->
+                CardBonus("Bonus +${values.masterclassPvBonus} PV", positive = true)
+            effect == RoomEffect.RED_CARPET && def is PersonDef && def.kind == CardKind.ACTOR ->
+                CardBonus("Bonus +${values.redCarpetAtkBonus} ATK", positive = true)
+            effect == RoomEffect.EIGHTIES && def is FilmDef &&
+                def.releaseYear?.let { it in values.eightiesFirstYear..values.eightiesLastYear } == true ->
+                CardBonus("+${values.eightiesAtkBonus} ATK, +${values.eightiesPvBonus} PV", positive = true)
+            effect == RoomEffect.CLASSIC && def is FilmDef && def.kind == CardKind.MOVIE &&
+                def.releaseYear?.let { it < values.classicBeforeYear } == true ->
+                CardBonus("+${values.classicPvBonus} PV", positive = true)
+            effect == RoomEffect.NEW_RELEASES && def is FilmDef && def.releaseYear?.let { it >= values.newReleasesFirstYear } == true ->
+                CardBonus("+${values.newReleasesAtkBonus} ATK", positive = true)
             else -> null
         }
     }

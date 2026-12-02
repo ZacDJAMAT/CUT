@@ -86,10 +86,23 @@ object AuraCalculator {
             var pv = def.pv
             if (eff == RoomEffect.IMAX) atk += values.imaxAtkBonus
             if (eff == RoomEffect.ART_HOUSE && def.rarity <= CardRarity.RARE) pv += values.artHousePvBonus
+            val year = def.releaseYear
+            if (year != null) {
+                if (eff == RoomEffect.EIGHTIES && year in values.eightiesFirstYear..values.eightiesLastYear) {
+                    atk += values.eightiesAtkBonus
+                    pv += values.eightiesPvBonus
+                }
+                if (eff == RoomEffect.CLASSIC && def.kind == CardKind.MOVIE && year < values.classicBeforeYear) pv += values.classicPvBonus
+                if (eff == RoomEffect.NEW_RELEASES && year >= values.newReleasesFirstYear) atk += values.newReleasesAtkBonus
+            }
+            if (eff == RoomEffect.MARATHON && sagaPartners(seats, i, def, Int.MAX_VALUE) >= values.marathonMinCards - 1 && def.sagaId != null) {
+                atk += values.marathonAtkBonus
+            }
+            if (eff == RoomEffect.HOMAGE && hasCastingLink(seats, def)) pv += values.homagePvBonus
             val partners = sagaPartners(seats, i, def, config.sagaValues.maxPartners)
             if (partners > 0) {
-                atk += sagaAtk(def, partners, config)
-                pv += sagaPv(def, partners, config)
+                atk += sagaAtk(def, partners, config, eff)
+                pv += sagaPv(def, partners, config, eff)
             }
             if (personsActive && ability != MythicAbility.SANS_TRUCAGE) {
                 for (j in seats.indices) {
@@ -98,7 +111,7 @@ object AuraCalculator {
                     if (directorsBoosted && person.kind == CardKind.DIRECTOR) {
                         m = minOf(config.maxPersonMultiplier, m + MythicValues.SACRE_MULTIPLIER)
                     }
-                    val bonus = (person.bonus + if (person.kind == CardKind.ACTOR) actorExtra else directorExtra) * m
+                    val bonus = (personBonus(person, eff, config) + if (person.kind == CardKind.ACTOR) actorExtra else directorExtra) * m
                     if (person.kind == CardKind.ACTOR) {
                         atk += bonus
                         if (actorsGivePv) pv += bonus
@@ -217,10 +230,34 @@ object AuraCalculator {
         return minOf(n, max)
     }
 
-    /** ATK et PV que donnent [partners] partenaires de saga à [film] (additif, selon son coût). */
-    fun sagaAtk(film: FilmDef, partners: Int, config: BattleConfig): Int = partners * config.sagaValues.atkFor(film.cost)
+    /** ATK et PV que donnent [partners] partenaires de saga à [film] (additif, selon son coût), dans une salle d'effet [effect]. */
+    fun sagaAtk(film: FilmDef, partners: Int, config: BattleConfig, effect: RoomEffect = RoomEffect.NEUTRAL): Int =
+        partners * config.sagaValues.atkFor(film.cost) * sagaFactor(effect, config)
 
-    fun sagaPv(film: FilmDef, partners: Int, config: BattleConfig): Int = partners * config.sagaValues.pvFor(film.cost)
+    fun sagaPv(film: FilmDef, partners: Int, config: BattleConfig, effect: RoomEffect = RoomEffect.NEUTRAL): Int =
+        partners * config.sagaValues.pvFor(film.cost) * sagaFactor(effect, config)
+
+    private fun sagaFactor(effect: RoomEffect, config: BattleConfig): Int =
+        if (effect == RoomEffect.RETROSPECTIVE) config.roomValues.retrospectiveSagaFactor else 1
+
+    /** Bonus de [person] avant multiplicateur, supplément de salle compris (Masterclass, Tapis Rouge). */
+    fun personBonus(person: PersonDef, effect: RoomEffect, config: BattleConfig): Int = person.bonus + when {
+        effect == RoomEffect.MASTERCLASS && person.kind == CardKind.DIRECTOR -> config.roomValues.masterclassPvBonus
+        effect == RoomEffect.RED_CARPET && person.kind == CardKind.ACTOR -> config.roomValues.redCarpetAtkBonus
+        else -> 0
+    }
+
+    /** Vrai au dernier tour, ou dès que le Festival avance le « dernier jour ». */
+    fun isLastDay(effect: RoomEffect, turn: Int, config: BattleConfig): Boolean =
+        config.isLastTurn(turn) || (effect == RoomEffect.FESTIVAL && turn >= config.roomValues.festivalFirstTurn)
+
+    private fun hasCastingLink(seats: List<SeatedCard>, film: FilmDef): Boolean {
+        for (s in seats) {
+            val person = s.card.def as? PersonDef ?: continue
+            if (film.id in person.castingLinks) return true
+        }
+        return false
+    }
 
     /**
      * min(plafond, 1 + lien de casting + dernier tour + Casting Ouvert), doublé pour les acteurs des Deux Tours
@@ -229,7 +266,7 @@ object AuraCalculator {
     fun multiplier(person: PersonDef, film: FilmDef, effect: RoomEffect, turn: Int, config: BattleConfig): Int {
         var m = 1
         if (film.id in person.castingLinks) m++
-        if (config.isLastTurn(turn)) m++
+        if (isLastDay(effect, turn, config)) m++
         if (effect == RoomEffect.OPEN_CASTING) m += config.roomValues.openCastingMultiplierBonus
         if (film.ability == MythicAbility.PERFORMANCE_CAPTUREE && person.kind == CardKind.ACTOR) m *= MythicValues.PERFORMANCE_ACTOR_FACTOR
         return minOf(config.maxPersonMultiplier, m)

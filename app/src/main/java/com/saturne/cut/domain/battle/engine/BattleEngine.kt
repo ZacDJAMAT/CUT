@@ -106,7 +106,7 @@ object BattleEngine {
 
     /**
      * Trois passes : 1) auras, flops et événements de chaque salle ; 2) ATK planétaire (Game of Thrones) ;
-     * 3) combat de chaque salle (Acte I, Drive-in et Temps figé sautent le combat).
+     * 3) combat de chaque salle (salle pas encore au combat, Drive-in et Temps figé le sautent).
      */
     private fun resolveRooms(state: BattleState, config: BattleConfig, sink: EventSink): BattleState {
         val n = config.seatsPerSide
@@ -128,7 +128,7 @@ object BattleEngine {
             zeroFlops(room.seatsA, atkA[r], pvA[r])
             zeroFlops(room.seatsB, atkB[r], pvB[r])
             emitAuras(room, atkA[r], pvA[r], atkB[r], pvB[r], sink)
-            fights[r] = state.turn >= config.combatStartTurn && room.activeEffect != RoomEffect.DRIVE_IN &&
+            fights[r] = state.turn >= config.combatStartTurnFor(room.activeEffect) && room.activeEffect != RoomEffect.DRIVE_IN &&
                 !AbilityResolver.isFrozen(room, state.turn)
             room
         }
@@ -137,7 +137,12 @@ object BattleEngine {
         val rooms = flopped.mapIndexed { r, room0 ->
             var room = room0
             when {
-                state.turn < config.combatStartTurn -> sink.emitLazy { CombatSkipped(room.index, CombatSkipReason.ACT_ONE) }
+                state.turn < config.combatStartTurnFor(room.activeEffect) -> {
+                    val reason = if (room.activeEffect == RoomEffect.MATINEE && state.turn >= config.combatStartTurn) {
+                        CombatSkipReason.MATINEE
+                    } else CombatSkipReason.ACT_ONE
+                    sink.emitLazy { CombatSkipped(room.index, reason) }
+                }
                 room.activeEffect == RoomEffect.DRIVE_IN -> sink.emitLazy { CombatSkipped(room.index, CombatSkipReason.DRIVE_IN) }
                 !fights[r] -> sink.emitLazy { CombatSkipped(room.index, CombatSkipReason.TEMPS_FIGE) }
                 else -> {

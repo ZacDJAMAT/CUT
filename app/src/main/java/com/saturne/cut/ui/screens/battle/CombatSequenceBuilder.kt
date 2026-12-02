@@ -298,7 +298,9 @@ object CombatSequenceBuilder {
     fun build(before: BattleState, events: List<BattleEvent>, config: BattleConfig): List<CombatFrame> {
         val resolution = events.takeWhile { it !is TurnStarted }
         val frames = ArrayList<CombatFrame>()
-        val noCombat = resolution.any { it is CombatSkipped && it.reason == CombatSkipReason.ACT_ONE }
+        // Aucune salle au combat avant l'Acte II : seule la révélation se voit. Séance de Minuit rouvre le défilé des salles.
+        val noCombat = before.turn < config.combatStartTurn &&
+            before.rooms.none { before.turn >= config.combatStartTurnFor(it.activeEffect) }
 
         // Phase des capacités : entre la révélation et les premières auras
         val start = resolution.indexOfFirst { it is CardsRevealed } + 1

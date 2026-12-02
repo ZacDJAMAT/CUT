@@ -235,7 +235,7 @@ private fun synergyHints(room: RoomState, turn: Int, config: BattleConfig, pendi
                 val seats = mine + SeatedCard(card, 0, false)
                 val partners = AuraCalculator.sagaPartners(seats, seats.lastIndex, def, config.sagaValues.maxPartners)
                 if (partners == 0) null
-                else HandBonusUi(id, displayName(def), "Saga : +${AuraCalculator.sagaAtk(def, partners, config)} ATK, +${AuraCalculator.sagaPv(def, partners, config)} PV", true)
+                else HandBonusUi(id, displayName(def), "Saga : +${AuraCalculator.sagaAtk(def, partners, config, room.activeEffect)} ATK, +${AuraCalculator.sagaPv(def, partners, config, room.activeEffect)} PV", true)
             }
             is PersonDef -> {
                 if (room.activeEffect == RoomEffect.SILENT_FILM) return@mapNotNull null
@@ -289,7 +289,7 @@ private fun sideView(
                 val multiplier = livingFilms.ifEmpty { listOf(noFilm) }
                     .maxOf { AuraCalculator.multiplier(def, it, effect, turn, config) }
                 val active = effect != RoomEffect.SILENT_FILM
-                personFace(s.card, status, multiplier, active)
+                personFace(s.card, status, multiplier, active, AuraCalculator.personBonus(def, effect, config))
             }
             is FilmDef -> if (side == Side.B && PlayerView.isCassetteHidden(turn, s)) {
                 // Cassette retrouvée adverse : ni identité ni stats, et elle ne compte pas dans les totaux affichés
@@ -361,10 +361,13 @@ private fun stickersFor(def: FilmDef, seats: List<SeatedCard>, index: Int, effec
     return List(partners) { StickerKind.POPCORN } + casting
 }
 
-private fun personFace(card: CardInstance, status: CardStatus, multiplier: Int, active: Boolean): CardFaceUi {
+/** [bonus] : bonus avant multiplicateur, supplément de salle compris. */
+private fun personFace(
+    card: CardInstance, status: CardStatus, multiplier: Int, active: Boolean, bonus: Int = (card.def as PersonDef).bonus,
+): CardFaceUi {
     val def = card.def as PersonDef
     val stat = if (def.kind == CardKind.ACTOR) StatKind.ATK else StatKind.PV
-    val value = if (active) def.bonus * multiplier else 0
+    val value = if (active) bonus * multiplier else 0
     return CardFaceUi(
         id = card.instanceId.toString(), title = displayName(def), posterPath = CardVisuals.find(def.id)?.imagePath,
         cost = def.cost, kind = def.kind, rarity = def.rarity,
@@ -372,7 +375,7 @@ private fun personFace(card: CardInstance, status: CardStatus, multiplier: Int, 
         pv = if (stat == StatKind.PV) value else 0,
         pvMax = if (stat == StatKind.PV) value else 0,
         status = status,
-        personBonus = PersonBonusUi(def.bonus, multiplier, stat, active),
+        personBonus = PersonBonusUi(bonus, multiplier, stat, active),
         atkBase = if (stat == StatKind.ATK) def.bonus else 0,
         costBase = def.cost,
     )
@@ -459,7 +462,7 @@ private fun inGame(state: BattleState): List<CardDef> =
 /** Bonus qu'un lien de casting donne à [film] : ATK ou PV de la personne, multiplié comme au moteur. Vide en Film Muet. */
 private fun linkBadges(person: PersonDef, film: FilmDef, effect: RoomEffect, turn: Int, config: BattleConfig): List<LinkBadgeUi> {
     if (effect == RoomEffect.SILENT_FILM) return emptyList()
-    val gain = person.bonus * AuraCalculator.multiplier(person, film, effect, turn, config)
+    val gain = AuraCalculator.personBonus(person, effect, config) * AuraCalculator.multiplier(person, film, effect, turn, config)
     return listOf(LinkBadgeUi(if (person.kind == CardKind.ACTOR) StatKind.ATK else StatKind.PV, gain))
 }
 
@@ -493,18 +496,23 @@ private fun linkedFilmsInGame(state: BattleState, plan: TurnPlan, person: Person
  * (nul en main). [deckPartners] : ceux de votre pioche, listés après et grisés. Seuls les partenaires en salle comptent pour le bonus ;
  * les pastilles suivent le même rang (au plus [maxPartners]).
  */
-private fun sagaDetail(def: FilmDef, partners: List<FilmDef>, deckPartners: List<FilmDef>, location: String?, config: BattleConfig): SagaDetailUi? {
+private fun sagaDetail(
+    def: FilmDef, partners: List<FilmDef>, deckPartners: List<FilmDef>, location: String?, config: BattleConfig,
+    effect: RoomEffect = RoomEffect.NEUTRAL,
+): SagaDetailUi? {
     if (def.sagaId == null) return null
     val values = config.sagaValues
     val counted = minOf(partners.size, values.maxPartners)
     val rows = partners.map { it to location } + deckPartners.map { it to DECK_LABEL }
+    val atkPerPartner = AuraCalculator.sagaAtk(def, 1, config, effect)
+    val pvPerPartner = AuraCalculator.sagaPv(def, 1, config, effect)
     return SagaDetailUi(
         name = def.sagaName,
-        atkPerPartner = values.atkFor(def.cost), pvPerPartner = values.pvFor(def.cost), maxPartners = values.maxPartners,
-        bonusAtk = AuraCalculator.sagaAtk(def, counted, config), bonusPv = AuraCalculator.sagaPv(def, counted, config),
+        atkPerPartner = atkPerPartner, pvPerPartner = pvPerPartner, maxPartners = values.maxPartners,
+        bonusAtk = atkPerPartner * counted, bonusPv = pvPerPartner * counted,
         partners = rows.mapIndexed { i, (f, where) ->
             val badges = if (i < values.maxPartners) {
-                listOf(LinkBadgeUi(StatKind.ATK, values.atkFor(def.cost)), LinkBadgeUi(StatKind.PV, values.pvFor(def.cost)))
+                listOf(LinkBadgeUi(StatKind.ATK, atkPerPartner), LinkBadgeUi(StatKind.PV, pvPerPartner))
             } else {
                 emptyList()
             }
@@ -618,7 +626,7 @@ private fun seatedDetail(
     val info = RoomInfo.of(room.effect, config.roomValues)
     val year = CardVisuals.find(def.id)?.releaseYear
     val silent = effect == RoomEffect.SILENT_FILM
-    val lastDay = config.isLastTurn(turn)
+    val lastDay = AuraCalculator.isLastDay(effect, turn, config)
     val open = effect == RoomEffect.OPEN_CASTING
     val openBonus = config.roomValues.openCastingMultiplierBonus
     fun explain(person: PersonDef, film: FilmDef): String = multiplierExplanation(
@@ -651,12 +659,13 @@ private fun seatedDetail(
             if (!silent) for (s in seats) {
                 val p = s.card.def as? PersonDef ?: continue
                 val m = AuraCalculator.multiplier(p, plainDef, effect, turn, config)
-                val gain = p.bonus * m
+                val bonus = AuraCalculator.personBonus(p, effect, config)
+                val gain = bonus * m
                 if (p.kind == CardKind.ACTOR) fromActors += gain else fromDirectors += gain
-                lines += "${displayName(p)} (${roleLabel(p.kind)}) : +${p.bonus} ${statLabel(p.kind)} ${explain(p, def)} = +$gain ${statLabel(p.kind)}"
+                lines += "${displayName(p)} (${roleLabel(p.kind)}) : +$bonus ${statLabel(p.kind)} ${explain(p, def)} = +$gain ${statLabel(p.kind)}"
             }
             val partnerFilms = seats.filterIndexed { j, s -> j != idx && !s.flopped }.mapNotNull { it.card.def as? FilmDef }.filter { it.sagaId == def.sagaId }
-            val saga = sagaDetail(def, partnerFilms, deckPartnersOf(state, def, partnerFilms), location = "SALLE ${room.index + 1}", config = config)
+            val saga = sagaDetail(def, partnerFilms, deckPartnersOf(state, def, partnerFilms), location = "SALLE ${room.index + 1}", config = config, effect = effect)
             val atkBonus = atk[idx] - def.atk
             val pvBonus = pv[idx] - def.pv
             val sagaAtkGain = saga?.bonusAtk ?: 0
@@ -681,7 +690,7 @@ private fun seatedDetail(
                 }
                 else -> films.forEach { f ->
                     val m = AuraCalculator.multiplier(def, f, effect, turn, config)
-                    lines += "${displayName(f)} : ${explain(def, f)} = +${def.bonus * m} ${statLabel(def.kind)}"
+                    lines += "${displayName(f)} : ${explain(def, f)} = +${AuraCalculator.personBonus(def, effect, config) * m} ${statLabel(def.kind)}"
                 }
             }
             val links = linkedFilmsInGame(state, plan, def, config)

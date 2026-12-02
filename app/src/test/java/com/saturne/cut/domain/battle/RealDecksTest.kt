@@ -76,19 +76,19 @@ class RealDecksTest {
 
     /**
      * Les 5 decks de l'IA : même palier (3) et même courbe de coûts, au maximum de chaque case de la structure de deck
-     * (composition-decks.md), avec 1 légendaire et 2 épiques (dont l'acteur de coût 4).
+     * (composition-decks.md), avec 3 légendaires (le film de coût 5 et les 2 personnes de coût 5) et 1 épique.
      */
     @Test fun fiveBalancedDecksShareTierAndCostCurve() {
         assertEquals(5, RealDecks.all.size)
         assertEquals(RealDecks.all.size, RealDecks.all.map { it.id }.toSet().size)
-        assertTrue(RealDecks.all.all { it.tier == 3 })
+        assertTrue(RealDecks.all.all { it.tier == 5 })
         for (d in RealDecks.all) {
             val films = d.cards.filterIsInstance<FilmDef>()
             val persons = d.cards.filterIsInstance<PersonDef>()
             assertEquals(d.name, DeckStructure.FILM_MAX_COSTS, films.map { it.cost }.sorted())
             assertEquals(d.name, DeckStructure.PERSON_MAX_COSTS, persons.map { it.cost }.sorted())
-            assertEquals("${d.name} : légendaires", 1, d.cards.count { it.rarity == CardRarity.LEGENDARY })
-            assertEquals("${d.name} : épiques", 2, d.cards.count { it.rarity == CardRarity.EPIC })
+            assertEquals("${d.name} : légendaires", 3, d.cards.count { it.rarity == CardRarity.LEGENDARY })
+            assertEquals("${d.name} : épiques", 1, d.cards.count { it.rarity == CardRarity.EPIC })
             assertTrue("${d.name} : coûts par rareté", films.all { c ->
                 when (c.rarity) {
                     CardRarity.COMMON -> c.cost == 1

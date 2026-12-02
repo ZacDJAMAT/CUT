@@ -22,8 +22,8 @@ import kotlin.random.Random
 
 /**
  * Cherche 5 decks d'équilibrage de profils différents et de même niveau (calcul-stats.md « Objectifs mesurables »),
- * au palier 3 du « pack de base » (composition-decks.md) : 8 films et séries dont 1 légendaire et 2 épiques, plus 4 personnes.
- * Même courbe pour tous (films de coût 1, 1, 2, 2, 3, 3, 4, 5 et personnes de coût 2, 2, 3, 4), chaque deck a son profil de films
+ * au coût maximum de chaque case (composition-decks.md) : 8 films et séries dont 1 légendaire et 1 épique, plus 4 personnes dont 2 légendaires.
+ * Même courbe pour tous (films de coût 1, 1, 2, 2, 3, 3, 4, 5 et personnes de coût 3, 3, 5, 5), chaque deck a son profil de films
  * (tank, équilibré, canon de verre, ou une cadence mixte) ; les personnes sont fixes. Recherche par montée de colline, mêmes graines à chaque évaluation,
  * sur la partie à salles neutres ET sur celle à salles à effet de l'app (qui pèse plus).
  * Désactivé par défaut : `CINECLAP_DECK_SEARCH=1` (CINECLAP_SEARCH_STEPS, 400 par défaut ; CINECLAP_SEARCH_GAMES, 250 graines par couple).
@@ -41,7 +41,7 @@ class DeckSearchTest {
 
     /**
      * Films du « pack de base », un par case de la structure de deck (`DeckStructure.FILM_MAX_COSTS`), au coût maximum de la
-     * case. Donc 1 légendaire, 1 épique (la 2e épique est la personne de coût 4), 4 rares et 2 communes.
+     * case. Donc 1 légendaire, 1 épique, 4 rares et 2 communes.
      */
     private val filmSlots: List<Pair<Int, Set<CardRarity>>> = listOf(
         1 to setOf(CardRarity.COMMON), 1 to setOf(CardRarity.COMMON),
@@ -55,11 +55,11 @@ class DeckSearchTest {
     private val tankMax = 0.48
     private val cannonMin = 0.55
     private val archetypes = listOf(
-        archetype("muraille", listOf("joel-schumacher", "ang-lee", "george-clooney", "bruce-willis")) { 0.0 to tankMax },
-        archetype("blockbusters", listOf("roland-emmerich", "david-ayer", "sandra-bullock", "keanu-reeves")) { cannonMin to 1.0 },
-        archetype("equilibre", listOf("joel-schumacher", "roland-emmerich", "val-kilmer", "liam-neeson")) { 0.45 to 0.58 },
-        archetype("rush", listOf("david-ayer", "ang-lee", "bryce-dallas-howard", "woody-harrelson")) { c -> if (c <= 2) cannonMin to 1.0 else 0.0 to tankMax },
-        archetype("releve", listOf("joel-schumacher", "roland-emmerich", "halle-berry", "anthony-hopkins")) { c -> if (c <= 2) 0.0 to tankMax else cannonMin to 1.0 },
+        archetype("muraille", listOf("george-clooney", "zack-snyder", "christopher-nolan", "morgan-freeman")) { 0.0 to tankMax },
+        archetype("blockbusters", listOf("sandra-bullock", "zack-snyder", "steven-spielberg", "samuel-l-jackson")) { cannonMin to 1.0 },
+        archetype("equilibre", listOf("val-kilmer", "george-clooney", "martin-scorsese", "robert-de-niro")) { 0.45 to 0.58 },
+        archetype("rush", listOf("bryce-dallas-howard", "lana-wachowski", "quentin-tarantino", "leonardo-dicaprio")) { c -> if (c <= 2) cannonMin to 1.0 else 0.0 to tankMax },
+        archetype("releve", listOf("halle-berry", "sandra-bullock", "peter-jackson", "harrison-ford")) { c -> if (c <= 2) 0.0 to tankMax else cannonMin to 1.0 },
     )
 
     @Test fun searchDecks() {

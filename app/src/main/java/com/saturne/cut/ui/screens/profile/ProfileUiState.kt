@@ -72,6 +72,7 @@ sealed interface ProfileDialog {
  * État de l'onglet Profil.
  * @property busy une opération de compte est en cours : les actions sont figées
  * @property notice confirmation ou erreur d'une action, à afficher sous les actions du compte
+ * @property canOpenTestTools accès aux outils de test (testeurs et administrateurs)
  */
 data class ProfileUiState(
     val phase: ProfilePhase = ProfilePhase.LOADING,
@@ -79,6 +80,7 @@ data class ProfileUiState(
     val stats: ProfileStats = ProfileStats(),
     val showcase: ProfileShowcase = ProfileShowcase(),
     val canManageRoles: Boolean = false,
+    val canOpenTestTools: Boolean = false,
     val dialog: ProfileDialog? = null,
     val busy: Boolean = false,
     val notice: String? = null,

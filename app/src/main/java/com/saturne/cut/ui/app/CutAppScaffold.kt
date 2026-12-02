@@ -1,0 +1,91 @@
+package com.saturne.cut.ui.app
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Scaffold
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.ui.components.CardZoomHost
+import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
+import com.saturne.cut.ui.screens.packopening.PackOpeningScreen
+import com.saturne.cut.ui.screens.profile.ProfileScreen
+
+/**
+ * Coque de l'app : barre de navigation à quatre onglets et contenu de l'onglet courant.
+ * Chaque onglet, hors Combat, garde son état sauvegardé (défilement, filtres, sous-page) quand on le quitte
+ * et à la rotation. Après la mort du processus, les sous-pages réservées du Profil ne sont pas rétablies :
+ * le rôle est rechargé et, faute de droit au premier affichage, le Profil revient à son accueil.
+ */
+@Composable
+fun CutAppScaffold(
+    modifier: Modifier = Modifier,
+    appSessionViewModel: AppSessionViewModel = viewModel(),
+) {
+    // Droits selon le rôle du compte (AccessPolicy)
+    val chrome by appSessionViewModel.uiState.collectAsState()
+    val access = chrome.access
+    val nav = rememberAppNavigationState()
+    val tabStates = rememberSaveableStateHolder()
+
+    // Composé avant les écrans : leurs propres « Retour » (sous-pages, aperçu, partie) passent en priorité
+    BackHandler(enabled = rootBackEnabled(nav.currentTab, nav.inGame)) { nav.selectTab(ROOT_BACK_TARGET) }
+
+    // L'aperçu en grand d'une carte couvre tout l'écran, barre de navigation comprise
+    CardZoomHost {
+        Scaffold(
+            modifier = modifier,
+            bottomBar = {
+                // Pendant une partie, la barre de navigation est masquée : l'écran de partie occupe tout l'écran
+                // et sort vers le menu Combat (abandon, fin de partie, « Quitter le mode combat »).
+                // Pendant l'ouverture d'un pack, elle est retirée puis remonte pour recevoir les cartes envoyées dans la collection.
+                if (!nav.inGame) AnimatedVisibility(
+                    visible = !nav.packOpeningFullScreen,
+                    enter = expandVertically(expandFrom = Alignment.Top),
+                    exit = shrinkVertically(shrinkTowards = Alignment.Top),
+                ) {
+                    CutNavigationBar(
+                        currentTab = nav.currentTab,
+                        onTabSelected = nav::selectTab,
+                        chrome = chrome,
+                        onCollectionTabPositioned = { nav.collectionTabCenter = it },
+                    )
+                }
+            }
+        ) { innerPadding ->
+            val fullScreen = nav.inGame || nav.packOpeningFullScreen
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = if (fullScreen) 0.dp else innerPadding.calculateBottomPadding())
+            ) {
+                when (val tab = nav.currentTab) {
+                    AppTab.BOOSTERS -> tabStates.SaveableStateProvider(tab.name) {
+                        PackOpeningScreen(
+                            onFullScreenChange = { nav.packOpeningFullScreen = it },
+                            collectionTabCenter = nav.collectionTabCenter,
+                        )
+                    }
+                    AppTab.COLLECTION -> tabStates.SaveableStateProvider(tab.name) { CardGalleryScreen() }
+                    // Combat hors du conteneur d'état, comme avant : son état n'est pas conservé hors de l'onglet
+                    AppTab.COMBAT -> CombatTabContent(
+                        inBattle = nav.inBattle,
+                        onInBattleChange = { nav.inBattle = it },
+                        battleDebugTools = access.battleDebugTools,
+                    )
+                    AppTab.PROFILE -> tabStates.SaveableStateProvider(tab.name) { ProfileScreen() }
+                }
+            }
+        }
+    }
+}

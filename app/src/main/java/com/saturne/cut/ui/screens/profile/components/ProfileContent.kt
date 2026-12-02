@@ -31,6 +31,7 @@ data class ProfileActions(
     val onEditName: () -> Unit,
     val onEditShowcase: () -> Unit,
     val onManageRoles: () -> Unit,
+    val onOpenTestTools: () -> Unit,
     val onResetPassword: () -> Unit,
     val onSignOut: () -> Unit,
     val onDeleteAccount: () -> Unit,
@@ -50,10 +51,12 @@ fun ProfileContent(
         ProfileStatsSection(state.stats, Modifier.padding(vertical = SheetSpacing.Section))
         AccountActionsSection(
             canManageRoles = state.canManageRoles,
+            canOpenTestTools = state.canOpenTestTools,
             canResetPassword = identity.authMethod == AuthMethod.EMAIL,
             busy = state.busy,
             notice = state.notice,
             onManageRoles = actions.onManageRoles,
+            onOpenTestTools = actions.onOpenTestTools,
             onResetPassword = actions.onResetPassword,
             onSignOut = actions.onSignOut,
             onDeleteAccount = actions.onDeleteAccount,

@@ -1,7 +1,6 @@
 package com.saturne.cut.ui.screens.profile
 
 import android.app.Application
-import android.content.pm.ApplicationInfo
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.saturne.cut.appContainer
@@ -42,9 +41,6 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     private val sessions = container.sessionRepository
     private val catalog = container.catalog
     private val collection = CollectionRepository(application)
-
-    /** Entrée de [AccessPolicy] : le droit de gérer les rôles n'en dépend pas, mais la politique reste la seule source des droits. */
-    private val debuggableBuild = (application.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     private val _uiState = MutableStateFlow(ProfileUiState())
     val uiState: StateFlow<ProfileUiState> = _uiState.asStateFlow()
@@ -181,10 +177,13 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
     private fun onSession(session: SessionState) = _uiState.update { state ->
         val phase = session.toPhase()
         val reset = if (phase != state.phase) state.copy(dialog = null, notice = null) else state
+        // La politique reste la seule source des droits, même si ceux du profil ne dépendent pas de la build
+        val access = AccessPolicy.resolve((session as? SessionState.SignedIn)?.profile?.role, container.debuggableBuild)
         reset.copy(
             phase = phase,
             identity = (session as? SessionState.SignedIn)?.toIdentity(),
-            canManageRoles = AccessPolicy.resolve((session as? SessionState.SignedIn)?.profile?.role, debuggableBuild).manageRoles,
+            canManageRoles = access.manageRoles,
+            canOpenTestTools = access.devTab,
         )
     }
 

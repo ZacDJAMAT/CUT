@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.LocalActivity
 import androidx.compose.material.icons.filled.Person
@@ -22,12 +21,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.R
 
-/** Onglets de l'app, dans l'ordre de la barre. */
-enum class AppTab { BOOSTERS, COLLECTION, DEV_TESTS, COMBAT, PROFILE }
+/** Onglets de l'app, dans l'ordre de la barre (fixe : les outils de test sont dans le Profil). */
+enum class AppTab { BOOSTERS, COLLECTION, COMBAT, PROFILE }
 
 /** Couleurs de la barre de navigation. */
 private object NavigationBarColors {
@@ -40,15 +42,14 @@ private val AVATAR_SIZE_DP = 24.dp
 private val AVATAR_TEXT_SIZE_SP = 13.sp
 
 /**
- * Barre de navigation principale.
- * @param showDevTab onglet « Tests DEV » visible (selon [com.saturne.cut.domain.account.Access.devTab])
+ * Barre de navigation principale, à quatre onglets fixes. Chaque icône est accompagnée de son libellé :
+ * elle n'a donc pas de description propre (le lecteur d'écran lirait le nom deux fois).
  * @param onCollectionTabPositioned centre de l'onglet Collection, cible des cartes envoyées depuis un pack
  */
 @Composable
 fun CutNavigationBar(
     currentTab: AppTab,
     onTabSelected: (AppTab) -> Unit,
-    showDevTab: Boolean,
     chrome: AppChromeState,
     onCollectionTabPositioned: (Offset) -> Unit,
     modifier: Modifier = Modifier,
@@ -61,55 +62,45 @@ fun CutNavigationBar(
         NavigationBarItem(
             selected = currentTab == AppTab.BOOSTERS,
             onClick = { onTabSelected(AppTab.BOOSTERS) },
-            icon = { Icon(Icons.Default.LocalActivity, contentDescription = "Packs") },
-            label = { Text("Boosters") },
+            icon = { Icon(Icons.Default.LocalActivity, contentDescription = null) },
+            label = { Text(stringResource(R.string.tab_boosters)) },
         )
         NavigationBarItem(
             selected = currentTab == AppTab.COLLECTION,
             onClick = { onTabSelected(AppTab.COLLECTION) },
             modifier = Modifier.onGloballyPositioned { onCollectionTabPositioned(it.boundsInRoot().center) },
-            icon = { Icon(Icons.Default.Collections, contentDescription = "Collection") },
-            label = { Text("Collection") },
-        )
-        if (showDevTab) NavigationBarItem(
-            selected = currentTab == AppTab.DEV_TESTS,
-            onClick = { onTabSelected(AppTab.DEV_TESTS) },
-            icon = { Icon(Icons.Default.Analytics, contentDescription = "Tests") },
-            label = { Text("Tests DEV") },
+            icon = { Icon(Icons.Default.Collections, contentDescription = null) },
+            label = { Text(stringResource(R.string.tab_collection)) },
         )
         NavigationBarItem(
             selected = currentTab == AppTab.COMBAT,
             onClick = { onTabSelected(AppTab.COMBAT) },
-            icon = { Icon(Icons.Default.SportsKabaddi, contentDescription = "Combat") },
-            label = { Text("Combat") },
+            icon = { Icon(Icons.Default.SportsKabaddi, contentDescription = null) },
+            label = { Text(stringResource(R.string.tab_combat)) },
         )
-        val profileLabel = profileTabLabel(chrome.session)
+        // Toujours « Profil », même en invité : l'onglet garde le même nom quelle que soit la session
         NavigationBarItem(
             selected = currentTab == AppTab.PROFILE,
             onClick = { onTabSelected(AppTab.PROFILE) },
-            icon = { ProfileTabIcon(chrome.avatarInitial, profileLabel) },
-            label = { Text(profileLabel) },
+            icon = { ProfileTabIcon(chrome.avatarInitial) },
+            label = { Text(stringResource(R.string.tab_profile)) },
         )
     }
 }
 
-/** En invité, l'onglet invite à se connecter ; sans comptes dans la build, il reste « Profil ». */
-private fun profileTabLabel(session: ChromeSession): String = when (session) {
-    ChromeSession.GUEST -> "Connexion"
-    ChromeSession.SIGNED_IN, ChromeSession.UNAVAILABLE -> "Profil"
-}
-
-/** Avatar à l'initiale du pseudo une fois connecté, icône de personne sinon. */
+/** Avatar à l'initiale du pseudo une fois connecté, icône de personne sinon ; décoratif, le libellé suffit. */
 @Composable
-private fun ProfileTabIcon(initial: String?, contentDescription: String) {
+private fun ProfileTabIcon(initial: String?) {
     if (initial == null) {
-        Icon(Icons.Default.Person, contentDescription = contentDescription)
+        Icon(Icons.Default.Person, contentDescription = null)
         return
     }
     Box(
         modifier = Modifier
             .size(AVATAR_SIZE_DP)
-            .background(NavigationBarColors.AvatarBackground, CircleShape),
+            .background(NavigationBarColors.AvatarBackground, CircleShape)
+            // Décoratif : l'initiale n'est jamais lue par TalkBack, que le libellé soit affiché ou non
+            .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         Text(initial, color = LocalContentColor.current, fontSize = AVATAR_TEXT_SIZE_SP, fontWeight = FontWeight.Bold)

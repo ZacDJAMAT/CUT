@@ -16,7 +16,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -69,7 +68,7 @@ internal val DeckSideMargin = 18.dp
 internal val DeckCardGap = 10.dp
 private val CompactGap = 6.dp
 private val WellOutset = 2.dp
-private val CastingDividerHeight = 16.dp
+private val CastingSpace = 8.dp
 private const val FOLD_MILLIS = 320
 private const val FILM_SLOTS = 8
 private const val EXPANDED_COLUMNS = 4
@@ -142,7 +141,6 @@ private fun FoldingSlots(view: SlotsView, fold: State<Float>) {
                     }
                 }
             }
-            Box(Modifier.graphicsLayer { alpha = (1f - fold.value * 2f).coerceAtLeast(0f) }) { CastingDivider() }
         },
     ) { measurables, constraints ->
         val total = constraints.maxWidth
@@ -152,22 +150,19 @@ private fun FoldingSlots(view: SlotsView, fold: State<Float>) {
         val height = width / DECK_CARD_RATIO
         val compactWidth = (total - compactGap * (COMPACT_COLUMNS - 1)) / COMPACT_COLUMNS
         val compactHeight = compactWidth / DECK_CARD_RATIO
-        val divider = CastingDividerHeight.toPx()
+        val castingSpace = CastingSpace.toPx()
 
         val card = Constraints.fixed(width.toInt(), height.toInt())
-        val slots = measurables.take(DeckStructure.SIZE).map { it.measure(card) }
-        val casting = measurables.last().measure(Constraints.fixed(total, divider.roundToInt()))
+        val slots = measurables.map { it.measure(card) }
 
         val f = fold.value
-        val castingTop = 2 * (height + gap)
-        val panel = lerp(3 * height + 3 * gap + divider, 2 * compactHeight + compactGap, f)
+        val panel = lerp(3 * height + 2 * gap + castingSpace, 2 * compactHeight + compactGap, f)
         layout(total, panel.roundToInt()) {
-            casting.place(0, lerp(castingTop, compactHeight, f).roundToInt())
             slots.forEachIndexed { index, placeable ->
                 val row = index / EXPANDED_COLUMNS
                 val x = (index % EXPANDED_COLUMNS) * (width + gap)
-                // La rangée du casting passe sous le séparateur
-                val y = row * (height + gap) + if (index >= FILM_SLOTS) divider + gap else 0f
+                // La rangée du casting se détache un peu de celles des films
+                val y = row * (height + gap) + if (index >= FILM_SLOTS) castingSpace else 0f
                 val compactX = (index % COMPACT_COLUMNS) * (compactWidth + compactGap)
                 val compactY = (index / COMPACT_COLUMNS) * (compactHeight + compactGap)
                 placeable.placeWithLayer(lerp(x, compactX, f).roundToInt(), lerp(y, compactY, f).roundToInt()) {
@@ -250,21 +245,6 @@ private fun rememberTargetPulse(): State<Float> =
         initialValue = 0.35f, targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "targetPulse",
     )
-
-/** Séparation entre les films et le casting : un filet doré, le mot CASTING au milieu. */
-@Composable
-private fun CastingDivider() {
-    Row(
-        Modifier.fillMaxWidth().height(CastingDividerHeight).padding(horizontal = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        val line = Modifier.weight(1f).height(1.dp)
-        Box(line.background(Brush.horizontalGradient(listOf(Color.Transparent, BattleColors.Gold.copy(alpha = 0.7f)))))
-        Text("CASTING", color = BattleColors.Gold, fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
-        Box(line.background(Brush.horizontalGradient(listOf(BattleColors.Gold.copy(alpha = 0.7f), Color.Transparent))))
-    }
-}
 
 /**
  * Place libre : le creux laissé vide, l'icône de ce qu'elle reçoit (film ou personne) et son coût maximum. La toucher

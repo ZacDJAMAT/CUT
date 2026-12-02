@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,7 +28,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -37,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -47,12 +51,14 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -60,6 +66,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.deck.DeckAddError
@@ -175,19 +183,43 @@ internal fun DeckContent(
     // Faire défiler la collection replie le deck ; ne le redéployer que par un geste vers le bas arrivé en haut de liste
     val connection = remember {
         object : NestedScrollConnection {
-            /** Distance parcourue vers le haut par le geste en cours : le deck ne se replie qu'après un vrai défilement. */
-            var travelled = 0f
+            /** Distances parcourues par le geste en cours, vers le haut et (une fois en haut de liste) vers le bas. */
+            var up = 0f
+            var down = 0f
+
+            /** Le geste en cours a replié le deck : la liste ne défile pas en plus, sinon les cartes montent deux fois. */
+            var folding = false
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (source != NestedScrollSource.UserInput) return Offset.Zero
-                travelled = if (available.y < 0f) travelled + available.y else 0f
-                if (travelled < -SCROLL_THRESHOLD) compact = true
-                return Offset.Zero
+                if (available.y < 0f) {
+                    up -= available.y
+                    down = 0f
+                    if (up > SCROLL_THRESHOLD && !compact) {
+                        compact = true
+                        folding = true
+                    }
+                } else if (available.y > 0f) {
+                    up = 0f
+                }
+                return if (folding) available else Offset.Zero
             }
 
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput && available.y > SCROLL_THRESHOLD) compact = false
+                if (source == NestedScrollSource.UserInput && available.y > 0f) {
+                    down += available.y
+                    if (down > SCROLL_THRESHOLD) compact = false
+                }
                 return Offset.Zero
+            }
+
+            /** Fin du geste : le suivant repart de zéro. */
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                val consumed = if (folding) available else Velocity.Zero
+                up = 0f
+                down = 0f
+                folding = false
+                return consumed
             }
         }
     }
@@ -207,38 +239,44 @@ internal fun DeckContent(
 
         Column(Modifier.fillMaxSize()) {
             DeckTabs(state.decks, onSelect = actions.onSelectDeck, onClear = { clearing = true }, onTestDecks = actions.onTestDecks)
-            Column(Modifier.weight(1f).nestedScroll(connection)) {
-                // La scène du deck est opaque : la fumée du décor ne vient pas buter contre le bord de la collection
-                Column(Modifier.fillMaxWidth().deckStage()) {
-                    DeckSlotsPanel(
-                        deck, compact, selectedId, replaceTargets,
-                        onCardClick = { card ->
-                            when {
-                                replacing != null -> if (replaceTargets?.contains(card.id) == true) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    actions.onReplace(card.id, replacing.id)
-                                    replacingId = null
-                                } else {
-                                    message = "Cette carte ne peut pas céder sa place."
+            val headerHeight = remember { mutableIntStateOf(0) }
+            FoldingPage(
+                headerHeight,
+                Modifier.weight(1f).nestedScroll(connection),
+                header = {
+                    // La scène du deck est opaque : la fumée du décor ne vient pas buter contre le bord de la collection
+                    Column(Modifier.fillMaxWidth().deckStage()) {
+                        DeckSlotsPanel(
+                            deck, compact, selectedId, replaceTargets,
+                            onCardClick = { card ->
+                                when {
+                                    replacing != null -> if (replaceTargets?.contains(card.id) == true) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        actions.onReplace(card.id, replacing.id)
+                                        replacingId = null
+                                    } else {
+                                        message = "Cette carte ne peut pas céder sa place."
+                                    }
+                                    else -> selectedId = if (selectedId == card.id) null else card.id
                                 }
-                                else -> selectedId = if (selectedId == card.id) null else card.id
-                            }
-                        },
-                        onCardLongClick = { actions.onShowDetail(it.id) },
-                        onEmptySlotClick = { slot -> replacingId = null; selectedId = null; actions.onSlot(slot) },
-                        modifier = Modifier.padding(horizontal = DeckSideMargin, vertical = 14.dp).onGloballyPositioned { slotsCenter.value = it.boundsInRoot().center },
-                    )
-                    DeckInfoBar(
-                        deck, compact, selected, replacing,
-                        onToggleCompact = { compact = !compact },
-                        onRemove = { selected?.let { actions.onRemove(it.id) }; selectedId = null },
-                        onDetail = { selected?.let { actions.onShowDetail(it.id) } },
-                        onCancel = { replacingId = null; selectedId = null },
-                        modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
-                    )
-                }
+                            },
+                            onCardLongClick = { actions.onShowDetail(it.id) },
+                            onEmptySlotClick = { slot -> replacingId = null; selectedId = null; actions.onSlot(slot) },
+                            modifier = Modifier.padding(horizontal = DeckSideMargin, vertical = 14.dp).onGloballyPositioned { slotsCenter.value = it.boundsInRoot().center },
+                        )
+                        DeckInfoBar(
+                            deck, compact, selected, replacing,
+                            onToggleCompact = { compact = !compact },
+                            onRemove = { selected?.let { actions.onRemove(it.id) }; selectedId = null },
+                            onDetail = { selected?.let { actions.onShowDetail(it.id) } },
+                            onCancel = { replacingId = null; selectedId = null },
+                            modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
+                        )
+                    }
+                },
+            ) {
                 CardCollection(
-                    state, deck, actions, replacingId, selectedId, selected,
+                    state, deck, actions, replacingId, selectedId, selected, headerHeight,
                     onCardClick = { card, tile ->
                         when {
                             tile == DeckCardState.LOCKED -> actions.onShowDetail(card.id)
@@ -269,7 +307,7 @@ internal fun DeckContent(
                             }
                         }
                     },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }
@@ -279,6 +317,29 @@ internal fun DeckContent(
     }
     if (clearing && deck != null) {
         ClearDeckDialog(deck.number, onConfirm = { actions.onClear(); clearing = false; selectedId = null }, onDismiss = { clearing = false })
+    }
+}
+
+/**
+ * Le deck au-dessus, la collection au-dessous. La collection a toujours la hauteur de toute la page et ne fait que glisser sous le
+ * deck : pendant qu'il se replie, elle n'est ni remesurée ni complétée de nouvelles cartes. [headerHeight] reçoit la hauteur du deck.
+ */
+@Composable
+private fun FoldingPage(
+    headerHeight: MutableIntState,
+    modifier: Modifier,
+    header: @Composable () -> Unit,
+    body: @Composable () -> Unit,
+) {
+    Layout(contents = listOf(header, body), modifier = modifier.fillMaxWidth().clipToBounds()) { (headers, bodies), constraints ->
+        val top = headers.map { it.measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)) }
+        val height = top.sumOf { it.height }
+        headerHeight.intValue = height
+        val bottom = bodies.map { it.measure(Constraints.fixed(constraints.maxWidth, constraints.maxHeight)) }
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            bottom.forEach { it.place(0, height) }
+            top.forEach { it.place(0, 0) }
+        }
     }
 }
 
@@ -332,6 +393,7 @@ private fun CardCollection(
     replacingId: Int?,
     selectedId: Int?,
     selected: DeckCardItem?,
+    hiddenBelow: IntState,
     onCardClick: (DeckCardItem, DeckCardState) -> Unit,
     modifier: Modifier,
 ) {
@@ -366,8 +428,8 @@ private fun CardCollection(
     ) {
         fullLine("controls") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionTitle("COLLECTION · ${state.owned.size}" + if (state.owned.size != state.ownedTotal) " / ${state.ownedTotal}" else "")
                 DeckFilterBar(state.filter, actions.filters)
+                SectionTitle("COLLECTION · ${state.owned.size}" + if (state.owned.size != state.ownedTotal) " / ${state.ownedTotal}" else "")
             }
         }
         if (state.owned.isEmpty()) fullLine("owned_empty") {
@@ -412,6 +474,10 @@ private fun CardCollection(
                 if (allRevealed) LaunchedEffect(state.locked.size) { actions.onLoadMore() }
                 Box(Modifier.fillMaxWidth().padding(16.dp), Alignment.Center) { CircularProgressIndicator(color = BattleColors.Gold) }
             }
+        }
+        // La grille dépasse en bas de l'écran de la hauteur du deck : ce vide final permet d'amener la dernière rangée en vue
+        fullLine("below_screen") {
+            Spacer(Modifier.layout { _, constraints -> layout(constraints.maxWidth, hiddenBelow.intValue) {} })
         }
     }
 }

@@ -28,6 +28,7 @@ Jeu mobile Android de collection et d'ouverture de packs basé sur l'univers du 
      ```properties
      TMDB_API_KEY="votre_cle_api_tmdb_ici"
      ```
+   * **Comptes (Firebase) :** pour activer la connexion et les comptes, suivez [COMPTES_FIREBASE.md](COMPTES_FIREBASE.md). Sans cette étape, l'app fonctionne en mode invité.
 4. **Synchroniser Gradle :**
    * Ouvrez le dossier du projet dans Android Studio.
    * Laissez la synchronisation automatique (**Gradle Sync**) se terminer en bas à droite de l'écran. Si besoin, cliquez sur l'icône d'éléphant (*Sync Project with Gradle Files*) en haut à droite.

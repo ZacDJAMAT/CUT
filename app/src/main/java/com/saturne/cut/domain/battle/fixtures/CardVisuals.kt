@@ -107,11 +107,22 @@ object CardVisuals {
         "dean-norris" to CardVisual("Dean Norris", "/mKRrEbsxAX3ro700HsViFArRM7l.jpg", null, CardKind.ACTOR, 14329),
         "mike-vogel" to CardVisual("Mike Vogel", "/s85Qt8oUJZ3QnUeAmQjh5amq6R6.jpg", null, CardKind.ACTOR, 6858),
         "melissa-benoist" to CardVisual("Melissa Benoist", "/1F0fCPNhb5W0WyFe8Tszfbx1DEp.jpg", null, CardKind.ACTOR, 129104),
+        "thor" to CardVisual("Thor", "/q8pF6s9b9veTQvxTqMDIQf9nJKi.jpg", 2011, CardKind.MOVIE, 10195),
+        "bruce-willis" to CardVisual("Bruce Willis", "/w3aXr1e7gQCn8MSp1vW4sXHn99P.jpg", null, CardKind.ACTOR, 62),
+        "keanu-reeves" to CardVisual("Keanu Reeves", "/8RZLOyYGsoRe9p44q3xin9QkMHv.jpg", null, CardKind.ACTOR, 6384),
+        "liam-neeson" to CardVisual("Liam Neeson", "/sRLev3wJioBgun3ZoeAUFpkLy0D.jpg", null, CardKind.ACTOR, 3896),
+        "woody-harrelson" to CardVisual("Woody Harrelson", "/igxYDQBbTEdAqaJxaW6ffqswmUU.jpg", null, CardKind.ACTOR, 57755),
+        "anthony-hopkins" to CardVisual("Anthony Hopkins", "/iaf7SHSkGDpnyrDh1Jolilwk2TD.jpg", null, CardKind.ACTOR, 4173),
     ) + MYTHIC_VISUALS + RealBalanceDeckData.visuals // cartes des 5 decks d'équilibrage (fichier généré)
 
-    fun find(defId: String): CardVisual? = all[defId]
+    /** Visuels des cartes des decks du joueur, lus dans la base à l'exécution. */
+    private val runtime = java.util.concurrent.ConcurrentHashMap<String, CardVisual>()
 
-    fun of(defId: String): CardVisual = requireNotNull(all[defId]) { "visuel inconnu : $defId" }
+    fun register(visuals: Map<String, CardVisual>) = runtime.putAll(visuals)
+
+    fun find(defId: String): CardVisual? = all[defId] ?: runtime[defId]
+
+    fun of(defId: String): CardVisual = requireNotNull(find(defId)) { "visuel inconnu : $defId" }
 
     /** URL complète d'une image TMDB, ex. `w342` pour une affiche, `w185` pour une miniature. */
     fun imageUrl(imagePath: String, size: String = DEFAULT_IMAGE_SIZE): String = TMDB_IMAGE_BASE + size + imagePath

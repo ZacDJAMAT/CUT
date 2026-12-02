@@ -65,6 +65,7 @@ object RealCardCatalog {
         film("terminator", 20110, "Terminator", L),
         film("inception", 19912, "Inception", L),
         film("interstellar", 19910, "Interstellar", L),
+        film("thor", 18283, "Thor", E), // film d'Anthony Hopkins (liens de casting)
         // Séries
         series("she-hulk", 16462, "She-Hulk : Avocate", R),
         series("arrow", 15483, "Arrow", R),
@@ -77,22 +78,28 @@ object RealCardCatalog {
         // Les films et séries des 5 decks d'équilibrage sont dans [RealBalanceDeckData] (fichier généré).
         // Réalisateurs
         director("joel-schumacher", 9352, "Joel Schumacher", C, "batman-forever", "batman-robin"), // réalisateur des deux Batman
-        director("ang-lee", 17261, "Ang Lee", R, "hulk", "gemini-man-13626"), // réalisateur de Hulk (2003) et de Gemini Man
-        director("roland-emmerich", 9310, "Roland Emmerich", C, "independence-day", "independence-day-resurgence", "white-house-down-13034", "universal-soldier-14845", "2012-13314"), // réalisateur des deux Independence Day, de White House Down, Universal Soldier et 2012
-        director("david-ayer", 17650, "David Ayer", R, "suicide-squad", "fury-17885", "bright-13764"), // réalisateur de Suicide Squad, Fury et Bright
+        director("ang-lee", 17261, "Ang Lee", R, "hulk", "chevauchee-avec-le-diable-5715", "un-jour-dans-la-vie-de-billy-lyn-4107"), // réalisateur de Hulk (2003)
+        director("roland-emmerich", 9310, "Roland Emmerich", C, "independence-day", "independence-day-resurgence", "le-jour-d-apres-11856", "midway-12290"), // réalisateur des deux Independence Day
+        director("david-ayer", 17650, "David Ayer", R, "suicide-squad", "au-bout-de-la-nuit-14068"), // réalisateur de Suicide Squad
         director("zack-snyder", 16522, "Zack Snyder", R, "man-of-steel"), // réalisateur de Man of Steel
         director("lana-wachowski", 16861, "Lana Wachowski", R, "matrix-revolutions"), // co-réalisatrice de Matrix Revolutions
         // Acteurs
-        actor("george-clooney", 16579, "George Clooney", R, "batman-robin", "bienvenue-a-collinwood-5948"), // Batman dans Batman & Robin, et Collinwood
-        actor("halle-berry", 16976, "Halle Berry", R, "catwoman", "bulworth-5056", "kings-7615"), // rôle-titre de Catwoman, et Bulworth, Kings
-        actor("sandra-bullock", 16554, "Sandra Bullock", R, "speed-2", "que-le-meilleur-gagne-5171", "all-about-steve-6502", "bullet-train-17918"), // Annie dans Speed 2, et trois autres rôles
+        actor("george-clooney", 16579, "George Clooney", R, "batman-robin"), // Batman dans Batman & Robin
+        actor("halle-berry", 16976, "Halle Berry", R, "catwoman", "kings-7615"), // rôle-titre de Catwoman, et Kings
+        actor("sandra-bullock", 16554, "Sandra Bullock", R, "speed-2"), // Annie dans Speed 2
         actor("bryce-dallas-howard", 16940, "Bryce Dallas Howard", R, "jurassic-world-fallen-kingdom"), // Claire dans Fallen Kingdom
-        actor("val-kilmer", 16844, "Val Kilmer", R, "batman-forever", "l-affaire-karen-mccoy-6739", "top-secret-12389", "l-ile-du-dr-moreau-7496"), // Batman dans Batman Forever, et trois autres rôles
-        actor("arnold-schwarzenegger", 19704, "Arnold Schwarzenegger", E, "terminator", "terminator-genisys", "batman-robin"), // Terminator x2, Mr. Freeze
+        actor("val-kilmer", 16844, "Val Kilmer", R, "batman-forever"), // Batman dans Batman Forever
+        actor("arnold-schwarzenegger", 19704, "Arnold Schwarzenegger", E, "terminator", "terminator-genisys", "batman-robin", "maggie-4557"), // Terminator x2, Mr. Freeze
         actor("david-ramsey", 9952, "David Ramsey", C, "arrow"), // John Diggle dans Arrow
         actor("dean-norris", 9300, "Dean Norris", C, "under-the-dome"), // Big Jim dans Under the Dome
         actor("mike-vogel", 10675, "Mike Vogel", C, "under-the-dome"), // Dale Barbara dans Under the Dome
         actor("melissa-benoist", 10393, "Melissa Benoist", C, "supergirl"), // rôle-titre de Supergirl
+        // Acteurs de coût 4 : la 4e case des personnes des decks d'équilibrage
+        actor("bruce-willis", 19455, "Bruce Willis", E, "wire-room-7190"),
+        actor("keanu-reeves", 19483, "Keanu Reeves", E, "matrix-revolutions", "au-bout-de-la-nuit-14068", "the-bad-batch-5742"),
+        actor("liam-neeson", 19569, "Liam Neeson", E, "made-in-italy-6057", "un-flic-a-chicago-6470"),
+        actor("woody-harrelson", 19538, "Woody Harrelson", E, "midway-12290", "sexe-entre-amis-11987", "the-electric-state-14413"),
+        actor("anthony-hopkins", 19497, "Anthony Hopkins", E, "thor"),
     )
 
     /** Toutes les sources : les cartes saisies à la main, puis celles des decks d'équilibrage (fichier généré). */

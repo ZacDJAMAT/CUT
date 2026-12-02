@@ -70,7 +70,9 @@ internal object CombatResolver {
         var targets = 0
         for (s in defenders) if (isTarget(s)) targets++
         if (targets == 0) return defenders // plus de cible vivante : dégâts perdus
-        DamageDistributor.distribute(totalAtk, targets, share)
+        // Salle Noire : en combat, pas de répartition (les dégâts d'une capacité restent répartis)
+        val single = if (effect == RoomEffect.DARK_ROOM && source == null) toughest(defenders, defPv) else -1
+        if (single < 0) DamageDistributor.distribute(totalAtk, targets, share)
         val result = ArrayList<SeatedCard>(defenders.size)
         var k = 0
         for (i in defenders.indices) {
@@ -79,7 +81,7 @@ internal object CombatResolver {
                 result += s
                 continue
             }
-            val incoming = share[k++] * factor
+            val incoming = if (single < 0) share[k++] * factor else if (i == single) totalAtk * factor else 0
             val remaining = (defPv[i] - s.damage).coerceAtLeast(0)
             val applied = minOf(incoming, cap, remaining)
             if (incoming > 0) {
@@ -88,6 +90,18 @@ internal object CombatResolver {
             result += s.copy(damage = s.damage + applied)
         }
         return result
+    }
+
+    /** Siège du film ou de la série vivant au plus de PV restants (le plus bas à égalité), -1 s'il n'y en a pas. */
+    fun toughest(seats: List<SeatedCard>, pv: IntArray): Int {
+        var best = -1
+        var bestPv = -1
+        for (i in seats.indices) {
+            if (!isTarget(seats[i])) continue
+            val remaining = (pv[i] - seats[i].damage).coerceAtLeast(0)
+            if (remaining > bestPv) { best = i; bestPv = remaining }
+        }
+        return best
     }
 
     /** Seuls les films et séries vivants sont ciblés ; les personnes sont sautées. */

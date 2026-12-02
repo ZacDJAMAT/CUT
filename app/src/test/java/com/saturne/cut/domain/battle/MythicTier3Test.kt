@@ -42,12 +42,6 @@ class MythicTier3Test {
         assertEquals(1, after.playerA.deck.size)
     }
 
-    @Test fun toutDUnCoup_respectsMaxHandSize() {
-        val deck = (1..5).map { Kit.card(it, film("D$it", 1, 1)) }
-        val after = placeA(myth("HC", MythicAbility.TOUT_D_UN_COUP, kind = CardKind.SERIES), deckA = deck, cfg = Kit.config.copy(maxHandSize = 1))
-        assertEquals(1, after.playerA.hand.size)
-    }
-
     @Test fun vague3D_boostsAllFilmsIncludingLaterOnes() {
         val after = placeA(myth("AV", MythicAbility.VAGUE_3D), roomIndex = 1)
         assertEquals(5, after.playerA.globalAtkBonus)

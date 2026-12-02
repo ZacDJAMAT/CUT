@@ -41,4 +41,22 @@ enum class RoomEffect {
     NEW_RELEASES,
     /** Hommage : films et séries liés par casting à une personne de la salle renforcés. */
     HOMAGE,
+    /** Vidéothèque : pioche à la révélation. */
+    VIDEO_STORE,
+    /** Salle de Montage : la première pose du tour fait piocher. */
+    EDITING_ROOM,
+    /** Rappel : un flop fait piocher. */
+    RECALL,
+    /** Carré VIP : énergie au camp qui a le plus de PV ici. */
+    VIP,
+    /** Bar à Popcorn : énergie au camp qui a le moins de PV ici. */
+    POPCORN_BAR,
+    /** Critique Assassine : la carte au plus de PV de chaque camp en perd la moitié au dernier tour. */
+    CRITIC,
+    /** Salle Noire : toute l'ATK frappe la carte adverse au plus de PV. */
+    DARK_ROOM,
+    /** Salle des Bides : un jeton Navet dans chaque autre salle. */
+    FLOP_ROOM,
+    /** Convention : les personnes des autres salles viennent ici. */
+    CONVENTION,
 }

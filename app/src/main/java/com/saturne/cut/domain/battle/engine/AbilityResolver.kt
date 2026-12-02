@@ -45,7 +45,7 @@ internal object AbilityResolver {
             MythicAbility.RECETTE_DU_JOUR -> recetteDuJour(st, side, id, sink)
             MythicAbility.TOUT_D_UN_COUP -> {
                 var p = st.player(side)
-                repeat(MythicValues.TOUT_D_UN_COUP_CARDS) { p = BattleEngine.draw(p, side, config, sink) }
+                repeat(MythicValues.TOUT_D_UN_COUP_CARDS) { p = BattleEngine.draw(p, side, sink) }
                 modify(st.withPlayer(side, p), room.index, side, id, 0, MythicValues.TOUT_D_UN_COUP_PV_PER_CARD * p.hand.size, sink)
             }
             MythicAbility.VAGUE_3D -> {

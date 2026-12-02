@@ -18,6 +18,12 @@ import kotlin.random.Random
 class BattleTestViewModelTest {
     private val config = RealBattleConfig.WITH_ROOMS
 
+    /** Passe l'annonce du tour, puis les salles qui agissent à l'ouverture : la main redevient jouable. */
+    private fun BattleTestViewModel.announce() {
+        onTurnAnnounced()
+        while (uiState.value.combat?.roomEffect == true) onCombatAdvance()
+    }
+
     private fun BattleTestViewModel.affordable() = uiState.value.hand.first { it.cost <= uiState.value.energyLeft }
 
     @Test
@@ -95,7 +101,7 @@ class BattleTestViewModelTest {
     fun selectionPuisPose_creeUnePoseEnAttenteEtAnnulerLaRetire() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
-        vm.onTurnAnnounced()
+        vm.announce()
         val card = vm.affordable()
         vm.onSelectCard(card.id)
         assertEquals(card.title, vm.uiState.value.selectedTitle)
@@ -113,7 +119,7 @@ class BattleTestViewModelTest {
     fun glisserDeposer_poseDirectement_etCanPlaceRefuseLEnergieInsuffisante() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
-        vm.onTurnAnnounced()
+        vm.announce()
         val ui = vm.uiState.value
         val cheap = vm.affordable()
         assertTrue(vm.canPlace(cheap.id, 0))
@@ -132,11 +138,11 @@ class BattleTestViewModelTest {
     fun nouvellePartie_memeGraine_memeMainEtEffaceLesPoses() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
-        vm.onTurnAnnounced()
+        vm.announce()
         val first = vm.uiState.value.hand.map { it.title }
         vm.onDropCard(vm.affordable().id, 0)
         vm.onReplaySameSeed()
-        vm.onTurnAnnounced()
+        vm.announce()
         assertEquals(first, vm.uiState.value.hand.map { it.title })
         assertEquals(0, vm.uiState.value.pendingCount)
         assertEquals(7L, vm.uiState.value.seed)
@@ -146,7 +152,7 @@ class BattleTestViewModelTest {
     fun choisirLeDeckDejaActif_neRelancePasLaPartie() {
         val vm = BattleTestViewModel()
         vm.onNewGame(11)
-        vm.onTurnAnnounced()
+        vm.announce()
         vm.onDropCard(vm.affordable().id, 0)
         vm.onSelectPlayerDeck(RealDecks.all.first().id)
         assertEquals(1, vm.uiState.value.pendingCount)         // inchangé
@@ -211,7 +217,7 @@ class BattleTestViewModelTest {
         // Le déroulé est fini mais l'annonce du tour n'est pas passée : main et énergie restent celles d'avant
         assertEquals(held.energy, vm.uiState.value.energyTotal)
         assertEquals(held.hand.size, vm.uiState.value.hand.size)
-        vm.onTurnAnnounced()
+        vm.announce()
         assertEquals(next.energy, vm.uiState.value.energyTotal)
         assertEquals(next.hand.size, vm.uiState.value.hand.size)
     }
@@ -282,7 +288,7 @@ class BattleTestViewModelTest {
     fun canPlace_cacheInvalideApresUnePose() {
         val vm = BattleTestViewModel()
         vm.onNewGame(7)
-        vm.onTurnAnnounced()
+        vm.announce()
         val cheap = vm.affordable()
         val other = vm.uiState.value.hand.first { it.id != cheap.id }
         assertTrue(vm.canPlace(cheap.id, 0))

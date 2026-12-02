@@ -12,7 +12,7 @@ import kotlin.random.Random
 /** Logique pure (sans coroutines) du ViewModel : démarrage de partie et résolution d'un tour. Testable en JVM. */
 internal object BattleTurnRunner {
     /** [opening] : la donne de départ, avant la pioche et l'énergie du tour 1 (affichée jusqu'à l'annonce du tour). */
-    class Started(val state: BattleState, val log: List<String>, val opening: BattleState)
+    class Started(val state: BattleState, val log: List<String>, val opening: BattleState, val events: List<BattleEvent>)
 
     sealed interface TurnOutcome {
         /**
@@ -37,7 +37,7 @@ internal object BattleTurnRunner {
         // Le sink reçoit aussi la pioche de départ : le journal du tour 1 nomme toutes les cartes de la main
         val opening = BattleEngine.newGame(deckA, deckB, config, Random(seed), sink)
         val state = BattleEngine.beginTurn(opening, config, sink)
-        return Started(state, BattleLogFormatter.format(sink.events, namesOf(state)), opening)
+        return Started(state, BattleLogFormatter.format(sink.events, namesOf(state)), opening, sink.events.dropWhile { it !is TurnStarted })
     }
 
     /** Plan de l'IA, résolution, puis ouverture du tour suivant si la partie continue. À appeler hors thread principal. */

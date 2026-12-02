@@ -79,6 +79,10 @@ data class CombatFrame(
     val ignite: Boolean = false,
     /** Animation sur mesure de la capacité dont cette image montre les effets ; null sinon. */
     val scene: AbilityScene? = null,
+    /** Image d'un effet de salle : la salle est mise en avant sans les pastilles de combat. */
+    val roomEffect: Boolean = false,
+    /** Énergie à montrer à cet instant (disponible et totale) quand une salle en donne ; null : celle de l'état affiché. */
+    val energy: Int? = null,
 )
 
 /** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
@@ -93,6 +97,7 @@ data class CombatUi(
     val intro: MythicIntroUi? = null,
     val ignite: Boolean = false,
     val scene: AbilityScene? = null,
+    val roomEffect: Boolean = false,
 )
 
 enum class GameResult { VICTORY, DEFEAT, DRAW }

@@ -303,7 +303,7 @@ fun BattleContent(
                     contentAlignment = Alignment.Center,
                 ) {
                     when {
-                        combat?.focusRoom != null -> CombatProgress(combat.focusRoom, state.rooms.size)
+                        combat?.focusRoom != null && !combat.roomEffect -> CombatProgress(combat.focusRoom, state.rooms.size)
                         else -> StatusBanners(state)
                     }
                 }

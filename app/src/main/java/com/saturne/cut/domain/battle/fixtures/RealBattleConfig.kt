@@ -17,6 +17,9 @@ object RealBattleConfig {
         RoomEffect.MASTERCLASS, RoomEffect.RED_CARPET, RoomEffect.FESTIVAL,
         RoomEffect.RETROSPECTIVE, RoomEffect.MARATHON, RoomEffect.EIGHTIES,
         RoomEffect.CLASSIC, RoomEffect.NEW_RELEASES, RoomEffect.HOMAGE,
+        RoomEffect.VIDEO_STORE, RoomEffect.EDITING_ROOM, RoomEffect.RECALL,
+        RoomEffect.VIP, RoomEffect.POPCORN_BAR, RoomEffect.CRITIC,
+        RoomEffect.DARK_ROOM, RoomEffect.FLOP_ROOM, RoomEffect.CONVENTION,
     )
 
     /** Partie avec salles à effet. */

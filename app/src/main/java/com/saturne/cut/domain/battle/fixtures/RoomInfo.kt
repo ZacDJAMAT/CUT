@@ -36,6 +36,9 @@ data class RoomInfo(
             RoomEffect.MASTERCLASS, RoomEffect.RED_CARPET, RoomEffect.FESTIVAL,
             RoomEffect.RETROSPECTIVE, RoomEffect.MARATHON, RoomEffect.EIGHTIES,
             RoomEffect.CLASSIC, RoomEffect.NEW_RELEASES, RoomEffect.HOMAGE,
+            RoomEffect.VIDEO_STORE, RoomEffect.EDITING_ROOM, RoomEffect.RECALL,
+            RoomEffect.VIP, RoomEffect.POPCORN_BAR, RoomEffect.CRITIC,
+            RoomEffect.DARK_ROOM, RoomEffect.FLOP_ROOM, RoomEffect.CONVENTION,
             RoomEffect.NEUTRAL,
         )
 
@@ -117,7 +120,55 @@ data class RoomInfo(
                 "Hommage : les films et séries liés par casting à une de vos personnes ici gagnent +${values.homagePvBonus} PV.", "💐",
                 "Casting +${values.homagePvBonus} PV",
             )
+            RoomEffect.VIDEO_STORE -> RoomInfo(
+                effect, "Vidéothèque",
+                "Vidéothèque : à la révélation, chaque joueur pioche ${cards(values.videoStoreCards)}.", "📀",
+                "Pioche à l'ouverture",
+            )
+            RoomEffect.EDITING_ROOM -> RoomInfo(
+                effect, "Salle de Montage",
+                "Salle de Montage : la première carte que vous posez ici à chaque tour vous fait piocher ${cards(values.editingRoomCards)}.", "✂️",
+                "Poser fait piocher",
+            )
+            RoomEffect.RECALL -> RoomInfo(
+                effect, "Rappel", "Rappel : quand une de vos cartes flop ici, vous piochez ${cards(values.recallCardsPerFlop)}.", "👏",
+                "Flop = pioche",
+            )
+            RoomEffect.VIP -> RoomInfo(
+                effect, "Carré VIP",
+                "Carré VIP : au début de chaque tour, +${values.vipEnergy} énergie si vous avez plus de PV ici que l'adversaire.", "🥂",
+                "Mener +${values.vipEnergy} énergie",
+            )
+            RoomEffect.POPCORN_BAR -> RoomInfo(
+                effect, "Bar à Popcorn",
+                "Bar à Popcorn : au début de chaque tour, +${values.popcornEnergy} énergie si vous avez moins de PV ici que l'adversaire.", "🍿",
+                "Mené +${values.popcornEnergy} énergie",
+            )
+            RoomEffect.CRITIC -> RoomInfo(
+                effect, "Critique Assassine",
+                "Critique Assassine : au tour ${values.criticTurn}, avant le combat, la carte au plus de PV de chaque camp perd ${criticShare(values)} de ses PV.", "🖋️",
+                "T${values.criticTurn} : PV ÷${values.criticPvDivisor}",
+            )
+            RoomEffect.DARK_ROOM -> RoomInfo(
+                effect, "Salle Noire",
+                "Salle Noire : en combat, toute l'ATK frappe la carte adverse ayant le plus de PV, sans répartition.", "🌑",
+                "Une seule cible",
+            )
+            RoomEffect.FLOP_ROOM -> RoomInfo(
+                effect, "Salle des Bides",
+                "Salle des Bides : à la révélation, chaque camp reçoit ${values.flopRoomTokensPerRoom} jeton Navet dans chaque autre salle.", "🥕",
+                "Navets ailleurs",
+            )
+            RoomEffect.CONVENTION -> RoomInfo(
+                effect, "Convention",
+                "Convention : à la révélation, vos acteurs et réalisateurs des autres salles viennent ici, tant qu'il reste des sièges.", "🎪",
+                "Personnes réunies",
+            )
         }
+
+        private fun cards(count: Int) = if (count == 1) "une carte" else "$count cartes"
+
+        private fun criticShare(values: RoomValues) = if (values.criticPvDivisor == 2) "la moitié" else "1/${values.criticPvDivisor}"
 
         /** Tour où la salle d'index [roomIndex] (0, 1, 2) est révélée : 1, 2, 3 avec la configuration par défaut. */
         fun revealTurn(roomIndex: Int, config: BattleConfig = BattleConfig()): Int = config.roomRevealTurns[roomIndex]

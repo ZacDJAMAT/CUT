@@ -36,10 +36,12 @@ object BattleEngine {
             } else r
         }
         var next = state.copy(turn = turn, phase = TurnPhase.PLANNING, rooms = rooms)
+        next = RoomResolver.onReveal(next, rooms.filter { it.revealed && !state.rooms[it.index].revealed }.map { it.index }, config, sink)
+        val roomEnergy = RoomResolver.energyBonus(next, config, sink)
         for (side in Side.entries) {
-            val energy = config.energyAt(turn) + next.player(side).bonusEnergy
+            val energy = config.energyAt(turn) + next.player(side).bonusEnergy + roomEnergy[side.ordinal]
             sink.emitLazy { EnergySet(side, energy) }
-            next = next.withPlayer(side, draw(next.player(side), side, config, sink).copy(energy = energy, bonusEnergy = 0))
+            next = next.withPlayer(side, draw(next.player(side), side, sink).copy(energy = energy, bonusEnergy = 0))
         }
         return next
     }
@@ -55,8 +57,12 @@ object BattleEngine {
         var st = place(state, Side.A, planA, sink)
         st = place(st, Side.B, planB, sink)
         sink.emitLazy { CardsRevealed(st.turn) }
+        st = RoomResolver.onPlacement(st, planA, planB, sink, config)
         st = AbilityResolver.onReveal(st, planA, planB, config, sink)
+        st = RoomResolver.critic(st, config, sink)
         st = resolveRooms(st, config, sink)
+        // Au dernier tour, une carte piochée ne servirait plus
+        if (!config.isLastTurn(st.turn)) st = RoomResolver.recall(st, state, config, sink)
 
         if (config.isLastTurn(st.turn)) {
             val captures = CaptureResolver.capture(st, config, sink)
@@ -69,12 +75,8 @@ object BattleEngine {
         return TurnResolution.Resolved(st)
     }
 
-    /** Pioche une carte (si la main et le deck le permettent) ; partagée avec les capacités qui piochent. */
-    internal fun draw(p: PlayerState, side: Side, config: BattleConfig, sink: EventSink): PlayerState = when {
-        p.hand.size >= config.maxHandSize -> {
-            sink.emitLazy { DrawSkipped(side, DrawSkipReason.HAND_FULL) }
-            p
-        }
+    /** Pioche une carte si le deck le permet (la main n'a pas de limite) ; partagée avec les capacités et les salles. */
+    internal fun draw(p: PlayerState, side: Side, sink: EventSink): PlayerState = when {
         p.deck.isEmpty() -> {
             sink.emitLazy { DrawSkipped(side, DrawSkipReason.DECK_EMPTY) }
             p

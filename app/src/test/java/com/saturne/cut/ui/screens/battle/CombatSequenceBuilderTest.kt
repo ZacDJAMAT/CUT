@@ -34,8 +34,9 @@ class CombatSequenceBuilderTest {
             while (state.phase == TurnPhase.PLANNING) {
                 val planA = ai.plan(PlayerView.of(state, Side.A, config), rnd)
                 val done = BattleTurnRunner.resolve(state, planA, ai, rnd, config) as BattleTurnRunner.TurnOutcome.Done
-                assertEquals("graine $seed tour ${state.turn}", seatsOf(done.state), seatsOf(CombatSequenceBuilder.apply(state, done.events)))
-                val frames = CombatSequenceBuilder.build(state, done.events, config)
+                assertEquals("graine $seed tour ${state.turn}", seatsOf(done.beforeTurnStart), seatsOf(CombatSequenceBuilder.apply(state, done.events)))
+                // Les images d'effet de salle ne font pas partie du défilé des combats
+                val frames = CombatSequenceBuilder.build(state, done.events, config).filterNot { it.roomEffect }
                 // Révélation, puis au plus 4 étapes par salle (annonce, adversaire, nous, flops)
                 assertTrue(frames.size <= 1 + 4 * state.rooms.size)
                 // Dès qu'il y a combat, toutes les salles passent, dans l'ordre
@@ -142,5 +143,106 @@ class CombatSequenceBuilderTest {
         val frames = CombatSequenceBuilder.build(before, sink.events, Kit.config)
         assertTrue(frames.any { it.focusRoom == 0 && it.attack == RoomAttack.MINE })
         assertTrue(frames.any { it.focusRoom == 0 && it.attack == RoomAttack.THEIRS })
+    }
+
+    /** Sur des parties réelles aux seules salles qui agissent : l'ouverture rejouée retombe sur l'état du moteur. */
+    @Test
+    fun ouvertureEtResolution_retombentSurLeMoteur_avecLesSallesQuiAgissent() {
+        val config = RealBattleConfig.WITH_ROOMS.copy(
+            enabledRoomEffects = setOf(
+                RoomEffect.VIDEO_STORE, RoomEffect.EDITING_ROOM, RoomEffect.RECALL, RoomEffect.VIP, RoomEffect.POPCORN_BAR,
+                RoomEffect.CRITIC, RoomEffect.DARK_ROOM, RoomEffect.FLOP_ROOM, RoomEffect.CONVENTION,
+            ),
+        )
+        val ai = GreedyAi()
+        var openings = 0
+        for (seed in 1L..60L) {
+            var state = BattleTurnRunner.start(RealDecks.PALIER_1, RealDecks.FULL_CURVE, config, seed).state
+            val rnd = Random(seed)
+            while (state.phase == TurnPhase.PLANNING) {
+                val planA = ai.plan(PlayerView.of(state, Side.A, config), rnd)
+                val done = BattleTurnRunner.resolve(state, planA, ai, rnd, config) as BattleTurnRunner.TurnOutcome.Done
+                assertEquals("graine $seed tour ${state.turn}", seatsOf(done.beforeTurnStart), seatsOf(CombatSequenceBuilder.apply(state, done.events)))
+                CombatSequenceBuilder.build(state, done.events, config)
+                val opening = done.events.dropWhile { it !is TurnStarted }
+                val frames = CombatSequenceBuilder.buildOpening(done.beforeTurnStart, done.state, opening, config)
+                if (frames.isNotEmpty()) {
+                    openings++
+                    val last = frames.last()
+                    assertEquals("graine $seed", done.state.playerA.hand.map { it.instanceId.toString() }, last.hand!!.map { it.id })
+                    assertEquals("graine $seed", done.state.playerA.energy, last.energy)
+                    assertEquals(
+                        "graine $seed",
+                        done.state.rooms.map { r -> r.seatsA.map { it.card.instanceId.toString() } },
+                        last.rooms.map { r -> r.mySlots.mapNotNull { it?.id } },
+                    )
+                }
+                state = done.state
+            }
+        }
+        assertTrue(openings > 0)
+    }
+
+    private fun open(before: BattleState): Pair<BattleState, List<CombatFrame>> {
+        val sink = ListSink()
+        val state = BattleEngine.beginTurn(before, Kit.config, sink)
+        return state to CombatSequenceBuilder.buildOpening(before, state, sink.events, Kit.config)
+    }
+
+    private val deck = (1..3).map { Kit.card(it, Kit.film("D$it", 1, 1)) }
+
+    /** salles.md, Tempo et cartes, 27 : la carte de la Vidéothèque arrive après la pioche normale du tour. */
+    @Test
+    fun ouverture_videotheque_laCarteDeLaSalleArriveEnAnimation() {
+        val before = Kit.state(1, listOf(Kit.room(1, effect = RoomEffect.VIDEO_STORE, revealed = false)), deckA = deck)
+            .copy(phase = TurnPhase.IDLE)
+        val (state, frames) = open(before)
+        val frame = frames.single()
+        assertEquals(1, frame.focusRoom)
+        assertTrue(frame.roomEffect)
+        assertEquals(state.playerA.hand.size, frame.hand!!.size)
+        assertEquals(setOf("1"), frame.drawn)
+    }
+
+    /** salles.md, Tempo et cartes, 31 : l'énergie en plus n'apparaît qu'avec l'image de la salle. */
+    @Test
+    fun ouverture_carreVip_lImageDonneLEnergie() {
+        val before = Kit.state(2, listOf(Kit.room(0, a = listOf(Kit.seat(0, a1)), effect = RoomEffect.VIP))).copy(phase = TurnPhase.IDLE)
+        val (state, frames) = open(before)
+        assertEquals(4, state.playerA.energy)
+        assertEquals(4, frames.single().energy)
+    }
+
+    @Test
+    fun ouverture_sansSalleQuiAgit_aucuneImage() {
+        assertTrue(open(Kit.state(1).copy(phase = TurnPhase.IDLE)).second.isEmpty())
+    }
+
+    /** salles.md, Combat et pioche, 30 et 12 : la Critique frappe avant les combats, le Rappel pioche après. */
+    @Test
+    fun critiquePuisRappel_leursImagesEncadrentLesCombats() {
+        val before = Kit.state(
+            6,
+            rooms = listOf(
+                Kit.room(0, a = listOf(Kit.seat(0, a1)), b = listOf(Kit.seat(12, d1)), effect = RoomEffect.CRITIC),
+                Kit.room(1, a = listOf(Kit.seat(2, c1)), b = listOf(Kit.seat(13, b1)), effect = RoomEffect.DARK_ROOM),
+            ),
+        )
+        val sink = ListSink()
+        Kit.resolved(BattleEngine.resolveTurn(before, TurnPlan.EMPTY, TurnPlan.EMPTY, Kit.config, sink))
+        val frames = CombatSequenceBuilder.build(before, sink.events, Kit.config)
+        assertTrue(frames.first().roomEffect)
+        assertEquals(0, frames.first().focusRoom)
+        // La perte de la Critique n'est pas rejouée avec les attaques de la salle
+        assertEquals(1, frames.count { it.roomEffect })
+
+        val recall = Kit.state(
+            4, rooms = listOf(Kit.room(0, a = listOf(Kit.seat(0, h)), b = listOf(Kit.seat(12, d1)), effect = RoomEffect.RECALL)), deckA = deck,
+        )
+        val after = ListSink()
+        Kit.resolved(BattleEngine.resolveTurn(recall, TurnPlan.EMPTY, TurnPlan.EMPTY, Kit.config, after))
+        val last = CombatSequenceBuilder.build(recall, after.events, Kit.config).last()
+        assertTrue(last.roomEffect)
+        assertEquals(setOf("1"), last.drawn)
     }
 }

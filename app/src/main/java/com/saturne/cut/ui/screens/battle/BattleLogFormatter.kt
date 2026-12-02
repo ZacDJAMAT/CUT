@@ -18,7 +18,14 @@ internal object BattleLogFormatter {
                 is CardDrawn -> if (e.side == Side.A) "Vous piochez ${n(e.instanceId)}" else null
                 is RoomRevealed -> "${room(e.roomIndex).replaceFirstChar { it.uppercase() }} révélée : ${RoomInfo.of(e.effect).cinemaName}"
                 is CardPlaced -> "${side(e.side)} : ${n(e.instanceId)} en ${room(e.roomIndex)}"
-                is DamageDealt -> "${side(e.attacker)} inflige ${e.amount} à ${n(e.targetInstanceId)} (${room(e.roomIndex)})"
+                is RoomTriggered -> "${room(e.roomIndex).replaceFirstChar { it.uppercase() }} : ${RoomInfo.of(e.effect).cinemaName} se déclenche" +
+                    when (e.side) {
+                        Side.A -> " pour vous"
+                        Side.B -> " pour l'adversaire"
+                        null -> ""
+                    }
+                is DamageDealt -> if (e.source == DamageDealt.ROOM_SOURCE) "${n(e.targetInstanceId)} perd ${e.amount} PV (${room(e.roomIndex)})"
+                else "${side(e.attacker)} inflige ${e.amount} à ${n(e.targetInstanceId)} (${room(e.roomIndex)})"
                 is CardFlopped -> "Flop : ${n(e.instanceId)} (${room(e.roomIndex)})"
                 is AbilityTriggered -> "${side(e.side)} : ${n(e.instanceId)}, ${e.ability.label}"
                 is CardMoved -> "${n(e.instanceId)} passe de la ${room(e.fromRoom)} à la ${room(e.toRoom)}"

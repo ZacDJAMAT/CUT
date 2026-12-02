@@ -857,6 +857,7 @@ class MythicUiTest {
     @Test fun placingBandersnatch_opensTheChoice_thatBlocksOtherActionsUntilAnswered() {
         val vm = BattleTestViewModel(decks = listOf(bandersnatchDeck(), RealDecks.all.first()))
         vm.onTurnAnnounced()
+        while (vm.uiState.value.combat?.roomEffect == true) vm.onCombatAdvance()
         val first = vm.uiState.value.hand.first().id
         vm.onDropCard(first, 0)
         assertNotNull(vm.uiState.value.choicePrompt)

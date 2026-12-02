@@ -68,6 +68,8 @@ class BattleTestViewModel(
      * fin de l'annonce du tour. Null quand rien n'est retenu (animations réduites, partie finie, annonce passée).
      */
     private var heldStart: BattleState? = null
+    /** Effets de salle de l'ouverture du tour, en attente de la fin de son annonce. */
+    private var openingFrames: List<CombatFrame> = emptyList()
     private var fullLog: List<String>
     private var frames: List<CombatFrame>? = null
     private var frameIndex = 0
@@ -93,8 +95,12 @@ class BattleTestViewModel(
         engineState = started.state
         fullLog = started.log
         heldStart = started.opening
+        openingFrames = openingOf(started)
         publish()
     }
+
+    private fun openingOf(started: BattleTurnRunner.Started): List<CombatFrame> =
+        CombatSequenceBuilder.buildOpening(started.opening, started.state, started.events, config)
 
     private fun deck(id: String): NamedDeck = decks.first { it.id == id }
 
@@ -230,6 +236,7 @@ class BattleTestViewModel(
         engineState = p.outcome.state
         // La pioche et l'énergie du nouveau tour n'apparaissent qu'après son annonce (sans animation : tout de suite)
         heldStart = if (motionEnabled && engineState.phase == TurnPhase.PLANNING) p.outcome.beforeTurnStart else null
+        openingFrames = if (heldStart != null) p.opening else emptyList()
         pending = emptyList()
         choices = emptyMap()
         choiceFor = null
@@ -259,10 +266,16 @@ class BattleTestViewModel(
         publish()
     }
 
-    /** L'annonce du tour est passée : la pioche et l'énergie du tour apparaissent. */
+    /** L'annonce du tour est passée : la pioche et l'énergie du tour apparaissent, puis les salles qui agissent à l'ouverture. */
     fun onTurnAnnounced() {
         if (heldStart == null) return
         heldStart = null
+        if (motionEnabled && openingFrames.isNotEmpty()) {
+            frames = openingFrames
+            frameIndex = 0
+            isResolving = true
+        }
+        openingFrames = emptyList()
         publish()
     }
 
@@ -315,6 +328,7 @@ class BattleTestViewModel(
         engineState = started.state
         fullLog = started.log
         heldStart = if (motionEnabled) started.opening else null
+        openingFrames = if (motionEnabled) openingOf(started) else emptyList()
         pending = emptyList()
         choices = emptyMap()
         choiceFor = null
@@ -376,7 +390,9 @@ class BattleTestViewModel(
             drawnIds = frame?.drawn ?: emptySet(),
             errorText = errorText,
             isResolving = isResolving,
-            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.intro, it.ignite, it.scene) },
+            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.intro, it.ignite, it.scene, it.roomEffect) },
+            energyLeft = frame?.energy ?: base.energyLeft,
+            energyTotal = frame?.energy ?: base.energyTotal,
             choicePrompt = choiceFor?.let { id -> engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def?.let(::displayName) },
             endGameVisible = endGameVisible && shown == null,
             detail = detail,
@@ -393,7 +409,9 @@ class BattleTestViewModel(
     /** État affiché : le moteur, sauf que la pioche et l'énergie restent celles d'avant tant que l'annonce du tour n'est pas passée. */
     private fun displayedState(): BattleState {
         val held = heldStart ?: return engineState
-        return engineState.copy(playerA = held.playerA, playerB = held.playerB)
+        // Les jetons et déplacements d'une salle à l'ouverture n'apparaissent eux aussi qu'après l'annonce
+        val rooms = engineState.rooms.map { it.copy(seatsA = held.rooms[it.index].seatsA, seatsB = held.rooms[it.index].seatsB) }
+        return engineState.copy(playerA = held.playerA, playerB = held.playerB, rooms = rooms)
     }
 
     /** Fiche d'un deck pour le sélecteur : totaux des films et une ligne par carte (films puis personnes, par coût). */

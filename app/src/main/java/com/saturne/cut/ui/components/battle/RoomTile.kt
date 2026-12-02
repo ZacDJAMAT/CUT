@@ -89,6 +89,7 @@ import kotlin.time.Duration.Companion.milliseconds
 /** Visuel de salle choisi par le mapper (découplé de l'énumération du moteur). */
 enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM,
     BIG_SCREEN, MIDNIGHT, MATINEE, MASTERCLASS, RED_CARPET, FESTIVAL, RETROSPECTIVE, MARATHON, EIGHTIES, CLASSIC, NEW_RELEASES, HOMAGE,
+    VIDEO_STORE, EDITING_ROOM, RECALL, VIP, POPCORN_BAR, CRITIC, DARK_ROOM, FLOP_ROOM, CONVENTION,
     HIDDEN,
 }
 
@@ -346,6 +347,15 @@ internal fun roomThemeGradient(art: RoomArt): Brush = when (art) {
     RoomArt.CLASSIC -> Brush.verticalGradient(listOf(Color(0xFF3F3A28), Color(0xFF201D14), Color(0xFF0F0E09)))
     RoomArt.NEW_RELEASES -> Brush.verticalGradient(listOf(Color(0xFF10464C), Color(0xFF092428), Color(0xFF041113)))
     RoomArt.HOMAGE -> Brush.verticalGradient(listOf(Color(0xFF4A2340), Color(0xFF261221), Color(0xFF12080F)))
+    RoomArt.VIDEO_STORE -> Brush.verticalGradient(listOf(Color(0xFF12354F), Color(0xFF0A1C2A), Color(0xFF050D14)))
+    RoomArt.EDITING_ROOM -> Brush.verticalGradient(listOf(Color(0xFF2F4A1A), Color(0xFF18260D), Color(0xFF0B1206)))
+    RoomArt.RECALL -> Brush.verticalGradient(listOf(Color(0xFF522A4A), Color(0xFF2A1526), Color(0xFF130912)))
+    RoomArt.VIP -> Brush.verticalGradient(listOf(Color(0xFF4A3A55), Color(0xFF261E2C), Color(0xFF110D15)))
+    RoomArt.POPCORN_BAR -> Brush.verticalGradient(listOf(Color(0xFF5C3A10), Color(0xFF2F1D08), Color(0xFF160D03)))
+    RoomArt.CRITIC -> Brush.verticalGradient(listOf(Color(0xFF3A1414), Color(0xFF1E0A0A), Color(0xFF0E0404)))
+    RoomArt.DARK_ROOM -> Brush.verticalGradient(listOf(Color(0xFF1C1C20), Color(0xFF0E0E11), Color(0xFF050506)))
+    RoomArt.FLOP_ROOM -> Brush.verticalGradient(listOf(Color(0xFF4A3318), Color(0xFF261A0C), Color(0xFF120C05)))
+    RoomArt.CONVENTION -> Brush.verticalGradient(listOf(Color(0xFF183A5A), Color(0xFF0C1E30), Color(0xFF060E17)))
     RoomArt.HIDDEN -> Brush.verticalGradient(listOf(Color(0xFF351A47), Color(0xFF1A0D24), Color(0xFF0C0612)))
 }
 

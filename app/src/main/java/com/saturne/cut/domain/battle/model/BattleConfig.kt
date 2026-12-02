@@ -24,6 +24,15 @@ data class RoomValues(
     val newReleasesFirstYear: Int = 2020,
     val newReleasesAtkBonus: Int = 2,
     val homagePvBonus: Int = 2,
+    val videoStoreCards: Int = 1,
+    val editingRoomCards: Int = 1,
+    val recallCardsPerFlop: Int = 1,
+    val vipEnergy: Int = 1,
+    val popcornEnergy: Int = 1,
+    val criticTurn: Int = 6,
+    /** Part des PV restants perdue : 1 / diviseur, arrondie au supérieur. */
+    val criticPvDivisor: Int = 2,
+    val flopRoomTokensPerRoom: Int = 1,
 )
 
 /**
@@ -51,7 +60,6 @@ data class BattleConfig(
     val seatsPerSide: Int = 4,
     val roomCount: Int = 3,
     val startingHandSize: Int = 3,
-    val maxHandSize: Int = 7,
     val energyByTurn: IntArray = intArrayOf(1, 2, 3, 4, 5, 6),
     /** Tour de révélation de la salle i (Snap : 1, 2, 3). */
     val roomRevealTurns: IntArray = intArrayOf(1, 2, 3),

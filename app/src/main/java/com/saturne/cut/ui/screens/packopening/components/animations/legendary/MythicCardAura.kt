@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.ui.components.CardDimensions
 import com.saturne.cut.ui.components.battle.BattleColors
@@ -82,22 +83,29 @@ fun MythicCardAuraOverlay(cardId: String, modifier: Modifier = Modifier) {
 /**
  * Embrasement et décharge de la carte, à dessiner APRÈS elle (devant). [modifier] doit donner à la zone la taille de la carte.
  * [surge] vaut 0 tant que la carte n'a pas touché le sol : rien n'est dessiné.
+ * [corner] est le rayon des coins de la carte entourée.
  */
 @Composable
-internal fun MythicCardSurge(seed: Float, time: State<Float>, surge: () -> Float, modifier: Modifier = Modifier) {
-    Box(modifier.drawBehind { drawSurge(seed, time.value, surge()) })
+internal fun MythicCardSurge(
+    seed: Float,
+    time: State<Float>,
+    surge: () -> Float,
+    modifier: Modifier = Modifier,
+    corner: Dp = CARD_CORNER_DP.dp,
+) {
+    Box(modifier.drawBehind { drawSurge(seed, time.value, surge(), corner) })
 }
 
 // --- Dessin de la décharge ---------------------------------------------------------------------------------------
 
-private fun DrawScope.drawSurge(seed: Float, t: Float, surge: Float) {
+private fun DrawScope.drawSurge(seed: Float, t: Float, surge: Float, corner: Dp) {
     if (surge <= 0f) return
     val frame = floor(t * BOLT_FPS).toInt()
     val seedInt = (seed * 1000f).toInt()
 
     // Flash d'embrasement sur la carte (sans les ondes de choc ni la gerbe de braises de la version complète)
-    if (surge < 1f) drawIgnite(surge, CARD_CORNER_DP.dp, full = false)
-    drawGlow(t, surge, seed)
+    if (surge < 1f) drawIgnite(surge, corner, full = false)
+    drawGlow(t, surge, seed, corner)
     if (surge < 0.7f) {
         drawImpactBolts(surge, seedInt, frame)
         drawImpactRings(surge, seedInt, frame)
@@ -170,7 +178,7 @@ private fun DrawScope.drawRunningArc(angle: Float, local: Float, id: Int, frame:
  * Lueur rubis qui pulse : des contours de plus en plus larges et faibles, centrés sur le bord de la carte, donc un halo
  * à l'extérieur et un éclairage des bords à l'intérieur. Très forte juste après l'impact, puis elle retombe en pulsant.
  */
-private fun DrawScope.drawGlow(t: Float, surge: Float, seed: Float) {
+private fun DrawScope.drawGlow(t: Float, surge: Float, seed: Float, corner: Dp) {
     val dp = density
     val pulse = 0.5f + 0.5f * sin(t * 2.4f + seed * 6f)
     val afterglow = (1f - surge).coerceIn(0f, 1f).pow(2)
@@ -179,7 +187,7 @@ private fun DrawScope.drawGlow(t: Float, surge: Float, seed: Float) {
         drawRoundRect(
             color = BattleColors.Mythic.copy(alpha = (intensity * 0.2f / k).coerceIn(0f, 1f)),
             size = size,
-            cornerRadius = CornerRadius((CARD_CORNER_DP + 2 * k) * dp),
+            cornerRadius = CornerRadius(corner.toPx() + 2 * k * dp),
             style = Stroke(width = (2f + 4f * k) * dp),
             blendMode = BlendMode.Plus,
         )
@@ -188,7 +196,7 @@ private fun DrawScope.drawGlow(t: Float, surge: Float, seed: Float) {
     drawRoundRect(
         color = BoltCore.copy(alpha = (0.3f * intensity).coerceIn(0f, 1f)),
         size = size,
-        cornerRadius = CornerRadius(CARD_CORNER_DP * dp),
+        cornerRadius = CornerRadius(corner.toPx()),
         style = Stroke(width = 1.5f * dp),
         blendMode = BlendMode.Plus,
     )

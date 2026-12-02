@@ -26,6 +26,7 @@ import com.saturne.cut.ui.components.battle.BattlePreviewSurface
 import com.saturne.cut.ui.components.battle.CardSize
 import com.saturne.cut.ui.components.battle.HexBadge
 import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
+import com.saturne.cut.ui.components.battle.rememberMotionEnabled
 
 /** Comment une carte se présente dans la construction de deck. */
 enum class DeckCardState {
@@ -47,13 +48,15 @@ internal val DECK_CARD_RATIO = CardSize.HAND.widthDp / CardSize.HAND.heightDp
 
 /**
  * La carte de combat de la main ([BattleCard]) à la largeur disponible : miniature fidèle, pastilles comprises. Les flammes
- * des pastilles restent figées, des dizaines de cartes étant visibles à la fois.
+ * des pastilles restent figées, des dizaines de cartes étant visibles à la fois ; seules les mythiques possédées gardent leurs éclairs.
  */
 @Composable
 internal fun DeckBattleCard(card: DeckCardItem, modifier: Modifier = Modifier, state: DeckCardState = DeckCardState.NORMAL) {
     BoxWithConstraints(modifier.aspectRatio(DECK_CARD_RATIO)) {
         val density = LocalDensity.current
         val scale = maxWidth / CardSize.HAND.widthDp.dp
+        // Lu avant de figer la carte : les éclairs d'une mythique restent animés, sauf animations réduites
+        val motion = rememberMotionEnabled()
         val alpha = when (state) {
             DeckCardState.IN_DECK -> 0.55f
             DeckCardState.LOCKED -> 0.6f
@@ -64,6 +67,9 @@ internal fun DeckBattleCard(card: DeckCardItem, modifier: Modifier = Modifier, s
             ProvideMotionEnabled(false) {
                 BattleCard(
                     card.toFace(), CardSize.HAND, Modifier.fade(alpha),
+                    // Les éclairs distinguent les mythiques acquises : une carte à débloquer n'en a pas
+                    lightning = state != DeckCardState.LOCKED,
+                    lightningMotion = motion,
                     selected = state == DeckCardState.IN_DECK || state == DeckCardState.SELECTED,
                     unavailable = when (state) {
                         DeckCardState.UNFIT -> "sans place dans le deck"

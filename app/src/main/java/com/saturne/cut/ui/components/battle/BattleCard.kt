@@ -237,6 +237,10 @@ fun BattleCard(
     statsOverlay: Boolean = false,
     /** Hors combat (construction de deck) : la carte est grisée comme une carte injouable, et ce texte dit pourquoi. */
     unavailable: String? = null,
+    /** Faux : les éclairs d'une mythique sont figés. La construction de deck les anime alors que le reste de la carte ne bouge pas. */
+    lightningMotion: Boolean = rememberMotionEnabled(),
+    /** Faux : pas d'éclairs, même sur une mythique (carte pas encore acquise). */
+    lightning: Boolean = true,
 ) {
     val m = remember(size) { metricsFor(size) }
     val motion = rememberMotionEnabled()
@@ -472,6 +476,10 @@ fun BattleCard(
         }
         // Braises de l'aura, devant la carte
         if (aura && motion) MythicEmbers(auraSeed, emberCount(size), auraTime, Modifier.matchParentSize().graphicsLayer { alpha = auraStrength })
+        // Mythique visible et en vie : les éclairs rubis du jeu à collectionner, sous les pastilles pour qu'elles restent lisibles
+        if (lightning && card.rarity == CardRarity.MYTHIC && !card.hidden && !flop) {
+            MythicLightning(auraSeed, m.corner, lightningMotion, Modifier.matchParentSize())
+        }
         // Embrasement de la révélation : flash, ondes de choc et braises, dessinés bien au-delà de la carte
         if (igniting) Box(Modifier.matchParentSize().drawBehind { if (igniteT.value < 1f) drawIgnite(igniteT.value, m.corner, full = !shaderBlast) })
         // Sans pellicule : le champ de force de la carte, dessiné un peu au-delà de ses bords

@@ -9,8 +9,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -31,6 +35,13 @@ internal fun HandArea(
     spots: HandCardSpots? = null, hiddenCardId: String? = null,
 ) {
     val areaHeight = handAreaHeight(density)
+    val haptic = LocalHapticFeedback.current
+    // Carte glissée : un tic en entrant dans une salle où elle peut être posée
+    LaunchedEffect(dropState, haptic) {
+        snapshotFlow { dropState.hoveredRoom.takeIf { dropState.hoverValid } }.collect { room ->
+            if (room != null) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
     when {
         showEndMessage -> Column(
             Modifier.fillMaxWidth().height(areaHeight).padding(horizontal = 16.dp),
@@ -50,8 +61,14 @@ internal fun HandArea(
             canDropOn = { card, room -> actions.canPlace(card.id, room) },
             onTap = { actions.onSelectCard(it.id) },
             onDragStart = {},
-            onDrop = { card, room -> actions.onDropCard(card.id, room) },
-            onLongPress = { actions.onShowDetail(it.id) },
+            onDrop = { card, room ->
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                actions.onDropCard(card.id, room)
+            },
+            onLongPress = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                actions.onShowDetail(it.id)
+            },
             drawn = state.drawnIds,
             spots = spots,
             hiddenCardId = hiddenCardId,

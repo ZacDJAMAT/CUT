@@ -29,9 +29,18 @@ import kotlin.random.Random
  */
 class BattleTestViewModel(
     private val config: BattleConfig = RealBattleConfig.WITH_ROOMS,
-    private val decks: List<NamedDeck> = RealDecks.all + MythicTestDecks.all,
+    decks: List<NamedDeck> = RealDecks.all + MythicTestDecks.all,
 ) : ViewModel() {
     private val ai = GreedyAi()
+
+    /** Decks fournis avec l'app. */
+    private val builtIn: List<NamedDeck> = decks
+    /** L'IA tire son deck parmi les 5 decks d'équilibrage ; à défaut, parmi les decks fournis. */
+    private val aiDecks: List<NamedDeck> = decks.filter { deck -> RealDecks.all.any { it.id == deck.id } }.ifEmpty { decks }
+    /** Tous les decks connus : ceux du joueur (voir [setPlayerDecks]), puis les decks fournis. */
+    private var decks: List<NamedDeck> = decks
+    /** Dernier deck choisi par le joueur dans l'écran des decks. */
+    private var activePlayerDeck: String? = null
 
     private val _uiState = MutableStateFlow(BattleTestUiState())
     val uiState: StateFlow<BattleTestUiState> = _uiState.asStateFlow()
@@ -50,7 +59,7 @@ class BattleTestViewModel(
     private var playerDeckId = decks.first().id
     /** L'IA tire au hasard un des decks autres que celui du joueur à chaque nouvelle partie (voir [onNewGame]). */
     private var opponentDeckId = pickOpponentDeck(playerDeckId)
-    private val deckOptions: List<DeckOption> = decks.map(::toDeckOption)
+    private var deckOptions: List<DeckOption> = decks.map(::toDeckOption)
     /** Résolution en cours : annulée si on relance une partie, pour ne jamais appliquer un tour périmé. */
     private var resolveJob: Job? = null
     private var engineState: BattleState
@@ -89,8 +98,8 @@ class BattleTestViewModel(
 
     private fun deck(id: String): NamedDeck = decks.first { it.id == id }
 
-    /** Un deck au hasard parmi tous sauf [playerId] (le seul deck disponible s'il n'y en a pas d'autre). */
-    private fun pickOpponentDeck(playerId: String): String = (decks.filter { it.id != playerId }.ifEmpty { decks }).random().id
+    /** Un deck de l'IA au hasard, sauf [playerId] (le seul deck disponible s'il n'y en a pas d'autre). */
+    private fun pickOpponentDeck(playerId: String): String = (aiDecks.filter { it.id != playerId }.ifEmpty { aiDecks }).random().id
 
     private fun startGame(): BattleTurnRunner.Started =
         BattleTurnRunner.start(deck(playerDeckId).cards, deck(opponentDeckId).cards, config, seed)
@@ -327,6 +336,25 @@ class BattleTestViewModel(
         if (id == playerDeckId || decks.none { it.id == id }) return
         playerDeckId = id
         opponentDeckId = pickOpponentDeck(playerDeckId)
+        restart(Random.nextLong(1, 1_000_000))
+    }
+
+    /**
+     * Reçoit les decks complets du joueur. [activeId] : celui qu'il a choisi ; quand ce choix change, il devient le deck
+     * joué. La partie repart si le deck joué change (choix ou cartes), ou disparaît.
+     */
+    fun setPlayerDecks(playerDecks: List<NamedDeck>, activeId: String?) {
+        val before = deck(playerDeckId)
+        decks = playerDecks + builtIn
+        deckOptions = decks.map(::toDeckOption)
+        val chosen = activeId?.takeIf { it != activePlayerDeck && playerDecks.any { d -> d.id == it } }
+        activePlayerDeck = activeId
+        playerDeckId = chosen ?: playerDeckId.takeIf { id -> decks.any { it.id == id } } ?: decks.first().id
+        if (deck(playerDeckId) == before) {
+            publish()
+            return
+        }
+        if (opponentDeckId == playerDeckId) opponentDeckId = pickOpponentDeck(playerDeckId)
         restart(Random.nextLong(1, 1_000_000))
     }
 

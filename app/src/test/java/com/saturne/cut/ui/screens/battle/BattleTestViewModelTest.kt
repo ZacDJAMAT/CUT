@@ -295,6 +295,34 @@ class BattleTestViewModelTest {
         assertTrue(vm.canPlace(cheap.id, 0))
     }
 
+    /** Le deck choisi par le joueur devient le deck joué ; l'IA garde un des decks d'équilibrage. */
+    @Test
+    fun leDeckChoisiDuJoueurEstJoue_contreUnDeckDeLIA() {
+        val vm = BattleTestViewModel(decks = RealDecks.all)
+        val mine = RealDecks.all[0].copy(id = "player-1", name = "Mon deck")
+        val other = RealDecks.all[1].copy(id = "player-2", name = "Autre deck")
+        vm.setPlayerDecks(listOf(mine, other), "player-2")
+        assertEquals("player-2", vm.uiState.value.playerDeckId)
+        assertEquals("Autre deck", vm.uiState.value.playerName)
+        repeat(20) {
+            vm.onNewGame()
+            assertTrue(vm.uiState.value.opponentDeckId in RealDecks.all.map { it.id })
+        }
+    }
+
+    /** Revenir au menu avec les mêmes decks ne relance pas la partie ; un deck supprimé est remplacé. */
+    @Test
+    fun memesDecks_memePartie_etDeckSupprimeRemplace() {
+        val vm = BattleTestViewModel(decks = RealDecks.all)
+        val mine = RealDecks.all[0].copy(id = "player-1", name = "Mon deck")
+        vm.setPlayerDecks(listOf(mine), "player-1")
+        val seed = vm.uiState.value.seed
+        vm.setPlayerDecks(listOf(mine.copy()), "player-1")
+        assertEquals(seed, vm.uiState.value.seed)
+        vm.setPlayerDecks(emptyList(), null)
+        assertEquals(RealDecks.all.first().id, vm.uiState.value.playerDeckId)
+    }
+
     @Test
     fun affichesDesDeuxDecks_pourLePrechargement() {
         val vm = BattleTestViewModel()

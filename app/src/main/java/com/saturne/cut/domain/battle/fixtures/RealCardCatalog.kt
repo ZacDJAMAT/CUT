@@ -65,6 +65,9 @@ object RealCardCatalog {
         film("terminator", 20110, "Terminator", L),
         film("inception", 19912, "Inception", L),
         film("interstellar", 19910, "Interstellar", L),
+        film("thor", 18283, "Thor", E), // film d'Anthony Hopkins (liens de casting)
+        film("django-unchained", 19922, "Django Unchained", L), // film de Quentin Tarantino (liens de casting)
+        film("communaute-de-l-anneau", 19918, "Le Seigneur des anneaux : La Communauté de l'anneau", L), // film de Peter Jackson
         // Séries
         series("she-hulk", 16462, "She-Hulk : Avocate", R),
         series("arrow", 15483, "Arrow", R),
@@ -77,22 +80,37 @@ object RealCardCatalog {
         // Les films et séries des 5 decks d'équilibrage sont dans [RealBalanceDeckData] (fichier généré).
         // Réalisateurs
         director("joel-schumacher", 9352, "Joel Schumacher", C, "batman-forever", "batman-robin"), // réalisateur des deux Batman
-        director("ang-lee", 17261, "Ang Lee", R, "hulk", "gemini-man-13626"), // réalisateur de Hulk (2003) et de Gemini Man
-        director("roland-emmerich", 9310, "Roland Emmerich", C, "independence-day", "independence-day-resurgence", "white-house-down-13034", "universal-soldier-14845", "2012-13314"), // réalisateur des deux Independence Day, de White House Down, Universal Soldier et 2012
-        director("david-ayer", 17650, "David Ayer", R, "suicide-squad", "fury-17885", "bright-13764"), // réalisateur de Suicide Squad, Fury et Bright
+        director("ang-lee", 17261, "Ang Lee", R, "hulk"), // réalisateur de Hulk (2003)
+        director("roland-emmerich", 9310, "Roland Emmerich", C, "independence-day", "independence-day-resurgence"), // réalisateur des deux Independence Day
+        director("david-ayer", 17650, "David Ayer", R, "suicide-squad"), // réalisateur de Suicide Squad
         director("zack-snyder", 16522, "Zack Snyder", R, "man-of-steel"), // réalisateur de Man of Steel
         director("lana-wachowski", 16861, "Lana Wachowski", R, "matrix-revolutions"), // co-réalisatrice de Matrix Revolutions
         // Acteurs
-        actor("george-clooney", 16579, "George Clooney", R, "batman-robin", "bienvenue-a-collinwood-5948"), // Batman dans Batman & Robin, et Collinwood
-        actor("halle-berry", 16976, "Halle Berry", R, "catwoman", "bulworth-5056", "kings-7615"), // rôle-titre de Catwoman, et Bulworth, Kings
-        actor("sandra-bullock", 16554, "Sandra Bullock", R, "speed-2", "que-le-meilleur-gagne-5171", "all-about-steve-6502", "bullet-train-17918"), // Annie dans Speed 2, et trois autres rôles
-        actor("bryce-dallas-howard", 16940, "Bryce Dallas Howard", R, "jurassic-world-fallen-kingdom"), // Claire dans Fallen Kingdom
-        actor("val-kilmer", 16844, "Val Kilmer", R, "batman-forever", "l-affaire-karen-mccoy-6739", "top-secret-12389", "l-ile-du-dr-moreau-7496"), // Batman dans Batman Forever, et trois autres rôles
+        actor("george-clooney", 16579, "George Clooney", R, "batman-robin", "good-night-and-good-luck-13604"), // Batman dans Batman & Robin
+        actor("halle-berry", 16976, "Halle Berry", R, "catwoman", "kings-7615"), // rôle-titre de Catwoman, et Kings
+        actor("sandra-bullock", 16554, "Sandra Bullock", R, "speed-2", "all-about-steve-6502", "les-flingueuses-12982"), // Annie dans Speed 2
+        actor("bryce-dallas-howard", 16940, "Bryce Dallas Howard", R, "jurassic-world-fallen-kingdom", "la-couleur-des-sentiments-20018"), // Claire dans Fallen Kingdom
+        actor("val-kilmer", 16844, "Val Kilmer", R, "batman-forever"), // Batman dans Batman Forever
         actor("arnold-schwarzenegger", 19704, "Arnold Schwarzenegger", E, "terminator", "terminator-genisys", "batman-robin"), // Terminator x2, Mr. Freeze
         actor("david-ramsey", 9952, "David Ramsey", C, "arrow"), // John Diggle dans Arrow
         actor("dean-norris", 9300, "Dean Norris", C, "under-the-dome"), // Big Jim dans Under the Dome
         actor("mike-vogel", 10675, "Mike Vogel", C, "under-the-dome"), // Dale Barbara dans Under the Dome
         actor("melissa-benoist", 10393, "Melissa Benoist", C, "supergirl"), // rôle-titre de Supergirl
+        // Acteurs de coût 4
+        actor("keanu-reeves", 19483, "Keanu Reeves", E, "matrix-revolutions"),
+        actor("liam-neeson", 19569, "Liam Neeson", E, "men-in-black-international-15035"),
+        actor("anthony-hopkins", 19497, "Anthony Hopkins", E, "thor"),
+        // Personnes de coût 5 : les deux grosses cases de personnes des decks d'équilibrage
+        director("christopher-nolan", 20289, "Christopher Nolan", L, "inception", "interstellar"),
+        director("steven-spielberg", 20334, "Steven Spielberg", L, "la-guerre-des-mondes-11796", "les-aventuriers-de-l-arche-perdu-19992"),
+        director("martin-scorsese", 20306, "Martin Scorsese", L, "alice-n-est-plus-ici-15410", "casino", "la-derniere-tentation-du-christ-12498", "taxi-driver-20029"),
+        director("quentin-tarantino", 20298, "Quentin Tarantino", L, "django-unchained"),
+        director("peter-jackson", 20327, "Peter Jackson", L, "communaute-de-l-anneau"),
+        actor("morgan-freeman", 20299, "Morgan Freeman", L, "brubaker-14798"),
+        actor("samuel-l-jackson", 20301, "Samuel L. Jackson", L, "s-w-a-t-unite-d-elite-15244"),
+        actor("robert-de-niro", 20308, "Robert De Niro", L, "casino", "taxi-driver-20029"),
+        actor("leonardo-dicaprio", 20292, "Leonardo DiCaprio", L, "inception", "j-edgar-15285"),
+        actor("harrison-ford", 20302, "Harrison Ford", L, "les-aventuriers-de-l-arche-perdu-19992", "witness-12010"),
     )
 
     /** Toutes les sources : les cartes saisies à la main, puis celles des decks d'équilibrage (fichier généré). */

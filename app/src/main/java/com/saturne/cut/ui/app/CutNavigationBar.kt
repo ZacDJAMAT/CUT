@@ -8,8 +8,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.LocalActivity
+import androidx.compose.material.icons.filled.MovieFilter
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.SportsKabaddi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.NavigationBar
@@ -80,8 +80,8 @@ fun CutNavigationBar(
         NavigationBarItem(
             selected = currentTab == AppTab.COMBAT,
             onClick = { onTabSelected(AppTab.COMBAT) },
-            icon = { Icon(Icons.Default.SportsKabaddi, contentDescription = "Combat") },
-            label = { Text("Combat") },
+            icon = { Icon(Icons.Default.MovieFilter, contentDescription = "CinéClap") },
+            label = { Text("CinéClap") },
         )
         val profileLabel = profileTabLabel(chrome.session)
         NavigationBarItem(

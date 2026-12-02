@@ -2,6 +2,9 @@ package com.saturne.cut.domain.battle
 
 import com.saturne.cut.domain.battle.fixtures.*
 import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.deck.DeckCard
+import com.saturne.cut.domain.deck.DeckRules
+import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.model.CardRarity
 import org.junit.Assert.*
 import org.junit.Test
@@ -72,21 +75,21 @@ class RealDecksTest {
     }
 
     /**
-     * Les 5 decks d'équilibrage du « pack de base » (décision du 2026-11-18) : même palier (3) et même courbe de coûts (donc même
-     * coût total), chacun avec exactement 1 légendaire et 2 épiques, tous parmi les films et séries.
+     * Les 5 decks de l'IA : même palier (3) et même courbe de coûts, au maximum de chaque case de la structure de deck
+     * (composition-decks.md), avec 3 légendaires (le film de coût 5 et les 2 personnes de coût 5) et 1 épique.
      */
     @Test fun fiveBalancedDecksShareTierAndCostCurve() {
         assertEquals(5, RealDecks.all.size)
         assertEquals(RealDecks.all.size, RealDecks.all.map { it.id }.toSet().size)
-        assertTrue(RealDecks.all.all { it.tier == 3 })
-        val curves = RealDecks.all.map { d -> d.cards.groupingBy { it.cost }.eachCount() }
-        assertEquals(1, curves.toSet().size)
-        // films 1-1-2-2-3-4-4-5 (communes 1, rares 2-3, épiques 4, légendaire 5), réalisateurs de coût 2, acteurs de coût 3
-        assertEquals(mapOf(1 to 2, 2 to 4, 3 to 3, 4 to 2, 5 to 1), curves.first())
+        assertTrue(RealDecks.all.all { it.tier == 5 })
         for (d in RealDecks.all) {
-            assertEquals("${d.name} : légendaires", 1, d.cards.count { it.rarity == CardRarity.LEGENDARY })
-            assertEquals("${d.name} : épiques", 2, d.cards.count { it.rarity == CardRarity.EPIC })
-            assertTrue("${d.name} : coûts par rareté", d.cards.filterIsInstance<FilmDef>().all { c ->
+            val films = d.cards.filterIsInstance<FilmDef>()
+            val persons = d.cards.filterIsInstance<PersonDef>()
+            assertEquals(d.name, DeckStructure.FILM_MAX_COSTS, films.map { it.cost }.sorted())
+            assertEquals(d.name, DeckStructure.PERSON_MAX_COSTS, persons.map { it.cost }.sorted())
+            assertEquals("${d.name} : légendaires", 3, d.cards.count { it.rarity == CardRarity.LEGENDARY })
+            assertEquals("${d.name} : épiques", 1, d.cards.count { it.rarity == CardRarity.EPIC })
+            assertTrue("${d.name} : coûts par rareté", films.all { c ->
                 when (c.rarity) {
                     CardRarity.COMMON -> c.cost == 1
                     CardRarity.RARE -> c.cost in 2..3
@@ -95,7 +98,16 @@ class RealDecksTest {
                     else -> false
                 }
             })
-            assertTrue("${d.name} : seuls les films et séries sont épiques ou légendaires", d.cards.filter { it.rarity >= CardRarity.EPIC }.all { it is FilmDef })
+        }
+    }
+
+    /** Les decks de l'IA respectent la structure imposée au joueur. */
+    @Test fun aiDecksFollowTheDeckStructure() {
+        for (d in RealDecks.all) {
+            val cards = d.cards.mapIndexed { i, c ->
+                DeckCard(i, isPerson = c.kind.isPerson, cost = c.cost, isMythic = c.rarity == CardRarity.MYTHIC)
+            }
+            assertTrue(d.name, DeckRules.layout(cards).isComplete)
         }
     }
 

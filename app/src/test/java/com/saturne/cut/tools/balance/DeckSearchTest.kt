@@ -22,9 +22,9 @@ import kotlin.random.Random
 
 /**
  * Cherche 5 decks d'équilibrage de profils différents et de même niveau (calcul-stats.md « Objectifs mesurables »),
- * au palier 3 du « pack de base » (composition-decks.md) : 8 films et séries dont 1 légendaire et 2 épiques, plus 4 personnes.
- * Même courbe pour tous (films de coût 1, 1, 2, 2, 3, 4, 4, 5 : communes 1, rares 2-3, épiques 4, légendaire 5), chaque deck a son profil de films (tank, équilibré, canon de
- * verre, ou une cadence mixte) ; les personnes sont fixes. Recherche par montée de colline, mêmes graines à chaque évaluation,
+ * au coût maximum de chaque case (composition-decks.md) : 8 films et séries dont 1 légendaire et 1 épique, plus 4 personnes dont 2 légendaires.
+ * Même courbe pour tous (films de coût 1, 1, 2, 2, 3, 3, 4, 5 et personnes de coût 3, 3, 5, 5), chaque deck a son profil de films
+ * (tank, équilibré, canon de verre, ou une cadence mixte) ; les personnes sont fixes. Recherche par montée de colline, mêmes graines à chaque évaluation,
  * sur la partie à salles neutres ET sur celle à salles à effet de l'app (qui pèse plus).
  * Désactivé par défaut : `CINECLAP_DECK_SEARCH=1` (CINECLAP_SEARCH_STEPS, 400 par défaut ; CINECLAP_SEARCH_GAMES, 250 graines par couple).
  * Écrit `app/build/reports/cineclap-deck-search.md` et le fichier source généré `RealBalanceDeckData.kt` (cartes, visuels et
@@ -40,13 +40,13 @@ class DeckSearchTest {
     private class Archetype(val id: String, val slots: List<Slot>, val persons: List<String>)
 
     /**
-     * Films du « pack de base » : coût et rareté de chaque emplacement. Coût fixé par rareté : commune 1, rare 2 ou 3,
-     * épique 4, légendaire 5. Donc 1 légendaire, 2 épiques, 3 rares et 2 communes.
+     * Films du « pack de base », un par case de la structure de deck (`DeckStructure.FILM_MAX_COSTS`), au coût maximum de la
+     * case. Donc 1 légendaire, 1 épique, 4 rares et 2 communes.
      */
     private val filmSlots: List<Pair<Int, Set<CardRarity>>> = listOf(
         1 to setOf(CardRarity.COMMON), 1 to setOf(CardRarity.COMMON),
-        2 to setOf(CardRarity.RARE), 2 to setOf(CardRarity.RARE), 3 to setOf(CardRarity.RARE),
-        4 to setOf(CardRarity.EPIC), 4 to setOf(CardRarity.EPIC), 5 to setOf(CardRarity.LEGENDARY),
+        2 to setOf(CardRarity.RARE), 2 to setOf(CardRarity.RARE), 3 to setOf(CardRarity.RARE), 3 to setOf(CardRarity.RARE),
+        4 to setOf(CardRarity.EPIC), 5 to setOf(CardRarity.LEGENDARY),
     )
 
     private fun archetype(id: String, persons: List<String>, range: (Int) -> Pair<Double, Double>) =
@@ -55,11 +55,11 @@ class DeckSearchTest {
     private val tankMax = 0.48
     private val cannonMin = 0.55
     private val archetypes = listOf(
-        archetype("muraille", listOf("joel-schumacher", "ang-lee", "george-clooney", "halle-berry")) { 0.0 to tankMax },
-        archetype("blockbusters", listOf("roland-emmerich", "david-ayer", "sandra-bullock", "bryce-dallas-howard")) { cannonMin to 1.0 },
-        archetype("equilibre", listOf("joel-schumacher", "roland-emmerich", "val-kilmer", "halle-berry")) { 0.45 to 0.58 },
-        archetype("rush", listOf("david-ayer", "ang-lee", "sandra-bullock", "val-kilmer")) { c -> if (c <= 2) cannonMin to 1.0 else 0.0 to tankMax },
-        archetype("releve", listOf("joel-schumacher", "roland-emmerich", "george-clooney", "halle-berry")) { c -> if (c <= 2) 0.0 to tankMax else cannonMin to 1.0 },
+        archetype("muraille", listOf("george-clooney", "zack-snyder", "christopher-nolan", "morgan-freeman")) { 0.0 to tankMax },
+        archetype("blockbusters", listOf("sandra-bullock", "zack-snyder", "steven-spielberg", "samuel-l-jackson")) { cannonMin to 1.0 },
+        archetype("equilibre", listOf("val-kilmer", "george-clooney", "martin-scorsese", "robert-de-niro")) { 0.45 to 0.58 },
+        archetype("rush", listOf("bryce-dallas-howard", "lana-wachowski", "quentin-tarantino", "leonardo-dicaprio")) { c -> if (c <= 2) cannonMin to 1.0 else 0.0 to tankMax },
+        archetype("releve", listOf("halle-berry", "sandra-bullock", "peter-jackson", "harrison-ford")) { c -> if (c <= 2) 0.0 to tankMax else cannonMin to 1.0 },
     )
 
     @Test fun searchDecks() {

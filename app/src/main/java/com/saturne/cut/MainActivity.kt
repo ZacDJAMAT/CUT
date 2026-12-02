@@ -24,10 +24,7 @@ import com.saturne.cut.ui.app.AppTab
 import com.saturne.cut.ui.app.CutNavigationBar
 import com.saturne.cut.ui.components.CardZoomHost
 import com.saturne.cut.ui.screens.packopening.PackOpeningScreen
-import com.saturne.cut.ui.screens.battle.BattleScreen
-import com.saturne.cut.ui.screens.battle.BattleTestViewModel
-import com.saturne.cut.ui.screens.battle.CombatMenuScreen
-import com.saturne.cut.ui.screens.battle.DeckPickerDialog
+import com.saturne.cut.ui.screens.cineclap.CineClapHub
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.profile.ProfileScreen
 import com.saturne.cut.ui.screens.splash.CutSplashScreen
@@ -54,9 +51,9 @@ class MainActivity : ComponentActivity() {
                     if (!access.devTab && currentTab == AppTab.DEV_TESTS) currentTab = AppTab.BOOSTERS
                 }
 
-                // Onglet Combat : menu (false) ou partie en cours (true)
-                var inBattle by rememberSaveable { mutableStateOf(false) }
-                val inGame = currentTab == AppTab.COMBAT && inBattle
+                // Onglet CinéClap : une partie en cours prend tout l'écran (le hub le signale), barre de navigation comprise
+                var combatFullScreen by remember { mutableStateOf(false) }
+                val fullScreenCombat = currentTab == AppTab.COMBAT && combatFullScreen
 
                 var catalogTransferInProgress by remember { mutableStateOf(false) }
                 // Centre de l'onglet Collection : les cartes d'un pack ouvert s'y envolent
@@ -68,11 +65,11 @@ class MainActivity : ComponentActivity() {
                 CardZoomHost {
                     Scaffold(
                         bottomBar = {
-                            // Pendant une partie, la barre de navigation est masquée : l'écran de partie occupe tout l'écran
-                            // et sort vers le menu Combat (abandon, fin de partie, « Quitter le mode combat »).
+                            // Pendant une partie, la barre de navigation glisse hors de l'écran : l'écran de partie occupe tout l'écran
+                            // et sort vers le menu CinéClap (abandon, fin de partie, « Quitter le mode combat »).
                             // Pendant l'ouverture d'un pack, elle est retirée puis remonte pour recevoir les cartes envoyées dans la collection.
-                            if (!inGame) AnimatedVisibility(
-                                visible = !packOpeningFullScreen,
+                            AnimatedVisibility(
+                                visible = !packOpeningFullScreen && !fullScreenCombat,
                                 enter = expandVertically(expandFrom = Alignment.Top),
                                 exit = shrinkVertically(shrinkTowards = Alignment.Top),
                             ) {
@@ -89,7 +86,7 @@ class MainActivity : ComponentActivity() {
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(bottom = if (inGame || packOpeningFullScreen) 0.dp else innerPadding.calculateBottomPadding())
+                                .padding(bottom = if (fullScreenCombat || packOpeningFullScreen) 0.dp else innerPadding.calculateBottomPadding())
                         ) {
                             when (currentTab) {
                                 AppTab.BOOSTERS -> PackOpeningScreen(
@@ -106,33 +103,7 @@ class MainActivity : ComponentActivity() {
                                 )
                                 AppTab.COLLECTION -> CardGalleryScreen()
                                 AppTab.DEV_TESTS -> if (access.devTab) GachaSimulatorScreen()
-                                AppTab.COMBAT -> {
-                                    // Le même ViewModel sert au menu (choix du deck) et à la partie : le deck choisi y reste
-                                    val battleViewModel: BattleTestViewModel = viewModel()
-                                    var deckPickerOpen by rememberSaveable { mutableStateOf(false) }
-                                    if (inBattle) {
-                                        BattleScreen(
-                                            onExit = { inBattle = false },
-                                            viewModel = battleViewModel,
-                                            debugTools = access.battleDebugTools,
-                                        )
-                                    } else {
-                                        val battleState by battleViewModel.uiState.collectAsState()
-                                        CombatMenuScreen(
-                                            onPlay = { inBattle = true },
-                                            onDeck = { deckPickerOpen = true },
-                                            deckName = battleState.playerName,
-                                        )
-                                        if (deckPickerOpen) {
-                                            DeckPickerDialog(
-                                                decks = battleState.decks,
-                                                selectedId = battleState.playerDeckId,
-                                                onSelect = battleViewModel::onSelectPlayerDeck,
-                                                onClose = { deckPickerOpen = false },
-                                            )
-                                        }
-                                    }
-                                }
+                                AppTab.COMBAT -> CineClapHub(access.battleDebugTools, onFullScreenChange = { combatFullScreen = it })
                                 AppTab.PROFILE -> ProfileScreen()
                             }
                         }

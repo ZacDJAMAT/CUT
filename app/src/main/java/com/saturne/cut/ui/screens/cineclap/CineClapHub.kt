@@ -1,6 +1,13 @@
 package com.saturne.cut.ui.screens.cineclap
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,6 +34,8 @@ import com.saturne.cut.ui.screens.battle.BattleScreen
 import com.saturne.cut.ui.screens.battle.BattleTestViewModel
 import com.saturne.cut.ui.screens.battle.CombatMenuScreen
 import com.saturne.cut.ui.screens.battle.DeckPickerDialog
+import com.saturne.cut.ui.screens.battle.VERSUS_FADE_MS
+import com.saturne.cut.ui.screens.battle.VersusScreen
 import com.saturne.cut.ui.screens.deck.DeckScreen
 import com.saturne.cut.ui.screens.deck.DeckViewModel
 import kotlinx.coroutines.launch
@@ -34,6 +43,8 @@ import kotlinx.coroutines.launch
 private const val DECK_PAGE = 0
 private const val BATTLE_PAGE = 1
 private const val PAGE_COUNT = 2
+
+private enum class HubStage { MENU, VERSUS, BATTLE }
 
 /**
  * L'onglet CinéClap de l'app : deux pages côte à côte, le **Deck** et la **Bataille de salles**, qu'on atteint en glissant ou en
@@ -53,52 +64,86 @@ fun CineClapHub(debugTools: Boolean, onFullScreenChange: (Boolean) -> Unit, modi
     val battleState by battleViewModel.uiState.collectAsState()
 
     var inBattle by rememberSaveable { mutableStateOf(false) }
+    // Écran « Versus » entre le bouton Jouer et le plateau : la partie (annonce et chrono) ne démarre qu'après
+    var inVersus by rememberSaveable { mutableStateOf(false) }
     var testPickerOpen by rememberSaveable { mutableStateOf(false) }
     // Deck de test choisi exprès par un développeur
     var pickedTestDeck by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(inBattle) { onFullScreenChange(inBattle) }
+    LaunchedEffect(inBattle, inVersus) { onFullScreenChange(inBattle || inVersus) }
     DisposableEffect(Unit) { onDispose { onFullScreenChange(false) } }
 
     val activeDeck = playable?.active
-    val canPlay = activeDeck?.ready == true || (debugTools && pickedTestDeck == battleState.playerDeckId)
+    val testDeck = pickedTestDeck?.takeIf { debugTools && it == battleState.playerDeckId }
+    val canPlay = activeDeck?.ready == true || testDeck != null
     val pager = rememberPagerState(initialPage = BATTLE_PAGE) { PAGE_COUNT }
     val scope = rememberCoroutineScope()
     val goTo: (Int) -> Unit = { page -> scope.launch { pager.animateScrollToPage(page) } }
-    BackHandler(enabled = !inBattle && pager.currentPage == DECK_PAGE) { goTo(BATTLE_PAGE) }
+    BackHandler(enabled = !inBattle && !inVersus && pager.currentPage == DECK_PAGE) { goTo(BATTLE_PAGE) }
 
     ProvideMotionEnabled(rememberSystemMotionEnabled()) {
         Box(modifier.fillMaxSize().background(BattleColors.Ink)) {
-            if (inBattle) {
-                BattleScreen(onExit = { inBattle = false }, viewModel = battleViewModel)
-            } else {
-                // Le décor est commun aux deux pages : il reste en place pendant qu'on glisse de l'une à l'autre
-                BattleBackdrop(Modifier.fillMaxSize())
-                BattleSmoke(Modifier.fillMaxSize())
-                Column(Modifier.fillMaxSize()) {
-                    HorizontalPager(pager, Modifier.weight(1f), key = { it }) { page ->
-                        when (page) {
-                            DECK_PAGE -> DeckScreen(deckViewModel, onTestDecks = if (debugTools) ({ testPickerOpen = true }) else null)
-                            else -> CombatMenuScreen(
-                                deck = activeDeck, canPlay = canPlay, background = false,
-                                onPlay = { inBattle = true },
-                                onEditDeck = { goTo(DECK_PAGE) },
+            val stage = when {
+                inBattle -> HubStage.BATTLE
+                inVersus -> HubStage.VERSUS
+                else -> HubStage.MENU
+            }
+            AnimatedContent(
+                targetState = stage,
+                transitionSpec = {
+                    // En quittant une partie, pas de fondu : le plateau montrerait la partie suivante, déjà préparée
+                    if (initialState == HubStage.BATTLE) EnterTransition.None togetherWith ExitTransition.None
+                    else fadeIn(tween(VERSUS_FADE_MS)) togetherWith fadeOut(tween(VERSUS_FADE_MS))
+                },
+                label = "hubStage",
+            ) { shown ->
+                when (shown) {
+                    HubStage.BATTLE -> BattleScreen(onExit = { inBattle = false }, viewModel = battleViewModel)
+                    HubStage.VERSUS -> {
+                        BackHandler(enabled = inVersus) { inVersus = false }
+                        VersusScreen(
+                            playerName = battleState.playerName,
+                            opponentName = battleState.opponentName,
+                            // Retour pendant le fondu : la partie ne doit pas se lancer
+                            onFinished = { if (inVersus) { inVersus = false; inBattle = true } },
+                        )
+                    }
+                    HubStage.MENU -> Box(Modifier.fillMaxSize()) {
+                        // Le décor est commun aux deux pages : il reste en place pendant qu'on glisse de l'une à l'autre
+                        BattleBackdrop(Modifier.fillMaxSize())
+                        BattleSmoke(Modifier.fillMaxSize())
+                        Column(Modifier.fillMaxSize()) {
+                            HorizontalPager(pager, Modifier.weight(1f), key = { it }) { page ->
+                                when (page) {
+                                    DECK_PAGE -> DeckScreen(deckViewModel)
+                                    else -> CombatMenuScreen(
+                                        deck = activeDeck, canPlay = canPlay, background = false,
+                                        onPlay = { inVersus = true },
+                                        onEditDeck = { goTo(DECK_PAGE) },
+                                        onTestDecks = if (debugTools) ({ testPickerOpen = true }) else null,
+                                        testDeckName = testDeck?.let { battleState.playerName },
+                                        onClearTestDeck = {
+                                            pickedTestDeck = null
+                                            playable?.activeId?.let(battleViewModel::onSelectPlayerDeck)
+                                        },
+                                    )
+                                }
+                            }
+                            val tabs = cineClapTabs(deckAlert = activeDeck != null && !activeDeck.ready)
+                            CineClapNavBar(tabs, position = { pager.currentPage + pager.currentPageOffsetFraction }, onSelect = goTo)
+                        }
+                        if (testPickerOpen) {
+                            DeckPickerDialog(
+                                decks = battleState.decks,
+                                selectedId = battleState.playerDeckId,
+                                onSelect = { id ->
+                                    // Un deck du joueur doit être complet pour être listé : seul un deck fourni est un « deck de test »
+                                    pickedTestDeck = id.takeUnless { it.startsWith("player-") }
+                                    battleViewModel.onSelectPlayerDeck(id)
+                                },
+                                onClose = { testPickerOpen = false },
                             )
                         }
                     }
-                    val tabs = cineClapTabs(deckAlert = activeDeck != null && !activeDeck.ready)
-                    CineClapNavBar(tabs, position = { pager.currentPage + pager.currentPageOffsetFraction }, onSelect = goTo)
-                }
-                if (testPickerOpen) {
-                    DeckPickerDialog(
-                        decks = battleState.decks,
-                        selectedId = battleState.playerDeckId,
-                        onSelect = { id ->
-                            // Un deck du joueur doit être complet pour être listé : seul un deck fourni est un « deck de test »
-                            pickedTestDeck = id.takeUnless { it.startsWith("player-") }
-                            battleViewModel.onSelectPlayerDeck(id)
-                        },
-                        onClose = { testPickerOpen = false },
-                    )
                 }
             }
         }

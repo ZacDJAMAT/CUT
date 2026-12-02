@@ -68,11 +68,11 @@ class MainActivity : ComponentActivity() {
                 CardZoomHost {
                     Scaffold(
                         bottomBar = {
-                            // Pendant une partie, la barre de navigation est masquée : l'écran occupe tout l'écran
+                            // Pendant une partie, la barre de navigation glisse hors de l'écran : l'écran occupe tout l'écran
                             // et sort vers le menu CinéClap (abandon, fin de partie, « Quitter le mode combat »).
                             // Pendant l'ouverture d'un pack, elle est retirée puis remonte pour recevoir les cartes envoyées dans la collection.
-                            if (!fullScreenCombat) AnimatedVisibility(
-                                visible = !packOpeningFullScreen,
+                            AnimatedVisibility(
+                                visible = !packOpeningFullScreen && !fullScreenCombat,
                                 enter = expandVertically(expandFrom = Alignment.Top),
                                 exit = shrinkVertically(shrinkTowards = Alignment.Top),
                             ) { NavigationBar(

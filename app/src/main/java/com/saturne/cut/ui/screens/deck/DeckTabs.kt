@@ -68,8 +68,7 @@ private val SelectedTabFace = listOf(Color(0xFFFFEBA8), BattleColors.Gold, Battl
 
 /**
  * Les cinq decks du joueur sur des intercalaires numérotés : l'onglet doré, plus haut et fondu dans le liseré, est le deck affiché
- * **et** celui avec lequel on joue. Un deck vide est en pointillés. Le menu à gauche vide le deck
- * ([onTestDecks] : outil de développement, null dans une version publiée).
+ * **et** celui avec lequel on joue. Un deck vide est en pointillés. Le menu à gauche vide le deck.
  */
 @Composable
 internal fun DeckTabs(
@@ -77,7 +76,6 @@ internal fun DeckTabs(
     onSelect: (Long) -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
-    onTestDecks: (() -> Unit)? = null,
 ) {
     // La bande part du haut de l'écran : son fond (et non le décor avec sa fumée) couvre la zone de la barre d'état
     Box(
@@ -95,7 +93,7 @@ internal fun DeckTabs(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.fillMaxHeight().padding(bottom = TabsLineHeight), contentAlignment = Alignment.Center) {
-                DeckMenuButton(onClear, onTestDecks)
+                DeckMenuButton(onClear)
             }
             DeckTabStrip(decks, onSelect, Modifier.weight(1f).fillMaxHeight())
         }
@@ -171,7 +169,7 @@ private fun DeckTab(deck: DeckSummary, modifier: Modifier, onClick: () -> Unit) 
 }
 
 @Composable
-private fun DeckMenuButton(onClear: () -> Unit, onTestDecks: (() -> Unit)?) {
+private fun DeckMenuButton(onClear: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val shape = remember { androidx.compose.foundation.shape.RoundedCornerShape(12.dp) }
     Box {
@@ -187,10 +185,6 @@ private fun DeckMenuButton(onClear: () -> Unit, onTestDecks: (() -> Unit)?) {
                 text = { Text("Vider ce deck", color = BattleColors.OnDark, style = MaterialTheme.typography.bodyLarge) },
                 onClick = { open = false; onClear() },
             )
-            if (onTestDecks != null) DropdownMenuItem(
-                text = { Text("Decks de test", color = BattleColors.OnDarkMuted, style = MaterialTheme.typography.bodyLarge) },
-                onClick = { open = false; onTestDecks() },
-            )
         }
     }
 }
@@ -198,7 +192,7 @@ private fun DeckMenuButton(onClear: () -> Unit, onTestDecks: (() -> Unit)?) {
 @Preview(widthDp = 400, name = "Onglets : deck 2 affiché")
 @Composable
 private fun DeckTabsPreview() = BattlePreviewSurface {
-    DeckTabs(DeckPreviewData.fiveDecks(activeIndex = 1), {}, {}, onTestDecks = {})
+    DeckTabs(DeckPreviewData.fiveDecks(activeIndex = 1), {}, {})
 }
 
 @Preview(widthDp = 360, name = "Onglets : deck 1 complet affiché")

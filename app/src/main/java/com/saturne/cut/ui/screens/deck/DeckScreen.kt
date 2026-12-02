@@ -106,18 +106,17 @@ internal class DeckActions(
     val filters: FilterActions = FilterActions(),
     val onLockedOpenChange: (Boolean) -> Unit = {},
     val onLoadMore: () -> Unit = {},
-    val onTestDecks: (() -> Unit)? = null,
 )
 
 /**
  * La page Deck : les cinq onglets, les 12 places du deck affiché et la collection au-dessous. On est toujours dans l'éditeur du deck
- * qu'on a choisi, qui est aussi celui avec lequel on joue. [onTestDecks] : outil de développement, null dans une version publiée.
+ * qu'on a choisi, qui est aussi celui avec lequel on joue.
  */
 @Composable
-fun DeckScreen(viewModel: DeckViewModel, modifier: Modifier = Modifier, onTestDecks: (() -> Unit)? = null) {
+fun DeckScreen(viewModel: DeckViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.uiState.collectAsState()
     val detail by viewModel.detail.collectAsState()
-    val actions = remember(viewModel, onTestDecks) {
+    val actions = remember(viewModel) {
         DeckActions(
             onSelectDeck = viewModel::onSelectDeck, onClear = viewModel::onClearDeck, onAdd = viewModel::onAddCard,
             onRemove = viewModel::onRemoveCard, onReplace = viewModel::onReplaceCard, onShowDetail = viewModel::onShowDetail,
@@ -126,7 +125,7 @@ fun DeckScreen(viewModel: DeckViewModel, modifier: Modifier = Modifier, onTestDe
                 onType = viewModel::onToggleType, onToggleCost = viewModel::onToggleCost,
                 onNextSort = viewModel::onNextSort, onToggleDirection = viewModel::onToggleSortDirection, onQuery = viewModel::onQueryChange, onClear = viewModel::onClearFilters,
             ),
-            onLockedOpenChange = viewModel::onLockedOpenChange, onLoadMore = viewModel::loadMoreLocked, onTestDecks = onTestDecks,
+            onLockedOpenChange = viewModel::onLockedOpenChange, onLoadMore = viewModel::loadMoreLocked,
         )
     }
     DeckContent(state, actions, modifier)
@@ -241,7 +240,7 @@ internal fun DeckContent(
             DeckTabs(state.decks, onSelect = { id ->
                 if (id != deck.id) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 actions.onSelectDeck(id)
-            }, onClear = { clearing = true }, onTestDecks = actions.onTestDecks)
+            }, onClear = { clearing = true })
             val headerHeight = remember { mutableIntStateOf(0) }
             FoldingPage(
                 headerHeight,

@@ -64,6 +64,11 @@ fun CombatMenuScreen(
     onEditDeck: () -> Unit,
     modifier: Modifier = Modifier,
     background: Boolean = true,
+    /** Outil de développement : ouvre « Decks de test ». Null dans une version publiée. */
+    onTestDecks: (() -> Unit)? = null,
+    /** Nom du deck de test choisi ; il remplace alors le deck du joueur. */
+    testDeckName: String? = null,
+    onClearTestDeck: () -> Unit = {},
 ) {
     var noDeckShown by rememberSaveable { mutableStateOf(false) }
     Box(modifier.fillMaxSize().then(if (background) Modifier.background(BattleColors.Ink) else Modifier)) {
@@ -77,28 +82,36 @@ fun CombatMenuScreen(
             Hero()
             Spacer(Modifier.weight(1f))
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = if (onTestDecks == null) 28.dp else 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                DeckTile(deck, onEditDeck)
+                if (testDeckName == null) DeckTile(deck, onEditDeck) else TestDeckTile(testDeckName, onClearTestDeck)
                 SlantedButton(
                     "JOUER", onClick = { if (canPlay) onPlay() else noDeckShown = true }, variant = SlantedVariant.ACTION, leaning = false,
-                    modifier = Modifier.fillMaxWidth().height(76.dp), enabled = canPlay || deck != null, attention = deck?.ready == true,
+                    modifier = Modifier.fillMaxWidth().height(76.dp), enabled = canPlay || deck != null, attention = canPlay,
                 )
+                if (onTestDecks != null) {
+                    TextButton(onClick = onTestDecks) {
+                        Text("Decks de test", color = BattleColors.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
     }
     if (noDeckShown) {
         Dialog(onDismissRequest = { noDeckShown = false }) {
-            NoDeckContent(deck, onEditDeck = { noDeckShown = false; onEditDeck() }, onDismiss = { noDeckShown = false })
+            NoDeckContent(
+                deck, onEditDeck = { noDeckShown = false; onEditDeck() }, onDismiss = { noDeckShown = false },
+                onTestDecks = onTestDecks?.let { open -> { noDeckShown = false; open() } },
+            )
         }
     }
 }
 
 /** Fenêtre affichée quand on veut jouer sans deck valide : ce qui manque, et le chemin vers la page Deck. */
 @Composable
-private fun NoDeckContent(deck: ActiveDeckStatus?, onEditDeck: () -> Unit, onDismiss: () -> Unit) {
+private fun NoDeckContent(deck: ActiveDeckStatus?, onEditDeck: () -> Unit, onDismiss: () -> Unit, onTestDecks: (() -> Unit)? = null) {
     val shape = RoundedCornerShape(18.dp)
     Column(
         Modifier.fillMaxWidth().widthIn(max = 420.dp).clip(shape).background(BattleColors.Panel)
@@ -116,7 +129,33 @@ private fun NoDeckContent(deck: ActiveDeckStatus?, onEditDeck: () -> Unit, onDis
             color = BattleColors.OnDark, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
         )
         SlantedButton("CRÉER MON DECK", onEditDeck, SlantedVariant.ACTION, Modifier.fillMaxWidth().height(52.dp), leaning = false)
+        if (onTestDecks != null) {
+            TextButton(onClick = onTestDecks) { Text("Jouer avec un deck de test", color = BattleColors.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+        }
         TextButton(onClick = onDismiss) { Text("Fermer", color = BattleColors.OnDarkMuted, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+    }
+}
+
+/** Le deck de test choisi. Le toucher le retire et revient au deck du joueur. */
+@Composable
+private fun TestDeckTile(name: String, onClear: () -> Unit) {
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(BattleColors.CinemaPetrolLight, BattleColors.CinemaPetrol)))
+            .border(1.5.dp, BattleColors.Gold, shape)
+            .clickable(onClickLabel = "Revenir à mon deck", role = Role.Button, onClick = onClear)
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text("DECK DE TEST", color = BattleColors.OnDarkMuted, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+            Text(name, color = BattleColors.ValidDrop, fontSize = 17.sp, fontWeight = FontWeight.Black)
+        }
+        Text("RETIRER ✕", color = BattleColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
     }
 }
 

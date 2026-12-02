@@ -1,24 +1,21 @@
 package com.saturne.cut.ui.screens.deck
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -26,13 +23,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,16 +40,19 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.saturne.cut.domain.deck.DeckSlot
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.model.CardKind
@@ -60,18 +60,26 @@ import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattlePreviewSurface
 import com.saturne.cut.ui.components.battle.icon
 import com.saturne.cut.ui.components.battle.rememberMotionEnabled
+import kotlin.math.roundToInt
 
-private val ExpandedCardMaxWidth = 60.dp
-private val CompactCardMaxWidth = 52.dp
-private val SlotGap = 6.dp
+// Déployées, les cartes ont exactement la taille de celles de la collection : mêmes colonnes, même écart, même marge sur les côtés.
+// Ces deux valeurs règlent la taille des cartes de la page : plus elles sont grandes, plus les cartes sont petites
+internal val DeckSideMargin = 18.dp
+internal val DeckCardGap = 10.dp
+private val CompactGap = 6.dp
 private val PanelPadding = 6.dp
+
+/** Marge autour du panneau, pour que ses cartes tombent à l'aplomb de celles de la collection. */
+internal val DeckPanelMargin = DeckSideMargin - PanelPadding
+private val CastingDividerHeight = 16.dp
+private const val FOLD_MILLIS = 320
 private const val FILM_SLOTS = 8
 private const val EXPANDED_COLUMNS = 4
 private const val COMPACT_COLUMNS = 6
 
 /**
- * Les 12 places du deck. Déployées : 4 colonnes sur 3 rangées (deux de films et séries, une de casting), cartes bien lisibles.
- * Repliées ([compact], pendant qu'on fait défiler la collection) : 2 rangées de 6 petites vignettes, pour laisser la place aux cartes.
+ * Les 12 places du deck. Déployées : 4 colonnes sur 3 rangées (deux de films et séries, une de casting), cartes à la taille de la
+ * collection. Repliées ([compact], pendant qu'on fait défiler la collection) : 2 rangées de 6 petites vignettes, pour laisser la place aux cartes.
  * [selectedId] : carte du deck choisie ; [replaceTargets] : non nul quand on cherche quelle carte remplacer, ce sont celles qui peuvent
  * céder leur place (les autres s'éteignent).
  */
@@ -92,23 +100,20 @@ internal fun DeckSlotsPanel(
     // L'ensemble vit ici, hors du changement de disposition : replier ou déployer le deck ne rejoue pas l'arrivée
     val arrived = remember(deck.id) { HashSet(deck.cardIds) }
     val pulse = if (replaceTargets != null && motion) rememberTargetPulse() else null
-    val shown = SlotsView(deck, selectedId, replaceTargets, arrived, pulse, onCardClick, onCardLongClick, onEmptySlotClick)
+    val view = SlotsView(deck, selectedId, replaceTargets, arrived, pulse, onCardClick, onCardLongClick, onEmptySlotClick)
+    // 0 : déployé, 1 : replié. Lu seulement à la mise en page : la transition ne recompose pas les cartes
+    val fold = animateFloatAsState(
+        if (compact) 1f else 0f, if (motion) tween(FOLD_MILLIS, easing = FastOutSlowInEasing) else snap(), label = "deckSlotsFold",
+    )
+    // Pas de `clip` : les pastilles débordent des cartes et seraient coupées au bord du panneau
     Box(
         modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(Brush.verticalGradient(listOf(BattleColors.CinemaPetrolLight.copy(alpha = 0.55f), BattleColors.Ink.copy(alpha = 0.6f))))
+            .background(Brush.verticalGradient(listOf(BattleColors.CinemaPetrolLight.copy(alpha = 0.55f), BattleColors.Ink.copy(alpha = 0.6f))), shape)
             .border(1.dp, BattleColors.CinemaAmber.copy(alpha = 0.35f), shape)
             .padding(PanelPadding),
     ) {
-        AnimatedContent(
-            targetState = compact,
-            transitionSpec = {
-                (fadeIn(tween(if (motion) 180 else 0, delayMillis = if (motion) 60 else 0)) togetherWith fadeOut(tween(if (motion) 120 else 0)))
-                    .using(SizeTransform(clip = true) { _, _ -> if (motion) tween(260) else tween(0) })
-            },
-            label = "deckSlotsLayout",
-        ) { isCompact -> if (isCompact) CompactSlots(shown) else ExpandedSlots(shown) }
+        FoldingSlots(view, fold)
     }
 }
 
@@ -124,47 +129,69 @@ private class SlotsView(
     val onEmptySlotClick: (DeckSlot) -> Unit,
 )
 
+/**
+ * Une seule disposition pour les deux tailles : chaque place glisse de sa case déployée (4 colonnes) à sa case repliée (6 colonnes)
+ * en rétrécissant. Les cartes sont mesurées une fois, à la grande taille, puis réduites par une couche graphique ; la hauteur du
+ * panneau suit le même mouvement, si bien qu'aucune carte n'en sort en route.
+ */
 @Composable
-private fun ExpandedSlots(view: SlotsView) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width = minOf(ExpandedCardMaxWidth, (maxWidth - SlotGap * (EXPANDED_COLUMNS - 1)) / EXPANDED_COLUMNS)
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SlotGap)) {
-            SlotRow(view, 0 until EXPANDED_COLUMNS, width)
-            SlotRow(view, EXPANDED_COLUMNS until FILM_SLOTS, width)
-            CastingDivider()
-            SlotRow(view, FILM_SLOTS until DeckStructure.SIZE, width)
-        }
-    }
-}
+private fun FoldingSlots(view: SlotsView, fold: State<Float>) {
+    Layout(
+        modifier = Modifier.fillMaxWidth(),
+        content = {
+            DeckStructure.slots.forEachIndexed { index, slot ->
+                val card = view.deck.slots[index]
+                key(index, card?.id) {
+                    Box(propagateMinConstraints = true) {
+                        if (card == null) {
+                            EmptyDeckSlot(slot, dimmed = view.replaceTargets != null) { view.onEmptySlotClick(slot) }
+                        } else {
+                            FilledSlot(card, view)
+                        }
+                    }
+                }
+            }
+            Box(Modifier.graphicsLayer { alpha = (1f - fold.value * 2f).coerceAtLeast(0f) }) { CastingDivider() }
+        },
+    ) { measurables, constraints ->
+        val total = constraints.maxWidth
+        val gap = DeckCardGap.toPx()
+        val compactGap = CompactGap.toPx()
+        val width = (total - gap * (EXPANDED_COLUMNS - 1)) / EXPANDED_COLUMNS
+        val height = width / DECK_CARD_RATIO
+        val compactWidth = (total - compactGap * (COMPACT_COLUMNS - 1)) / COMPACT_COLUMNS
+        val compactHeight = compactWidth / DECK_CARD_RATIO
+        val divider = CastingDividerHeight.toPx()
 
-@Composable
-private fun CompactSlots(view: SlotsView) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val width = minOf(CompactCardMaxWidth, (maxWidth - SlotGap * (COMPACT_COLUMNS - 1)) / COMPACT_COLUMNS)
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(SlotGap)) {
-            SlotRow(view, 0 until COMPACT_COLUMNS, width)
-            SlotRow(view, COMPACT_COLUMNS until DeckStructure.SIZE, width)
-        }
-    }
-}
+        val card = Constraints.fixed(width.toInt(), height.toInt())
+        val slots = measurables.take(DeckStructure.SIZE).map { it.measure(card) }
+        val casting = measurables.last().measure(Constraints.fixed(total, divider.roundToInt()))
 
-@Composable
-private fun SlotRow(view: SlotsView, indices: IntRange, width: Dp) {
-    Row(horizontalArrangement = Arrangement.spacedBy(SlotGap)) {
-        indices.forEach { index ->
-            val slot = DeckStructure.slots[index]
-            val card = view.deck.slots[index]
-            if (card == null) {
-                EmptyDeckSlot(slot, Modifier.width(width), dimmed = view.replaceTargets != null) { view.onEmptySlotClick(slot) }
-            } else {
-                FilledSlot(card, slot, width, view)
+        val f = fold.value
+        val castingTop = 2 * (height + gap)
+        val panel = lerp(3 * height + 3 * gap + divider, 2 * compactHeight + compactGap, f)
+        layout(total, panel.roundToInt()) {
+            casting.place(0, lerp(castingTop, compactHeight, f).roundToInt())
+            slots.forEachIndexed { index, placeable ->
+                val row = index / EXPANDED_COLUMNS
+                val x = (index % EXPANDED_COLUMNS) * (width + gap)
+                // La rangée du casting passe sous le séparateur
+                val y = row * (height + gap) + if (index >= FILM_SLOTS) divider + gap else 0f
+                val compactX = (index % COMPACT_COLUMNS) * (compactWidth + compactGap)
+                val compactY = (index / COMPACT_COLUMNS) * (compactHeight + compactGap)
+                placeable.placeWithLayer(lerp(x, compactX, f).roundToInt(), lerp(y, compactY, f).roundToInt()) {
+                    val scale = lerp(1f, compactWidth / width, f)
+                    scaleX = scale
+                    scaleY = scale
+                    transformOrigin = TransformOrigin(0f, 0f)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun FilledSlot(card: DeckCardItem, slot: DeckSlot, width: Dp, view: SlotsView) {
+private fun FilledSlot(card: DeckCardItem, view: SlotsView) {
     val replacing = view.replaceTargets != null
     val isTarget = replacing && card.id in view.replaceTargets.orEmpty()
     val state = when {
@@ -184,7 +211,7 @@ private fun FilledSlot(card: DeckCardItem, slot: DeckSlot, width: Dp, view: Slot
     }
     Box(
         Modifier
-            .width(width)
+            .fillMaxWidth()
             .graphicsLayer { scaleX = arrive.value; scaleY = arrive.value }
             .then(if (isTarget) Modifier.targetRing(view.pulse) else Modifier),
     ) {
@@ -213,7 +240,7 @@ private fun rememberTargetPulse(): State<Float> =
 @Composable
 private fun CastingDivider() {
     Row(
-        Modifier.fillMaxWidth().height(16.dp).padding(horizontal = 2.dp),
+        Modifier.fillMaxWidth().height(CastingDividerHeight).padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -254,7 +281,7 @@ internal fun EmptyDeckSlot(slot: DeckSlot, modifier: Modifier = Modifier, dimmed
             tint = tint.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth(0.46f).aspectRatio(1f),
         )
         Text(
-            "≤${slot.maxCost}", color = BattleColors.EnergyGlow, fontWeight = FontWeight.Black, fontSize = 13.sp,
+            "≤${slot.maxCost}", color = BattleColors.EnergyGlow, fontWeight = FontWeight.Black, fontSize = 17.sp,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp),
         )
     }

@@ -74,8 +74,8 @@ private const val GRID_COLUMNS = 4
 private const val TOAST_MILLIS = 2_400L
 private const val READY_MILLIS = 1_800L
 
-/** En dessous de cette hauteur, la page démarre avec les places repliées : la collection garde au moins deux rangées. */
-private const val SMALL_SCREEN_DP = 720
+/** En dessous de cette hauteur, la page démarre repliée : les grandes cartes ne laisseraient plus de quoi faire défiler la collection. */
+private const val SMALL_SCREEN_DP = 800
 private const val SCROLL_THRESHOLD = 60f
 
 /** Ouverture de « À débloquer » : le spinner s'installe, puis les cartes arrivent rangée par rangée pour ne pas figer la page. */
@@ -221,7 +221,7 @@ internal fun DeckContent(
                     },
                     onCardLongClick = { actions.onShowDetail(it.id) },
                     onEmptySlotClick = { slot -> replacingId = null; selectedId = null; actions.onSlot(slot) },
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp).onGloballyPositioned { slotsCenter.value = it.boundsInRoot().center },
+                    modifier = Modifier.padding(horizontal = DeckPanelMargin, vertical = 8.dp).onGloballyPositioned { slotsCenter.value = it.boundsInRoot().center },
                 )
                 DeckInfoBar(
                     deck, compact, selected, replacing,
@@ -354,8 +354,8 @@ private fun CardCollection(
         columns = GridCells.Fixed(GRID_COLUMNS),
         state = grid,
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = DeckSideMargin, end = DeckSideMargin, top = 6.dp, bottom = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(DeckCardGap),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         fullLine("controls") {

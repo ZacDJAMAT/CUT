@@ -40,8 +40,8 @@ private const val PAGE_COUNT = 2
  * touchant la barre du jeu posée au-dessus de celle de l'app. Une partie prend tout l'écran : [onFullScreenChange] prévient l'app
  * de retirer sa barre de navigation (la barre du jeu disparaît aussi).
  *
- * Le deck affiché sur la page Deck est celui avec lequel on joue. Une version de développement ([debugTools]) peut jouer avec les
- * decks fournis même sans deck complet.
+ * Le deck affiché sur la page Deck est celui avec lequel on joue. Une version de développement ([debugTools]) peut jouer sans deck
+ * complet, mais seulement avec un deck fourni choisi exprès dans « Decks de test » : jamais par défaut.
  */
 @Composable
 fun CineClapHub(debugTools: Boolean, onFullScreenChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
@@ -54,12 +54,13 @@ fun CineClapHub(debugTools: Boolean, onFullScreenChange: (Boolean) -> Unit, modi
 
     var inBattle by rememberSaveable { mutableStateOf(false) }
     var testPickerOpen by rememberSaveable { mutableStateOf(false) }
+    // Deck de test choisi exprès par un développeur
+    var pickedTestDeck by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(inBattle) { onFullScreenChange(inBattle) }
     DisposableEffect(Unit) { onDispose { onFullScreenChange(false) } }
 
     val activeDeck = playable?.active
-    // Sans deck complet, seule une version de développement peut jouer (avec un deck fourni)
-    val canPlay = debugTools || activeDeck?.ready == true
+    val canPlay = activeDeck?.ready == true || (debugTools && pickedTestDeck == battleState.playerDeckId)
     val pager = rememberPagerState(initialPage = BATTLE_PAGE) { PAGE_COUNT }
     val scope = rememberCoroutineScope()
     val goTo: (Int) -> Unit = { page -> scope.launch { pager.animateScrollToPage(page) } }
@@ -79,7 +80,7 @@ fun CineClapHub(debugTools: Boolean, onFullScreenChange: (Boolean) -> Unit, modi
                             DECK_PAGE -> DeckScreen(deckViewModel, onTestDecks = if (debugTools) ({ testPickerOpen = true }) else null)
                             else -> CombatMenuScreen(
                                 deck = activeDeck, canPlay = canPlay, background = false,
-                                onPlay = { if (canPlay) inBattle = true else goTo(DECK_PAGE) },
+                                onPlay = { inBattle = true },
                                 onEditDeck = { goTo(DECK_PAGE) },
                             )
                         }
@@ -91,7 +92,11 @@ fun CineClapHub(debugTools: Boolean, onFullScreenChange: (Boolean) -> Unit, modi
                     DeckPickerDialog(
                         decks = battleState.decks,
                         selectedId = battleState.playerDeckId,
-                        onSelect = battleViewModel::onSelectPlayerDeck,
+                        onSelect = { id ->
+                            // Un deck du joueur doit être complet pour être listé : seul un deck fourni est un « deck de test »
+                            pickedTestDeck = id.takeUnless { it.startsWith("player-") }
+                            battleViewModel.onSelectPlayerDeck(id)
+                        },
                         onClose = { testPickerOpen = false },
                     )
                 }

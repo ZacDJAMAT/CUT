@@ -15,9 +15,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,9 +39,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.ui.components.battle.BattleBackdrop
 import com.saturne.cut.ui.components.battle.BattleColors
+import com.saturne.cut.ui.components.battle.BattlePreviewSurface
 import com.saturne.cut.ui.components.battle.HexBadge
 import com.saturne.cut.ui.components.battle.MythTitleBrush
 import com.saturne.cut.ui.components.battle.OctagonShape
@@ -45,8 +53,8 @@ import com.saturne.cut.ui.screens.deck.ActiveDeckStatus
 
 /**
  * Page « Bataille de salles » : le titre, le deck avec lequel on joue (le deck affiché sur la page Deck) et le bouton de lancement.
- * Sans deck complet, le bouton devient « Compléter mon deck » et mène à la page Deck ([canPlay] est alors faux ; une version de
- * développement peut toujours jouer avec les decks fournis). [deck] : null le temps du chargement.
+ * Sans deck jouable ([canPlay] faux), « Jouer » ne lance rien : une fenêtre demande de créer un deck valide et mène à la page Deck.
+ * [deck] : null le temps du chargement.
  */
 @Composable
 fun CombatMenuScreen(
@@ -57,6 +65,7 @@ fun CombatMenuScreen(
     modifier: Modifier = Modifier,
     background: Boolean = true,
 ) {
+    var noDeckShown by rememberSaveable { mutableStateOf(false) }
     Box(modifier.fillMaxSize().then(if (background) Modifier.background(BattleColors.Ink) else Modifier)) {
         if (background) BattleBackdrop(Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -73,19 +82,41 @@ fun CombatMenuScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 DeckTile(deck, onEditDeck)
-                if (canPlay) {
-                    SlantedButton(
-                        "JOUER", onClick = onPlay, variant = SlantedVariant.ACTION, leaning = false,
-                        modifier = Modifier.fillMaxWidth().height(76.dp), attention = deck?.ready == true,
-                    )
-                } else {
-                    SlantedButton(
-                        "COMPLÉTER MON DECK", onClick = onEditDeck, variant = SlantedVariant.ACTION, leaning = false,
-                        modifier = Modifier.fillMaxWidth().height(76.dp), enabled = deck != null, attention = deck != null,
-                    )
-                }
+                SlantedButton(
+                    "JOUER", onClick = { if (canPlay) onPlay() else noDeckShown = true }, variant = SlantedVariant.ACTION, leaning = false,
+                    modifier = Modifier.fillMaxWidth().height(76.dp), enabled = canPlay || deck != null, attention = deck?.ready == true,
+                )
             }
         }
+    }
+    if (noDeckShown) {
+        Dialog(onDismissRequest = { noDeckShown = false }) {
+            NoDeckContent(deck, onEditDeck = { noDeckShown = false; onEditDeck() }, onDismiss = { noDeckShown = false })
+        }
+    }
+}
+
+/** Fenêtre affichée quand on veut jouer sans deck valide : ce qui manque, et le chemin vers la page Deck. */
+@Composable
+private fun NoDeckContent(deck: ActiveDeckStatus?, onEditDeck: () -> Unit, onDismiss: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Column(
+        Modifier.fillMaxWidth().widthIn(max = 420.dp).clip(shape).background(BattleColors.Panel)
+            .border(2.dp, BattleColors.Gold, shape).padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text(
+            "AUCUN DECK VALIDE", color = BattleColors.Gold, fontSize = 19.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            "Pour jouer, crée un deck valide de ${DeckStructure.SIZE} cartes" +
+                (deck?.let { " : le deck ${it.number} en compte ${it.filled}." } ?: "."),
+            color = BattleColors.OnDark, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+        )
+        SlantedButton("CRÉER MON DECK", onEditDeck, SlantedVariant.ACTION, Modifier.fillMaxWidth().height(52.dp), leaning = false)
+        TextButton(onClick = onDismiss) { Text("Fermer", color = BattleColors.OnDarkMuted, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
     }
 }
 
@@ -153,3 +184,7 @@ private fun CombatMenuIncompletePreview() = CombatMenuScreen(ActiveDeckStatus(3,
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 700, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Bataille de salles : chargement")
 @Composable
 private fun CombatMenuLoadingPreview() = CombatMenuScreen(null, canPlay = false, onPlay = {}, onEditDeck = {})
+
+@Preview(widthDp = 360, name = "Fenêtre : aucun deck valide")
+@Composable
+private fun NoDeckDialogPreview() = BattlePreviewSurface { NoDeckContent(ActiveDeckStatus(3, 9, false), {}, {}) }

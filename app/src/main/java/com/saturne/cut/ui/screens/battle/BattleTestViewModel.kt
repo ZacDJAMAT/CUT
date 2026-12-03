@@ -426,7 +426,7 @@ class BattleTestViewModel(
             returningIds = frame?.returning ?: emptySet(),
             errorText = errorText,
             isResolving = isResolving,
-            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.intro, it.ignite, it.scene, it.roomEffect) },
+            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.intro, it.ignite, it.scene, it.roomEffect, it.piracy) },
             energyLeft = frame?.energy ?: base.energyLeft,
             energyTotal = frame?.energy ?: base.energyTotal,
             choicePrompt = choiceFor?.let { id -> engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def?.let(::displayName) },

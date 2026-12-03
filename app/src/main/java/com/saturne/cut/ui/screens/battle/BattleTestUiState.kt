@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.battle
 
 import androidx.compose.runtime.Immutable
+import com.saturne.cut.ui.components.battle.PiracyUi
 import com.saturne.cut.ui.components.battle.MythicIntroUi
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.domain.battle.model.StatChoice
@@ -85,6 +86,8 @@ data class CombatFrame(
     val roomEffect: Boolean = false,
     /** Énergie à montrer à cet instant (disponible et totale) quand une salle en donne ; null : celle de l'état affiché. */
     val energy: Int? = null,
+    /** Piratage : les deux cartes qui changent de main à cette image. */
+    val piracy: PiracyUi? = null,
 )
 
 /** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
@@ -100,6 +103,7 @@ data class CombatUi(
     val ignite: Boolean = false,
     val scene: AbilityScene? = null,
     val roomEffect: Boolean = false,
+    val piracy: PiracyUi? = null,
 )
 
 enum class GameResult { VICTORY, DEFEAT, DRAW }

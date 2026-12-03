@@ -233,6 +233,18 @@ class CombatSequenceBuilderTest {
         assertEquals(state.playerA.hand.map { it.instanceId.toString() }.toSet(), frames[1].drawn)
     }
 
+    /** salles.md, 34 : la main montre la carte volée à la place de la carte prise, et l'image porte l'échange. */
+    @Test
+    fun ouverture_piratage_lesDeuxCartesChangentDeMain() {
+        val before = Kit.state(
+            1, listOf(Kit.room(1, effect = RoomEffect.PIRACY, revealed = false)),
+            handA = listOf(Kit.card(10, Kit.film("A", 1, 1, cost = 3))), handB = listOf(Kit.card(30, Kit.film("X", 1, 1, cost = 5))),
+        ).copy(phase = TurnPhase.IDLE)
+        val frame = open(before).second.single()
+        assertEquals("10" to "30", frame.piracy!!.lost!!.id to frame.piracy!!.gained!!.id)
+        assertEquals(listOf("30"), frame.hand!!.map { it.id })
+    }
+
     private fun open(before: BattleState): Pair<BattleState, List<CombatFrame>> {
         val sink = ListSink()
         val state = BattleEngine.beginTurn(before, Kit.config, sink)

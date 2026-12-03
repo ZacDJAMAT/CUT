@@ -18,6 +18,7 @@ internal object RoomResolver {
                 RoomEffect.FLOP_ROOM -> flopRoom(st, index, config, sink)
                 RoomEffect.CONVENTION -> convention(st, index, config, sink)
                 RoomEffect.REBOOT -> reboot(st, index, sink)
+                RoomEffect.PIRACY -> piracy(st, index, sink)
                 // Aucun fait à appliquer (voir [BattleState.handsExposed]) : l'annonce suffit au journal et au déroulé
                 RoomEffect.SCRIPT_LEAK -> st.also { sink.emitLazy { RoomTriggered(index, RoomEffect.SCRIPT_LEAK) } }
                 RoomEffect.EXCLUSIVE, RoomEffect.TICKET_BOOTH, RoomEffect.INTIMATE -> evict(st, index, config, sink)
@@ -193,6 +194,33 @@ internal object RoomResolver {
             st = st.withPlayer(side, player.copy(deck = pool.drop(count), hand = hand))
             val viewer = st.player(side.opponent)
             if (viewer.seenOpponentCard != null) st = st.withPlayer(side.opponent, viewer.copy(seenOpponentCard = null))
+        }
+        return st
+    }
+
+    /**
+     * Piratage : la carte au coût imprimé le plus élevé de chaque main (à égalité, la dernière piochée) passe chez
+     * l'adversaire. Les deux sont désignées avant tout transfert ; une main vide reçoit quand même la carte de l'autre.
+     */
+    private fun piracy(state: BattleState, index: Int, sink: EventSink): BattleState {
+        // La main est dans l'ordre des pioches : à coût égal, la plus loin dans la liste est la dernière arrivée
+        val taken = Side.entries.map { side ->
+            val hand = state.player(side).hand
+            hand.indices.maxWithOrNull(compareBy<Int> { hand[it].def.cost }.thenBy { it })?.let { hand[it] }
+        }
+        if (taken.all { it == null }) return state
+        sink.emitLazy { RoomTriggered(index, RoomEffect.PIRACY) }
+        val moved = taken.mapNotNullTo(HashSet()) { it?.instanceId }
+        var st = state
+        for (side in Side.entries) {
+            val lost = taken[side.ordinal]
+            val gained = taken[side.opponent.ordinal]
+            if (lost != null) sink.emitLazy { CardStolen(side, lost.instanceId) }
+            val player = st.player(side)
+            val hand = player.hand.filter { it.instanceId != lost?.instanceId } + listOfNotNull(gained)
+            // Une carte vue qui change de main n'est plus une carte adverse connue
+            val seen = player.seenOpponentCard?.takeIf { it !in moved }
+            st = st.withPlayer(side, player.copy(hand = hand, seenOpponentCard = seen))
         }
         return st
     }

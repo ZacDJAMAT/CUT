@@ -43,6 +43,7 @@ data class RoomInfo(
             RoomEffect.FREE_SCREENING, RoomEffect.INTIMATE, RoomEffect.LOBBY,
             RoomEffect.INTERMISSION, RoomEffect.REMAKE, RoomEffect.UNDERSTUDY,
             RoomEffect.REBOOT, RoomEffect.SCRIPT_LEAK,
+            RoomEffect.PIRACY,
             RoomEffect.NEUTRAL,
         )
 
@@ -224,6 +225,11 @@ data class RoomInfo(
                 effect, "Fuite de Scénario",
                 "Fuite de Scénario : dès la révélation, chaque joueur voit la main de l'adversaire jusqu'à la fin de la partie.", "👁️",
                 "Mains visibles",
+            )
+            RoomEffect.PIRACY -> RoomInfo(
+                effect, "Piratage",
+                "Piratage : à la révélation, chaque joueur reçoit la carte la plus chère de la main de l'adversaire.", "🏴‍☠️",
+                "Cartes échangées",
             )
         }
 

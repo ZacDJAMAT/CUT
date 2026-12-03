@@ -62,6 +62,9 @@ data class CardRevived(val side: Side, val instanceId: Int, val roomIndex: Int, 
 /** Reboot : les cartes [instanceIds] de la main de [side] retournent dans son deck ; les pioches suivent. */
 data class HandRebooted(val side: Side, val instanceIds: List<Int>) : BattleEvent
 
+/** Piratage : la carte [instanceId] passe de la main de [from] à celle de son adversaire. */
+data class CardStolen(val from: Side, val instanceId: Int) : BattleEvent
+
 /** Jeton créé sur le plateau ([flopped] pour un Navet). */
 data class TokenCreated(val side: Side, val roomIndex: Int, val card: CardInstance, val flopped: Boolean) : BattleEvent
 

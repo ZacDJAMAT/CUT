@@ -286,12 +286,13 @@ fun HandFan(
 
         cards.forEachIndexed { i, card ->
             key(card.id) {
-                val fresh = remember { motion && seeded[0] && card.id !in known }
+                val fresh = remember { motion && seeded[0] && card.id !in known && card.id != hiddenCardId }
                 val arriving = motion && (fresh || card.id in drawn)
                 val st = remember { FanCardState(if (arriving) 0f else 1f) }
                 // Carte sortie de la main par une capacité : elle s'efface (et revient) en fondu, pendant que l'animation prend le relais (ou le rend)
                 val hidden = card.id == hiddenCardId
-                val presence = remember { Animatable(1f) }
+                // Prêtée à une animation dès son entrée en main (Piratage) : elle ne se montre pas avant
+                val presence = remember { Animatable(if (hidden) 0f else 1f) }
                 LaunchedEffect(hidden) {
                     val target = if (hidden) 0f else 1f
                     if (motion) presence.animateTo(target, tween(PREMIERS_MOTS_LIFT_MS, easing = LinearEasing)) else presence.snapTo(target)

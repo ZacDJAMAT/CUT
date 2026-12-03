@@ -76,6 +76,7 @@ import com.saturne.cut.ui.components.battle.IgniteBlastState
 import com.saturne.cut.ui.components.battle.RemakeFlashWash
 import com.saturne.cut.ui.components.battle.LocalIgniteBlast
 import com.saturne.cut.ui.components.battle.PandoraWaveOverlay
+import com.saturne.cut.ui.components.battle.PiracyOverlay
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_LIFT_MS
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.PremiersMotsOverlay
@@ -250,7 +251,10 @@ fun BattleContent(
     // La vraie carte revient dans la main un instant avant la fin, pendant que celle de l'animation se pose et s'efface (fondu enchaîné)
     var lentCardLanded by remember(combat?.index) { mutableStateOf(false) }
     val previewLanded = scenePreviewProgress?.let { it * PREMIERS_MOTS_MILLIS >= PREMIERS_MOTS_MILLIS - PREMIERS_MOTS_LIFT_MS } == true
-    val lentCardId = combat?.scene?.takeIf { motionOn && !lentCardLanded && !previewLanded && it.ability == MythicAbility.PREMIERS_MOTS && !it.mine }?.seen?.id
+    // Piratage : la carte volée entre en main au moment où l'animation l'y dépose
+    val stolenCardId = combat?.piracy?.gained?.id?.takeIf { motionOn && !lentCardLanded }
+    val lentCardId = stolenCardId
+        ?: combat?.scene?.takeIf { motionOn && !lentCardLanded && !previewLanded && it.ability == MythicAbility.PREMIERS_MOTS && !it.mine }?.seen?.id
     // Siège de la mythique présentée : d'où elle part et où elle revient
     val stageSeat = remember { StageSeat() }
     CompositionLocalProvider(
@@ -464,6 +468,16 @@ fun BattleContent(
         }
         // Choisis ton histoire : le panneau noir du choix monte du bas, par-dessus le plateau et la main
         state.choicePrompt?.let { title -> StoryChoiceLayer(title, onChoose = actions.onChooseStat) }
+        // Piratage : les deux cartes se croisent au-dessus de tout, de votre main vers l'adversaire et inversement
+        combat?.piracy?.let { piracy ->
+            fun spot(id: String?) = id?.let { handSpots[it] }?.let { HandCardSpot(it.bounds.translate(0f, -containerTop), it.rotationDeg) }
+            key(combat.index, state.gameId) {
+                PiracyOverlay(
+                    piracy, lostSpot = { spot(piracy.lost?.id) }, gainedSpot = { spot(piracy.gained?.id) },
+                    modifier = Modifier.fillMaxSize(), frozenProgress = scenePreviewProgress, onLanding = { lentCardLanded = true },
+                )
+            }
+        }
         // Première apparition d'une mythique : « La Projection », par-dessus tout l'écran, jusqu'au toucher
         combat?.intro?.let { intro ->
             key(combat.index) { MythicIntroOverlay(intro, onDone = { onAdvance() }, frozenProgress = scenePreviewProgress) }

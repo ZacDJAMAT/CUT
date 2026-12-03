@@ -13,6 +13,8 @@ import com.saturne.cut.ui.components.battle.MYTHIC_INTRO_HOLD_MS
 import com.saturne.cut.ui.components.battle.MythicIntroUi
 import com.saturne.cut.ui.components.battle.donutArrivalMillis
 import com.saturne.cut.ui.components.battle.OPPONENT_STAGGER_MILLIS
+import com.saturne.cut.ui.components.battle.PIRACY_MILLIS
+import com.saturne.cut.ui.components.battle.PiracyUi
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
 import com.saturne.cut.ui.components.battle.BANDERSNATCH_LAND_MS
@@ -623,11 +625,15 @@ object CombatSequenceBuilder {
         val waiting = groups.flatten().filterIsInstance<CardDrawn>().filter { it.side == Side.A }.mapTo(HashSet()) { it.instanceId }
         var energy = state.playerA.energy - groups.sumOf { energyOf(it.first() as RoomTriggered) }
         var current = state.copy(rooms = state.rooms.map { it.copy(seatsA = held.rooms[it.index].seatsA, seatsB = held.rooms[it.index].seatsB) })
-        // Avant un Reboot, la main est encore celle d'avant l'ouverture
+        // Avant un Reboot ou un Piratage, la main est encore celle d'avant l'ouverture
         val rebootAt = groups.indexOfFirst { (it.first() as RoomTriggered).effect == RoomEffect.REBOOT }
+        val handChangeAt = groups.indexOfFirst { (it.first() as RoomTriggered).effect.let { e -> e == RoomEffect.REBOOT || e == RoomEffect.PIRACY } }
         return groups.flatMapIndexed { index, g ->
             val trigger = g.first() as RoomTriggered
             if (index == rebootAt) return@flatMapIndexed rebootFrames(held, state, roomsUi(current, config), trigger.roomIndex, energy)
+            if (trigger.effect == RoomEffect.PIRACY) {
+                return@flatMapIndexed listOf(piracyFrame(held, state, g, roomsUi(current, config), trigger.roomIndex, energy))
+            }
             val previous = current
             current = apply(current, g, state)
             val drawn = g.filterIsInstance<CardDrawn>().filter { it.side == Side.A }.map { it.instanceId }
@@ -651,7 +657,7 @@ object CombatSequenceBuilder {
                 rooms = underClap(roomsUi(previous, config), rooms, trigger.roomIndex, revived)
                 hold = REMAKE_FRAME_MILLIS
             }
-            val hand = if (index < rebootAt) held.playerA.hand else state.playerA.hand.filter { it.instanceId !in waiting }
+            val hand = if (index < handChangeAt) held.playerA.hand else state.playerA.hand.filter { it.instanceId !in waiting }
             listOf(
                 CombatFrame(
                     rooms, hold, focusRoom = trigger.roomIndex, hand = hand.map(::handFace),
@@ -659,6 +665,25 @@ object CombatSequenceBuilder {
                 ),
             )
         }
+    }
+
+    /**
+     * Piratage : la main sans la carte prise, avec la carte volée à la fin (la pioche du tour arrive ensuite), et les deux
+     * cartes que l'animation fait changer de camp.
+     */
+    private fun piracyFrame(
+        held: BattleState, state: BattleState, events: List<BattleEvent>, rooms: List<RoomUi>, roomIndex: Int, energy: Int,
+    ): CombatFrame {
+        val stolen = events.filterIsInstance<CardStolen>()
+        fun card(from: Side) = stolen.firstOrNull { it.from == from }
+            ?.let { e -> held.player(from).hand.first { it.instanceId == e.instanceId } }
+        val lost = card(Side.A)
+        val gained = card(Side.B)
+        val hand = held.playerA.hand.filter { it.instanceId != lost?.instanceId } + listOfNotNull(gained)
+        return CombatFrame(
+            rooms, PIRACY_MILLIS + 300L, focusRoom = roomIndex, hand = hand.map(::handFace), roomEffect = true, energy = energy,
+            piracy = PiracyUi(lost?.let(::handFace), gained?.let(::handFace)),
+        )
     }
 
     /**

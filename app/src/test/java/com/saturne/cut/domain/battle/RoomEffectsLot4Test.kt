@@ -209,5 +209,38 @@ class RoomEffectsLot4Test {
         assertTrue(s.handsExposed)
         assertEquals(RoomEffect.SCRIPT_LEAK, sink.of<RoomTriggered>().single().effect)
     }
+
+    // --- Piratage (salles.md, Interaction avec la main, 34) ---
+
+    private fun piracy(handA: List<CardInstance>, handB: List<CardInstance>) = Kit.state(
+        1, listOf(room(1, effect = RoomEffect.PIRACY, revealed = false)), handA = handA, handB = handB,
+    ).copy(phase = TurnPhase.IDLE)
+
+    private fun cost(instanceId: Int, cost: Int) = card(instanceId, film("F$instanceId", 1, 1, cost = cost))
+
+    @Test fun piracy_mostExpensiveCardsSwapAtOnce() {
+        val s = begin(piracy(listOf(cost(10, 3), cost(11, 1)), listOf(cost(30, 1), cost(31, 6))))
+        assertEquals(listOf(11, 31), s.playerA.hand.map { it.instanceId })
+        assertEquals(listOf(30, 10), s.playerB.hand.map { it.instanceId })
+    }
+
+    /** Coût égal : la carte piochée en dernier (confirmé le 2026-12-03). */
+    @Test fun piracy_tieTakesTheLastDrawn() {
+        val sink = ListSink()
+        begin(piracy(listOf(cost(10, 4), cost(11, 4), cost(12, 2)), emptyList()), sink)
+        assertEquals(listOf(11), sink.of<CardStolen>().map { it.instanceId })
+    }
+
+    @Test fun piracy_anEmptyHandStillReceives() {
+        val s = begin(piracy(emptyList(), listOf(cost(30, 2))))
+        assertEquals(listOf(30), s.playerA.hand.map { it.instanceId })
+        assertTrue(s.playerB.hand.isEmpty())
+    }
+
+    @Test fun piracy_aSeenCardThatMovesIsForgotten() {
+        val state = piracy(listOf(cost(10, 1)), listOf(cost(30, 5)))
+        val s = begin(state.copy(playerA = state.playerA.copy(seenOpponentCard = 30)))
+        assertNull(s.playerA.seenOpponentCard)
+    }
 }
 

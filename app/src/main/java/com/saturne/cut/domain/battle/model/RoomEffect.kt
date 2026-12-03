@@ -83,4 +83,6 @@ enum class RoomEffect {
     REBOOT,
     /** Fuite de Scénario : dès la révélation, chacun voit la main de l'autre. */
     SCRIPT_LEAK,
+    /** Piratage : à la révélation, chacun prend la carte la plus chère de la main de l'autre. */
+    PIRACY,
 }

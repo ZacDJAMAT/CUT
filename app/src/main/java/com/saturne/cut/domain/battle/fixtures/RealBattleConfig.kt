@@ -23,6 +23,7 @@ object RealBattleConfig {
         RoomEffect.EXCLUSIVE, RoomEffect.BOX_OFFICE, RoomEffect.TICKET_BOOTH, RoomEffect.PREMIERE,
         RoomEffect.FREE_SCREENING, RoomEffect.INTIMATE, RoomEffect.LOBBY,
         RoomEffect.INTERMISSION, RoomEffect.REMAKE, RoomEffect.UNDERSTUDY,
+        RoomEffect.REBOOT,
     )
 
     /** Partie avec salles à effet. */

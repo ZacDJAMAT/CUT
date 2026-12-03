@@ -1,6 +1,7 @@
 package com.saturne.cut.domain.battle.engine
 
 import com.saturne.cut.domain.battle.model.*
+import kotlin.random.Random
 
 /**
  * Effets de salle qui agissent à un instant précis (pioche, énergie, dégâts, jetons, déplacements).
@@ -16,6 +17,7 @@ internal object RoomResolver {
                 RoomEffect.VIDEO_STORE -> videoStore(st, index, config, sink)
                 RoomEffect.FLOP_ROOM -> flopRoom(st, index, config, sink)
                 RoomEffect.CONVENTION -> convention(st, index, config, sink)
+                RoomEffect.REBOOT -> reboot(st, index, sink)
                 RoomEffect.EXCLUSIVE, RoomEffect.TICKET_BOOTH, RoomEffect.INTIMATE -> evict(st, index, config, sink)
                 else -> st
             }
@@ -166,6 +168,30 @@ internal object RoomResolver {
         sink.emitLazy { RoomTriggered(index, RoomEffect.VIDEO_STORE) }
         var st = state
         for (side in Side.entries) st = draw(st, side, config.roomValues.videoStoreCards, sink)
+        return st
+    }
+
+    /**
+     * Reboot : chaque camp remet sa main dans son deck, mélange et repioche autant de cartes (les mêmes peuvent revenir).
+     * Une carte adverse vue par Premiers mots est oubliée, sa main n'étant plus la même.
+     */
+    private fun reboot(state: BattleState, index: Int, sink: EventSink): BattleState {
+        if (Side.entries.all { state.player(it).hand.isEmpty() }) return state
+        sink.emitLazy { RoomTriggered(index, RoomEffect.REBOOT) }
+        var st = state
+        for (side in Side.entries) {
+            val player = st.player(side)
+            val count = player.hand.size
+            if (count == 0) continue
+            sink.emitLazy { HandRebooted(side, player.hand.map { it.instanceId }) }
+            val random = Random(state.reshuffleSeed + index * Side.entries.size + side.ordinal)
+            val pool = (player.deck + player.hand).shuffled(random)
+            val hand = pool.take(count)
+            hand.forEach { c -> sink.emitLazy { CardDrawn(side, c.instanceId) } }
+            st = st.withPlayer(side, player.copy(deck = pool.drop(count), hand = hand))
+            val viewer = st.player(side.opponent)
+            if (viewer.seenOpponentCard != null) st = st.withPlayer(side.opponent, viewer.copy(seenOpponentCard = null))
+        }
         return st
     }
 

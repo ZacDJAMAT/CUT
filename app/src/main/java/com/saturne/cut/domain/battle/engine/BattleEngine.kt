@@ -22,7 +22,8 @@ object BattleEngine {
         val b = PlayerState(shuffledB.drop(hand), shuffledB.take(hand), 0)
         a.hand.forEach { c -> sink.emitLazy { CardDrawn(Side.A, c.instanceId) } }
         b.hand.forEach { c -> sink.emitLazy { CardDrawn(Side.B, c.instanceId) } }
-        return BattleState(0, TurnPhase.IDLE, a, b, rooms, null)
+        // Tirée en dernier : les decks et les salles d'une graine donnée ne changent pas
+        return BattleState(0, TurnPhase.IDLE, a, b, rooms, null, reshuffleSeed = random.nextLong())
     }
 
     /** Pioche, énergie (n au tour n, non conservée) et révélation d'une salle. */

@@ -81,12 +81,15 @@ object CombatSequenceBuilder {
     /** Porte fermée : les chaînes se croisent et le cadenas claque, dans une ambiance noir et blanc. */
     const val CHAINS_SCENE_MILLIS = 3400L
     /** Pioche par capacité : un temps d'arrivée par carte, pour voir chacune entrer dans la main. */
-    const val DRAW_BASE_MILLIS = 800L
-    const val DRAW_PER_CARD_MILLIS = 450L
+    const val DRAW_BASE_MILLIS = 900L
+    const val DRAW_PER_CARD_MILLIS = 130L
     const val ROOM_INTRO_MILLIS = 1200L
     const val ATTACK_MILLIS = 2000L
     const val FLOP_MILLIS = 1200L
     const val ROOM_EFFECT_MILLIS = 1600L
+    /** Reboot : retour de la main dans la pioche, un temps par carte (le décalage entre deux départs vient de la main). */
+    const val RETURN_BASE_MILLIS = 600L
+    const val RETURN_PER_CARD_MILLIS = 90L
     /** Entracte : le rideau, puis un temps pour voir les cartes à leur nouvelle place. */
     const val INTERMISSION_FRAME_MILLIS = INTERMISSION_MILLIS + 300L
     /** Remake : le faisceau, le clap et le retour, puis un temps pour lire la carte revenue. */
@@ -619,8 +622,11 @@ object CombatSequenceBuilder {
         val waiting = groups.flatten().filterIsInstance<CardDrawn>().filter { it.side == Side.A }.mapTo(HashSet()) { it.instanceId }
         var energy = state.playerA.energy - groups.sumOf { energyOf(it.first() as RoomTriggered) }
         var current = state.copy(rooms = state.rooms.map { it.copy(seatsA = held.rooms[it.index].seatsA, seatsB = held.rooms[it.index].seatsB) })
-        return groups.map { g ->
+        // Avant un Reboot, la main est encore celle d'avant l'ouverture
+        val rebootAt = groups.indexOfFirst { (it.first() as RoomTriggered).effect == RoomEffect.REBOOT }
+        return groups.flatMapIndexed { index, g ->
             val trigger = g.first() as RoomTriggered
+            if (index == rebootAt) return@flatMapIndexed rebootFrames(held, state, roomsUi(current, config), trigger.roomIndex, energy)
             val previous = current
             current = apply(current, g, state)
             val drawn = g.filterIsInstance<CardDrawn>().filter { it.side == Side.A }.map { it.instanceId }
@@ -641,12 +647,34 @@ object CombatSequenceBuilder {
                 rooms = underClap(roomsUi(previous, config), rooms, trigger.roomIndex, revived)
                 hold = REMAKE_FRAME_MILLIS
             }
-            CombatFrame(
-                rooms, hold,
-                focusRoom = trigger.roomIndex, hand = state.playerA.hand.filter { it.instanceId !in waiting }.map(::handFace),
-                drawn = drawn.mapTo(HashSet()) { it.toString() }, roomEffect = true, energy = energy,
+            val hand = if (index < rebootAt) held.playerA.hand else state.playerA.hand.filter { it.instanceId !in waiting }
+            listOf(
+                CombatFrame(
+                    rooms, hold, focusRoom = trigger.roomIndex, hand = hand.map(::handFace),
+                    drawn = drawn.mapTo(HashSet()) { it.toString() }, roomEffect = true, energy = energy,
+                ),
             )
         }
+    }
+
+    /**
+     * Reboot : d'abord la main d'avant repart dans la pioche, carte par carte, puis la nouvelle main (pioche du tour comprise)
+     * arrive comme une pioche. Rien à montrer si votre main était vide.
+     */
+    private fun rebootFrames(held: BattleState, state: BattleState, rooms: List<RoomUi>, roomIndex: Int, energy: Int): List<CombatFrame> {
+        val old = held.playerA.hand.map(::handFace)
+        if (old.isEmpty()) return emptyList()
+        val new = state.playerA.hand.map(::handFace)
+        return listOf(
+            CombatFrame(
+                rooms, RETURN_BASE_MILLIS + RETURN_PER_CARD_MILLIS * old.size, focusRoom = roomIndex, hand = old,
+                returning = old.mapTo(HashSet()) { it.id }, roomEffect = true, energy = energy,
+            ),
+            CombatFrame(
+                rooms, DRAW_BASE_MILLIS + DRAW_PER_CARD_MILLIS * new.size, focusRoom = roomIndex, hand = new,
+                drawn = new.mapTo(HashSet()) { it.id }, roomEffect = true, energy = energy,
+            ),
+        )
     }
 
     /**

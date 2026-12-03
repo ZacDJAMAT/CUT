@@ -42,6 +42,7 @@ data class RoomInfo(
             RoomEffect.EXCLUSIVE, RoomEffect.BOX_OFFICE, RoomEffect.TICKET_BOOTH, RoomEffect.PREMIERE,
             RoomEffect.FREE_SCREENING, RoomEffect.INTIMATE, RoomEffect.LOBBY,
             RoomEffect.INTERMISSION, RoomEffect.REMAKE, RoomEffect.UNDERSTUDY,
+            RoomEffect.REBOOT,
             RoomEffect.NEUTRAL,
         )
 
@@ -213,6 +214,11 @@ data class RoomInfo(
             RoomEffect.UNDERSTUDY -> RoomInfo(
                 effect, "Doublure", "Doublure : vous pouvez poser une carte sur un de vos sièges flop ici ; elle le remplace.", "🎭",
                 "Sur un flop",
+            )
+            RoomEffect.REBOOT -> RoomInfo(
+                effect, "Reboot",
+                "Reboot : à la révélation, chaque joueur remet sa main dans son deck, le mélange et repioche autant de cartes.", "🔄",
+                "Main repiochée",
             )
         }
 

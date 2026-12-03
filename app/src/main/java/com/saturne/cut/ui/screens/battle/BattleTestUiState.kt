@@ -75,6 +75,8 @@ data class CombatFrame(
      */
     val hand: List<CardFaceUi>? = null,
     val drawn: Set<String> = emptySet(),
+    /** Cartes de [hand] qui repartent dans la pioche (Reboot) : la pioche jouée à l'envers, une carte après l'autre. */
+    val returning: Set<String> = emptySet(),
     /** Une mythique est révélée à cet instant : l'écran tremble et le téléphone vibre au moment de son embrasement. */
     val ignite: Boolean = false,
     /** Animation sur mesure de la capacité dont cette image montre les effets ; null sinon. */
@@ -164,6 +166,8 @@ data class BattleTestUiState(
     val hand: List<CardFaceUi> = emptyList(),
     /** Cartes de [hand] qui viennent d'être piochées par une capacité : elles arrivent en animation. */
     val drawnIds: Set<String> = emptySet(),
+    /** Cartes de la main qui repartent dans la pioche à cet instant (Reboot). */
+    val returningIds: Set<String> = emptySet(),
     val selectedCardId: String? = null,
     /** Titre de la carte sélectionnée (consigne « Touchez une salle pour poser … »). */
     val selectedTitle: String? = null,

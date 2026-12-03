@@ -71,6 +71,8 @@ data class BattleState(
     val outcome: GameOutcome?,
     /** Prochain identifiant d'instance d'un jeton créé par une capacité. */
     val nextTokenId: Int = CardInstance.TOKEN_ID_START,
+    /** Graine des mélanges en cours de partie (Reboot), tirée à [com.saturne.cut.domain.battle.engine.BattleEngine.newGame]. */
+    val reshuffleSeed: Long = 0L,
 ) {
     fun player(side: Side): PlayerState = if (side == Side.A) playerA else playerB
 

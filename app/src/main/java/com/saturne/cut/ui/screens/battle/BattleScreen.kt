@@ -2,6 +2,7 @@ package com.saturne.cut.ui.screens.battle
 
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -351,7 +352,12 @@ fun BattleContent(
                 )
 
                 // Main puis barre du bas en colonne : jamais l'une par-dessus l'autre
-                HandArea(state, dropState, density, actions, showEndMessage = endPanelShown, spots = handSpots, hiddenCardId = lentCardId)
+                // Au-dessus de la barre du bas : les cartes piochées arrivent du coin bas droit en passant devant elle
+                Box(Modifier.zIndex(1f)) {
+                    key(state.gameId) {
+                        HandArea(state, dropState, density, actions, showEndMessage = endPanelShown, spots = handSpots, hiddenCardId = lentCardId)
+                    }
+                }
                 if (!endPanelShown) BottomBar(state, shownTurn, compact, tight, turnClockRunning, confirmAbandon = { confirmAbandon = true }, actions)
             }
         }

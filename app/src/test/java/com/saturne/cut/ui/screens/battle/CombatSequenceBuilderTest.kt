@@ -220,6 +220,19 @@ class CombatSequenceBuilderTest {
         assertEquals("20" to "10", replaced.arriving to replaced.before.id)
     }
 
+    /** salles.md, 42 : la main d'avant repart dans la pioche, puis la nouvelle arrive comme une pioche. */
+    @Test
+    fun ouverture_reboot_laMainPartPuisRevient() {
+        val before = Kit.state(
+            1, listOf(Kit.room(1, effect = RoomEffect.REBOOT, revealed = false)),
+            handA = listOf(Kit.card(10, Kit.film("A", 1, 1))), deckA = deck,
+        ).copy(phase = TurnPhase.IDLE)
+        val (state, frames) = open(before)
+        assertEquals(2, frames.size)
+        assertEquals(setOf("10"), frames[0].returning)
+        assertEquals(state.playerA.hand.map { it.instanceId.toString() }.toSet(), frames[1].drawn)
+    }
+
     private fun open(before: BattleState): Pair<BattleState, List<CombatFrame>> {
         val sink = ListSink()
         val state = BattleEngine.beginTurn(before, Kit.config, sink)

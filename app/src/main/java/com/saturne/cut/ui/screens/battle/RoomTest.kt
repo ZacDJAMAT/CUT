@@ -77,4 +77,5 @@ internal fun roomTestChecklist(effect: RoomEffect): String = when (effect) {
     RoomEffect.INTERMISSION -> "Après un flop, au tour suivant : le rideau se ferme, les flops partent, les cartes se resserrent."
     RoomEffect.REMAKE -> "Avoir un flop ici avant le tour 5 : aura dorée, clap, la carte revient."
     RoomEffect.UNDERSTUDY -> "Glisser une carte sur un flop (ou la choisir puis toucher le flop) : l'affiche s'arrache."
+    RoomEffect.REBOOT -> "À la révélation, la main repart dans la pioche puis revient (main complète coupée)."
 }

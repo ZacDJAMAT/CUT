@@ -70,6 +70,7 @@ internal fun HandArea(
                 actions.onShowDetail(it.id)
             },
             drawn = state.drawnIds,
+            returning = state.returningIds,
             spots = spots,
             hiddenCardId = hiddenCardId,
         )

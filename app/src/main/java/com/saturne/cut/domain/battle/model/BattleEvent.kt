@@ -59,6 +59,9 @@ data class CardRemoved(val side: Side, val instanceId: Int, val roomIndex: Int) 
 /** Une carte flop revit sur son siège (Remake) avec [damage] dégâts. */
 data class CardRevived(val side: Side, val instanceId: Int, val roomIndex: Int, val damage: Int) : BattleEvent
 
+/** Reboot : les cartes [instanceIds] de la main de [side] retournent dans son deck ; les pioches suivent. */
+data class HandRebooted(val side: Side, val instanceIds: List<Int>) : BattleEvent
+
 /** Jeton créé sur le plateau ([flopped] pour un Navet). */
 data class TokenCreated(val side: Side, val roomIndex: Int, val card: CardInstance, val flopped: Boolean) : BattleEvent
 

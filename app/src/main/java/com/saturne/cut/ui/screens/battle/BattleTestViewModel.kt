@@ -420,6 +420,7 @@ class BattleTestViewModel(
             rooms = frame?.rooms ?: base.rooms,
             hand = frame?.hand ?: base.hand,
             drawnIds = frame?.drawn ?: emptySet(),
+            returningIds = frame?.returning ?: emptySet(),
             errorText = errorText,
             isResolving = isResolving,
             combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.intro, it.ignite, it.scene, it.roomEffect) },

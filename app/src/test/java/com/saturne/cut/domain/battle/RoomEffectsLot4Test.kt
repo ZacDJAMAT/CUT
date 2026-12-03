@@ -157,4 +157,36 @@ class RoomEffectsLot4Test {
         val s = understudy(listOf(flop(0, "A", 5, 2)), revealed = false)
         assertTrue(BattleEngine.resolveTurn(s, replace(0), TurnPlan.EMPTY, Kit.config) is TurnResolution.Rejected)
     }
+
+    // --- Reboot (salles.md, Interaction avec la pioche, 42) ---
+
+    private fun rebootState() = Kit.state(
+        1, listOf(room(1, effect = RoomEffect.REBOOT, revealed = false)),
+        handA = listOf(card(10, film("A", 1, 1)), card(11, film("B", 1, 1))), handB = listOf(card(30, film("X", 1, 1))),
+        deckA = deck, deckB = deckB,
+    ).copy(phase = TurnPhase.IDLE, reshuffleSeed = 7L)
+
+    @Test fun reboot_handGoesBackAndAsManyCardsAreDrawnBeforeTheTurnDraw() {
+        val sink = ListSink()
+        val s = begin(rebootState(), sink)
+        assertEquals(listOf(listOf(10, 11), listOf(30)), sink.of<HandRebooted>().map { it.instanceIds })
+        // Deux cartes repiochées puis la pioche du tour ; aucune carte perdue ni créée
+        assertEquals(3, s.playerA.hand.size)
+        assertEquals(setOf(1, 2, 3, 4, 10, 11), (s.playerA.hand + s.playerA.deck).map { it.instanceId }.toSet())
+        assertEquals(3, s.playerA.deck.size)
+    }
+
+    @Test fun reboot_isDeterministicAndHappensOnce() {
+        assertEquals(begin(rebootState()), begin(rebootState()))
+        val sink = ListSink()
+        begin(Kit.resolve(begin(rebootState())), sink)
+        assertTrue(sink.of<HandRebooted>().isEmpty())
+    }
+
+    @Test fun reboot_forgetsTheCardSeenByFirstWords() {
+        val state = rebootState()
+        val s = begin(state.copy(playerA = state.playerA.copy(seenOpponentCard = 30)))
+        assertNull(s.playerA.seenOpponentCard)
+    }
 }
+

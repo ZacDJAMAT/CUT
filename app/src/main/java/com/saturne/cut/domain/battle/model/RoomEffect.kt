@@ -79,4 +79,6 @@ enum class RoomEffect {
     REMAKE,
     /** Doublure : une carte peut prendre la place d'un de vos flops. */
     UNDERSTUDY,
+    /** Reboot : à la révélation, chaque main retourne dans son deck et autant de cartes sont repiochées. */
+    REBOOT,
 }

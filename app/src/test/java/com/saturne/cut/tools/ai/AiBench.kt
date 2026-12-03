@@ -61,6 +61,8 @@ object AiBench {
      */
     fun duel(
         decks: AiBenchDecks, ai: BattleAi, opponent: BattleAi, config: BattleConfig, pairs: Int, seeds: Int = 1, baseSeed: Long = 40_000L,
+        /** Si donnés, chaque IA garde son propre type de deck au lieu d'échanger les decks. */
+        ownDecks: Pair<(Random) -> List<CardDef>, (Random) -> List<CardDef>>? = null,
     ): DuelResult {
         class Game(val score: Double, val rooms: List<RoomEffect>)
         val pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
@@ -68,12 +70,13 @@ object AiBench {
             val jobs = (0 until pairs).map { p ->
                 pool.submit<List<Game>> {
                     val random = Random(baseSeed + p)
-                    val x = decks.drawBattle(random)
-                    val y = decks.drawBattle(random)
+                    val x = ownDecks?.first?.invoke(random) ?: decks.drawBattle(random)
+                    val y = ownDecks?.second?.invoke(random) ?: decks.drawBattle(random)
                     val games = ArrayList<Game>()
                     for (s in 0 until seeds) {
                         val seed = baseSeed + p * 1_000L + s
-                        for ((mine, theirs) in listOf(x to y, y to x)) for (side in Side.entries) {
+                        val attributions = if (ownDecks == null) listOf(x to y, y to x) else listOf(x to y)
+                        for ((mine, theirs) in attributions) for (side in Side.entries) {
                             val end = if (side == Side.A) play(mine, theirs, ai, opponent, config, seed)
                             else play(theirs, mine, opponent, ai, config, seed)
                             val score = when (val o = end.outcome) {

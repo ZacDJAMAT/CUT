@@ -20,6 +20,9 @@ data class StrategistAiConfig(
     val opponentSamples: Int = 9,
     /** Meilleurs coups, adversaire passif, réexaminés face aux réponses imaginées. */
     val shortlist: Int = 60,
+    /** Probabilité de jouer un des [errorChoices] coups suivants au lieu du meilleur : une erreur, jamais un coup absurde. */
+    val errorRate: Double = 0.0,
+    val errorChoices: Int = 4,
 )
 
 /**
@@ -39,15 +42,15 @@ class StrategistAi(
 
     override val handlesMoves: Boolean get() = true
 
-    override fun plan(view: PlayerView, random: Random): TurnPlan = search(view, random).first
+    override fun plan(view: PlayerView, random: Random): TurnPlan = search(view, random, config.errorRate).first
 
     /** La carte qui permet le meilleur coup ce tour-ci ; la plus chère à égalité. */
     override fun chooseRushes(view: PlayerView, random: Random): Int? = view.rushes
-        .map { card -> card to search(view.copy(hand = view.hand + card, rushes = emptyList()), random).second }
+        .map { card -> card to search(view.copy(hand = view.hand + card, rushes = emptyList()), random, errorRate = 0.0).second }
         .maxWithOrNull(compareBy<Pair<CardInstance, Double>> { it.second }.thenBy { it.first.def.cost })
         ?.first?.instanceId
 
-    private fun search(view: PlayerView, random: Random): Pair<TurnPlan, Double> {
+    private fun search(view: PlayerView, random: Random, errorRate: Double): Pair<TurnPlan, Double> {
         val base = view.hypotheticalState()
         val space = PlanSpace(view, base, config.maxPlans, config.maxPerSubset)
         var moveSets = space.moveSets()
@@ -58,6 +61,10 @@ class StrategistAi(
         var candidates: List<Pair<TurnPlan, Double>> =
             moveSets.flatMap { moves -> space.plans(moves, random).map { it to score(base, it, view) } }
         if (config.opponentSamples > 0) candidates = anticipate(base, candidates, view, random)
+        if (errorRate > 0 && candidates.size > 1 && random.nextDouble() < errorRate) {
+            val ranked = candidates.sortedByDescending { it.second }
+            return ranked[1 + random.nextInt(minOf(config.errorChoices, ranked.size - 1))]
+        }
         var best = TurnPlan.EMPTY
         var bestScore = Double.NEGATIVE_INFINITY
         var ties = 0

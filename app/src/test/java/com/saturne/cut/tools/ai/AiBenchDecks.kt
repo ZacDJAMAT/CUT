@@ -5,7 +5,11 @@ import com.saturne.cut.data.local.MediaTypeCode
 import com.saturne.cut.data.local.toBattleDef
 import com.saturne.cut.data.local.toDeckCard
 import com.saturne.cut.domain.battle.model.CardDef
+import com.saturne.cut.domain.deck.DeckGenerator
+import com.saturne.cut.domain.deck.DeckPool
+import com.saturne.cut.domain.deck.DeckRecipe
 import com.saturne.cut.domain.deck.DeckRules
+import com.saturne.cut.domain.deck.PoolCard
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.tools.balance.BalancePool
@@ -75,6 +79,21 @@ class AiBenchDecks private constructor(
 
     fun drawBattle(random: Random): List<CardDef> = battle(draw(random))
 
+    /** Les cartes de la base vues par le générateur de decks des niveaux. */
+    val pool: DeckPool by lazy {
+        val ranks = HashMap<Int, Double>()
+        for (group in cards.values.groupBy { (it.mediaType == MediaTypeCode.PERSON) to it.cost }.values) {
+            val sorted = group.sortedWith(compareBy({ it.notorietyScore }, { it.id }))
+            sorted.forEachIndexed { i, card -> ranks[card.id] = if (sorted.size == 1) 1.0 else i.toDouble() / (sorted.size - 1) }
+        }
+        DeckPool(cards.values.sortedBy { it.id }.map {
+            PoolCard(it.toDeckCard()!!, ranks.getValue(it.id), it.sagaId, links[it.id].orEmpty())
+        })
+    }
+
+    fun ofRecipe(recipe: DeckRecipe, random: Random): List<CardDef> =
+        battle(DeckGenerator.generate(pool, recipe, random).map { cards.getValue(it.id) })
+
     companion object {
         const val MYTHIC_SHARE = 0.5
         const val SAGA_SHARE = 0.5
@@ -82,15 +101,15 @@ class AiBenchDecks private constructor(
 
         fun load(): AiBenchDecks {
             val cards = BalancePool.queryCsv(
-                "ai-bench-cards.csv",
-                "SELECT id, media_type, rarity_id, cost, atk, pv, actor_bonus, director_bonus, saga_id, release_year, person_role " +
+                "ai-bench-ranked-cards.csv",
+                "SELECT id, media_type, rarity_id, cost, atk, pv, actor_bonus, director_bonus, saga_id, release_year, person_role, notoriety_score " +
                     "FROM cards WHERE cost IS NOT NULL ORDER BY id",
             ).associate { line ->
                 val f = line.split(',')
                 val id = f[0].toInt()
                 id to CardEntity(
                     id = id, tmdbId = 0, mediaType = f[1].toInt(), title = "c$id", releaseYear = f[9].toIntOrNull(), imagePath = "",
-                    rarityId = f[2].toInt(), notorietyScore = 0.0, voteAverage = null, voteCount = null, mythicTitle = null, mythicDescription = null,
+                    rarityId = f[2].toInt(), notorietyScore = f[11].toDouble(), voteAverage = null, voteCount = null, mythicTitle = null, mythicDescription = null,
                     cost = f[3].toInt(), atk = f[4].toIntOrNull(), pv = f[5].toIntOrNull(), actorBonus = f[6].toIntOrNull(),
                     directorBonus = f[7].toIntOrNull(), sagaId = f[8].toIntOrNull(), personRole = f[10].toIntOrNull(),
                 )

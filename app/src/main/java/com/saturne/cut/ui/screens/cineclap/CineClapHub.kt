@@ -19,12 +19,18 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.data.local.BattlePrefs
+import com.saturne.cut.data.repository.AiDeckRepository
+import com.saturne.cut.domain.battle.ai.DifficultyLevel
 import com.saturne.cut.ui.components.battle.BattleBackdrop
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattleSmoke
@@ -67,6 +73,12 @@ fun CineClapHub(debugTools: Boolean, onFullScreenChange: (Boolean) -> Unit, modi
     var inBattle by rememberSaveable { mutableStateOf(false) }
     // Écran « Versus » entre le bouton Jouer et le plateau : la partie (annonce et chrono) ne démarre qu'après
     var inVersus by rememberSaveable { mutableStateOf(false) }
+    val context = LocalContext.current
+    val battlePrefs = remember { BattlePrefs(context) }
+    var levelNumber by rememberSaveable { mutableIntStateOf(battlePrefs.level) }
+    var preparing by remember { mutableStateOf(false) }
+    var opponentFailed by remember { mutableStateOf(false) }
+    LaunchedEffect(battleViewModel) { battleViewModel.setOpponentSource(AiDeckRepository(context.applicationContext)) }
     var testPickerOpen by rememberSaveable { mutableStateOf(false) }
     var roomPickerOpen by rememberSaveable { mutableStateOf(false) }
     // Deck de test choisi exprès par un développeur
@@ -119,7 +131,27 @@ fun CineClapHub(debugTools: Boolean, onFullScreenChange: (Boolean) -> Unit, modi
                                     DECK_PAGE -> DeckScreen(deckViewModel)
                                     else -> CombatMenuScreen(
                                         deck = activeDeck, canPlay = canPlay, background = false,
-                                        onPlay = { inVersus = true },
+                                        // L'écran « Versus » ne s'ouvre qu'une fois le deck adverse tiré
+                                        onPlay = {
+                                            if (!preparing) {
+                                                preparing = true
+                                                opponentFailed = false
+                                                scope.launch {
+                                                    val ready = battleViewModel.prepareMatch(DifficultyLevel.of(levelNumber))
+                                                    preparing = false
+                                                    opponentFailed = !ready
+                                                    if (ready) inVersus = true
+                                                }
+                                            }
+                                        },
+                                        level = DifficultyLevel.of(levelNumber),
+                                        onLevelChange = {
+                                            levelNumber = it.number
+                                            battlePrefs.level = it.number
+                                            opponentFailed = false
+                                        },
+                                        preparing = preparing,
+                                        opponentFailed = opponentFailed,
                                         onEditDeck = { goTo(DECK_PAGE) },
                                         onTestDecks = if (debugTools) ({ testPickerOpen = true }) else null,
                                         onTestRooms = if (debugTools) ({ roomPickerOpen = true }) else null,

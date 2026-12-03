@@ -14,6 +14,14 @@ data class PoolCard(
     val linkedWorks: List<Int> = emptyList(),
 )
 
+/** Carte du catalogue avant classement : [notoriety] ne sert qu'à comparer des cartes de même type et de même coût. */
+data class PoolEntry(
+    val card: DeckCard,
+    val notoriety: Double,
+    val sagaId: Int? = null,
+    val linkedWorks: List<Int> = emptyList(),
+)
+
 /** Toutes les cartes dans lesquelles piocher, rangées pour le générateur. À construire une fois. */
 class DeckPool(cards: List<PoolCard>) {
     private val byId: Map<Int, PoolCard> = cards.associateBy { it.card.id }
@@ -25,6 +33,19 @@ class DeckPool(cards: List<PoolCard>) {
     fun find(id: Int): PoolCard? = byId[id]
 
     fun of(isPerson: Boolean, cost: Int): List<PoolCard> = plain[isPerson to cost].orEmpty()
+
+    companion object {
+        /** Classe chaque carte par notoriété parmi les cartes de même type et de même coût. */
+        fun fromNotoriety(entries: List<PoolEntry>): DeckPool {
+            val ranks = HashMap<Int, Double>(entries.size * 2)
+            for (group in entries.groupBy { it.card.isPerson to it.card.cost }.values) {
+                val sorted = group.sortedWith(compareBy({ it.notoriety }, { it.card.id }))
+                sorted.forEachIndexed { i, e -> ranks[e.card.id] = if (sorted.size == 1) 1.0 else i.toDouble() / (sorted.size - 1) }
+            }
+            // Rangées par id : le tirage ne dépend pas de l'ordre de lecture de la base
+            return DeckPool(entries.sortedBy { it.card.id }.map { PoolCard(it.card, ranks.getValue(it.card.id), it.sagaId, it.linkedWorks) })
+        }
+    }
 }
 
 /** Comment composer le deck d'un niveau (CineClap/05-architecture/plan-ia.md, lot 4). */

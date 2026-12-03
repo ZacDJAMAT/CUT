@@ -9,7 +9,7 @@ import com.saturne.cut.domain.deck.DeckGenerator
 import com.saturne.cut.domain.deck.DeckPool
 import com.saturne.cut.domain.deck.DeckRecipe
 import com.saturne.cut.domain.deck.DeckRules
-import com.saturne.cut.domain.deck.PoolCard
+import com.saturne.cut.domain.deck.PoolEntry
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.tools.balance.BalancePool
@@ -81,14 +81,7 @@ class AiBenchDecks private constructor(
 
     /** Les cartes de la base vues par le générateur de decks des niveaux. */
     val pool: DeckPool by lazy {
-        val ranks = HashMap<Int, Double>()
-        for (group in cards.values.groupBy { (it.mediaType == MediaTypeCode.PERSON) to it.cost }.values) {
-            val sorted = group.sortedWith(compareBy({ it.notorietyScore }, { it.id }))
-            sorted.forEachIndexed { i, card -> ranks[card.id] = if (sorted.size == 1) 1.0 else i.toDouble() / (sorted.size - 1) }
-        }
-        DeckPool(cards.values.sortedBy { it.id }.map {
-            PoolCard(it.toDeckCard()!!, ranks.getValue(it.id), it.sagaId, links[it.id].orEmpty())
-        })
+        DeckPool.fromNotoriety(cards.values.map { PoolEntry(it.toDeckCard()!!, it.notorietyScore ?: 0.0, it.sagaId, links[it.id].orEmpty()) })
     }
 
     fun ofRecipe(recipe: DeckRecipe, random: Random): List<CardDef> =

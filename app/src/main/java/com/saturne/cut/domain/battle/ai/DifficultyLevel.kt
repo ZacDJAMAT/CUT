@@ -21,4 +21,9 @@ enum class DifficultyLevel(val number: Int, val recipe: DeckRecipe) {
         FOUR -> StrategistAi(StrategistAiConfig(opponentSamples = 0))
         FIVE -> StrategistAi()
     }
+
+    companion object {
+        /** Niveau de numéro [number] ; un numéro inconnu est ramené au plus proche. */
+        fun of(number: Int): DifficultyLevel = entries[(number - 1).coerceIn(0, entries.lastIndex)]
+    }
 }

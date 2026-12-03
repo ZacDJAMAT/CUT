@@ -4,7 +4,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.saturne.cut.domain.battle.engine.ListSink
 import com.saturne.cut.domain.battle.engine.BattleEngine
+import com.saturne.cut.domain.battle.ai.BattleAi
+import com.saturne.cut.domain.battle.ai.DifficultyLevel
 import com.saturne.cut.domain.battle.ai.GreedyAi
+import com.saturne.cut.domain.battle.ai.OpponentDeckSource
 import com.saturne.cut.domain.battle.engine.MoveValidator
 import com.saturne.cut.domain.battle.fixtures.CardVisuals
 import com.saturne.cut.domain.battle.fixtures.NamedDeck
@@ -14,6 +17,7 @@ import com.saturne.cut.domain.battle.fixtures.RealDecks
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.ui.components.battle.CardDetailUi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,10 +25,13 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.random.Random
 
 /**
- * Écran de partie v1 : le joueur humain (camp A) affronte l'IA gloutonne (camp B) avec des decks réels et des salles à effet.
+ * Écran de partie v1 : le joueur humain (camp A) affronte l'IA (camp B) avec des salles à effet. Contre un niveau choisi
+ * ([prepareMatch]), l'IA et son deck sont ceux du niveau ; sinon (tests de salles, outils), l'IA gloutonne et un deck fourni.
  * Toutes les règles restent dans le moteur ; ce ViewModel orchestre les tours et expose un état d'affichage immuable.
  * Les actions sont appelées depuis le thread principal ; seul le calcul d'un tour passe par [Dispatchers.Default].
  * Le déroulé d'un tour (révélation, puis une salle après l'autre) est piloté par l'écran, qui appelle [onCombatAdvance] après chaque pause.
@@ -32,8 +39,16 @@ import kotlin.random.Random
 class BattleTestViewModel(
     private val baseConfig: BattleConfig = RealBattleConfig.WITH_ROOMS,
     decks: List<NamedDeck> = RealDecks.all + MythicTestDecks.all,
+    /** Contexte du tirage lancé par « Nouvelle partie » ; remplacé par les tests, qui n'ont pas de thread principal. */
+    private val drawContext: CoroutineContext = EmptyCoroutineContext,
 ) : ViewModel() {
-    private val ai = GreedyAi()
+    private var ai: BattleAi = GreedyAi()
+    private var opponentSource: OpponentDeckSource? = null
+    /** Niveau affronté ; null hors d'un niveau. */
+    private var level: DifficultyLevel? = null
+    /** Deck tiré pour le niveau affronté. */
+    private var levelDeck: NamedDeck? = null
+    private var drawJob: Job? = null
 
     /** Réglages de la partie en cours : ceux de base, ou ceux d'une salle de test. */
     private var config: BattleConfig = baseConfig
@@ -112,7 +127,7 @@ class BattleTestViewModel(
     private fun openingOf(started: BattleTurnRunner.Started): List<CombatFrame> =
         CombatSequenceBuilder.buildOpening(started.opening, started.state, started.events, config)
 
-    private fun deck(id: String): NamedDeck = decks.first { it.id == id }
+    private fun deck(id: String): NamedDeck = levelDeck?.takeIf { it.id == id } ?: decks.first { it.id == id }
 
     /** Un deck de l'IA au hasard, sauf [playerId] (le seul deck disponible s'il n'y en a pas d'autre). */
     private fun pickOpponentDeck(playerId: String): String = (aiDecks.filter { it.id != playerId }.ifEmpty { aiDecks }).random().id
@@ -274,11 +289,12 @@ class BattleTestViewModel(
         val before = engineState
         val planA = TurnPlan(pending, choices.filterKeys { id -> pending.any { it.instanceId == id } }, moves)
         val rnd = aiRandom
+        val opponent = ai
         val motion = motionEnabled
         resolveJob = viewModelScope.launch {
             val result = withContext(Dispatchers.Default) {
                 val aiCap = if (roomTest?.unlimitedEnergy == true) baseConfig.energyAt(before.turn) else Int.MAX_VALUE
-                when (val r = BattleTurnRunner.resolve(before, planA, ai, rnd, config, aiCap)) {
+                when (val r = BattleTurnRunner.resolve(before, planA, opponent, rnd, config, aiCap)) {
                     is BattleTurnRunner.TurnOutcome.Done -> BattleTurnPresenter.prepare(r, config, motion)
                     is BattleTurnRunner.TurnOutcome.Failed -> r
                 }
@@ -377,14 +393,71 @@ class BattleTestViewModel(
 
     // --- Parties et decks ------------------------------------------------------------------
 
-    /** Nouvelle partie : l'IA tire au hasard son deck (jamais celui du joueur), puis la partie repart de zéro. */
-    fun onNewGame(newSeed: Long = Random.nextLong(1, 1_000_000)) {
-        opponentDeckId = pickOpponentDeck(playerDeckId)
+    /** Branche la source des decks de niveau ; la première reçue est gardée (elle a déjà lu le catalogue). */
+    fun setOpponentSource(source: OpponentDeckSource) {
+        if (opponentSource == null) opponentSource = source
+    }
+
+    /**
+     * Tire un adversaire du niveau [chosen] et lance une partie contre lui. Faux s'il n'a pas pu être composé : la partie
+     * en attente ne change pas.
+     */
+    suspend fun prepareMatch(chosen: DifficultyLevel): Boolean {
+        drawJob?.cancel()
+        val drawn = drawOpponent(chosen) ?: return false
+        startAgainst(chosen, drawn, Random.nextLong(1, 1_000_000))
+        return true
+    }
+
+    private suspend fun drawOpponent(chosen: DifficultyLevel): NamedDeck? = try {
+        opponentSource?.draw(chosen, Random(Random.nextLong()))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // Catalogue illisible : l'écran le signale, le jeu ne plante pas
+        null
+    }
+
+    private fun startAgainst(chosen: DifficultyLevel, drawn: NamedDeck, newSeed: Long) {
+        level = chosen
+        levelDeck = drawn
+        ai = chosen.ai()
+        opponentDeckId = drawn.id
         restart(newSeed)
+    }
+
+    private fun clearLevel() {
+        drawJob?.cancel()
+        level = null
+        levelDeck = null
+        ai = GreedyAi()
+    }
+
+    /** L'adversaire face à [playerId] : celui du niveau affronté, sinon un deck fourni au hasard. */
+    private fun opponentFor(playerId: String): String = levelDeck?.id ?: pickOpponentDeck(playerId)
+
+    /**
+     * Nouvelle partie : l'IA tire un nouveau deck (de son niveau, ou parmi les decks fournis, jamais celui du joueur), puis
+     * la partie repart de zéro.
+     */
+    fun onNewGame(newSeed: Long = Random.nextLong(1, 1_000_000)) {
+        val current = level
+        if (current == null) {
+            opponentDeckId = pickOpponentDeck(playerDeckId)
+            restart(newSeed)
+            return
+        }
+        // Un tirage est déjà en cours : un second toucher ne le recommence pas
+        if (drawJob?.isActive == true) return
+        drawJob = viewModelScope.launch(drawContext) {
+            val drawn = drawOpponent(current) ?: levelDeck ?: return@launch
+            startAgainst(current, drawn, newSeed)
+        }
     }
 
     /** Outil de test : relance une partie avec les salles et les réglages de [setup]. */
     fun startRoomTest(setup: RoomTestSetup) {
+        clearLevel()
         roomTest = setup
         config = setup.applyTo(baseConfig)
         onNewGame()
@@ -397,6 +470,7 @@ class BattleTestViewModel(
 
     /** Quitter le combat : fin du mode test, et une partie propre attend le prochain lancement. */
     fun onLeaveBattle() {
+        clearLevel()
         roomTest = null
         config = baseConfig
         onNewGame()
@@ -435,7 +509,7 @@ class BattleTestViewModel(
     fun onSelectPlayerDeck(id: String) {
         if (id == playerDeckId || decks.none { it.id == id }) return
         playerDeckId = id
-        opponentDeckId = pickOpponentDeck(playerDeckId)
+        opponentDeckId = opponentFor(playerDeckId)
         restart(Random.nextLong(1, 1_000_000))
     }
 
@@ -461,6 +535,7 @@ class BattleTestViewModel(
     /** Outil de test : impose le deck de l'IA (jamais le même que celui du joueur). */
     fun onSelectOpponentDeck(id: String) {
         if (id == opponentDeckId || id == playerDeckId || decks.none { it.id == id }) return
+        clearLevel()
         opponentDeckId = id
         restart(Random.nextLong(1, 1_000_000))
     }

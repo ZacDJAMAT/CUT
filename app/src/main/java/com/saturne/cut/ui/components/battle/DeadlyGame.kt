@@ -235,6 +235,13 @@ internal fun DeadlyLaser(plan: DeadlyPlan, slotW: Dp, slotH: Dp, gap: Dp, modifi
             val g = gap.toPx()
             // Centre d'un siège : la grille adverse (en haut) est retournée, la rangée près de la stèle se remplit en premier ; la nôtre est en bas
             val centers = plan.stops.map { i ->
+                if (i >= LOBBY_SEAT_BASE) {
+                    val gridTop = if (plan.mySide) size.height - (2 * sh + g) else 0f
+                    val (x, y) = lobbyOffset(i - LOBBY_SEAT_BASE, sw, sh, g, !plan.mySide)
+                    return@map Offset(
+                        size.width / 2f - (sw + g / 2f) + x + sw * LOBBY_CARD_SCALE / 2f, gridTop + y + sh * LOBBY_CARD_SCALE / 2f,
+                    )
+                }
                 val col = i % 2
                 val x = size.width / 2f + (col - 0.5f) * (sw + g)
                 if (plan.mySide) {

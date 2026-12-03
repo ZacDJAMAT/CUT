@@ -14,14 +14,16 @@ object BattleEngine {
         require(deckA.size <= CardInstance.SIDE_B_OFFSET && deckB.size <= CardInstance.SIDE_B_OFFSET) { "deck trop grand" }
         val shuffledA = deckA.mapIndexed { i, d -> CardInstance(i, d) }.shuffled(random)
         val shuffledB = deckB.mapIndexed { i, d -> CardInstance(CardInstance.SIDE_B_OFFSET + i, d) }.shuffled(random)
-        val effects = drawRoomEffects(config, random)
+        val drawn = drawRoomEffects(config, random)
+        val effects = if (config.forcedRooms.isEmpty()) drawn else withForced(drawn, config, random)
         val rooms = effects.mapIndexed { i, e -> RoomState(i, e, revealed = false, seatsA = emptyList(), seatsB = emptyList()) }
         val hand = config.startingHandSize
         val a = PlayerState(shuffledA.drop(hand), shuffledA.take(hand), 0)
         val b = PlayerState(shuffledB.drop(hand), shuffledB.take(hand), 0)
         a.hand.forEach { c -> sink.emitLazy { CardDrawn(Side.A, c.instanceId) } }
         b.hand.forEach { c -> sink.emitLazy { CardDrawn(Side.B, c.instanceId) } }
-        return BattleState(0, TurnPhase.IDLE, a, b, rooms, null)
+        // Tirée en dernier : les decks et les salles d'une graine donnée ne changent pas
+        return BattleState(0, TurnPhase.IDLE, a, b, rooms, null, reshuffleSeed = random.nextLong())
     }
 
     /** Pioche, énergie (n au tour n, non conservée) et révélation d'une salle. */
@@ -36,10 +38,16 @@ object BattleEngine {
             } else r
         }
         var next = state.copy(turn = turn, phase = TurnPhase.PLANNING, rooms = rooms)
+        // Le ménage passe avant les effets de révélation : un Navet arrivé à cet instant garde son siège un tour
+        next = RoomResolver.intermission(next, sink)
+        next = RoomResolver.remake(next, config, sink)
+        next = RoomResolver.conventions(next, config, sink)
+        next = RoomResolver.onReveal(next, rooms.filter { it.revealed && !state.rooms[it.index].revealed }.map { it.index }, config, sink)
+        val roomEnergy = RoomResolver.energyBonus(next, config, sink)
         for (side in Side.entries) {
-            val energy = config.energyAt(turn) + next.player(side).bonusEnergy
+            val energy = config.energyAt(turn) + next.player(side).bonusEnergy + roomEnergy[side.ordinal]
             sink.emitLazy { EnergySet(side, energy) }
-            next = next.withPlayer(side, draw(next.player(side), side, config, sink).copy(energy = energy, bonusEnergy = 0))
+            next = next.withPlayer(side, draw(next.player(side), side, sink).copy(energy = energy, bonusEnergy = 0))
         }
         return next
     }
@@ -49,14 +57,22 @@ object BattleEngine {
         state: BattleState, planA: TurnPlan, planB: TurnPlan, config: BattleConfig, sink: EventSink = NoOpSink,
     ): TurnResolution {
         check(state.phase == TurnPhase.PLANNING) { "resolveTurn impossible en phase ${state.phase}" }
-        MoveValidator.validate(state, Side.A, planA, config)?.let { return TurnResolution.Rejected(Side.A, it) }
-        MoveValidator.validate(state, Side.B, planB, config)?.let { return TurnResolution.Rejected(Side.B, it) }
+        // Un choix resté en attente (Rushes) est fait d'office : la carte entre en main avant les poses
+        val ready = autoChooseRushes(autoChooseRushes(state, Side.A, sink), Side.B, sink)
+        MoveValidator.validate(ready, Side.A, planA, config)?.let { return TurnResolution.Rejected(Side.A, it) }
+        MoveValidator.validate(ready, Side.B, planB, config)?.let { return TurnResolution.Rejected(Side.B, it) }
 
-        var st = place(state, Side.A, planA, sink)
-        st = place(st, Side.B, planB, sink)
+        var st = travel(ready, planA, planB, sink)
+        st = place(st, Side.A, planA, config, sink)
+        st = place(st, Side.B, planB, config, sink)
         sink.emitLazy { CardsRevealed(st.turn) }
+        st = RoomResolver.onPlacement(st, planA, planB, sink, config)
         st = AbilityResolver.onReveal(st, planA, planB, config, sink)
+        st = RoomResolver.critic(st, config, sink)
         st = resolveRooms(st, config, sink)
+        // Au dernier tour, une carte piochée ne servirait plus
+        if (!config.isLastTurn(st.turn)) st = RoomResolver.recall(st, ready, config, sink)
+        st = noteFlops(st)
 
         if (config.isLastTurn(st.turn)) {
             val captures = CaptureResolver.capture(st, config, sink)
@@ -69,12 +85,31 @@ object BattleEngine {
         return TurnResolution.Resolved(st)
     }
 
-    /** Pioche une carte (si la main et le deck le permettent) ; partagée avec les capacités qui piochent. */
-    internal fun draw(p: PlayerState, side: Side, config: BattleConfig, sink: EventSink): PlayerState = when {
-        p.hand.size >= config.maxHandSize -> {
-            sink.emitLazy { DrawSkipped(side, DrawSkipReason.HAND_FULL) }
-            p
-        }
+    /** Rushes : [instanceId] rejoint la main de [side], les autres cartes montrées passent sous sa pioche. */
+    fun chooseRushes(state: BattleState, side: Side, instanceId: Int, sink: EventSink = NoOpSink): BattleState {
+        val player = state.player(side)
+        val chosen = player.rushes.firstOrNull { it.instanceId == instanceId } ?: return state
+        sink.emitLazy { CardDrawn(side, instanceId) }
+        val rest = player.rushes.filter { it.instanceId != instanceId }
+        return state.withPlayer(side, player.copy(hand = player.hand + chosen, deck = player.deck + rest, rushes = emptyList()))
+    }
+
+    /** Choix d'office (IA, simulations) : la carte au coût le plus élevé, la première à égalité. */
+    fun autoChooseRushes(state: BattleState, side: Side, sink: EventSink = NoOpSink): BattleState {
+        val best = state.player(side).rushes.maxByOrNull { it.def.cost } ?: return state
+        return chooseRushes(state, side, best.instanceId, sink)
+    }
+
+    /** Date les flops du tour, quelle qu'en soit la cause (combat, capacité, salle, jeton). */
+    private fun noteFlops(state: BattleState): BattleState {
+        fun List<SeatedCard>.noted() =
+            if (none { it.flopped && it.floppedTurn == 0 }) this
+            else map { if (it.flopped && it.floppedTurn == 0) it.copy(floppedTurn = state.turn) else it }
+        return state.copy(rooms = state.rooms.map { it.copy(seatsA = it.seatsA.noted(), seatsB = it.seatsB.noted()) })
+    }
+
+    /** Pioche une carte si le deck le permet (la main n'a pas de limite) ; partagée avec les capacités et les salles. */
+    internal fun draw(p: PlayerState, side: Side, sink: EventSink): PlayerState = when {
         p.deck.isEmpty() -> {
             sink.emitLazy { DrawSkipped(side, DrawSkipReason.DECK_EMPTY) }
             p
@@ -86,17 +121,35 @@ object BattleEngine {
         }
     }
 
-    private fun place(state: BattleState, side: Side, plan: TurnPlan, sink: EventSink): BattleState {
+    /** Cinéma Ambulant : les déplacements des deux camps, révélés ensemble avant les poses. */
+    private fun travel(state: BattleState, planA: TurnPlan, planB: TurnPlan, sink: EventSink): BattleState {
+        val moves = listOf(Side.A to planA.moves, Side.B to planB.moves)
+        if (moves.all { it.second.isEmpty() }) return state
+        val source = state.rooms.firstOrNull { it.activeEffect == RoomEffect.TRAVELING_CINEMA } ?: return state
+        sink.emitLazy { RoomTriggered(source.index, source.effect) }
+        var rooms = state.rooms
+        for ((side, list) in moves) {
+            for (move in list) sink.emitLazy { CardMoved(side, move.instanceId, source.index, move.toRoom) }
+            rooms = RoomRules.moved(rooms, side, list)
+        }
+        return state.copy(rooms = rooms)
+    }
+
+    private fun place(state: BattleState, side: Side, plan: TurnPlan, config: BattleConfig, sink: EventSink): BattleState {
         if (plan.placements.isEmpty()) return state
         val player = state.player(side)
         var rooms = state.rooms
         var spent = 0
         for (p in plan.placements) {
             val card = player.hand.first { it.instanceId == p.instanceId }
-            spent += card.def.cost
             val room = rooms[p.roomIndex]
-            val seat = room.seats(side).size
-            rooms = rooms.toMutableList().also { it[p.roomIndex] = room.withSeats(side, room.seats(side) + SeatedCard(card, placedTurn = state.turn)) }
+            spent += RoomRules.playCost(room.activeEffect, card.def, state.turn, config)
+            val seats = room.seats(side)
+            val seat = RoomRules.seatFor(room.activeEffect, seats, card.def, p.replaces, config) ?: seats.size
+            // Doublure : la carte flop remplacée quitte la partie avant que la nouvelle ne prenne son siège
+            if (seat < seats.size) sink.emitLazy { CardRemoved(side, seats[seat].card.instanceId, p.roomIndex) }
+            val taken = RoomRules.seatAt(seats, seat, SeatedCard(card, placedTurn = state.turn))
+            rooms = rooms.toMutableList().also { it[p.roomIndex] = room.withSeats(side, taken) }
             sink.emitLazy { CardPlaced(side, card.instanceId, p.roomIndex, seat) }
         }
         val placed = plan.placements.mapTo(HashSet()) { it.instanceId }
@@ -106,10 +159,10 @@ object BattleEngine {
 
     /**
      * Trois passes : 1) auras, flops et événements de chaque salle ; 2) ATK planétaire (Game of Thrones) ;
-     * 3) combat de chaque salle (Acte I, Drive-in et Temps figé sautent le combat).
+     * 3) combat de chaque salle (salle pas encore au combat, Drive-in et Temps figé le sautent).
      */
     private fun resolveRooms(state: BattleState, config: BattleConfig, sink: EventSink): BattleState {
-        val n = config.seatsPerSide
+        val n = RoomRules.maxSeats(config)
         val count = state.rooms.size
         val atkA = Array(count) { IntArray(n) }; val pvA = Array(count) { IntArray(n) }
         val atkB = Array(count) { IntArray(n) }; val pvB = Array(count) { IntArray(n) }
@@ -128,7 +181,7 @@ object BattleEngine {
             zeroFlops(room.seatsA, atkA[r], pvA[r])
             zeroFlops(room.seatsB, atkB[r], pvB[r])
             emitAuras(room, atkA[r], pvA[r], atkB[r], pvB[r], sink)
-            fights[r] = state.turn >= config.combatStartTurn && room.activeEffect != RoomEffect.DRIVE_IN &&
+            fights[r] = state.turn >= config.combatStartTurnFor(room.activeEffect) && room.activeEffect != RoomEffect.DRIVE_IN &&
                 !AbilityResolver.isFrozen(room, state.turn)
             room
         }
@@ -137,7 +190,12 @@ object BattleEngine {
         val rooms = flopped.mapIndexed { r, room0 ->
             var room = room0
             when {
-                state.turn < config.combatStartTurn -> sink.emitLazy { CombatSkipped(room.index, CombatSkipReason.ACT_ONE) }
+                state.turn < config.combatStartTurnFor(room.activeEffect) -> {
+                    val reason = if (room.activeEffect == RoomEffect.MATINEE && state.turn >= config.combatStartTurn) {
+                        CombatSkipReason.MATINEE
+                    } else CombatSkipReason.ACT_ONE
+                    sink.emitLazy { CombatSkipped(room.index, reason) }
+                }
                 room.activeEffect == RoomEffect.DRIVE_IN -> sink.emitLazy { CombatSkipped(room.index, CombatSkipReason.DRIVE_IN) }
                 !fights[r] -> sink.emitLazy { CombatSkipped(room.index, CombatSkipReason.TEMPS_FIGE) }
                 else -> {
@@ -188,6 +246,13 @@ object BattleEngine {
                 sink.emit(AuraComputed(room.index, side, s.card.instanceId, atk[i], pv[i], s.damage))
             }
         }
+    }
+
+    /** Salles imposées à leur position ; les autres sont tirées parmi les effets restants. */
+    private fun withForced(drawn: List<RoomEffect>, config: BattleConfig, random: Random): List<RoomEffect> {
+        val others = config.enabledRoomEffects.sortedBy { it.ordinal }.filter { it !in config.forcedRooms }.shuffled(random)
+        var next = 0
+        return drawn.mapIndexed { i, fallback -> config.forcedRooms.getOrNull(i) ?: others.getOrNull(next++) ?: fallback }
     }
 
     private fun drawRoomEffects(config: BattleConfig, random: Random): List<RoomEffect> {

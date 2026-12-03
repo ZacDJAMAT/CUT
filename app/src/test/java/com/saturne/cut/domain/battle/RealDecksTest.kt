@@ -1,5 +1,7 @@
 package com.saturne.cut.domain.battle
 
+import com.saturne.cut.domain.battle.model.BattleConfig
+import com.saturne.cut.domain.battle.engine.RoomRules
 import com.saturne.cut.domain.battle.fixtures.*
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.deck.DeckCard
@@ -157,6 +159,26 @@ class RealDecksTest {
             drawn += s.rooms.map { it.effect }
         }
         assertEquals(RealBattleConfig.ENABLED_ROOM_EFFECTS, drawn)
+    }
+
+    @Test fun roomShortTextsFitOnTheStela() {
+        RoomEffect.entries.forEach { e ->
+            val text = RoomInfo.of(e).shortText
+            // Convention : texte plus long choisi par l'utilisateur
+            val max = if (e == RoomEffect.CONVENTION) 33 else RoomInfo.SHORT_TEXT_MAX
+            assertTrue("$e : « $text »", text.length in 1..max)
+        }
+    }
+
+    @Test fun spentRoomEffects() {
+        val config = BattleConfig()
+        fun spent(e: RoomEffect, turn: Int, finished: Boolean = false) = RoomRules.isEffectSpent(e, turn, finished, config)
+        assertTrue(spent(RoomEffect.PIRACY, 1))
+        assertTrue(!spent(RoomEffect.SCRIPT_LEAK, 6, finished = true))
+        assertTrue(!spent(RoomEffect.REMAKE, 4) && spent(RoomEffect.REMAKE, 5))
+        assertTrue(!spent(RoomEffect.MATINEE, 3) && spent(RoomEffect.MATINEE, 4))
+        assertTrue(!spent(RoomEffect.TRAVELING_CINEMA, 4) && spent(RoomEffect.TRAVELING_CINEMA, 5))
+        assertTrue(!spent(RoomEffect.CRITIC, 6) && spent(RoomEffect.CRITIC, 6, finished = true))
     }
 
     @Test fun roomInfoCoversEveryEffectAndRevealTurns() {

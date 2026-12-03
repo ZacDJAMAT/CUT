@@ -58,18 +58,19 @@ internal fun HandArea(
             selectedCardId = state.selectedCardId,
             dropState = dropState,
             density = density,
-            canDropOn = { card, room -> actions.canPlace(card.id, room) },
+            canDropOn = { card, room, target -> actions.canPlace(card.id, room, target) },
             onTap = { actions.onSelectCard(it.id) },
             onDragStart = {},
-            onDrop = { card, room ->
+            onDrop = { card, room, target ->
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                actions.onDropCard(card.id, room)
+                actions.onDropCard(card.id, room, target)
             },
             onLongPress = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 actions.onShowDetail(it.id)
             },
             drawn = state.drawnIds,
+            returning = state.returningIds,
             spots = spots,
             hiddenCardId = hiddenCardId,
         )

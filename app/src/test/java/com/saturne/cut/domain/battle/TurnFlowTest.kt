@@ -31,15 +31,12 @@ class TurnFlowTest {
         assertEquals((12..23).toList(), (s.playerB.deck + s.playerB.hand).map { it.instanceId }.sorted())
     }
 
-    @Test fun fullHand_skipsDraw_cardStaysInDeck() {
-        val c = cfg.copy(maxHandSize = 4)
-        val sink = ListSink()
-        var s = BattleEngine.beginTurn(newGame(c), c)
-        val deckBefore = s.playerA.deck.size
-        s = Kit.advance(s, c, sink)
-        assertEquals(4, s.playerA.hand.size)
-        assertEquals(deckBefore, s.playerA.deck.size)
-        assertTrue(sink.events.any { it == DrawSkipped(Side.A, DrawSkipReason.HAND_FULL) })
+    /** CineClap/02-regles/regles-combat.md section 4 : pas de taille maximale de main (2026-12-02). */
+    @Test fun hand_hasNoLimit_noCardIsLost() {
+        var s = BattleEngine.beginTurn(newGame(), cfg)
+        repeat(5) { s = Kit.advance(s) }
+        assertEquals(9, s.playerA.hand.size)
+        assertEquals(3, s.playerA.deck.size)
     }
 
     @Test fun emptyDeck_skipsDraw() {

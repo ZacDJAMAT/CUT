@@ -1,5 +1,6 @@
 package com.saturne.cut.domain.battle.ai
 
+import com.saturne.cut.domain.battle.engine.RoomRules
 import com.saturne.cut.domain.battle.engine.AuraCalculator
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.CampContext
@@ -83,7 +84,7 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
     private fun assignments(cards: List<CardInstance>, view: PlayerView, random: Random): List<TurnPlan> {
         val rooms = view.rooms.size
         // Une salle fermée par Porte fermée n'a aucun siège utilisable
-        val free = IntArray(rooms) { if (view.rooms[it].locked) 0 else view.config.seatsPerSide - view.rooms[it].mine.size }
+        val free = IntArray(rooms) { if (view.rooms[it].locked) 0 else (RoomRules.seatCount(view.rooms[it].effect, view.config) - view.rooms[it].mine.size).coerceAtLeast(0) }
         if (free.sum() < cards.size) return emptyList()
         val out = ArrayList<TurnPlan>()
         if (cards.size <= config.maxEnumeratedCards) {
@@ -134,7 +135,7 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
         rooms: List<RoomState>, side: Side, turn: Int, cfg: BattleConfig, globalAtkMine: Int = 0, globalAtkTheirs: Int = 0,
         globalPvMine: Int = 0, globalPvTheirs: Int = 0,
     ): Double {
-        val n = cfg.seatsPerSide
+        val n = RoomRules.maxSeats(cfg)
         val campMine = CampContext.of(rooms, side, globalAtkMine, globalPvMine)
         val campTheirs = CampContext.of(rooms, side.opponent, globalAtkTheirs, globalPvTheirs)
         val atk = IntArray(n)
@@ -155,7 +156,8 @@ class SmartAi(private val config: SmartAiConfig = SmartAiConfig()) : BattleAi {
             val myEnd = (myPv - fight * theirAtk).coerceAtLeast(0.0)
             val theirEnd = (theirPv - fight * myAtk).coerceAtLeast(0.0)
             val margin = myEnd - theirEnd
-            val freeSeats = (n - mine.size) + (n - theirs.size)
+            val seats = RoomRules.seatCount(effect, cfg)
+            val freeSeats = (seats - mine.size).coerceAtLeast(0) + (seats - theirs.size).coerceAtLeast(0)
             val sigma = config.baseUncertainty + config.uncertaintyPerEnergySeat * futureEnergy * freeSeats
             p[k] = 1.0 / (1.0 + exp(-LOGISTIC_SCALE * margin / sigma))
             tiebreak += tanh(margin / TIEBREAK_SCALE)

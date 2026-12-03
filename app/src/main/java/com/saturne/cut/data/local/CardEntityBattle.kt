@@ -7,6 +7,7 @@ import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.domain.battle.model.PersonDef
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.domain.deck.BuilderCard
 import com.saturne.cut.domain.deck.DeckCard
 
 /** Identifiant de combat d'une carte de la base : `c<id de la base>`. */
@@ -91,6 +92,16 @@ fun CardEntity.cardKind(): CardKind = when (mediaType) {
 /** La carte vue par les règles de deck ; null sans coût (base sans stats). */
 fun CardEntity.toDeckCard(): DeckCard? = cost?.let {
     DeckCard(id, isPerson = mediaType == MediaTypeCode.PERSON, cost = it, isMythic = rarityId - 1 == CardRarity.MYTHIC.ordinal)
+}
+
+/** La carte vue par le constructeur automatique, une personne jouant sa spécialité ; null sans coût. */
+fun CardEntity.toBuilderCard(castingWorkIds: Collection<Int> = emptyList()): BuilderCard? {
+    val deckCard = toDeckCard() ?: return null
+    val director = cardKind() == CardKind.DIRECTOR
+    return BuilderCard(
+        deckCard, atk = atk ?: 0, pv = pv ?: 0, bonus = (if (director) directorBonus else actorBonus) ?: 0,
+        isDirector = director, sagaId = sagaId, linkedWorks = castingWorkIds.toHashSet(),
+    )
 }
 
 fun CardEntity.toVisual(): CardVisual = CardVisual(title, imagePath, releaseYear, cardKind(), tmdbId)

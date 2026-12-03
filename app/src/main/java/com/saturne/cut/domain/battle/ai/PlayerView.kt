@@ -19,8 +19,9 @@ data class RoomView(
 )
 
 /**
- * Ce qu'un joueur a le droit de savoir : sa main et son énergie, le plateau (public) et les effets
- * des salles révélées. Ni la main ni le deck adverses, sauf la carte révélée par Premiers mots ([knownOpponentCards]).
+ * Ce qu'un joueur a le droit de savoir : sa main et son énergie, les cartes restant dans sa pioche (sans l'ordre),
+ * le plateau (public), les effets des salles révélées et le nombre de cartes de l'adversaire. Ni la main ni le deck adverses, sauf la carte révélée par Premiers mots
+ * ou la main entière en Fuite de Scénario ([knownOpponentCards]).
  * Les Blair Witch adverses sont masquées jusqu'à la fin du tour 5 (Cassette retrouvée).
  */
 data class PlayerView(
@@ -35,6 +36,13 @@ data class PlayerView(
     val knownOpponentCards: List<CardInstance> = emptyList(),
     val globalPvMine: Int = 0,
     val globalPvTheirs: Int = 0,
+    /** Cartes restantes de sa propre pioche, **sans leur ordre** : rangées par identifiant. */
+    val ownDeck: List<CardInstance> = emptyList(),
+    /** Rushes : cartes proposées à ce joueur, en attente de son choix. */
+    val rushes: List<CardInstance> = emptyList(),
+    /** Informations publiques sur l'adversaire. */
+    val opponentHandSize: Int = 0,
+    val opponentDeckSize: Int = 0,
 ) {
     companion object {
         /** Dernier tour où une Cassette retrouvée reste cachée. */
@@ -75,7 +83,13 @@ data class PlayerView(
                 globalAtkTheirs = opponent.globalAtkBonus,
                 globalPvMine = state.player(side).globalPvBonus,
                 globalPvTheirs = opponent.globalPvBonus,
-                knownOpponentCards = listOfNotNull(seen?.let { id -> opponent.hand.firstOrNull { it.instanceId == id } }),
+                // Fuite de Scénario : toute la main adverse ; sinon la seule carte vue par Premiers mots
+                knownOpponentCards = if (state.handsExposed) opponent.hand
+                else listOfNotNull(seen?.let { id -> opponent.hand.firstOrNull { it.instanceId == id } }),
+                ownDeck = state.player(side).deck.sortedBy { it.instanceId },
+                rushes = state.player(side).rushes,
+                opponentHandSize = opponent.hand.size,
+                opponentDeckSize = opponent.deck.size,
             )
         }
     }

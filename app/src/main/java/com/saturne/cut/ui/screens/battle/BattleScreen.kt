@@ -1,7 +1,13 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.ui.components.battle.TravelOverlay
+import com.saturne.cut.ui.components.battle.LocalSeatReport
+import com.saturne.cut.ui.components.battle.DraggedBoardCard
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
+import com.saturne.cut.ui.components.battle.OpponentHandStrip
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -70,8 +76,11 @@ import com.saturne.cut.ui.components.battle.CardSize
 import com.saturne.cut.ui.components.battle.ClapBurstOverlay
 import com.saturne.cut.ui.components.battle.IgniteBlastOverlay
 import com.saturne.cut.ui.components.battle.IgniteBlastState
+import com.saturne.cut.ui.components.battle.RemakeFlashWash
 import com.saturne.cut.ui.components.battle.LocalIgniteBlast
 import com.saturne.cut.ui.components.battle.PandoraWaveOverlay
+import com.saturne.cut.ui.components.battle.PiracyOverlay
+import com.saturne.cut.ui.components.battle.RushesOverlay
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_LIFT_MS
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.PremiersMotsOverlay
@@ -114,7 +123,7 @@ fun BattleScreen(
     val motion = rememberSystemMotionEnabled()
     LaunchedEffect(motion) { viewModel.setMotionEnabled(motion) }
     // Quitter le mode combat termine la partie : le retour au menu repart toujours d'une partie propre
-    val exit = remember(viewModel, onExit) { { viewModel.onNewGame(); onExit() } }
+    val exit = remember(viewModel, onExit) { { viewModel.onLeaveBattle(); onExit() } }
     val actions = remember(viewModel, exit) {
         BattleActions(
             onSelectCard = viewModel::onSelectCard, onPlaceInRoom = viewModel::onPlaceInRoom, onDropCard = viewModel::onDropCard,
@@ -124,7 +133,7 @@ fun BattleScreen(
             onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() }, onReplaySameSeed = viewModel::onReplaySameSeed,
-            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onChooseStat = viewModel::onChooseStat, onExit = exit,
+            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onChooseStat = viewModel::onChooseStat, onChooseRushes = viewModel::onChooseRushes, onExit = exit, onRoomTestStep = viewModel::onRoomTestStep,
         )
     }
     PreloadPosters(state.posterPaths)
@@ -246,10 +255,20 @@ fun BattleContent(
     // La vraie carte revient dans la main un instant avant la fin, pendant que celle de l'animation se pose et s'efface (fondu enchaîné)
     var lentCardLanded by remember(combat?.index) { mutableStateOf(false) }
     val previewLanded = scenePreviewProgress?.let { it * PREMIERS_MOTS_MILLIS >= PREMIERS_MOTS_MILLIS - PREMIERS_MOTS_LIFT_MS } == true
-    val lentCardId = combat?.scene?.takeIf { motionOn && !lentCardLanded && !previewLanded && it.ability == MythicAbility.PREMIERS_MOTS && !it.mine }?.seen?.id
+    // Piratage : la carte volée entre en main au moment où l'animation l'y dépose
+    val stolenCardId = combat?.piracy?.gained?.id?.takeIf { motionOn && !lentCardLanded }
+    // Rushes : la carte gardée n'apparaît dans la main que lorsque l'écran de choix l'y dépose
+    var rushesFlying by remember(state.gameId) { mutableStateOf<String?>(null) }
+    val lentCardId = rushesFlying
+        ?: stolenCardId
+        ?: combat?.scene?.takeIf { motionOn && !lentCardLanded && !previewLanded && it.ability == MythicAbility.PREMIERS_MOTS && !it.mine }?.seen?.id
     // Siège de la mythique présentée : d'où elle part et où elle revient
     val stageSeat = remember { StageSeat() }
+    // Cinéma Ambulant : les sièges n'annoncent leur place que pendant les vols
+    val seatSpots = remember { mutableStateMapOf<Int, Rect>() }
+    val reportSeat = remember { { key: Int, bounds: Rect -> if (seatSpots[key] != bounds) seatSpots[key] = bounds } }
     CompositionLocalProvider(
+        LocalSeatReport provides if (combat?.flights.isNullOrEmpty()) null else reportSeat,
         LocalIgniteBlast provides blastState, LocalStelaReport provides if (measuring) reportStela else null, LocalStageSeat provides stageSeat,
     ) {
     Box(modifier.fillMaxSize().background(BattleColors.Ink).desaturate { noir }.onGloballyPositioned { containerTop = it.positionInRoot().y }) {
@@ -298,19 +317,40 @@ fun BattleContent(
                     },
                 )
                 // Zone de bandeaux : sa place est réservée en permanence, un bandeau ne recouvre jamais les salles
-                Box(
-                    Modifier.fillMaxWidth().height(if (tight) BattleLayout.bannerTightReserveHeight else BattleLayout.bannerReserveHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        combat?.focusRoom != null -> CombatProgress(combat.focusRoom, state.rooms.size)
-                        else -> StatusBanners(state)
+                // Fuite de Scénario : la bande s'agrandit pour la main adverse, les salles se resserrent d'autant
+                val leak = state.opponentHand
+                val bannerReserve = if (tight) BattleLayout.bannerTightReserveHeight else BattleLayout.bannerReserveHeight
+                val stripHeight = if (tight) BattleLayout.opponentHandTightHeight else BattleLayout.opponentHandHeight
+                // En salle de test, la barre d'outils garde sa bande et la main adverse prend la sienne en dessous
+                val testing = state.roomTest != null
+                val zoneHeight by animateDpAsState(
+                    if (leak != null && !testing) stripHeight else bannerReserve, tween(if (motion) 300 else 0), label = "banner",
+                )
+                val shownOpponentCards = remember(state.gameId) { HashSet<String>() }
+                // Au-dessus des salles : les cartes arrivent du haut à droite
+                Box(Modifier.fillMaxWidth().zIndex(1f)) {
+                    Column {
+                        Box(Modifier.fillMaxWidth().height(zoneHeight), contentAlignment = Alignment.Center) {
+                            val progress = combat?.focusRoom != null && !combat.roomEffect
+                            if (leak != null && !testing && state.errorText == null && !progress) {
+                                key(state.gameId) { OpponentHandStrip(leak, tight, onCardClick = { actions.onShowDetail(it) }, known = shownOpponentCards) }
+                            } else when {
+                                progress -> CombatProgress(combat?.focusRoom ?: 0, state.rooms.size)
+                                else -> if (state.roomTest != null && state.errorText == null) RoomTestBar(state, actions) else StatusBanners(state)
+                            }
+                        }
+                        if (leak != null && testing) {
+                            Box(Modifier.fillMaxWidth().height(stripHeight), contentAlignment = Alignment.Center) {
+                                key(state.gameId) { OpponentHandStrip(leak, tight, onCardClick = { actions.onShowDetail(it) }, known = shownOpponentCards) }
+                            }
+                        }
                     }
                 }
 
                 val interactive = !state.isResolving && !state.isFinished
                 // Le chrono du tour ne court que pendant que le joueur joue : pas pendant une annonce, un déroulé ou une fenêtre ouverte
-                val turnClockRunning = interactive && announcement == null && state.detail == null && !confirmAbandon
+                // En pause aussi pendant le choix des Rushes
+                val turnClockRunning = interactive && announcement == null && state.detail == null && !confirmAbandon && state.rushes.isEmpty()
                 // Pose d'une carte choisie au toucher (le dépôt par glisser a son propre retour, dans la main)
                 val placeInRoom = { room: Int ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -322,32 +362,55 @@ fun BattleContent(
                     onRoomClick = { room ->
                         // Une carte est choisie et la pose est légale : on la pose. Sinon, la salle s'explique (rien de refusé en silence).
                         val selected = state.selectedCardId
-                        if (interactive && selected != null && actions.canPlace(selected, room)) placeInRoom(room) else roomInfo = room
+                        if (interactive && selected != null && actions.canPlace(selected, room, null)) placeInRoom(room) else roomInfo = room
                     },
                     onRoomLongClick = { roomInfo = it },
                     onLaneClick = { room ->
                         // Toucher le couloir d'une salle ne fait que poser la carte sélectionnée ; l'information passe par la stèle
                         val selected = state.selectedCardId
-                        if (interactive && selected != null && actions.canPlace(selected, room)) placeInRoom(room)
+                        if (interactive && selected != null && actions.canPlace(selected, room, null)) placeInRoom(room)
                     },
-                    onCardClick = { actions.onShowDetail(it.id) },
+                    // Une carte choisie, toucher un flop remplaçable la pose dessus (Doublure) ; sinon la carte touchée s'ouvre
+                    onCardClick = { touched ->
+                        val selected = state.selectedCardId
+                        val room = state.rooms.firstOrNull { touched.id in it.replaceable }
+                        // Cinéma Ambulant : un toucher choisit la carte à déplacer, un second ouvre sa fiche
+                        if (interactive && selected != touched.id && state.rooms.any { touched.id in it.movable }) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            actions.onSelectCard(touched.id)
+                        } else if (interactive && selected != null && room != null && actions.canPlace(selected, room.index, touched.id)) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            actions.onDropCard(selected, room.index, touched.id)
+                        } else actions.onShowDetail(touched.id)
+                    },
                     onCardUndo = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         actions.onUndoCard(it)
                     },
                     onBoardCenter = { boardCenterY = it },
                     combat = combat,
+                    onMoveCard = { card, room ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onDropCard(card, room, null)
+                    },
                     // clipToBounds : l'effet 3D des salles ne peut jamais déborder sur les bandeaux ni sur la main
                     modifier = Modifier.weight(1f).clipToBounds(),
                 )
 
                 // Main puis barre du bas en colonne : jamais l'une par-dessus l'autre
-                HandArea(state, dropState, density, actions, showEndMessage = endPanelShown, spots = handSpots, hiddenCardId = lentCardId)
+                // Au-dessus de la barre du bas : les cartes piochées arrivent du coin bas droit en passant devant elle
+                Box(Modifier.zIndex(1f)) {
+                    key(state.gameId) {
+                        HandArea(state, dropState, density, actions, showEndMessage = endPanelShown, spots = handSpots, hiddenCardId = lentCardId)
+                    }
+                }
                 if (!endPanelShown) BottomBar(state, shownTurn, compact, tight, turnClockRunning, confirmAbandon = { confirmAbandon = true }, actions)
             }
         }
 
         IgniteBlastOverlay(blastState, Modifier.fillMaxSize())
+        // Remake : le flash du clap éblouit tout l'écran, pas seulement sa salle
+        if (motion) state.rooms.firstOrNull { it.remake != null }?.remake?.let { RemakeFlashWash(it, Modifier.fillMaxSize()) }
         // Animation sur mesure de la capacité dont on voit les effets (Sortie estivale : vague de chaleur)
         combat?.scene?.let { scene ->
             when (scene.ability) {
@@ -425,6 +488,35 @@ fun BattleContent(
         }
         // Choisis ton histoire : le panneau noir du choix monte du bas, par-dessus le plateau et la main
         state.choicePrompt?.let { title -> StoryChoiceLayer(title, onChoose = actions.onChooseStat) }
+        // Cinéma Ambulant : la carte glissée suit le doigt, puis les vols à la révélation
+        dropState.boardCard?.let { DraggedBoardCard(it) { dropState.boardAt.copy(y = dropState.boardAt.y - containerTop) } }
+        combat?.flights?.takeIf { motion && it.isNotEmpty() }?.let { flights ->
+            key(combat.index) { TravelOverlay(flights, spot = { seatSpots[it]?.translate(0f, -containerTop) }, Modifier.fillMaxSize()) }
+        }
+        // Rushes : le choix, par-dessus le plateau ; la main reste lisible dessous
+        key(state.gameId) {
+            RushesOverlay(
+                // Après les annonces de l'acte et du tour : le numéro n'est « montré » qu'une fois les deux passées
+                if (announcement == null && shownTurn == state.turn) state.rushes else emptyList(), spot = { id -> handSpots[id]?.let { HandCardSpot(it.bounds.translate(0f, -containerTop), it.rotationDeg) } },
+                onChoose = { id ->
+                    if (motion) rushesFlying = id
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    actions.onChooseRushes(id)
+                },
+                onLanding = { rushesFlying = null },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        // Piratage : les deux cartes se croisent au-dessus de tout, de votre main vers l'adversaire et inversement
+        combat?.piracy?.let { piracy ->
+            fun spot(id: String?) = id?.let { handSpots[it] }?.let { HandCardSpot(it.bounds.translate(0f, -containerTop), it.rotationDeg) }
+            key(combat.index, state.gameId) {
+                PiracyOverlay(
+                    piracy, lostSpot = { spot(piracy.lost?.id) }, gainedSpot = { spot(piracy.gained?.id) },
+                    modifier = Modifier.fillMaxSize(), frozenProgress = scenePreviewProgress, onLanding = { lentCardLanded = true },
+                )
+            }
+        }
         // Première apparition d'une mythique : « La Projection », par-dessus tout l'écran, jusqu'au toucher
         combat?.intro?.let { intro ->
             key(combat.index) { MythicIntroOverlay(intro, onDone = { onAdvance() }, frozenProgress = scenePreviewProgress) }

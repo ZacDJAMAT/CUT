@@ -17,6 +17,10 @@ data class SeatedCard(
     val atkMod: Int = 0,
     /** Bonus ou malus de PV posé par une capacité mythique (Salaire égal, Soprano, Jurassic Park...), persistant. */
     val pvMod: Int = 0,
+    /** Déplacée par une capacité : elle n'a pas été jouée dans cette salle. */
+    val moved: Boolean = false,
+    /** Tour à la fin duquel la carte était flop pour la première fois (0 : pas encore noté) ; départage la plus ancienne (Remake). */
+    val floppedTurn: Int = 0,
 )
 
 data class RoomState(
@@ -48,6 +52,8 @@ data class PlayerState(
     val seenOpponentCard: Int? = null,
     /** PV ajoutés à tous vos films (Vague 3D). */
     val globalPvBonus: Int = 0,
+    /** Rushes : cartes mises de côté en attendant le choix ; vide hors choix. */
+    val rushes: List<CardInstance> = emptyList(),
 )
 
 enum class TurnPhase {
@@ -67,7 +73,12 @@ data class BattleState(
     val outcome: GameOutcome?,
     /** Prochain identifiant d'instance d'un jeton créé par une capacité. */
     val nextTokenId: Int = CardInstance.TOKEN_ID_START,
+    /** Graine des mélanges en cours de partie (Reboot), tirée à [com.saturne.cut.domain.battle.engine.BattleEngine.newGame]. */
+    val reshuffleSeed: Long = 0L,
 ) {
+    /** Fuite de Scénario révélée : les deux mains sont à découvert jusqu'à la fin de la partie. */
+    val handsExposed: Boolean get() = rooms.any { it.activeEffect == RoomEffect.SCRIPT_LEAK }
+
     fun player(side: Side): PlayerState = if (side == Side.A) playerA else playerB
 
     fun withPlayer(side: Side, p: PlayerState): BattleState =

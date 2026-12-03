@@ -1,6 +1,8 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.ui.components.battle.TravelFlight
 import androidx.compose.runtime.Immutable
+import com.saturne.cut.ui.components.battle.PiracyUi
 import com.saturne.cut.ui.components.battle.MythicIntroUi
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.domain.battle.model.StatChoice
@@ -75,10 +77,20 @@ data class CombatFrame(
      */
     val hand: List<CardFaceUi>? = null,
     val drawn: Set<String> = emptySet(),
+    /** Cartes de [hand] qui repartent dans la pioche (Reboot) : la pioche jouée à l'envers, une carte après l'autre. */
+    val returning: Set<String> = emptySet(),
     /** Une mythique est révélée à cet instant : l'écran tremble et le téléphone vibre au moment de son embrasement. */
     val ignite: Boolean = false,
     /** Animation sur mesure de la capacité dont cette image montre les effets ; null sinon. */
     val scene: AbilityScene? = null,
+    /** Image d'un effet de salle : la salle est mise en avant sans les pastilles de combat. */
+    val roomEffect: Boolean = false,
+    /** Énergie à montrer à cet instant (disponible et totale) quand une salle en donne ; null : celle de l'état affiché. */
+    val energy: Int? = null,
+    /** Piratage : les deux cartes qui changent de main à cette image. */
+    val piracy: PiracyUi? = null,
+    /** Cinéma Ambulant : les cartes qui volent de leur ancien siège au nouveau à cette image. */
+    val flights: List<TravelFlight> = emptyList(),
 )
 
 /** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
@@ -93,6 +105,9 @@ data class CombatUi(
     val intro: MythicIntroUi? = null,
     val ignite: Boolean = false,
     val scene: AbilityScene? = null,
+    val roomEffect: Boolean = false,
+    val piracy: PiracyUi? = null,
+    val flights: List<TravelFlight> = emptyList(),
 )
 
 enum class GameResult { VICTORY, DEFEAT, DRAW }
@@ -114,6 +129,8 @@ data class EndRoomUi(
     val star: CardFaceUi? = null,
     /** Camp de [star] : vrai si c'est un de vos films. */
     val starIsMine: Boolean = true,
+    /** Box-office : la salle s'est jouée à l'ATK. */
+    val scoredByAtk: Boolean = false,
 )
 
 /** Écran de fin de partie. Tout est calculé par le moteur (captures et victoire) ; ici on ne fait que présenter. */
@@ -157,6 +174,8 @@ data class BattleTestUiState(
     val hand: List<CardFaceUi> = emptyList(),
     /** Cartes de [hand] qui viennent d'être piochées par une capacité : elles arrivent en animation. */
     val drawnIds: Set<String> = emptySet(),
+    /** Cartes de la main qui repartent dans la pioche à cet instant (Reboot). */
+    val returningIds: Set<String> = emptySet(),
     val selectedCardId: String? = null,
     /** Titre de la carte sélectionnée (consigne « Touchez une salle pour poser … »). */
     val selectedTitle: String? = null,
@@ -174,10 +193,17 @@ data class BattleTestUiState(
     val detail: CardDetailUi? = null,
     /** Carte de la main adverse révélée par Premiers mots (null sans effet). */
     val seenOpponentCard: CardFaceUi? = null,
+    /** Fuite de Scénario : la main adverse à découvert ; null tant qu'elle est secrète. */
+    val opponentHand: List<CardFaceUi>? = null,
+    /** Rushes : les cartes entre lesquelles choisir ; vide hors choix. */
+    val rushes: List<CardFaceUi> = emptyList(),
     /** Titre de la carte posée qui attend un choix (Choisis ton histoire) ; null sans choix en attente. */
     val choicePrompt: String? = null,
     val log: List<String> = emptyList(),
     val seed: Long = 0L,
+    val gameId: Int = 0,
+    /** Outil de test : réglages de la salle de test en cours (null en partie normale). */
+    val roomTest: RoomTestSetup? = null,
     val decks: List<DeckOption> = emptyList(),
     val playerDeckId: String = "",
     val opponentDeckId: String = "",

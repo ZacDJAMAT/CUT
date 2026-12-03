@@ -98,6 +98,7 @@ private const val LOCKED_REVEAL_ROWS = 8
 internal class DeckActions(
     val onSelectDeck: (Long) -> Unit = {},
     val onClear: () -> Unit = {},
+    val onAutoBuild: () -> Unit = {},
     val onAdd: (Int) -> Unit = {},
     val onRemove: (Int) -> Unit = {},
     val onReplace: (outId: Int, cardId: Int) -> Unit = { _, _ -> },
@@ -118,7 +119,7 @@ fun DeckScreen(viewModel: DeckViewModel, modifier: Modifier = Modifier) {
     val detail by viewModel.detail.collectAsState()
     val actions = remember(viewModel) {
         DeckActions(
-            onSelectDeck = viewModel::onSelectDeck, onClear = viewModel::onClearDeck, onAdd = viewModel::onAddCard,
+            onSelectDeck = viewModel::onSelectDeck, onClear = viewModel::onClearDeck, onAutoBuild = viewModel::onAutoBuild, onAdd = viewModel::onAddCard,
             onRemove = viewModel::onRemoveCard, onReplace = viewModel::onReplaceCard, onShowDetail = viewModel::onShowDetail,
             onSlot = { viewModel.onSlotFilter(it.isPerson, it.maxCost) },
             filters = FilterActions(
@@ -278,6 +279,12 @@ internal fun DeckContent(
                             },
                             onDetail = { selected?.let { actions.onShowDetail(it.id) } },
                             onCancel = { replacingId = null; selectedId = null },
+                            canAutoBuild = state.canAutoBuild,
+                            isAutoBuilding = state.isAutoBuilding,
+                            onAutoBuild = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                actions.onAutoBuild()
+                            },
                             modifier = Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp),
                         )
                     }

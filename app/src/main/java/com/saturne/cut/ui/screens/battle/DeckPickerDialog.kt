@@ -60,8 +60,7 @@ fun DeckPickerDialog(
         ) {
             Text("Decks de test", color = BattleColors.Gold, fontSize = 20.sp, fontWeight = FontWeight.Black)
             Text(
-                "Decks fournis avec l'app, pour les essais. L'adversaire joue un des 5 decks d'équilibrage, tiré au hasard " +
-                    "à chaque partie.",
+                "Decks fournis avec l'app, pour les essais. L'adversaire reste celui du niveau choisi.",
                 color = BattleColors.OnDarkMuted, fontSize = 13.sp, lineHeight = 18.sp,
             )
             LazyColumn(Modifier.weight(1f, fill = false), verticalArrangement = Arrangement.spacedBy(8.dp)) {

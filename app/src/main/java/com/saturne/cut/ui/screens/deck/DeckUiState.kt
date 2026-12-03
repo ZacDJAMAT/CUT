@@ -126,4 +126,8 @@ data class DeckUiState(
     val locked: List<DeckCardItem> = emptyList(),
     val lockedExhausted: Boolean = false,
     val filter: DeckFilter = DeckFilter(),
+    /** Le deck affiché a des cases libres que la collection peut toutes remplir. */
+    val canAutoBuild: Boolean = false,
+    /** Le deck affiché est en cours de construction automatique. */
+    val isAutoBuilding: Boolean = false,
 )

@@ -120,6 +120,10 @@ internal fun slotRect(grid: Rect, seat: Int, top: Boolean, gapFallbackPx: Float)
         slotW = (grid.width - gap) / 2f
     }
     val slotH = slotW * ratio
+    if (seat >= LOBBY_SEAT_BASE) {
+        val (x, y) = lobbyOffset(seat - LOBBY_SEAT_BASE, slotW, slotH, gap, top)
+        return Rect(grid.left + x, grid.top + y, grid.left + x + slotW * LOBBY_CARD_SCALE, grid.top + y + slotH * LOBBY_CARD_SCALE)
+    }
     // La grille du haut est retournée : sa rangée près de la stèle (sièges 0 et 1) est en bas
     val row = if (top) 1 - seat / 2 else seat / 2
     val left = grid.left + (seat % 2) * (slotW + gap)
@@ -228,6 +232,8 @@ internal fun TrucageOverlay(
 internal fun guessedSeatRect(room: Int, seat: Int, top: Boolean, roomCount: Int, w: Float, h: Float): Rect {
     val slotW = w * 0.142f
     val slotH = slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp)
+    // Aperçus seulement : une place de Loge est estimée comme le siège de même rang
+    @Suppress("NAME_SHADOWING") val seat = if (seat >= LOBBY_SEAT_BASE) (seat - LOBBY_SEAT_BASE) % 4 else seat
     val cx = (room + 0.5f) / roomCount * w + (if (seat % 2 == 0) -0.082f else 0.082f) * w
     val cy = h * (if (top) 0.28f - 0.09f * (seat / 2) else 0.575f + 0.09f * (seat / 2))
     return Rect(cx - slotW / 2f, cy - slotH / 2f, cx + slotW / 2f, cy + slotH / 2f)

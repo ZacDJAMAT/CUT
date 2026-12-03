@@ -48,10 +48,10 @@ fun roomLead(mine: Int, theirs: Int): RoomLead = when {
 
 const val SEATS_PER_SIDE = 4
 
-fun roomStatusText(revealed: Boolean, revealTurn: Int, filledMine: Int): String = when {
+fun roomStatusText(revealed: Boolean, revealTurn: Int, filledMine: Int, seats: Int = SEATS_PER_SIDE): String = when {
     !revealed -> "Révélée au tour $revealTurn"
-    filledMine >= SEATS_PER_SIDE -> "Pleine"
-    else -> (SEATS_PER_SIDE - filledMine).let { if (it == 1) "1 place libre" else "$it places libres" }
+    filledMine >= seats -> "Pleine"
+    else -> (seats - filledMine).let { if (it == 1) "1 place libre" else "$it places libres" }
 }
 
 // --- Libellés ------------------------------------------------------------------------------
@@ -249,6 +249,36 @@ fun fanStatRects(layout: FanLayout, cardHeightDp: Float, showsAtk: Boolean, show
 
 /** Espace entre deux sièges d'une grille 2×2 et entre une grille et la stèle. */
 const val ROOM_SLOT_GAP_DP = 6f
+
+// --- Loge : cinq sièges disposés comme le 5 d'un dé -----------------------------------------
+
+/** Les places visuelles d'une Loge sont numérotées à partir de cette valeur, pour que les animations les reconnaissent. */
+const val LOBBY_SEAT_BASE = 10
+
+/** Place visuelle du centre (les quatre coins sont 0 à 3, dans l'ordre d'une salle à 4 sièges). */
+const val LOBBY_CENTER = 4
+
+/** Taille d'une carte de Loge, en fraction d'un siège normal : les cinq tiennent dans la même grille. */
+const val LOBBY_CARD_SCALE = 0.72f
+
+/** Place visuelle du siège [index] d'une Loge ; [centerIndex] : siège de la personne au centre (la première arrivée), -1 sans personne. */
+fun lobbySeat(centerIndex: Int, index: Int): Int = when {
+    index == centerIndex -> LOBBY_CENTER
+    centerIndex in 0 until index -> index - 1
+    else -> index
+}
+
+/**
+ * Coin haut gauche (x, y) de la place [place] d'une Loge dans la grille d'une salle ([slotW] x [slotH] : un siège normal ; unités
+ * au choix de l'appelant). [mirrored] : grille adverse, retournée comme les grilles à 4 sièges.
+ */
+fun lobbyOffset(place: Int, slotW: Float, slotH: Float, gap: Float, mirrored: Boolean): Pair<Float, Float> {
+    val freeX = 2f * slotW + gap - slotW * LOBBY_CARD_SCALE
+    val freeY = 2f * slotH + gap - slotH * LOBBY_CARD_SCALE
+    if (place == LOBBY_CENTER) return freeX / 2f to freeY / 2f
+    val row = if (mirrored) 1 - place / 2 else place / 2
+    return (place % 2) * freeX to row * freeY
+}
 const val ROOM_SLOT_MIN_WIDTH_DP = 30f
 const val ROOM_SLOT_MAX_WIDTH_DP = 58f
 const val ROOM_STELA_MAX_DP = 120f

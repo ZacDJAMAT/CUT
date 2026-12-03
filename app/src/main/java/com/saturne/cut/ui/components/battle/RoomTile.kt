@@ -34,10 +34,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +58,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -70,6 +75,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
@@ -87,9 +95,14 @@ import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 
 /** Visuel de salle choisi par le mapper (découplé de l'énumération du moteur). */
-enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM, HIDDEN }
+enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM,
+    BIG_SCREEN, MIDNIGHT, MATINEE, MASTERCLASS, RED_CARPET, FESTIVAL, RETROSPECTIVE, MARATHON, EIGHTIES, CLASSIC, NEW_RELEASES, HOMAGE,
+    VIDEO_STORE, EDITING_ROOM, RECALL, VIP, POPCORN_BAR, CRITIC, DARK_ROOM, FLOP_ROOM, CONVENTION,
+    EXCLUSIVE, BOX_OFFICE, TICKET_BOOTH, PREMIERE, FREE_SCREENING, INTIMATE, LOBBY, INTERMISSION, REMAKE, UNDERSTUDY, REBOOT, SCRIPT_LEAK, PIRACY, RUSHES, TRAVELING_CINEMA,
+    HIDDEN,
+}
 
-/** Modèle d'affichage d'une salle. Les 4 sièges de chaque camp sont `null` si vides. */
+/** Modèle d'affichage d'une salle. Un siège vide vaut `null` ; la liste a la taille du nombre de sièges de la salle. */
 /** Totaux ATK et PV d'une salle avant l'effet qui vient de les changer, et délai (ms) avant que la stèle affiche les nouveaux. */
 @Immutable
 data class RoomTotalsBefore(val myPv: Int, val myAtk: Int, val theirPv: Int, val theirAtk: Int, val delayMillis: Int)
@@ -111,6 +124,8 @@ data class RoomUi(
     val previewPv: Int? = null,
     val previewAtk: Int? = null,
     val shortEffect: String = "",
+    /** L'effet ne s'appliquera plus : le texte de la stèle est grisé. */
+    val effectSpent: Boolean = false,
     /** Cartes de la main que l'effet de la salle touche si elles sont posées ici (vide si aucun effet sur les cartes). */
     val handBonuses: List<HandBonusUi> = emptyList(),
     /** Cartes de la main qui activent une saga ou un lien de casting avec les cartes que vous avez déjà dans cette salle (même cachée : ce sont vos cartes). */
@@ -125,9 +140,23 @@ data class RoomUi(
     val totalsBefore: RoomTotalsBefore? = null,
     /** Jeu mortel (rejeu du tour uniquement) : parcours du point laser sur les cartes adverses de cette salle, ou null. */
     val deadly: DeadlyPlan? = null,
+    /** Loge : cinq sièges en dé, le centre réservé à une personne. */
+    val lobby: Boolean = false,
+    /** Box-office : le camp qui mène est celui qui a le plus d'ATK. */
+    val scoredByAtk: Boolean = false,
+    /** Entracte (rejeu du tour uniquement) : le rideau se ferme sur cette salle et cache le départ des flops. */
+    val intermission: IntermissionUi? = null,
+    /** Remake (rejeu du tour uniquement) : les cartes qui reviennent sous le faisceau et le clap. */
+    val remake: RemakeUi? = null,
+    /** Doublure : vos cartes flop sur lesquelles une pose peut se faire. */
+    val replaceable: Set<String> = emptySet(),
+    /** Cinéma Ambulant : vos cartes qui peuvent partir ce tour-ci ; elles flottent au-dessus de leur siège. */
+    val movable: Set<String> = emptySet(),
+    /** Doublure (rejeu du tour uniquement) : les affiches arrachées sous les cartes qui les remplacent. */
+    val understudy: UnderstudyUi? = null,
 ) {
-    val lead: RoomLead get() = roomLead(myPv, theirPv)
-    val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= SEATS_PER_SIDE
+    val lead: RoomLead get() = if (scoredByAtk) roomLead(myAtk, theirAtk) else roomLead(myPv, theirPv)
+    val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= mySlots.size
 }
 
 /** Carte de la main touchée par l'effet d'une salle, avec le libellé du bonus ou du malus. */
@@ -168,6 +197,18 @@ fun RoomTile(
     onLaneClick: () -> Unit = {},
     onCardClick: (CardFaceUi) -> Unit = {},
     onCardUndo: (String) -> Unit = {},
+    /** Loge : la carte en main est une personne, le siège central peut la recevoir. */
+    centerOpen: Boolean = false,
+    /** Une carte est choisie ou glissée : les flops remplaçables s'allument. */
+    showReplaceable: Boolean = false,
+    /** Flop sous le doigt pendant un glisser. */
+    hoveredTarget: String? = null,
+    /** Enregistre la zone d'un flop remplaçable pour le dépôt. */
+    replaceTarget: ((String) -> Modifier)? = null,
+    /** Glisser d'une carte du plateau (Cinéma Ambulant). */
+    boardDrag: (@Composable (CardFaceUi) -> Modifier)? = null,
+    /** Carte choisie au toucher : celle du plateau est mise en évidence. */
+    selectedCardId: String? = null,
 ) {
     val motion = rememberMotionEnabled()
     val stelaReport = LocalStelaReport.current
@@ -178,9 +219,10 @@ fun RoomTile(
         tween(if (motion) 120 else 0),
         label = "frame",
     )
-    val status = roomStatusText(room.revealed, room.revealTurn, room.mySlots.count { it != null })
+    val spent = if (room.effectSpent) " Effet terminé." else ""
+    val status = roomStatusText(room.revealed, room.revealTurn, room.mySlots.count { it != null }, room.mySlots.size)
     val compact = density != BattleDensity.COMFORTABLE
-    val description = "${if (room.revealed) room.name else "Salle non révélée"}. ${if (room.revealed) room.effectText else ""} $status. " +
+    val description = "${if (room.revealed) room.name else "Salle non révélée"}. ${if (room.revealed) room.effectText else ""}$spent $status. " +
         "Vous : ${room.myPv} PV, ${room.myAtk} ATK. Adversaire : ${room.theirPv} PV, ${room.theirAtk} ATK." +
         if (room.locked) " Salle fermée : vous ne pouvez plus y poser de carte." else ""
 
@@ -195,6 +237,16 @@ fun RoomTile(
             .graphicsLayer { scaleX = zoom; scaleY = zoom },
     ) {
         val colWidth = maxWidth
+        // Entracte : les cartes d'avant restent à l'écran jusqu'à ce que le rideau soit fermé
+        val intermission = room.intermission
+        val curtainClock = rememberIntermissionClock(intermission, motion)
+        val swapped by remember(curtainClock) { derivedStateOf { curtainClock.value >= INTERMISSION_SWAP_MILLIS } }
+        val behind = intermission?.takeIf { !swapped }
+        val slide = { intermissionSlide(curtainClock.value) }
+        val remake = room.remake
+        val remakeClock = rememberRemakeClock(remake, motion)
+        val understudy = room.understudy
+        val understudyClock = rememberUnderstudyClock(understudy, motion)
         // La salle s'adapte à sa hauteur (stèle puis sièges rétrécissent) : son contenu ne déborde jamais sur la main
         val fit = roomFit(maxHeight.value, colWidth.value, roomStelaGapDp(density))
         val slotW = fit.slotWidthDp.dp
@@ -278,10 +330,19 @@ fun RoomTile(
         ) {
             // 1. Grille 2×2 des cartes adverses (Haut, miroir de la nôtre : la rangée près de la stèle se remplit en premier)
             SlotGrid(
-                slots = room.theirSlots,
+                slots = behind?.theirSlotsBefore ?: room.theirSlots,
+                slotsBefore = intermission?.takeIf { swapped }?.theirSlotsBefore,
+                slide = slide,
+                quiet = intermission != null,
+                remake = remake,
+                remakeClock = remakeClock,
                 slotW = slotW,
                 showSlots = false,
+                understudy = understudy,
+                understudyClock = understudyClock,
+                spotBase = seatKey(room.index, mine = false, index = 0),
                 mirrored = true,
+                lobby = room.lobby,
                 onCardClick = onCardClick,
                 modifier = gridMeasure(stelaReport, room.deadly?.mySide == false, TOP_GRID_KEY_BASE - room.index),
             )
@@ -306,15 +367,39 @@ fun RoomTile(
 
             // 3. Grille 2×2 des cartes du joueur (Bas)
             SlotGrid(
-                slots = room.mySlots,
+                slots = behind?.mySlotsBefore ?: room.mySlots,
+                slotsBefore = intermission?.takeIf { swapped }?.mySlotsBefore,
+                slide = slide,
+                quiet = intermission != null,
+                remake = remake,
+                remakeClock = remakeClock,
                 slotW = slotW,
                 showSlots = hover == DragHover.VALID,
+                understudy = understudy,
+                understudyClock = understudyClock,
+                replaceable = room.replaceable,
+                showReplaceable = showReplaceable,
+                hoveredTarget = hoveredTarget,
+                replaceTarget = replaceTarget,
+                spotBase = seatKey(room.index, mine = true, index = 0),
+                movable = room.movable,
+                boardDrag = boardDrag,
+                selectedCardId = selectedCardId,
+                lobby = room.lobby,
+                centerOpen = centerOpen,
                 onCardClick = onCardClick,
                 onCardUndo = onCardUndo,
-                modifier = gridMeasure(stelaReport, room.deadly?.mySide == true, BOTTOM_GRID_KEY_BASE - room.index),
+                // Cinéma Ambulant : les cartes soulevées passent devant la stèle (elle-même devant les grilles) et ses totaux
+                modifier = gridMeasure(stelaReport, room.deadly?.mySide == true, BOTTOM_GRID_KEY_BASE - room.index)
+                    .zIndex(if (room.movable.isEmpty()) 0f else 2f),
             )
         }
 
+        // Entracte : le rideau passe devant tout ce que contient la colonne
+        if (intermission != null && motion) IntermissionCurtain({ curtainClock.value }, Modifier.matchParentSize().zIndex(4f))
+        if (remake != null && motion) {
+            RemakeOverlay(remake, { remakeClock.value }, slotW, slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp), SlotGap, Modifier.matchParentSize().zIndex(4f))
+        }
         // Salle fermée : deux chaînes croisées et un cadenas au centre, les cartes restent visibles dessous
         if (room.chained) RoomChains(room.chainsClosing, Modifier.matchParentSize().zIndex(2f))
         // Jeu mortel : symboles du générique et point laser, dessinés ici pour tomber exactement sur les cartes de la salle
@@ -331,6 +416,42 @@ internal fun roomThemeGradient(art: RoomArt): Brush = when (art) {
     RoomArt.ARMORED -> Brush.verticalGradient(listOf(Color(0xFF323D47), Color(0xFF182026), Color(0xFF0B0E12)))
     RoomArt.OPEN_CASTING -> Brush.verticalGradient(listOf(Color(0xFF523F13), Color(0xFF291E09), Color(0xFF120C03)))
     RoomArt.SILENT_FILM -> Brush.verticalGradient(listOf(Color(0xFF383631), Color(0xFF1E1D1B), Color(0xFF0E0E0D)))
+    RoomArt.BIG_SCREEN -> Brush.verticalGradient(listOf(Color(0xFF4A1520), Color(0xFF260A11), Color(0xFF120508)))
+    RoomArt.MIDNIGHT -> Brush.verticalGradient(listOf(Color(0xFF1B1F55), Color(0xFF0E102D), Color(0xFF060714)))
+    RoomArt.MATINEE -> Brush.verticalGradient(listOf(Color(0xFF5A3F2A), Color(0xFF2E1F18), Color(0xFF150E0B)))
+    RoomArt.MASTERCLASS -> Brush.verticalGradient(listOf(Color(0xFF1F4038), Color(0xFF0F211D), Color(0xFF07100E)))
+    RoomArt.RED_CARPET -> Brush.verticalGradient(listOf(Color(0xFF5C1620), Color(0xFF300A11), Color(0xFF150407)))
+    RoomArt.FESTIVAL -> Brush.verticalGradient(listOf(Color(0xFF4C1E52), Color(0xFF27102A), Color(0xFF120714)))
+    RoomArt.RETROSPECTIVE -> Brush.verticalGradient(listOf(Color(0xFF463220), Color(0xFF231910), Color(0xFF100B07)))
+    RoomArt.MARATHON -> Brush.verticalGradient(listOf(Color(0xFF1E4426), Color(0xFF102414), Color(0xFF071009)))
+    RoomArt.EIGHTIES -> Brush.verticalGradient(listOf(Color(0xFF4A1757), Color(0xFF1A1240), Color(0xFF0A0820)))
+    RoomArt.CLASSIC -> Brush.verticalGradient(listOf(Color(0xFF3F3A28), Color(0xFF201D14), Color(0xFF0F0E09)))
+    RoomArt.NEW_RELEASES -> Brush.verticalGradient(listOf(Color(0xFF10464C), Color(0xFF092428), Color(0xFF041113)))
+    RoomArt.HOMAGE -> Brush.verticalGradient(listOf(Color(0xFF4A2340), Color(0xFF261221), Color(0xFF12080F)))
+    RoomArt.VIDEO_STORE -> Brush.verticalGradient(listOf(Color(0xFF12354F), Color(0xFF0A1C2A), Color(0xFF050D14)))
+    RoomArt.EDITING_ROOM -> Brush.verticalGradient(listOf(Color(0xFF2F4A1A), Color(0xFF18260D), Color(0xFF0B1206)))
+    RoomArt.RECALL -> Brush.verticalGradient(listOf(Color(0xFF522A4A), Color(0xFF2A1526), Color(0xFF130912)))
+    RoomArt.VIP -> Brush.verticalGradient(listOf(Color(0xFF4A3A55), Color(0xFF261E2C), Color(0xFF110D15)))
+    RoomArt.POPCORN_BAR -> Brush.verticalGradient(listOf(Color(0xFF5C3A10), Color(0xFF2F1D08), Color(0xFF160D03)))
+    RoomArt.CRITIC -> Brush.verticalGradient(listOf(Color(0xFF3A1414), Color(0xFF1E0A0A), Color(0xFF0E0404)))
+    RoomArt.DARK_ROOM -> Brush.verticalGradient(listOf(Color(0xFF1C1C20), Color(0xFF0E0E11), Color(0xFF050506)))
+    RoomArt.FLOP_ROOM -> Brush.verticalGradient(listOf(Color(0xFF4A3318), Color(0xFF261A0C), Color(0xFF120C05)))
+    RoomArt.CONVENTION -> Brush.verticalGradient(listOf(Color(0xFF183A5A), Color(0xFF0C1E30), Color(0xFF060E17)))
+    RoomArt.EXCLUSIVE -> Brush.verticalGradient(listOf(Color(0xFF4D1A2A), Color(0xFF280D15), Color(0xFF12060A)))
+    RoomArt.BOX_OFFICE -> Brush.verticalGradient(listOf(Color(0xFF244A22), Color(0xFF132611), Color(0xFF081108)))
+    RoomArt.TICKET_BOOTH -> Brush.verticalGradient(listOf(Color(0xFF553018), Color(0xFF2C180C), Color(0xFF140B05)))
+    RoomArt.PREMIERE -> Brush.verticalGradient(listOf(Color(0xFF2B2766), Color(0xFF161434), Color(0xFF0A0918)))
+    RoomArt.FREE_SCREENING -> Brush.verticalGradient(listOf(Color(0xFF14504A), Color(0xFF0A2926), Color(0xFF041211)))
+    RoomArt.INTIMATE -> Brush.verticalGradient(listOf(Color(0xFF4A2A14), Color(0xFF26150A), Color(0xFF110904)))
+    RoomArt.LOBBY -> Brush.verticalGradient(listOf(Color(0xFF3E3350), Color(0xFF201A2A), Color(0xFF0F0C14)))
+    RoomArt.INTERMISSION -> Brush.verticalGradient(listOf(Color(0xFF55182E), Color(0xFF2B0B18), Color(0xFF14040B)))
+    RoomArt.REMAKE -> Brush.verticalGradient(listOf(Color(0xFF4C4018), Color(0xFF26200C), Color(0xFF110E05)))
+    RoomArt.UNDERSTUDY -> Brush.verticalGradient(listOf(Color(0xFF203650), Color(0xFF111D2C), Color(0xFF080E16)))
+    RoomArt.REBOOT -> Brush.verticalGradient(listOf(Color(0xFF16453A), Color(0xFF0B241E), Color(0xFF05110E)))
+    RoomArt.SCRIPT_LEAK -> Brush.verticalGradient(listOf(Color(0xFF54351C), Color(0xFF2B1B0E), Color(0xFF140C06)))
+    RoomArt.PIRACY -> Brush.verticalGradient(listOf(Color(0xFF3F1B1B), Color(0xFF1F0D12), Color(0xFF0E0608)))
+    RoomArt.RUSHES -> Brush.verticalGradient(listOf(Color(0xFF2C3A4A), Color(0xFF171F29), Color(0xFF0A0E13)))
+    RoomArt.TRAVELING_CINEMA -> Brush.verticalGradient(listOf(Color(0xFF4F2418), Color(0xFF29120C), Color(0xFF130806)))
     RoomArt.HIDDEN -> Brush.verticalGradient(listOf(Color(0xFF351A47), Color(0xFF1A0D24), Color(0xFF0C0612)))
 }
 
@@ -434,6 +555,12 @@ private fun CentralRoomStela(
                     maxHeight = maxHeight,
                     maxTitleSp = if (compact) 14f else 18f,
                 )
+                // Effet terminé : le texte se grise, après le temps de le lire et de voir l'effet se jouer
+                val spentFraction by animateFloatAsState(
+                    targetValue = if (room.effectSpent) 1f else 0f,
+                    animationSpec = if (motion && room.effectSpent) tween(StelaSpentFadeMillis, StelaSpentDelayMillis) else tween(0),
+                    label = "spent",
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -447,12 +574,9 @@ private fun CentralRoomStela(
                     }
 
                     Text(
-                        text = description,
-                        color = Color.White,
-                        fontSize = fit.descriptionSp.sp,
-                        lineHeight = fit.descriptionLineHeightSp.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
+                        text = stelaStatColors(description, spentFraction),
+                        color = lerp(Color.White, BattleColors.Flop, spentFraction),
+                        style = fit.descriptionStyle,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = StelaTextSidePadding, end = StelaTextSidePadding, top = StelaTextTopPadding),
@@ -484,6 +608,7 @@ private fun CentralRoomStela(
             atk = shown.theirAtk,
             isMine = false,
             isWinner = room.revealed && shown.lead == RoomLead.THEIRS,
+            scoredByAtk = room.scoredByAtk,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
@@ -496,6 +621,7 @@ private fun CentralRoomStela(
             atk = shown.myAtk,
             isMine = true,
             isWinner = room.revealed && shown.lead == RoomLead.MINE,
+            scoredByAtk = room.scoredByAtk,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -504,10 +630,26 @@ private fun CentralRoomStela(
     }
 }
 
+/** Montant et sigle d'une statistique : « +1 ATK », « PV ÷2 », « 3 PV ». */
+private val StelaStatPattern = Regex("""(?:[+−]?\d+ )?(?:ATK|PV)(?: ÷\d+)?""")
+
+/** Texte de stèle où tout ce qui touche l'ATK est en orange et tout ce qui touche les PV en vert. */
+internal fun stelaStatColors(text: String, spentFraction: Float = 0f): AnnotatedString = buildAnnotatedString {
+    append(text)
+    StelaStatPattern.findAll(text).forEach { match ->
+        val color = if ("ATK" in match.value) BattleColors.Atk else BattleColors.StatBonus
+        addStyle(SpanStyle(color = lerp(color, BattleColors.Flop, spentFraction)), match.range.first, match.range.last + 1)
+    }
+}
+
 /** Tailles (en sp) retenues pour le titre et la description de la stèle. */
-private class StelaTextFit(val titleSp: Float, val descriptionSp: Float, val descriptionLineHeightSp: Float)
+private class StelaTextFit(val titleSp: Float, val descriptionStyle: TextStyle)
 
 private const val MinStelaSp = 5.5f
+private const val ComfortStelaSp = 11f
+private const val MaxDescriptionSp = 13f
+private const val StelaSpentDelayMillis = 1500
+private const val StelaSpentFadeMillis = 500
 private val StelaOutlineWidth = 3.dp
 /** Marges du contenu de la stèle : titre et description restent à distance du bord et des médaillons. */
 private val StelaContentSidePadding = 10.dp
@@ -517,14 +659,27 @@ private val StelaTextTopPadding = 6.dp
 
 private fun stelaTitleStyle(sizeSp: Float) = TextStyle(
     fontSize = sizeSp.sp,
+    // Sans cela le titre hérite de la hauteur de ligne du thème (24 sp) et prend la place de la description
+    lineHeight = (sizeSp * 1.2f).sp,
     fontWeight = FontWeight.Black,
     letterSpacing = 0.8.sp,
     textAlign = TextAlign.Center,
 )
 
+/** Style de la description, le même pour la mesure et pour l'affichage : sinon le texte est tronqué. */
+private fun stelaDescriptionStyle(base: TextStyle, sizeSp: Float) = base.merge(
+    TextStyle(
+        fontSize = sizeSp.sp,
+        lineHeight = (sizeSp * 1.2f).sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.sp,
+        textAlign = TextAlign.Center,
+    ),
+)
+
 /**
- * Diminue le titre (une seule ligne) puis la description (3 lignes max) jusqu'à ce que tout tienne
- * dans la place disponible de la stèle, sans jamais tronquer le texte avant [MinStelaSp].
+ * Choisit les tailles pour que tout tienne dans la stèle : le titre tient sur une ligne, la description sur 3 au plus.
+ * La description rétrécit d'abord ; sous [ComfortStelaSp], c'est le titre qui cède de la place.
  */
 @Composable
 private fun rememberStelaTextFit(
@@ -536,44 +691,42 @@ private fun rememberStelaTextFit(
 ): StelaTextFit {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    return remember(measurer, density, title, description, maxWidth, maxHeight, maxTitleSp) {
+    val baseStyle = LocalTextStyle.current
+    return remember(measurer, density, baseStyle, title, description, maxWidth, maxHeight, maxTitleSp) {
         with(density) {
-            var titleSp = maxTitleSp
-            var titleHeightPx = 0
-            while (true) {
-                val result = measurer.measure(
-                    text = title,
-                    style = stelaTitleStyle(titleSp),
-                    softWrap = false,
-                    maxLines = 1,
-                    constraints = Constraints(maxWidth = (maxWidth - StelaOutlineWidth).roundToPx()),
-                )
-                titleHeightPx = result.size.height
-                if (!result.didOverflowWidth || titleSp <= MinStelaSp) break
-                titleSp -= 0.5f
-            }
-
+            fun measureTitle(sp: Float) = measurer.measure(
+                text = title,
+                style = baseStyle.merge(stelaTitleStyle(sp)),
+                softWrap = false,
+                maxLines = 1,
+                constraints = Constraints(maxWidth = (maxWidth - StelaOutlineWidth).roundToPx()),
+            )
             val descriptionWidth = (maxWidth - StelaTextSidePadding * 2).coerceAtLeast(0.dp).roundToPx()
-            val descriptionHeight = (maxHeight - titleHeightPx.toDp() - StelaTextTopPadding).coerceAtLeast(0.dp).roundToPx()
-            var descriptionSp = 14f
-            while (true) {
+            fun fits(sp: Float, titleHeightPx: Int): Boolean {
+                val height = (maxHeight - titleHeightPx.toDp() - StelaTextTopPadding).coerceAtLeast(0.dp).roundToPx()
                 val result = measurer.measure(
                     text = description,
-                    style = TextStyle(
-                        fontSize = descriptionSp.sp,
-                        lineHeight = (descriptionSp * 1.2f).sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    ),
+                    style = stelaDescriptionStyle(baseStyle, sp),
                     maxLines = 3,
-                    constraints = Constraints(maxWidth = descriptionWidth, maxHeight = descriptionHeight),
+                    constraints = Constraints(maxWidth = descriptionWidth, maxHeight = height),
                 )
                 // hasVisualOverflow couvre aussi la troncature par maxLines ("...") que les drapeaux de taille ne signalent pas
-                val fits = !result.didOverflowWidth && !result.didOverflowHeight && !result.hasVisualOverflow
-                if (fits || descriptionSp <= MinStelaSp) break
-                descriptionSp -= 0.5f
+                return !result.didOverflowWidth && !result.didOverflowHeight && !result.hasVisualOverflow
             }
-            StelaTextFit(titleSp, descriptionSp, descriptionSp * 1.2f)
+
+            var titleSp = maxTitleSp
+            while (measureTitle(titleSp).didOverflowWidth && titleSp > MinStelaSp) titleSp -= 0.5f
+            var descriptionSp = MaxDescriptionSp
+            while (true) {
+                if (fits(descriptionSp, measureTitle(titleSp).size.height)) break
+                when {
+                    descriptionSp > ComfortStelaSp -> descriptionSp -= 0.5f
+                    titleSp > ComfortStelaSp -> titleSp -= 0.5f
+                    descriptionSp > MinStelaSp -> descriptionSp -= 0.5f
+                    else -> break
+                }
+            }
+            StelaTextFit(titleSp, stelaDescriptionStyle(baseStyle, descriptionSp))
         }
     }
 }
@@ -612,8 +765,9 @@ private fun StelaScoreBadge(
     isMine: Boolean,
     isWinner: Boolean,
     modifier: Modifier = Modifier,
+    scoredByAtk: Boolean = false,
 ) {
-    // Le chiffre PV du camp qui mène grossit puis revient à sa taille normale
+    // Le chiffre qui décide la salle (PV, ou ATK en Box-office), pour le camp qui mène, grossit puis revient à sa taille normale
     val motion = rememberMotionEnabled()
     val pulse = remember { Animatable(1f) }
     LaunchedEffect(isWinner) {
@@ -636,13 +790,22 @@ private fun StelaScoreBadge(
                 kind = StatKind.PV,
                 value = pv,
                 size = 30.dp,
-                textColor = if (isWinner) BattleColors.Gold else Color.White,
+                textColor = if (isWinner && !scoredByAtk) BattleColors.Gold else Color.White,
                 modifier = Modifier.graphicsLayer {
-                    scaleX = pulse.value
-                    scaleY = pulse.value
+                    scaleX = if (scoredByAtk) 1f else pulse.value
+                    scaleY = if (scoredByAtk) 1f else pulse.value
                 },
             )
-            StatBadge(kind = StatKind.ATK, value = atk, size = 30.dp)
+            StatBadge(
+                kind = StatKind.ATK,
+                value = atk,
+                size = 30.dp,
+                textColor = if (isWinner && scoredByAtk) BattleColors.Gold else Color.White,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = if (scoredByAtk) pulse.value else 1f
+                    scaleY = if (scoredByAtk) pulse.value else 1f
+                },
+            )
         }
     }
 }
@@ -781,52 +944,172 @@ private fun SlotGrid(
     onCardUndo: ((String) -> Unit)? = null,
     mirrored: Boolean = false,
     modifier: Modifier = Modifier,
+    lobby: Boolean = false,
+    centerOpen: Boolean = false,
+    /** Entracte : sièges d'avant le retrait des flops ; les cartes restantes glissent de leur ancienne place ([slide] de 0 à 1). */
+    slotsBefore: List<CardFaceUi?>? = null,
+    slide: () -> Float = { 1f },
+    /** Les cartes changent de siège sans avoir été posées : pas de lueur de pose. */
+    quiet: Boolean = false,
+    remake: RemakeUi? = null,
+    remakeClock: State<Float>? = null,
+    understudy: UnderstudyUi? = null,
+    understudyClock: State<Float>? = null,
+    replaceable: Set<String> = emptySet(),
+    showReplaceable: Boolean = false,
+    hoveredTarget: String? = null,
+    replaceTarget: ((String) -> Modifier)? = null,
+    /** Clé du premier siège de cette grille, pour les vols entre salles. */
+    spotBase: Int = 0,
+    movable: Set<String> = emptySet(),
+    boardDrag: (@Composable (CardFaceUi) -> Modifier)? = null,
+    selectedCardId: String? = null,
 ) {
     val slotH = slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp)
+    if (lobby) {
+        LobbyGrid(slots, slotW, slotH, showSlots, centerOpen, onCardClick, onCardUndo, mirrored, modifier, spotBase)
+        return
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(SlotGap)) {
         for (row in 0 until 2) {
             // Rangée des sièges affichée à cette position : inversée pour la grille adverse
             val logicalRow = if (mirrored) 1 - row else row
             Row(horizontalArrangement = Arrangement.spacedBy(SlotGap)) {
                 for (col in 0 until 2) {
-                    val card = slots.getOrNull(logicalRow * 2 + col)
-                    // La lueur est dessinée sous la carte, depuis le centre de l'emplacement
-                    Box(Modifier.size(slotW, slotH).then(placementGlowModifier(card?.id))) {
-                        if (card != null) {
-                            val isPending = card.status == CardStatus.PENDING
-                            var dragDistanceY by remember { mutableFloatStateOf(0f) }
-                            val cardModifier = if (isPending && onCardUndo != null) {
-                                Modifier
-                                    .pointerInput(card.id) {
-                                        detectDragGestures(
-                                            onDragStart = { dragDistanceY = 0f },
-                                            onDrag = { change, dragAmount ->
-                                                change.consume()
-                                                dragDistanceY += dragAmount.y
-                                            },
-                                            onDragEnd = {
-                                                if (dragDistanceY > 25f) {
-                                                    onCardUndo(card.id)
-                                                }
-                                            },
-                                        )
-                                    }
-                                    .cardClickable { onCardUndo(card.id) }
-                            } else {
-                                Modifier.cardClickable { onCardClick(card) }
-                            }
-                            BattleCard(
-                                card = card,
-                                size = CardSize.BOARD,
-                                width = slotW,
-                                modifier = cardModifier.slotJitter(card.id),
-                            )
-                        } else if (showSlots) {
-                            EmptySlot(slotW, slotH)
-                        }
+                    val index = logicalRow * 2 + col
+                    val card = slots.getOrNull(index)
+                    val from = if (card == null || slotsBefore == null) -1 else slotsBefore.indexOfFirst { it?.id == card.id }
+                    val slideModifier = if (from < 0 || from == index) Modifier else Modifier.graphicsLayer {
+                        val left = 1f - slide()
+                        val fromRow = if (mirrored) 1 - from / 2 else from / 2
+                        translationX = (from % 2 - col) * (slotW + SlotGap).toPx() * left
+                        translationY = (fromRow - row) * (slotH + SlotGap).toPx() * left
                     }
+                    // Salle Intimiste : seuls les sièges de la salle se dessinent
+                    val revived = remake?.revived?.firstOrNull { it.mine != mirrored && it.index == index && it.before.id == card?.id }
+                    val replaced = understudy?.replaced?.firstOrNull { it.mine != mirrored && it.arriving == card?.id }
+                    var seatModifier = slideModifier
+                    if (card != null && card.id in replaceable && replaceTarget != null) {
+                        seatModifier = seatModifier.then(replaceTarget(card.id))
+                        if (showReplaceable) seatModifier = seatModifier.replaceGlow(hovered = hoveredTarget == card.id)
+                    }
+                    if (card != null && card.id in movable) {
+                        seatModifier = seatModifier.floatingCard(card.id, selected = card.id == selectedCardId)
+                        if (boardDrag != null) seatModifier = seatModifier.then(boardDrag(card))
+                    }
+                    seatModifier = seatModifier.seatSpot(spotBase + index)
+                    // La carte qui arrive passe devant ses voisines
+                    if (replaced != null) seatModifier = seatModifier.zIndex(1f)
+                    Seat(
+                        card, slotW, slotH, showSlots && index < slots.size, onCardClick, onCardUndo, seatModifier, quiet || replaced != null || card?.inFlight == true,
+                        revivedFrom = revived?.before, remakeClock = remakeClock,
+                        replacedFace = replaced?.before, understudyClock = understudyClock,
+                    )
                 }
             }
+        }
+    }
+}
+
+/** Loge : même empreinte qu'une grille 2×2, cartes réduites en dé à 5 ; la première personne arrivée prend le centre. */
+@Composable
+private fun LobbyGrid(
+    slots: List<CardFaceUi?>,
+    slotW: Dp,
+    slotH: Dp,
+    showSlots: Boolean,
+    centerOpen: Boolean,
+    onCardClick: (CardFaceUi) -> Unit,
+    onCardUndo: ((String) -> Unit)?,
+    mirrored: Boolean,
+    modifier: Modifier = Modifier,
+    spotBase: Int = 0,
+) {
+    val center = slots.indexOfFirst { it?.personBonus != null }
+    val faces = arrayOfNulls<CardFaceUi>(LOBBY_CENTER + 1)
+    slots.forEachIndexed { i, card -> if (card != null) faces[lobbySeat(center, i)] = card }
+    Box(modifier.size(slotW * 2 + SlotGap, slotH * 2 + SlotGap)) {
+        // Le centre est dessiné en dernier : il passe au-dessus des coins
+        for (place in 0..LOBBY_CENTER) {
+            val (x, y) = lobbyOffset(place, slotW.value, slotH.value, SlotGap.value, mirrored)
+            val card = faces[place]
+            val open = showSlots && (place != LOBBY_CENTER || centerOpen)
+            key(card?.id ?: "place$place") {
+                Box(Modifier.offset(x.dp, y.dp)) {
+                    val spot = if (card == null) Modifier else Modifier.seatSpot(spotBase + slots.indexOfFirst { it?.id == card.id })
+                    Seat(card, slotW * LOBBY_CARD_SCALE, slotH * LOBBY_CARD_SCALE, open, onCardClick, onCardUndo, spot)
+                }
+            }
+        }
+    }
+}
+
+/** Un siège : la carte posée (annulable tant qu'elle est en attente) ou l'emplacement libre pendant une pose valide. */
+@Composable
+private fun Seat(
+    card: CardFaceUi?,
+    width: Dp,
+    height: Dp,
+    showEmpty: Boolean,
+    onCardClick: (CardFaceUi) -> Unit,
+    onCardUndo: ((String) -> Unit)?,
+    modifier: Modifier = Modifier,
+    quiet: Boolean = false,
+    /** Remake : la face flop que la carte quitte au claquement du clap, au rythme de [remakeClock]. */
+    revivedFrom: CardFaceUi? = null,
+    remakeClock: State<Float>? = null,
+    /** Doublure : l'affiche que cette carte arrache en arrivant, au rythme de [understudyClock]. */
+    replacedFace: CardFaceUi? = null,
+    understudyClock: State<Float>? = null,
+) {
+    // La lueur est dessinée sous la carte, depuis le centre de l'emplacement
+    Box(modifier.size(width, height).then(placementGlowModifier(card?.id, quiet))) {
+        if (card != null) {
+            val isPending = card.status == CardStatus.PENDING
+            var dragDistanceY by remember { mutableFloatStateOf(0f) }
+            val cardModifier = if (isPending && onCardUndo != null) {
+                Modifier
+                    .pointerInput(card.id) {
+                        detectDragGestures(
+                            onDragStart = { dragDistanceY = 0f },
+                            onDrag = { change, dragAmount ->
+                                change.consume()
+                                dragDistanceY += dragAmount.y
+                            },
+                            onDragEnd = {
+                                if (dragDistanceY > 25f) {
+                                    onCardUndo(card.id)
+                                }
+                            },
+                        )
+                    }
+                    .cardClickable { onCardUndo(card.id) }
+            } else {
+                Modifier.cardClickable { onCardClick(card) }
+            }
+            // Pose en attente sur un flop : un coin de l'affiche remplacée dépasse
+            card.covering?.let { old ->
+                BattleCard(
+                    card = old, size = CardSize.BOARD, width = width, stampSlam = false,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = -9.dp.toPx(); translationY = -6.dp.toPx(); rotationZ = -13f
+                    }.clearAndSetSemantics {},
+                )
+            }
+            if (replacedFace != null && understudyClock != null) {
+                ReplacingCard(card, replacedFace, understudyClock, width, cardModifier.slotJitter(card.id))
+            } else if (revivedFrom != null && remakeClock != null) {
+                RevivingCard(card, revivedFrom, remakeClock, width, cardModifier.slotJitter(card.id))
+            } else {
+                BattleCard(
+                    card = card,
+                    size = CardSize.BOARD,
+                    width = width,
+                    modifier = cardModifier.slotJitter(card.id),
+                )
+            }
+        } else if (showEmpty) {
+            EmptySlot(width, height)
         }
     }
 }
@@ -882,7 +1165,7 @@ half4 main(float2 coord) {
  * Pas de lueur au premier affichage, ni quand une carte est retirée. Repli en dégradé radial sous Android 13.
  */
 @Composable
-private fun placementGlowModifier(cardId: String?): Modifier {
+private fun placementGlowModifier(cardId: String?, quiet: Boolean = false): Modifier {
     val motion = rememberMotionEnabled()
     val progress = remember { Animatable(1f) }
     var firstComposition by remember { mutableStateOf(true) }
@@ -891,7 +1174,7 @@ private fun placementGlowModifier(cardId: String?): Modifier {
             firstComposition = false
             return@LaunchedEffect
         }
-        if (cardId != null && motion) {
+        if (cardId != null && motion && !quiet) {
             progress.snapTo(0f)
             progress.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
         }

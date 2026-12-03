@@ -53,6 +53,25 @@ interface CardDao {
     @Query("SELECT * FROM card_links WHERE person_card_id IN (:ids) AND work_card_id IN (:ids)")
     suspend fun linksAmong(ids: List<Int>): List<CardLinkEntity>
 
+    /** Toutes les cartes jouables, réduites à ce que demande le générateur de decks de l'IA. */
+    @Query("""
+        SELECT id, media_type AS mediaType, rarity_id AS rarityId, cost, saga_id AS sagaId, notoriety_score AS notorietyScore
+        FROM cards WHERE cost IS NOT NULL
+    """)
+    suspend fun battlePool(): List<BattlePoolTuple>
+
+    @Query("SELECT * FROM card_links")
+    suspend fun allLinks(): List<CardLinkEntity>
+
+    data class BattlePoolTuple(
+        val id: Int,
+        val mediaType: Int,
+        val rarityId: Int,
+        val cost: Int,
+        val sagaId: Int?,
+        val notorietyScore: Double?,
+    )
+
     /** Tirage SQL uniforme au sein d'une rareté (~1 ms pour 12 k lignes). */
     @Query("SELECT * FROM cards WHERE rarity_id = :rarityId ORDER BY RANDOM() LIMIT 1")
     suspend fun randomOfRarity(rarityId: Int): CardEntity?

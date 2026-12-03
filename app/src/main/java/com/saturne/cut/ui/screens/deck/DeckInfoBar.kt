@@ -14,17 +14,20 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -39,7 +42,8 @@ import java.util.Locale
 internal fun formatAverageCost(average: Double): String = String.format(Locale.FRANCE, "%.1f", average)
 
 /**
- * Bande entre le deck et la collection. Au repos : le coût moyen du deck et le bouton qui replie ou déploie les places. Quand une carte
+ * Bande entre le deck et la collection. Au repos : le coût moyen du deck, le bouton qui le complète tout seul (grisé quand
+ * [canAutoBuild] est faux : deck complet ou collection insuffisante) et celui qui replie ou déploie les places. Quand une carte
  * du deck est choisie ([selected]) : ses deux actions. Quand on cherche quelle carte remplacer ([replacing] : la carte à placer) : la
  * consigne et le moyen d'annuler.
  */
@@ -54,6 +58,9 @@ internal fun DeckInfoBar(
     onDetail: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    canAutoBuild: Boolean = false,
+    onAutoBuild: () -> Unit = {},
+    isAutoBuilding: Boolean = false,
 ) {
     Row(
         modifier.fillMaxWidth().heightIn(min = 46.dp).padding(horizontal = 4.dp),
@@ -82,6 +89,7 @@ internal fun DeckInfoBar(
             else -> {
                 AverageCost(deck.averageCost)
                 Box(Modifier.weight(1f))
+                PillButton("DECK AUTO", PillStyle.NEUTRAL, onAutoBuild, enabled = canAutoBuild, loading = isAutoBuilding)
                 CollapseButton(compact, onToggleCompact)
             }
         }
@@ -125,18 +133,21 @@ internal enum class PillStyle { NEUTRAL, DANGER }
 
 /** Bouton arrondi d'action, de la hauteur minimale d'une cible tactile. */
 @Composable
-internal fun PillButton(label: String, style: PillStyle, onClick: () -> Unit, modifier: Modifier = Modifier) {
+internal fun PillButton(label: String, style: PillStyle, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false) {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
     val brush = when (style) {
         PillStyle.DANGER -> Brush.verticalGradient(listOf(Color(0xFFFF5245), BattleColors.Danger))
         PillStyle.NEUTRAL -> Brush.verticalGradient(listOf(Color(0xFF2B3550), BattleColors.Panel))
     }
     Box(
-        modifier.heightIn(min = 48.dp).clip(shape).background(brush).border(1.5.dp, if (style == PillStyle.DANGER) Color(0xFFFF9E94) else BattleColors.Mine.copy(alpha = 0.6f), shape)
-            .clickable(role = Role.Button, onClick = onClick).padding(horizontal = 14.dp),
+        modifier.heightIn(min = 48.dp).alpha(if (enabled || loading) 1f else 0.38f).clip(shape).background(brush).border(1.5.dp, if (style == PillStyle.DANGER) Color(0xFFFF9E94) else BattleColors.Mine.copy(alpha = 0.6f), shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 14.dp)
+            .semantics { if (loading) stateDescription = "Recherche en cours" },
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+        // Le libellé reste mesuré sous le spinner : le bouton ne change pas de largeur
+        Text(label, Modifier.alpha(if (loading) 0f else 1f), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+        if (loading) CircularProgressIndicator(Modifier.size(24.dp), color = BattleColors.Gold, strokeWidth = 3.dp)
     }
 }
 
@@ -144,7 +155,7 @@ internal fun PillButton(label: String, style: PillStyle, onClick: () -> Unit, mo
 @Composable
 private fun DeckInfoBarPreview() = BattlePreviewSurface {
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        DeckInfoBar(DeckPreviewData.partialDeck, false, null, null, {}, {}, {}, {})
+        DeckInfoBar(DeckPreviewData.partialDeck, false, null, null, {}, {}, {}, {}, canAutoBuild = true)
         DeckInfoBar(DeckPreviewData.emptyDeck, true, null, null, {}, {}, {}, {})
         DeckInfoBar(DeckPreviewData.fullDeck, false, DeckPreviewData.films[4], null, {}, {}, {}, {})
         DeckInfoBar(DeckPreviewData.fullDeck, false, null, DeckPreviewData.mythic, {}, {}, {}, {})

@@ -41,6 +41,7 @@ object BattleEngine {
         // Le ménage passe avant les effets de révélation : un Navet arrivé à cet instant garde son siège un tour
         next = RoomResolver.intermission(next, sink)
         next = RoomResolver.remake(next, config, sink)
+        next = RoomResolver.conventions(next, config, sink)
         next = RoomResolver.onReveal(next, rooms.filter { it.revealed && !state.rooms[it.index].revealed }.map { it.index }, config, sink)
         val roomEnergy = RoomResolver.energyBonus(next, config, sink)
         for (side in Side.entries) {

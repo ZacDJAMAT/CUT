@@ -175,7 +175,7 @@ class RoomEffectsLot2Test {
         val third = listOf(seat(4, director("P2", 1)), seat(5, actor("P3", 1)))
         val sink = ListSink()
         val s = begin(
-            idle(1, listOf(room(0, a = first), room(1, a = here, effect = RoomEffect.CONVENTION, revealed = false), room(2, a = third))), sink,
+            idle(5, listOf(room(0, a = first), room(1, a = here, effect = RoomEffect.CONVENTION), room(2, a = third))), sink,
         )
         assertEquals(listOf(0, 1, 2, 4), s.rooms[1].seatsA.map { it.card.instanceId })
         assertEquals(listOf(3), s.rooms[0].seatsA.map { it.card.instanceId })
@@ -184,9 +184,15 @@ class RoomEffectsLot2Test {
         assertEquals(1, sink.of<RoomTriggered>().size)
     }
 
+    @Test fun convention_waitsForTurnSix() {
+        val rooms = listOf(room(0, a = listOf(seat(0, actor("P", 1)))), room(1, effect = RoomEffect.CONVENTION))
+        assertEquals(1, begin(idle(4, rooms)).rooms[0].seatsA.size)
+        assertEquals(1, begin(idle(5, rooms)).rooms[1].seatsA.size)
+    }
+
     @Test fun convention_filmLosingItsDirectorFlopsOnlyAtResolution() {
         val first = listOf(seat(2, director("P", 5)), seat(3, film("C", 0, 5), damage = 6))
-        val s = begin(idle(1, listOf(room(0, a = first), room(1, effect = RoomEffect.CONVENTION, revealed = false))))
+        val s = begin(idle(5, listOf(room(0, a = first), room(1, effect = RoomEffect.CONVENTION))))
         assertFalse(s.rooms[0].seatsA.single().flopped)
         assertTrue(Kit.resolve(s).rooms[0].seatsA.single().flopped)
     }

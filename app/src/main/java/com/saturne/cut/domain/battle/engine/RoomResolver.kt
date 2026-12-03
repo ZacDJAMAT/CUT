@@ -9,14 +9,13 @@ import kotlin.random.Random
  * [RoomTriggered] n'est émis que si l'effet fait vraiment quelque chose.
  */
 internal object RoomResolver {
-    /** « À la révélation » : Vidéothèque, Salle des Bides, Convention, pour les salles [revealed] à l'instant. */
+    /** « À la révélation » : Vidéothèque, Salle des Bides et les autres, pour les salles [revealed] à l'instant. */
     fun onReveal(state: BattleState, revealed: List<Int>, config: BattleConfig, sink: EventSink): BattleState {
         var st = state
         for (index in revealed) {
             st = when (st.rooms[index].effect) {
                 RoomEffect.VIDEO_STORE -> videoStore(st, index, config, sink)
                 RoomEffect.FLOP_ROOM -> flopRoom(st, index, config, sink)
-                RoomEffect.CONVENTION -> convention(st, index, config, sink)
                 RoomEffect.REBOOT -> reboot(st, index, sink)
                 RoomEffect.PIRACY -> piracy(st, index, sink)
                 RoomEffect.RUSHES -> rushes(st, index, config, sink)
@@ -279,6 +278,16 @@ internal object RoomResolver {
             if (sides.all { st.player(it).deck.isEmpty() }) continue
             sink.emitLazy { RoomTriggered(room, RoomEffect.RECALL, sides.distinct().singleOrNull()) }
             for (side in sides) st = draw(st, side, config.roomValues.recallCardsPerFlop, sink)
+        }
+        return st
+    }
+
+    /** Convention : à l'ouverture du tour [RoomValues.conventionTurn], avant les poses. */
+    fun conventions(state: BattleState, config: BattleConfig, sink: EventSink): BattleState {
+        if (state.turn != config.roomValues.conventionTurn) return state
+        var st = state
+        for (room in state.rooms) {
+            if (room.activeEffect == RoomEffect.CONVENTION) st = convention(st, room.index, config, sink)
         }
         return st
     }

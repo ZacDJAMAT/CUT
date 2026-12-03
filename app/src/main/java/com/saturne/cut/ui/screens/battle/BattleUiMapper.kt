@@ -413,7 +413,9 @@ private fun sideView(
         val id = it.id.toIntOrNull()
         if (id in fx.frozen) it.copy(frozen = true) else fx.eliminated[id]?.let { shoot -> it.copy(eliminatedAtMs = shoot) } ?: it
     }
-    return SideView(marked, totalAtk, totalPv, totalAtkBefore, totalPvBefore, statsDelay)
+    // Grand Écran : le total de la salle montre l'ATK qui frappera vraiment, les cartes gardent la leur
+    val factor = if (effect == RoomEffect.BIG_SCREEN) config.roomValues.bigScreenDamageFactor else 1
+    return SideView(marked, totalAtk * factor, totalPv, totalAtkBefore * factor, totalPvBefore, statsDelay)
 }
 
 /** Face d'une carte adverse cachée : seul le coût est connu. */

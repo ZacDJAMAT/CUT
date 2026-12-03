@@ -164,7 +164,9 @@ class RealDecksTest {
     @Test fun roomShortTextsFitOnTheStela() {
         RoomEffect.entries.forEach { e ->
             val text = RoomInfo.of(e).shortText
-            assertTrue("$e : « $text »", text.length in 1..RoomInfo.SHORT_TEXT_MAX)
+            // Convention : texte plus long choisi par l'utilisateur
+            val max = if (e == RoomEffect.CONVENTION) 33 else RoomInfo.SHORT_TEXT_MAX
+            assertTrue("$e : « $text »", text.length in 1..max)
         }
     }
 

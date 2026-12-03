@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -575,10 +576,7 @@ private fun CentralRoomStela(
                     Text(
                         text = stelaStatColors(description, spentFraction),
                         color = lerp(Color.White, BattleColors.Flop, spentFraction),
-                        fontSize = fit.descriptionSp.sp,
-                        lineHeight = fit.descriptionLineHeightSp.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
+                        style = fit.descriptionStyle,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(start = StelaTextSidePadding, end = StelaTextSidePadding, top = StelaTextTopPadding),
@@ -645,9 +643,11 @@ internal fun stelaStatColors(text: String, spentFraction: Float = 0f): Annotated
 }
 
 /** Tailles (en sp) retenues pour le titre et la description de la stèle. */
-private class StelaTextFit(val titleSp: Float, val descriptionSp: Float, val descriptionLineHeightSp: Float)
+private class StelaTextFit(val titleSp: Float, val descriptionStyle: TextStyle)
 
 private const val MinStelaSp = 5.5f
+private const val ComfortStelaSp = 11f
+private const val MaxDescriptionSp = 13f
 private const val StelaSpentDelayMillis = 1500
 private const val StelaSpentFadeMillis = 500
 private val StelaOutlineWidth = 3.dp
@@ -659,14 +659,27 @@ private val StelaTextTopPadding = 6.dp
 
 private fun stelaTitleStyle(sizeSp: Float) = TextStyle(
     fontSize = sizeSp.sp,
+    // Sans cela le titre hérite de la hauteur de ligne du thème (24 sp) et prend la place de la description
+    lineHeight = (sizeSp * 1.2f).sp,
     fontWeight = FontWeight.Black,
     letterSpacing = 0.8.sp,
     textAlign = TextAlign.Center,
 )
 
+/** Style de la description, le même pour la mesure et pour l'affichage : sinon le texte est tronqué. */
+private fun stelaDescriptionStyle(base: TextStyle, sizeSp: Float) = base.merge(
+    TextStyle(
+        fontSize = sizeSp.sp,
+        lineHeight = (sizeSp * 1.2f).sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.sp,
+        textAlign = TextAlign.Center,
+    ),
+)
+
 /**
- * Diminue le titre (une seule ligne) puis la description (3 lignes max) jusqu'à ce que tout tienne
- * dans la place disponible de la stèle, sans jamais tronquer le texte avant [MinStelaSp].
+ * Choisit les tailles pour que tout tienne dans la stèle : le titre tient sur une ligne, la description sur 3 au plus.
+ * La description rétrécit d'abord ; sous [ComfortStelaSp], c'est le titre qui cède de la place.
  */
 @Composable
 private fun rememberStelaTextFit(
@@ -678,44 +691,42 @@ private fun rememberStelaTextFit(
 ): StelaTextFit {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
-    return remember(measurer, density, title, description, maxWidth, maxHeight, maxTitleSp) {
+    val baseStyle = LocalTextStyle.current
+    return remember(measurer, density, baseStyle, title, description, maxWidth, maxHeight, maxTitleSp) {
         with(density) {
-            var titleSp = maxTitleSp
-            var titleHeightPx = 0
-            while (true) {
-                val result = measurer.measure(
-                    text = title,
-                    style = stelaTitleStyle(titleSp),
-                    softWrap = false,
-                    maxLines = 1,
-                    constraints = Constraints(maxWidth = (maxWidth - StelaOutlineWidth).roundToPx()),
-                )
-                titleHeightPx = result.size.height
-                if (!result.didOverflowWidth || titleSp <= MinStelaSp) break
-                titleSp -= 0.5f
-            }
-
+            fun measureTitle(sp: Float) = measurer.measure(
+                text = title,
+                style = baseStyle.merge(stelaTitleStyle(sp)),
+                softWrap = false,
+                maxLines = 1,
+                constraints = Constraints(maxWidth = (maxWidth - StelaOutlineWidth).roundToPx()),
+            )
             val descriptionWidth = (maxWidth - StelaTextSidePadding * 2).coerceAtLeast(0.dp).roundToPx()
-            val descriptionHeight = (maxHeight - titleHeightPx.toDp() - StelaTextTopPadding).coerceAtLeast(0.dp).roundToPx()
-            var descriptionSp = 13f
-            while (true) {
+            fun fits(sp: Float, titleHeightPx: Int): Boolean {
+                val height = (maxHeight - titleHeightPx.toDp() - StelaTextTopPadding).coerceAtLeast(0.dp).roundToPx()
                 val result = measurer.measure(
                     text = description,
-                    style = TextStyle(
-                        fontSize = descriptionSp.sp,
-                        lineHeight = (descriptionSp * 1.2f).sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                    ),
+                    style = stelaDescriptionStyle(baseStyle, sp),
                     maxLines = 3,
-                    constraints = Constraints(maxWidth = descriptionWidth, maxHeight = descriptionHeight),
+                    constraints = Constraints(maxWidth = descriptionWidth, maxHeight = height),
                 )
                 // hasVisualOverflow couvre aussi la troncature par maxLines ("...") que les drapeaux de taille ne signalent pas
-                val fits = !result.didOverflowWidth && !result.didOverflowHeight && !result.hasVisualOverflow
-                if (fits || descriptionSp <= MinStelaSp) break
-                descriptionSp -= 0.5f
+                return !result.didOverflowWidth && !result.didOverflowHeight && !result.hasVisualOverflow
             }
-            StelaTextFit(titleSp, descriptionSp, descriptionSp * 1.2f)
+
+            var titleSp = maxTitleSp
+            while (measureTitle(titleSp).didOverflowWidth && titleSp > MinStelaSp) titleSp -= 0.5f
+            var descriptionSp = MaxDescriptionSp
+            while (true) {
+                if (fits(descriptionSp, measureTitle(titleSp).size.height)) break
+                when {
+                    descriptionSp > ComfortStelaSp -> descriptionSp -= 0.5f
+                    titleSp > ComfortStelaSp -> titleSp -= 0.5f
+                    descriptionSp > MinStelaSp -> descriptionSp -= 0.5f
+                    else -> break
+                }
+            }
+            StelaTextFit(titleSp, stelaDescriptionStyle(baseStyle, descriptionSp))
         }
     }
 }

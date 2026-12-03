@@ -10,6 +10,8 @@ data class RoomValues(
     /** Remake : tour où les cartes reviennent, et part des PV de base rendue (1 sur ce nombre, arrondie au supérieur). */
     val remakeTurn: Int = 5,
     val remakePvDivisor: Int = 2,
+    /** Convention : tour à l'ouverture duquel les personnes sont réunies. */
+    val conventionTurn: Int = 6,
     val artHousePvBonus: Int = 2,
     val armoredMaxLossPerTurn: Int = 3,
     val openCastingMultiplierBonus: Int = 1,

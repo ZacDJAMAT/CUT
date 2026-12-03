@@ -10,7 +10,7 @@ import com.saturne.cut.ui.components.battle.lobbySeat
 import org.junit.Assert.*
 import org.junit.Test
 
-/** CineClap/02-regles/salles.md : ce que le joueur voit des salles Exclusif, Avant-première, Intimiste, Loge et Box-office. */
+/** CineClap/02-regles/salles.md : ce que le joueur voit des salles Exclusif, Avant-première, Intimiste, Loge, Box-office et Grand Écran. */
 class RoomLot3UiTest {
     private val big = Kit.film("big", 2, 5, cost = 3)
 
@@ -38,6 +38,13 @@ class RoomLot3UiTest {
             ),
         ).rooms[0]
         assertEquals(com.saturne.cut.ui.components.battle.RoomLead.MINE, room.lead)
+    }
+
+    @Test fun bigScreen_roomAtkIsShownDoubled_cardKeepsItsOwn() {
+        val seats = listOf(Kit.seat(0, Kit.film("a", 3, 1)))
+        val room = ui(Kit.state(3, listOf(Kit.room(0, a = seats, effect = RoomEffect.BIG_SCREEN)))).rooms[0]
+        assertEquals(6, room.myAtk)
+        assertEquals(3, room.mySlots[0]?.atk)
     }
 
     @Test fun revealFlop_isPlayedAtTurnOpening() {

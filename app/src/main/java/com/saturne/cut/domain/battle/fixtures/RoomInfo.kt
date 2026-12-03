@@ -169,8 +169,8 @@ data class RoomInfo(
             )
             RoomEffect.CONVENTION -> RoomInfo(
                 effect, "Convention",
-                "Convention : à la révélation, vos acteurs et réalisateurs des autres salles viennent ici, tant qu'il reste des sièges.", "🎪",
-                "Révélation : acteurs/réals ici",
+                "Convention : au début du tour ${values.conventionTurn}, vos acteurs et réalisateurs des autres salles viennent ici, tant qu'il reste des sièges.", "🎪",
+                "Tour ${values.conventionTurn} : personnages viennent ici",
             )
             RoomEffect.EXCLUSIVE -> RoomInfo(
                 effect, "Exclusif",

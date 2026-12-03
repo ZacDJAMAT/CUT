@@ -66,7 +66,7 @@ internal fun roomTestChecklist(effect: RoomEffect): String = when (effect) {
     RoomEffect.CRITIC -> "Au tour 6, la carte au plus de PV de chaque camp en perd la moitié."
     RoomEffect.DARK_ROOM -> "En combat, une seule carte encaisse toute l'ATK."
     RoomEffect.FLOP_ROOM -> "À la révélation, des Navets dans les autres salles."
-    RoomEffect.CONVENTION -> "Mettre en position 3, poser des personnes ailleurs : elles viennent ici."
+    RoomEffect.CONVENTION -> "Poser des personnes ailleurs avant le tour 6 : elles viennent ici à l'ouverture du tour 6."
     RoomEffect.EXCLUSIVE -> "Carte à 1 énergie : pas de cadre doré. En position 3, posée à l'aveugle : flop."
     RoomEffect.BOX_OFFICE -> "Tapis et chiffre doré suivent l'ATK, écran de fin compris."
     RoomEffect.TICKET_BOOTH -> "Une carte par tour puis plus de cadre. En position 3, deux à l'aveugle : la 2e flop."

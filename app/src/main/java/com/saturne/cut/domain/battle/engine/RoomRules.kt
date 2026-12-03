@@ -80,10 +80,11 @@ object RoomRules {
     fun isEffectSpent(effect: RoomEffect, turn: Int, finished: Boolean, config: BattleConfig): Boolean {
         val values = config.roomValues
         return when (effect) {
-            RoomEffect.VIDEO_STORE, RoomEffect.FLOP_ROOM, RoomEffect.CONVENTION,
+            RoomEffect.VIDEO_STORE, RoomEffect.FLOP_ROOM,
             RoomEffect.REBOOT, RoomEffect.PIRACY, RoomEffect.RUSHES -> true
             // Appliqué à l'ouverture du tour
             RoomEffect.REMAKE -> turn >= values.remakeTurn
+            RoomEffect.CONVENTION -> turn >= values.conventionTurn
             RoomEffect.MIDNIGHT, RoomEffect.MATINEE -> turn >= config.combatStartTurnFor(effect)
             // Appliqués pendant le tour
             RoomEffect.TRAVELING_CINEMA -> finished || turn > values.travelingTurn

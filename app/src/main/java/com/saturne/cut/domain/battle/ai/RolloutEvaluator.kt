@@ -51,12 +51,15 @@ class RolloutEvaluator(private val settings: RolloutConfig = RolloutConfig()) {
         return current
     }
 
-    /** [after] : plateau juste après la résolution du tour [after].turn. */
-    fun evaluate(after: BattleState, side: Side, config: BattleConfig): Double {
+    /**
+     * [after] : plateau juste après la résolution du tour [after].turn. [opponentPlayed] : les poses adverses de ce tour y
+     * sont déjà (imaginées).
+     */
+    fun evaluate(after: BattleState, side: Side, config: BattleConfig, opponentPlayed: Boolean = false): Double {
         val margins = margins(playOut(after, config), side, config)
-        // Le tour en cours compte : l'adversaire y joue en même temps, ses cartes ne sont pas encore sur le plateau
+        // Tant que ses poses n'y sont pas, le tour en cours reste à jouer : l'adversaire joue en même temps
         var futureEnergy = 0
-        for (turn in after.turn..config.turns) futureEnergy += config.energyAt(turn)
+        for (turn in after.turn + (if (opponentPlayed) 1 else 0)..config.turns) futureEnergy += config.energyAt(turn)
         val p = DoubleArray(margins.size)
         var tiebreak = 0.0
         for ((k, room) in after.rooms.withIndex()) {

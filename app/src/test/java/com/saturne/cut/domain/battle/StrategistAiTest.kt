@@ -3,6 +3,7 @@ package com.saturne.cut.domain.battle
 import com.saturne.cut.domain.battle.Kit.film
 import com.saturne.cut.domain.battle.Kit.room
 import com.saturne.cut.domain.battle.Kit.seat
+import com.saturne.cut.domain.battle.ai.OpponentModel
 import com.saturne.cut.domain.battle.ai.PlanSpace
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.ai.StrategistAi
@@ -93,6 +94,32 @@ class StrategistAiTest {
         val after = StrategistAi().takeRushes(s, Side.A, cfg, Random(1))
         assertEquals(listOf(6), after.playerA.hand.map { it.instanceId })
         assertTrue(after.playerA.rushes.isEmpty())
+    }
+
+    /** plan-ia.md : l'IA ne voit que ce que voit un joueur ; la main et la pioche adverses ne changent rien à son coup. */
+    @Test fun plan_doesNotDependOnTheHiddenOpponentCards() {
+        fun state(hidden: FilmDef) = Kit.state(
+            5, listOf(room(0, b = listOf(seat(20, film("x", 8, 20))))), handA = hand(big, small, small),
+            handB = listOf(Kit.card(12, hidden), Kit.card(13, hidden)), deckB = listOf(Kit.card(14, hidden)),
+        )
+        repeat(5) { seed ->
+            assertEquals(
+                StrategistAi().plan(view(state(film("weak", 1, 1, cost = 1))), Random(seed)),
+                StrategistAi().plan(view(state(film("monster", 99, 99, cost = 5))), Random(seed)),
+            )
+        }
+    }
+
+    /** L'adversaire imaginé : autant de cartes que sa main, celles montrées comprises, tirées de ce qui reste à voir. */
+    @Test fun opponentModel_followsPublicInformation() {
+        val shown = Kit.card(12, film("shown", 3, 3, cost = 5))
+        val s = Kit.state(4, listOf(room(0, effect = RoomEffect.SCRIPT_LEAK)), handB = listOf(shown, Kit.card(13, big)))
+        assertEquals(listOf(12, 13), OpponentModel(view(s)).sampleHands(1, Random(1)).single().map { it.instanceId })
+        val hidden = Kit.state(4, listOf(room(0, b = listOf(seat(20, film("x", 8, 20, cost = 5))))), handB = List(11) { Kit.card(12 + it, big) })
+        // 12 cases moins la carte posée : la case de film à 5 est prise
+        val sampled = OpponentModel(view(hidden)).sampleHands(1, Random(1)).single()
+        assertEquals(11, sampled.size)
+        assertTrue(sampled.none { it.def is FilmDef && it.def.cost == 5 })
     }
 
     /** plan-ia.md : l'IA connaît les cartes de sa pioche, jamais leur ordre. */

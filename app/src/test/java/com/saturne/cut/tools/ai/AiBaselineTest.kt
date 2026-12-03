@@ -4,6 +4,7 @@ import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.RandomAi
 import com.saturne.cut.domain.battle.ai.SmartAi
 import com.saturne.cut.domain.battle.ai.StrategistAi
+import com.saturne.cut.domain.battle.ai.StrategistAiConfig
 import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
 import com.saturne.cut.domain.battle.fixtures.RoomInfo
 import com.saturne.cut.domain.battle.model.BattleConfig
@@ -40,6 +41,7 @@ class AiBaselineTest {
             Triple("tactique contre gloutonne", SmartAi() to GreedyAi(), BattleConfig()),
             Triple("stratège contre gloutonne", StrategistAi() to GreedyAi(), rooms),
             Triple("stratège contre tactique", StrategistAi() to SmartAi(), rooms),
+            Triple("stratège contre stratège sans anticipation", StrategistAi() to StrategistAi(StrategistAiConfig(opponentSamples = 0)), rooms),
         )
         val results = duels.map { (name, ais, config) ->
             val r = AiBench.duel(decks, ais.first, ais.second, config, pairs)

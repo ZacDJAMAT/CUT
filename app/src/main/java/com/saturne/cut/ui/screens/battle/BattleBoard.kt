@@ -23,6 +23,7 @@ import com.saturne.cut.ui.components.battle.RoomFocus
 import com.saturne.cut.ui.components.battle.RoomTile
 import com.saturne.cut.ui.components.battle.roomColumnWidthDp
 import com.saturne.cut.ui.components.battle.roomContentHeightDp
+import com.saturne.cut.ui.components.battle.replaceDropTarget
 import com.saturne.cut.ui.components.battle.roomDropTarget
 import com.saturne.cut.ui.components.battle.roomFit
 import com.saturne.cut.ui.components.battle.roomStelaGapDp
@@ -40,7 +41,7 @@ internal fun RoomsRow(
     density: BattleDensity,
     interactive: Boolean,
     /** Légalité de la pose d'une carte dans une salle : sert à éclairer les salles où la carte choisie au toucher peut aller. */
-    canPlace: (String, Int) -> Boolean,
+    canPlace: (String, Int, String?) -> Boolean,
     onRoomClick: (Int) -> Unit,
     onRoomLongClick: (Int) -> Unit,
     onLaneClick: (Int) -> Unit,
@@ -79,7 +80,7 @@ internal fun RoomsRow(
             state.rooms.forEach { room ->
                 key(room.index) {
                     // Carte choisie au toucher : les salles où elle est posable s'éclairent (cadre doré et emplacements), comme pendant un glisser
-                    val tapHover = if (interactive && selectedId != null && canPlace(selectedId, room.index)) DragHover.VALID else DragHover.NONE
+                    val tapHover = if (interactive && selectedId != null && canPlace(selectedId, room.index, null)) DragHover.VALID else DragHover.NONE
                     RoomTile(
                         room,
                         Modifier.weight(1f).fillMaxHeight().roomDropTarget(dropState, room.index),
@@ -98,6 +99,10 @@ internal fun RoomsRow(
                         onCardClick = onCardClick,
                         onCardUndo = onCardUndo,
                         centerOpen = personInHand,
+                        // Doublure : les flops remplaçables s'allument dès qu'une carte est choisie ou glissée
+                        showReplaceable = interactive && movingId != null,
+                        hoveredTarget = dropState.hoveredTarget,
+                        replaceTarget = { id -> Modifier.replaceDropTarget(dropState, room.index, id) },
                     )
                 }
             }

@@ -2,8 +2,11 @@ package com.saturne.cut.domain.battle.model
 
 sealed interface BattleAction
 
-/** Pose d'une carte de la main dans une salle (révélée ou non). */
-data class PlaceCard(val instanceId: Int, val roomIndex: Int) : BattleAction
+/**
+ * Pose d'une carte de la main dans une salle (révélée ou non). [replaces] : carte flop visée, que la nouvelle remplace
+ * (Doublure) ; null : un siège libre, sinon le choix par défaut de la salle.
+ */
+data class PlaceCard(val instanceId: Int, val roomIndex: Int, val replaces: Int? = null) : BattleAction
 
 /** Choix de Choisis ton histoire (Bandersnatch). */
 enum class StatChoice { ATK, PV }

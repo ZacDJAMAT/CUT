@@ -7,6 +7,7 @@ import com.saturne.cut.domain.battle.Kit.room
 import com.saturne.cut.domain.battle.Kit.seat
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.ListSink
+import com.saturne.cut.domain.battle.engine.TurnResolution
 import com.saturne.cut.domain.battle.model.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -108,5 +109,52 @@ class RoomEffectsLot4Test {
     @Test fun flops_areDatedWithTheTurnTheyHappen() {
         val s = Kit.state(3, listOf(room(0, a = listOf(seat(0, film("A", 0, 5))), b = listOf(seat(12, film("X", 9, 90))))))
         assertEquals(3, Kit.resolve(s).rooms[0].seatsA.single().floppedTurn)
+    }
+
+    // --- Doublure (salles.md, Interaction avec le plateau, 38) ---
+
+    private val newCard = card(50, film("N", 2, 5))
+
+    private fun understudy(seats: List<SeatedCard>, revealed: Boolean = true) =
+        Kit.state(3, listOf(room(0, a = seats, effect = RoomEffect.UNDERSTUDY, revealed = revealed)), handA = listOf(newCard), deckA = deck)
+
+    private fun alive(instanceId: Int) = seat(instanceId, film("V$instanceId", 0, 9))
+
+    private fun replace(target: Int? = null) = TurnPlan(listOf(PlaceCard(50, 0, target)))
+
+    @Test fun understudy_targetedFlopIsReplacedOnItsSeat() {
+        val sink = ListSink()
+        val s = understudy(listOf(alive(0), flop(1, "A", 5, 2), alive(2)))
+        val r = Kit.resolve(s, planA = replace(1), sink = sink)
+        assertEquals(listOf(0, 50, 2), ids(r, 0, Side.A))
+        assertEquals(1, sink.of<CardRemoved>().single().instanceId)
+    }
+
+    @Test fun understudy_withoutTargetAFreeSeatComesFirst() {
+        val r = Kit.resolve(understudy(listOf(flop(0, "A", 5, 2))), planA = replace())
+        assertEquals(listOf(0, 50), ids(r, 0, Side.A))
+    }
+
+    @Test fun understudy_fullRoomTakesTheOldestFlop() {
+        val r = Kit.resolve(understudy(listOf(alive(0), flop(1, "A", 5, 2), flop(2, "B", 5, 1), alive(3))), planA = replace())
+        assertEquals(listOf(0, 1, 50, 3), ids(r, 0, Side.A))
+    }
+
+    /** The Room combat encore une fois flop : elle ne se remplace qu'en la visant (décidé le 2026-12-03). */
+    @Test fun understudy_theRoomIsReplacedOnlyWhenTargeted() {
+        val culte = seat(1, film("the-room", 1, 5).copy(ability = MythicAbility.FLOP_CULTE), flopped = true)
+        val s = understudy(listOf(alive(0), culte, alive(2), alive(3)))
+        assertTrue(BattleEngine.resolveTurn(s, replace(), TurnPlan.EMPTY, Kit.config) is TurnResolution.Rejected)
+        assertEquals(listOf(0, 50, 2, 3), ids(Kit.resolve(s, planA = replace(1)), 0, Side.A))
+    }
+
+    @Test fun understudy_aLivingCardCannotBeTargeted() {
+        val s = understudy(listOf(alive(0)))
+        assertTrue(BattleEngine.resolveTurn(s, replace(0), TurnPlan.EMPTY, Kit.config) is TurnResolution.Rejected)
+    }
+
+    @Test fun understudy_hiddenRoomReplacesNothing() {
+        val s = understudy(listOf(flop(0, "A", 5, 2)), revealed = false)
+        assertTrue(BattleEngine.resolveTurn(s, replace(0), TurnPlan.EMPTY, Kit.config) is TurnResolution.Rejected)
     }
 }

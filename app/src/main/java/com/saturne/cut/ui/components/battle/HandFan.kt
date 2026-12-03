@@ -72,16 +72,24 @@ class BattleDropState {
     val hoveredRoom: Int? get() = if (hoveredIndex >= 0) hoveredIndex else null
 
     private val rooms: MutableList<Bounds?> = MutableList(MAX_ROOMS) { null }
-    private var validator: (Int) -> Boolean = { true }
+    /** Cartes flop qu'une pose peut viser (Doublure) : salle et zone de chacune. */
+    private val targets = HashMap<String, Pair<Int, Bounds>>()
+    /** Carte flop visée sous le doigt, ou null. */
+    var hoveredTarget by mutableStateOf<String?>(null)
+        private set
+    private var validator: (Int, String?) -> Boolean = { _, _ -> true }
     private var slopPx = 0f
 
     fun registerRoom(index: Int, bounds: Bounds) { if (index in rooms.indices) rooms[index] = bounds }
+
+    /** Une zone périmée est sans effet : une cible n'est retenue que si la pose sur elle est légale à cet instant. */
+    fun registerTarget(cardId: String, roomIndex: Int, bounds: Bounds) { targets[cardId] = roomIndex to bounds }
 
     fun hoverFor(roomIndex: Int): DragHover =
         if (hoveredIndex != roomIndex) DragHover.NONE else if (hoverValid) DragHover.VALID else DragHover.INVALID
 
     /** [isValid] est créé une fois par glisser ; [slopPx] élargit les zones pour un doigt imprécis. */
-    internal fun begin(cardId: String, slopPx: Float, isValid: (Int) -> Boolean) {
+    internal fun begin(cardId: String, slopPx: Float, isValid: (Int, String?) -> Boolean) {
         draggedCardId = cardId
         this.slopPx = slopPx
         validator = isValid
@@ -89,16 +97,20 @@ class BattleDropState {
 
     internal fun update(x: Float, y: Float) {
         val room = resolveDropRoom(x, y, rooms, slopPx) ?: -1
-        if (room == hoveredIndex) return
+        val target = if (room < 0) null else targets.entries.firstOrNull { (id, zone) ->
+            zone.first == room && zone.second.contains(x, y, 0f) && validator(room, id)
+        }?.key
+        if (room == hoveredIndex && target == hoveredTarget) return
         hoveredIndex = room
-        hoverValid = room >= 0 && validator(room)
+        hoveredTarget = target
+        hoverValid = room >= 0 && validator(room, target)
     }
 
-    /** Termine le glisser et rend la salle survolée (ou null). */
+    /** Termine le glisser et rend la salle survolée (ou null) ; la carte visée se lit avant, dans [hoveredTarget]. */
     internal fun end(): Int? {
         val room = hoveredRoom
-        draggedCardId = null; hoveredIndex = -1; hoverValid = false
-        validator = { true }
+        draggedCardId = null; hoveredIndex = -1; hoverValid = false; hoveredTarget = null
+        validator = { _, _ -> true }
         return room
     }
 
@@ -110,6 +122,13 @@ fun Modifier.roomDropTarget(state: BattleDropState, roomIndex: Int): Modifier =
     this.onGloballyPositioned { c: LayoutCoordinates ->
         val b = c.boundsInRoot()
         state.registerRoom(roomIndex, Bounds(b.left, b.top, b.right, b.bottom))
+    }
+
+/** À poser sur une carte flop remplaçable (Doublure) : enregistre sa zone pour le dépôt. */
+fun Modifier.replaceDropTarget(state: BattleDropState, roomIndex: Int, cardId: String): Modifier =
+    this.onGloballyPositioned { c: LayoutCoordinates ->
+        val b = c.boundsInRoot()
+        state.registerTarget(cardId, roomIndex, Bounds(b.left, b.top, b.right, b.bottom))
     }
 
 /**
@@ -192,10 +211,10 @@ fun HandFan(
     energyAvailable: Int,
     selectedCardId: String?,
     dropState: BattleDropState,
-    canDropOn: (card: CardFaceUi, roomIndex: Int) -> Boolean,
+    canDropOn: (card: CardFaceUi, roomIndex: Int, target: String?) -> Boolean,
     onTap: (CardFaceUi) -> Unit,
     onDragStart: (CardFaceUi) -> Unit,
-    onDrop: (card: CardFaceUi, roomIndex: Int) -> Unit,
+    onDrop: (card: CardFaceUi, roomIndex: Int, target: String?) -> Unit,
     modifier: Modifier = Modifier,
     density: BattleDensity = BattleDensity.COMFORTABLE,
     onLongPress: (CardFaceUi) -> Unit = {},
@@ -276,7 +295,7 @@ fun HandFan(
                             if (!tooExpensive) detectDragGestures(
                                 onDragStart = {
                                     st.dragging = true
-                                    dropState.begin(card.id, slopPx) { room -> canDropS(card, room) }
+                                    dropState.begin(card.id, slopPx) { room, target -> canDropS(card, room, target) }
                                     onDragStartS(card)
                                     scope.launch { if (motion) st.straighten.animateTo(1f, tween(120)) else st.straighten.snapTo(1f) }
                                 },
@@ -286,13 +305,14 @@ fun HandFan(
                                     st.coords?.localToRoot(change.position)?.let { p -> dropState.update(p.x, p.y) }
                                 },
                                 onDragEnd = {
+                                    val target = dropState.hoveredTarget
                                     val room = dropState.end()
-                                    val valid = room != null && canDropS(card, room)
-                                    scope.launch { finishDrag(st, card, room, valid, motion, onDropS) }
+                                    val valid = room != null && canDropS(card, room, target)
+                                    scope.launch { finishDrag(st, card, room, valid, motion) { c, r -> onDropS(c, r, target) } }
                                 },
                                 onDragCancel = {
                                     dropState.end()
-                                    scope.launch { finishDrag(st, card, null, false, motion, onDropS) }
+                                    scope.launch { finishDrag(st, card, null, false, motion) { _, _ -> } }
                                 },
                             )
                         }
@@ -364,7 +384,7 @@ private fun handOf(n: Int) = List(n) { i ->
 
 @Composable
 private fun HandPreview(n: Int, selected: String? = null, energy: Int = 3, density: BattleDensity = BattleDensity.COMFORTABLE) = BattlePreviewSurface {
-    HandFan(handOf(n), energy, selected, remember { BattleDropState() }, { _, _ -> true }, {}, {}, { _, _ -> }, density = density)
+    HandFan(handOf(n), energy, selected, remember { BattleDropState() }, { _, _, _ -> true }, {}, {}, { _, _, _ -> }, density = density)
 }
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 200, name = "HandFan 4 cartes")

@@ -4,6 +4,8 @@ import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.domain.battle.model.BattleState
 import com.saturne.cut.domain.battle.model.FilmDef
 import com.saturne.cut.domain.battle.model.MythicAbility
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.SeatedCard
 import com.saturne.cut.domain.battle.model.Side
 import com.saturne.cut.domain.battle.model.TurnPlan
 
@@ -28,6 +30,8 @@ object MoveValidator {
         val films = IntArray(state.rooms.size) { r -> state.rooms[r].seats(side).count { it.card.def is FilmDef } }
         val played = IntArray(state.rooms.size)
         var spent = 0
+        // Doublure : les sièges tels qu'ils seront au fil des poses, une carte pouvant en remplacer une autre
+        val understudy = HashMap<Int, List<SeatedCard>>()
         for (i in placements.indices) {
             val p = placements[i]
             if (p.roomIndex !in seated.indices) return PlanError.InvalidRoom(p.roomIndex)
@@ -38,7 +42,14 @@ object MoveValidator {
             if (spent > energy) return PlanError.NotEnoughEnergy(spent, energy)
             if (isRoomLocked(state, side, p.roomIndex)) return PlanError.RoomLocked(p.roomIndex)
             if (RoomRules.forbids(effect, card.def, played[p.roomIndex], config)) return PlanError.CardNotAllowed(p.roomIndex)
-            if (!RoomRules.canSeat(effect, seated[p.roomIndex], films[p.roomIndex], card.def, config)) return PlanError.RoomFull(p.roomIndex)
+            if (effect == RoomEffect.UNDERSTUDY) {
+                val seats = understudy[p.roomIndex] ?: state.rooms[p.roomIndex].seats(side)
+                val at = RoomRules.seatFor(effect, seats, card.def, p.replaces, config) ?: return PlanError.RoomFull(p.roomIndex)
+                understudy[p.roomIndex] = RoomRules.seatAt(seats, at, SeatedCard(card, placedTurn = state.turn))
+            } else {
+                if (p.replaces != null) return PlanError.CardNotAllowed(p.roomIndex)
+                if (!RoomRules.canSeat(effect, seated[p.roomIndex], films[p.roomIndex], card.def, config)) return PlanError.RoomFull(p.roomIndex)
+            }
             seated[p.roomIndex]++
             played[p.roomIndex]++
             if (card.def is FilmDef) films[p.roomIndex]++

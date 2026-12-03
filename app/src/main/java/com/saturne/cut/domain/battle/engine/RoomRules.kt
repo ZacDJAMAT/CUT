@@ -24,6 +24,24 @@ object RoomRules {
     fun canSeat(effect: RoomEffect, seats: List<SeatedCard>, def: CardDef, config: BattleConfig): Boolean =
         canSeat(effect, seats.size, seats.count { it.card.def is FilmDef }, def, config)
 
+    /**
+     * Siège que prend [def] parmi les [seats] de son camp : `seats.size` pour un siège libre, l'index d'un flop remplacé
+     * (Doublure), null si la pose est impossible. Sans cible, la Doublure prend un siège libre puis le plus ancien flop,
+     * jamais une carte qui combat encore flop (The Room) : elle ne se remplace qu'en la visant.
+     */
+    fun seatFor(effect: RoomEffect, seats: List<SeatedCard>, def: CardDef, replaces: Int?, config: BattleConfig): Int? {
+        if (effect != RoomEffect.UNDERSTUDY) {
+            return if (replaces == null && canSeat(effect, seats, def, config)) seats.size else null
+        }
+        if (replaces != null) return seats.indexOfFirst { it.flopped && it.card.instanceId == replaces }.takeIf { it >= 0 }
+        if (canSeat(effect, seats, def, config)) return seats.size
+        return seats.indices.filter { seats[it].flopped && !CombatResolver.isFlopCulte(seats[it]) }.minByOrNull { seats[it].floppedTurn }
+    }
+
+    /** [seats] une fois [seated] assise au siège [at] donné par [seatFor]. */
+    fun seatAt(seats: List<SeatedCard>, at: Int, seated: SeatedCard): List<SeatedCard> =
+        if (at >= seats.size) seats + seated else seats.mapIndexed { i, s -> if (i == at) seated else s }
+
     /** Énergie à payer pour jouer [def] dans la salle au tour [turn]. */
     fun playCost(effect: RoomEffect, def: CardDef, turn: Int, config: BattleConfig): Int {
         val values = config.roomValues

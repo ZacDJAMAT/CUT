@@ -137,15 +137,15 @@ class BattleTestViewModel(
     }
 
     /** Glisser-déposer : pose la carte si elle est légale. Un dépôt refusé ne change rien. */
-    fun onDropCard(cardId: String, roomIndex: Int) {
+    fun onDropCard(cardId: String, roomIndex: Int, target: String? = null) {
         val id = cardId.toIntOrNull() ?: return
         if (!canAct) return
-        place(id, roomIndex)
+        place(id, roomIndex, target?.toIntOrNull())
     }
 
     /** Pose la carte si le moteur l'accepte ; un refus ne change rien (ni pose, ni message). */
-    private fun place(id: Int, roomIndex: Int) {
-        val candidate = pending + PlaceCard(id, roomIndex)
+    private fun place(id: Int, roomIndex: Int, replaces: Int? = null) {
+        val candidate = pending + PlaceCard(id, roomIndex, replaces)
         if (MoveValidator.validate(engineState, Side.A, TurnPlan(candidate), config) != null) return
         pending = candidate
         selectedId = null
@@ -167,9 +167,14 @@ class BattleTestViewModel(
      * Test de légalité pour le survol pendant un glisser. Le résultat est mis en cache par (carte, salle) tant que la
      * situation (poses en attente, tour, résolution) ne change pas : aucune allocation sur les appels répétés.
      */
-    fun canPlace(cardId: String, roomIndex: Int): Boolean {
+    fun canPlace(cardId: String, roomIndex: Int, target: String? = null): Boolean {
         val id = cardId.toIntOrNull() ?: return false
         if (!canAct) return false
+        // Une carte visée n'est évaluée qu'au changement de cible : pas de cache
+        if (target != null) {
+            val plan = TurnPlan(pending + PlaceCard(id, roomIndex, target.toIntOrNull()))
+            return MoveValidator.validate(engineState, Side.A, plan, config) == null
+        }
         val key = id * 16 + roomIndex
         val slot = key and (CACHE_SIZE - 1)
         if (cacheKeys[slot] == key) return cacheValues[slot]

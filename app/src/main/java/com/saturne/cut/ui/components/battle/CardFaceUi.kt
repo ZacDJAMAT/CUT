@@ -46,6 +46,8 @@ data class CardFaceUi(
     val playCost: Int? = null,
     /** PV d'origine de la carte, sans bonus de salle ni aura : référence du chiffre de PV (vert au-dessus, rouge en dessous). */
     val pvBase: Int = pvMax,
+    /** Pose en attente qui remplace un flop (Doublure) : la face remplacée, montrée en coin sous la carte. */
+    val covering: CardFaceUi? = null,
     /** Autocollants des bonus de saga et de casting appliqués à ce film ou cette série (en salle ou en attente de pose) ; vide en main et pour un flop. */
     val stickers: List<StickerKind> = emptyList(),
     /** Carte adverse cachée (Cassette retrouvée) : ni titre, ni stats, ni affiche. */

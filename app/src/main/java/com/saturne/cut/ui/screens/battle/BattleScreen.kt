@@ -323,15 +323,23 @@ fun BattleContent(
                     onRoomClick = { room ->
                         // Une carte est choisie et la pose est légale : on la pose. Sinon, la salle s'explique (rien de refusé en silence).
                         val selected = state.selectedCardId
-                        if (interactive && selected != null && actions.canPlace(selected, room)) placeInRoom(room) else roomInfo = room
+                        if (interactive && selected != null && actions.canPlace(selected, room, null)) placeInRoom(room) else roomInfo = room
                     },
                     onRoomLongClick = { roomInfo = it },
                     onLaneClick = { room ->
                         // Toucher le couloir d'une salle ne fait que poser la carte sélectionnée ; l'information passe par la stèle
                         val selected = state.selectedCardId
-                        if (interactive && selected != null && actions.canPlace(selected, room)) placeInRoom(room)
+                        if (interactive && selected != null && actions.canPlace(selected, room, null)) placeInRoom(room)
                     },
-                    onCardClick = { actions.onShowDetail(it.id) },
+                    // Une carte choisie, toucher un flop remplaçable la pose dessus (Doublure) ; sinon la carte touchée s'ouvre
+                    onCardClick = { touched ->
+                        val selected = state.selectedCardId
+                        val room = state.rooms.firstOrNull { touched.id in it.replaceable }
+                        if (interactive && selected != null && room != null && actions.canPlace(selected, room.index, touched.id)) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            actions.onDropCard(selected, room.index, touched.id)
+                        } else actions.onShowDetail(touched.id)
+                    },
                     onCardUndo = {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         actions.onUndoCard(it)

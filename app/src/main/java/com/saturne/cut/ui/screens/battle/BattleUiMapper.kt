@@ -71,7 +71,7 @@ fun toUiState(
         if (cheapest == card.def.cost) face else face.copy(playCost = cheapest)
     }
     val finished = state.outcome != null
-    val rooms = roomsUi(state, config, pendingInstances)
+    val rooms = roomsUi(state, config, pendingInstances, replaces = replacesOf(pendingPlan))
     val selected = hand.firstOrNull { it.id == selectedInstanceId?.toString() }
 
     return BattleTestUiState(
@@ -167,15 +167,18 @@ internal fun roomsUi(
     pending: List<Pair<CardInstance, Int>> = emptyList(),
     hits: Map<Int, Int> = emptyMap(),
     fx: CardFx = CardFx.NONE,
+    /** Cibles des poses en attente (Doublure) : carte posée vers carte flop remplacée. */
+    replaces: Map<Int, Int> = emptyMap(),
 ): List<RoomUi> {
     // Main affichée : les cartes déjà en attente de pose n'y figurent plus
     val hand = state.playerA.hand.filter { card -> pending.none { it.first.instanceId == card.instanceId } }
-    val camps = Camps(CampContext.of(state, Side.A), CampContext.of(state, Side.B), campWithPending(state, pending))
+    val camps = Camps(CampContext.of(state, Side.A), CampContext.of(state, Side.B), campWithPending(state, pending, replaces, config))
     return state.rooms.map {
         roomUi(
             it, state.turn, config, pending.filter { p -> p.second == it.index }.map { p -> p.first }, hits, fx, hand, camps,
             locked = MoveValidator.isRoomLocked(state, Side.A, it.index),
             chained = MoveValidator.isRoomLocked(state, Side.A, it.index) || MoveValidator.isRoomLocked(state, Side.B, it.index),
+            replaces = replaces,
         )
     }
 }
@@ -183,25 +186,49 @@ internal fun roomsUi(
 /** Vue de chaque camp sur tout le plateau ([preview] : camp A avec ses poses en attente), pour les capacités « toutes salles ». */
 internal class Camps(val mine: CampContext, val theirs: CampContext, val preview: CampContext)
 
+internal fun replacesOf(plan: TurnPlan): Map<Int, Int> =
+    plan.placements.mapNotNull { p -> p.replaces?.let { p.instanceId to it } }.toMap()
+
+/** Les sièges d'un camp une fois les poses en attente [cards] assises, comme le fera le moteur. */
+private fun withPending(
+    room: RoomState, side: Side, cards: List<CardInstance>, replaces: Map<Int, Int>, turn: Int, config: BattleConfig,
+): List<SeatedCard> = cards.fold(room.seats(side)) { seats, card ->
+    val at = RoomRules.seatFor(room.activeEffect, seats, card.def, replaces[card.instanceId], config) ?: seats.size
+    RoomRules.seatAt(seats, at, SeatedCard(card, placedTurn = turn))
+}
+
 /** Camp A avec ses poses en attente, comme si elles étaient déjà sur le plateau. */
-private fun campWithPending(state: BattleState, pending: List<Pair<CardInstance, Int>>): CampContext {
+private fun campWithPending(
+    state: BattleState, pending: List<Pair<CardInstance, Int>>, replaces: Map<Int, Int>, config: BattleConfig,
+): CampContext {
     if (pending.isEmpty()) return CampContext.of(state, Side.A)
     val rooms = state.rooms.map { r ->
-        val extra = pending.filter { it.second == r.index }.map { SeatedCard(it.first, placedTurn = state.turn) }
-        if (extra.isEmpty()) r else r.withSeats(Side.A, r.seatsA + extra)
+        val extra = pending.filter { it.second == r.index }.map { it.first }
+        if (extra.isEmpty()) r else r.withSeats(Side.A, withPending(r, Side.A, extra, replaces, state.turn, config))
     }
     return CampContext.of(rooms, Side.A, state.playerA.globalAtkBonus, state.playerA.globalPvBonus)
 }
 
 private fun roomUi(
     room: RoomState, turn: Int, config: BattleConfig, pending: List<CardInstance>, hits: Map<Int, Int>, fx: CardFx,
-    hand: List<CardInstance>, camps: Camps, locked: Boolean, chained: Boolean,
+    hand: List<CardInstance>, camps: Camps, locked: Boolean, chained: Boolean, replaces: Map<Int, Int>,
 ): RoomUi {
     val info = RoomInfo.of(room.effect, config.roomValues)
     val mine = sideView(room, Side.A, turn, config, emptyList(), hits, fx, camps.mine)
     val theirs = sideView(room, Side.B, turn, config, emptyList(), hits, fx, camps.theirs)
-    val preview = if (pending.isEmpty()) null else sideView(room, Side.A, turn, config, pending, hits, fx, camps.preview)
-    val myFaces = if (preview == null) mine.faces else mine.faces + preview.faces.takeLast(pending.size)
+    val preview = if (pending.isEmpty()) null else sideView(room, Side.A, turn, config, pending, hits, fx, camps.preview, replaces)
+    // Les cartes déjà là gardent leurs chiffres réels ; une pose qui remplace un flop le garde dessous, en coin
+    val myFaces = if (preview == null) mine.faces else {
+        val waiting = pending.mapTo(HashSet()) { it.instanceId.toString() }
+        val before = withPending(room, Side.A, pending, replaces, turn, config)
+        preview.faces.mapIndexed { i, face ->
+            if (before.getOrNull(i)?.card?.instanceId?.toString() !in waiting) mine.faces[i]
+            else face.copy(covering = mine.faces.getOrNull(i))
+        }
+    }
+    val replaceable = if (room.activeEffect != RoomEffect.UNDERSTUDY) emptySet() else {
+        myFaces.filter { it.status == CardStatus.FLOP }.mapTo(HashSet()) { it.id }
+    }
     val capacity = RoomRules.seatCount(room.activeEffect, config)
     return RoomUi(
         index = room.index,
@@ -222,6 +249,7 @@ private fun roomUi(
         synergyHints = synergyHints(room, turn, config, pending, hand),
         locked = locked,
         chained = chained,
+        replaceable = replaceable,
         totalsBefore = if (mine.delayMillis == 0 && theirs.delayMillis == 0) null else RoomTotalsBefore(
             myPv = mine.pvBefore, myAtk = mine.atkBefore, theirPv = theirs.pvBefore, theirAtk = theirs.atkBefore,
             delayMillis = maxOf(mine.delayMillis, theirs.delayMillis),
@@ -273,10 +301,10 @@ private val noFilm = FilmDef("", "", CardRarity.COMMON, 0, CardKind.MOVIE, 0, 0)
 /** [extra] : cartes ajoutées virtuellement (aperçu des poses en attente), jamais présentes dans l'état du moteur. */
 private fun sideView(
     room: RoomState, side: Side, turn: Int, config: BattleConfig, extra: List<CardInstance>, hits: Map<Int, Int>,
-    fx: CardFx, camp: CampContext,
+    fx: CardFx, camp: CampContext, replaces: Map<Int, Int> = emptyMap(),
 ): SideView {
-    val real = room.seats(side)
-    val seats = if (extra.isEmpty()) real else real + extra.map { SeatedCard(it, 0, false, placedTurn = turn) }
+    val seats = if (extra.isEmpty()) room.seats(side) else withPending(room, side, extra, replaces, turn, config)
+    val waiting = extra.mapTo(HashSet()) { it.instanceId }
     val atk = IntArray(seats.size)
     val pv = IntArray(seats.size)
     val effect = room.activeEffect
@@ -291,7 +319,7 @@ private fun sideView(
         val def = s.card.def
         val status = when {
             s.flopped -> CardStatus.FLOP
-            i >= real.size -> CardStatus.PENDING
+            s.card.instanceId in waiting -> CardStatus.PENDING
             else -> CardStatus.ALIVE
         }
         when (def) {
@@ -338,7 +366,7 @@ private fun sideView(
                     spawned = s.card.instanceId in fx.spawned, movedFrom = fx.moved[s.card.instanceId] ?: 0,
                     igniting = s.card.instanceId in fx.ignited,
                     onStage = s.card.instanceId == fx.staged,
-                    powerActive = i < real.size && MythicPower.isActive(seats, i, room.seats(side.opponent), effect, turn, pv, camp, room.index, config),
+                    powerActive = s.card.instanceId !in waiting && MythicPower.isActive(seats, i, room.seats(side.opponent), effect, turn, pv, camp, room.index, config),
                     atkBase = def.atk, costBase = def.cost, pvBase = def.pv,
                     stickers = if (s.flopped) emptyList() else stickersFor(def, seats, i, effect, config),
                 )
@@ -622,14 +650,14 @@ private fun seatedDetail(
 ): CardDetailUi {
     val turn = state.turn
     val effect = room.activeEffect
-    val seats = room.seats(side) + extra.map { SeatedCard(it, 0, false, placedTurn = turn) }
+    val seats = withPending(room, side, extra, replacesOf(plan), turn, config)
     val idx = seats.indexOfFirst { it.card.instanceId == instanceId }
     val seat = seats[idx]
     val def = seat.card.def
     val camp = if (extra.isEmpty()) CampContext.of(state, side) else campWithPending(state, plan.placements.mapNotNull { p ->
         state.playerA.hand.firstOrNull { it.instanceId == p.instanceId }?.let { it to p.roomIndex }
-    })
-    val face = sideView(room, side, turn, config, extra, emptyMap(), CardFx.NONE, camp).faces[idx]
+    }, replacesOf(plan), config)
+    val face = sideView(room, side, turn, config, extra, emptyMap(), CardFx.NONE, camp, replacesOf(plan)).faces[idx]
     val atk = IntArray(seats.size)
     val pv = IntArray(seats.size)
     AuraCalculator.compute(seats, effect, turn, config, atk, pv, opponents = room.seats(side.opponent), roomIndex = room.index, camp = camp)

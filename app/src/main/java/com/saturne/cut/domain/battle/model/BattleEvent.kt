@@ -53,7 +53,7 @@ data class CardMoved(val side: Side, val instanceId: Int, val fromRoom: Int, val
 /** Une capacité avait une cible mais n'a rien pu faire (Trucage ou Raccord invisible sans siège libre) : la carte [targetInstanceId] de [side] reste en place en salle [roomIndex]. */
 data class AbilityFizzled(val side: Side, val targetInstanceId: Int, val roomIndex: Int) : BattleEvent
 
-/** Une carte quitte le plateau pour de bon (Entracte) : son siège se libère et les cartes suivantes avancent. */
+/** Une carte quitte le plateau pour de bon (Entracte : les suivantes avancent ; Doublure : la remplaçante prend son siège). */
 data class CardRemoved(val side: Side, val instanceId: Int, val roomIndex: Int) : BattleEvent
 
 /** Une carte flop revit sur son siège (Remake) avec [damage] dégâts. */

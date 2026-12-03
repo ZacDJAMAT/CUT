@@ -205,6 +205,21 @@ class CombatSequenceBuilderTest {
         assertTrue(revived.mine)
     }
 
+    /** salles.md, 38 : à la révélation, l'affiche du flop est arrachée sous la carte qui prend son siège. */
+    @Test
+    fun revelation_doublure_laRemplacanteCouvreLaCarteArrachee() {
+        val seats = listOf(Kit.seat(10, Kit.film("A", 1, 5), flopped = true), Kit.seat(11, Kit.film("B", 1, 5)))
+        val before = Kit.state(
+            2, listOf(Kit.room(0, a = seats, effect = RoomEffect.UNDERSTUDY)), handA = listOf(Kit.card(20, Kit.film("N", 1, 5))),
+        )
+        val sink = ListSink()
+        BattleEngine.resolveTurn(before, TurnPlan(listOf(PlaceCard(20, 0, replaces = 10))), TurnPlan.EMPTY, Kit.config, sink)
+        val room = CombatSequenceBuilder.build(before, sink.events, Kit.config).first().rooms[0]
+        assertEquals(listOf("20", "11"), room.mySlots.mapNotNull { it?.id })
+        val replaced = room.understudy!!.replaced.single()
+        assertEquals("20" to "10", replaced.arriving to replaced.before.id)
+    }
+
     private fun open(before: BattleState): Pair<BattleState, List<CombatFrame>> {
         val sink = ListSink()
         val state = BattleEngine.beginTurn(before, Kit.config, sink)

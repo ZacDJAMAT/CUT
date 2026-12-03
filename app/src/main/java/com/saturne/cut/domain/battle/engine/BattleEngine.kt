@@ -110,8 +110,12 @@ object BattleEngine {
             val card = player.hand.first { it.instanceId == p.instanceId }
             val room = rooms[p.roomIndex]
             spent += RoomRules.playCost(room.activeEffect, card.def, state.turn, config)
-            val seat = room.seats(side).size
-            rooms = rooms.toMutableList().also { it[p.roomIndex] = room.withSeats(side, room.seats(side) + SeatedCard(card, placedTurn = state.turn)) }
+            val seats = room.seats(side)
+            val seat = RoomRules.seatFor(room.activeEffect, seats, card.def, p.replaces, config) ?: seats.size
+            // Doublure : la carte flop remplacée quitte la partie avant que la nouvelle ne prenne son siège
+            if (seat < seats.size) sink.emitLazy { CardRemoved(side, seats[seat].card.instanceId, p.roomIndex) }
+            val taken = RoomRules.seatAt(seats, seat, SeatedCard(card, placedTurn = state.turn))
+            rooms = rooms.toMutableList().also { it[p.roomIndex] = room.withSeats(side, taken) }
             sink.emitLazy { CardPlaced(side, card.instanceId, p.roomIndex, seat) }
         }
         val placed = plan.placements.mapTo(HashSet()) { it.instanceId }

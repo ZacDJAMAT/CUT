@@ -41,7 +41,7 @@ data class RoomInfo(
             RoomEffect.DARK_ROOM, RoomEffect.FLOP_ROOM, RoomEffect.CONVENTION,
             RoomEffect.EXCLUSIVE, RoomEffect.BOX_OFFICE, RoomEffect.TICKET_BOOTH, RoomEffect.PREMIERE,
             RoomEffect.FREE_SCREENING, RoomEffect.INTIMATE, RoomEffect.LOBBY,
-            RoomEffect.INTERMISSION, RoomEffect.REMAKE,
+            RoomEffect.INTERMISSION, RoomEffect.REMAKE, RoomEffect.UNDERSTUDY,
             RoomEffect.NEUTRAL,
         )
 
@@ -209,6 +209,10 @@ data class RoomInfo(
                 "Remake : au début du tour ${values.remakeTurn}, la plus ancienne carte flop de chaque camp revient ici avec " +
                     "${if (values.remakePvDivisor == 2) "la moitié" else "1/${values.remakePvDivisor}"} de ses PV de base.",
                 "🔁", "Retour tour ${values.remakeTurn}",
+            )
+            RoomEffect.UNDERSTUDY -> RoomInfo(
+                effect, "Doublure", "Doublure : vous pouvez poser une carte sur un de vos sièges flop ici ; elle le remplace.", "🎭",
+                "Sur un flop",
             )
         }
 

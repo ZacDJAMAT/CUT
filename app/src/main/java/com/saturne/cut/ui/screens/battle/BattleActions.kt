@@ -8,8 +8,9 @@ import com.saturne.cut.domain.battle.model.StatChoice
 class BattleActions(
     val onSelectCard: (String) -> Unit = {},
     val onPlaceInRoom: (Int) -> Unit = {},
-    val onDropCard: (String, Int) -> Unit = { _, _ -> },
-    val canPlace: (String, Int) -> Boolean = { _, _ -> true },
+    /** Carte, salle, et carte flop visée (Doublure) ou null. */
+    val onDropCard: (String, Int, String?) -> Unit = { _, _, _ -> },
+    val canPlace: (String, Int, String?) -> Boolean = { _, _, _ -> true },
     val onClearError: () -> Unit = {},
     val onUndoCard: (String) -> Unit = {},
     val onEndTurn: () -> Unit = {},

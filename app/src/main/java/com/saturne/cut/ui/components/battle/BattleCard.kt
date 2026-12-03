@@ -243,6 +243,8 @@ fun BattleCard(
     lightning: Boolean = true,
     /** Faux : carte flop grisée et voilée sans son tampon (Remake : le tampon s'arrache à part). */
     flopStamp: Boolean = true,
+    /** Faux : le tampon est déjà en place, sans retomber (Doublure : l'affiche recomposée avant d'être arrachée). */
+    stampSlam: Boolean = true,
 ) {
     val m = remember(size) { metricsFor(size) }
     val motion = rememberMotionEnabled()
@@ -424,7 +426,7 @@ fun BattleCard(
             // Tampon FLOP animé
             if (flop) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.5f)))
             if (flop && flopStamp) {
-                val stamp = remember { Animatable(0f) }
+                val stamp = remember { Animatable(if (stampSlam) 0f else 1f) }
                 LaunchedEffect(Unit) {
                     if (motion) stamp.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) else stamp.snapTo(1f)
                 }

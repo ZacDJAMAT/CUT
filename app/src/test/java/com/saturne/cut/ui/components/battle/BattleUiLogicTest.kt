@@ -194,6 +194,21 @@ class BattleUiLogicTest {
         assertFalse(cardDescription(sampleFace()).contains("saga"))
         assertFalse(cardDescription(sampleFace()).contains("lien de casting"))
     }
+    /** Doublure : le doigt sur un flop le vise, seulement si la pose dessus est légale ; une zone périmée est ignorée. */
+    @Test fun dropState_targetsAFlopOnlyWhenLegal() {
+        val state = BattleDropState()
+        state.registerRoom(0, Bounds(0f, 0f, 100f, 400f))
+        state.registerTarget("7", 0, Bounds(10f, 300f, 50f, 360f))
+        state.registerTarget("8", 0, Bounds(60f, 300f, 90f, 360f))
+        state.begin("1", 0f) { _, target -> target != "8" }
+        state.update(20f, 320f)
+        assertEquals("7", state.hoveredTarget)
+        state.update(70f, 320f)
+        assertNull(state.hoveredTarget)
+        assertEquals(0, state.hoveredRoom)
+        state.end()
+        assertNull(state.hoveredTarget)
+    }
 }
 
 internal fun sampleFace(status: CardStatus = CardStatus.ALIVE, pv: Int = 5) = CardFaceUi(

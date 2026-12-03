@@ -77,4 +77,6 @@ enum class RoomEffect {
     INTERMISSION,
     /** Remake : à un tour donné, la plus ancienne carte flop de chaque camp revient. */
     REMAKE,
+    /** Doublure : une carte peut prendre la place d'un de vos flops. */
+    UNDERSTUDY,
 }

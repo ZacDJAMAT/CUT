@@ -34,6 +34,10 @@ import com.saturne.cut.ui.components.battle.IntermissionUi
 import com.saturne.cut.ui.components.battle.REMAKE_MILLIS
 import com.saturne.cut.ui.components.battle.REMAKE_SWAP_MILLIS
 import com.saturne.cut.ui.components.battle.RemakeUi
+import com.saturne.cut.ui.components.battle.ReplacedSeat
+import com.saturne.cut.ui.components.battle.UNDERSTUDY_LAND_MILLIS
+import com.saturne.cut.ui.components.battle.UNDERSTUDY_MILLIS
+import com.saturne.cut.ui.components.battle.UnderstudyUi
 import com.saturne.cut.ui.components.battle.RevivedSeat
 import com.saturne.cut.ui.components.battle.RoomTotalsBefore
 import com.saturne.cut.ui.components.battle.INFILTRATION_MILLIS
@@ -87,6 +91,8 @@ object CombatSequenceBuilder {
     const val INTERMISSION_FRAME_MILLIS = INTERMISSION_MILLIS + 300L
     /** Remake : le faisceau, le clap et le retour, puis un temps pour lire la carte revenue. */
     const val REMAKE_FRAME_MILLIS = REMAKE_MILLIS + 400L
+    /** Doublure : l'affiche arrachée et l'arrivée de la remplaçante, puis un temps pour la lire. */
+    const val UNDERSTUDY_FRAME_MILLIS = UNDERSTUDY_MILLIS + 300L
 
     /** Le bonus que Choisis ton histoire a donné, lu sur le gain constaté : de l'ATK, sinon des PV (le choix par défaut) ; null s'il n'y a rien à montrer. */
     internal fun bandersnatchChoice(boost: CardBoost?): StatChoice? = when {
@@ -109,7 +115,10 @@ object CombatSequenceBuilder {
     private fun applyOne(st: BattleState, hands: BattleState, e: BattleEvent): BattleState = when (e) {
         is CardPlaced -> {
             val card = hands.player(e.side).hand.first { it.instanceId == e.instanceId }
-            st.copy(rooms = update(st.rooms, e.roomIndex, e.side) { it + SeatedCard(card, placedTurn = hands.turn) })
+            // Au siège annoncé par le moteur : le dernier, ou celui d'un flop que [CardRemoved] vient de libérer
+            st.copy(rooms = update(st.rooms, e.roomIndex, e.side) { seats ->
+                seats.toMutableList().also { it.add(minOf(e.seat, it.size), SeatedCard(card, placedTurn = hands.turn)) }
+            })
         }
         is DamageDealt -> st.copy(rooms = update(st.rooms, e.roomIndex, e.attacker.opponent) { seats ->
             seats.map { if (it.card.instanceId == e.targetInstanceId) it.copy(damage = it.damage + e.amount) else it }
@@ -347,7 +356,7 @@ object CombatSequenceBuilder {
         } else emptySet()
 
         // Révélation (les flops à la pose, comme une salle interdite, se voient dès la révélation en Acte I)
-        val revealEvents = resolution.filter { it is CardPlaced || (noCombat && it is CardFlopped && it.instanceId !in abilityFlops) }
+        val revealEvents = resolution.filter { it is CardPlaced || it is CardRemoved || (noCombat && it is CardFlopped && it.instanceId !in abilityFlops) }
         var current = apply(before, revealEvents, before)
         // Cartes piochées par une capacité : la main affichée les ajoute une capacité après l'autre, au lieu de les montrer dès le début
         val drawsCards = resolution.any { it is CardDrawn && it.side == Side.A }
@@ -361,9 +370,16 @@ object CombatSequenceBuilder {
             p.instanceId.takeIf { card.def.rarity == CardRarity.MYTHIC && (seat == null || p.side == Side.A || !PlayerView.isCassetteHidden(before.turn, seat)) }
         }.toSet()
         if (revealEvents.isNotEmpty()) {
+            var revealed = roomsUi(current, config, fx = CardFx(ignited = ignited))
+            var hold = if (ignited.isEmpty()) REVEAL_MILLIS else REVEAL_MYTHIC_MILLIS
+            val replacements = replacementsOf(resolution)
+            if (replacements.isNotEmpty()) {
+                revealed = tearingOff(roomsUi(before, config), revealed, replacements)
+                hold = maxOf(hold, UNDERSTUDY_FRAME_MILLIS)
+            }
             frames.add(
                 CombatFrame(
-                    roomsUi(current, config, fx = CardFx(ignited = ignited)), if (ignited.isEmpty()) REVEAL_MILLIS else REVEAL_MYTHIC_MILLIS,
+                    revealed, hold,
                     hand = handFaces(), ignite = ignited.isNotEmpty(),
                 ),
             )
@@ -643,6 +659,34 @@ object CombatSequenceBuilder {
         room.copy(
             intermission = IntermissionUi(theirSlotsBefore = old.theirSlots, mySlotsBefore = old.mySlots),
             totalsBefore = RoomTotalsBefore(old.myPv, old.myAtk, old.theirPv, old.theirAtk, delayMillis = INTERMISSION_SWAP_MILLIS),
+        )
+    }
+
+    /** Doublure : pour chaque carte flop retirée par une pose, son identifiant et celui de la carte qui prend sa place. */
+    private fun replacementsOf(resolution: List<BattleEvent>): Map<String, String> {
+        val replacements = LinkedHashMap<String, String>()
+        var removed: CardRemoved? = null
+        for (e in resolution) when {
+            e is CardRemoved -> removed = e
+            e is CardPlaced && removed?.roomIndex == e.roomIndex && removed.side == e.side -> {
+                replacements[removed.instanceId.toString()] = e.instanceId.toString()
+                removed = null
+            }
+        }
+        return replacements
+    }
+
+    /** Doublure : chaque salle garde la face d'avant des cartes remplacées, que l'animation arrache sous la nouvelle. */
+    private fun tearingOff(before: List<RoomUi>, after: List<RoomUi>, replacements: Map<String, String>): List<RoomUi> = after.map { room ->
+        val old = before.first { it.index == room.index }
+        fun seats(slots: List<CardFaceUi?>, mine: Boolean) = slots.mapNotNull { face ->
+            val arriving = face?.let { replacements[it.id] } ?: return@mapNotNull null
+            ReplacedSeat(mine, arriving, face)
+        }
+        val replaced = seats(old.mySlots, mine = true) + seats(old.theirSlots, mine = false)
+        if (replaced.isEmpty()) room else room.copy(
+            understudy = UnderstudyUi(replaced),
+            totalsBefore = RoomTotalsBefore(old.myPv, old.myAtk, old.theirPv, old.theirAtk, delayMillis = UNDERSTUDY_LAND_MILLIS),
         )
     }
 

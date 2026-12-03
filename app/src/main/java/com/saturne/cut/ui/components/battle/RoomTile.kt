@@ -93,7 +93,7 @@ import kotlin.time.Duration.Companion.milliseconds
 enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM,
     BIG_SCREEN, MIDNIGHT, MATINEE, MASTERCLASS, RED_CARPET, FESTIVAL, RETROSPECTIVE, MARATHON, EIGHTIES, CLASSIC, NEW_RELEASES, HOMAGE,
     VIDEO_STORE, EDITING_ROOM, RECALL, VIP, POPCORN_BAR, CRITIC, DARK_ROOM, FLOP_ROOM, CONVENTION,
-    EXCLUSIVE, BOX_OFFICE, TICKET_BOOTH, PREMIERE, FREE_SCREENING, INTIMATE, LOBBY, INTERMISSION, REMAKE,
+    EXCLUSIVE, BOX_OFFICE, TICKET_BOOTH, PREMIERE, FREE_SCREENING, INTIMATE, LOBBY, INTERMISSION, REMAKE, UNDERSTUDY,
     HIDDEN,
 }
 
@@ -141,6 +141,10 @@ data class RoomUi(
     val intermission: IntermissionUi? = null,
     /** Remake (rejeu du tour uniquement) : les cartes qui reviennent sous le faisceau et le clap. */
     val remake: RemakeUi? = null,
+    /** Doublure : vos cartes flop sur lesquelles une pose peut se faire. */
+    val replaceable: Set<String> = emptySet(),
+    /** Doublure (rejeu du tour uniquement) : les affiches arrachées sous les cartes qui les remplacent. */
+    val understudy: UnderstudyUi? = null,
 ) {
     val lead: RoomLead get() = if (scoredByAtk) roomLead(myAtk, theirAtk) else roomLead(myPv, theirPv)
     val isMyZoneFull: Boolean get() = mySlots.count { it != null } >= mySlots.size
@@ -186,6 +190,12 @@ fun RoomTile(
     onCardUndo: (String) -> Unit = {},
     /** Loge : la carte en main est une personne, le siège central peut la recevoir. */
     centerOpen: Boolean = false,
+    /** Une carte est choisie ou glissée : les flops remplaçables s'allument. */
+    showReplaceable: Boolean = false,
+    /** Flop sous le doigt pendant un glisser. */
+    hoveredTarget: String? = null,
+    /** Enregistre la zone d'un flop remplaçable pour le dépôt. */
+    replaceTarget: ((String) -> Modifier)? = null,
 ) {
     val motion = rememberMotionEnabled()
     val stelaReport = LocalStelaReport.current
@@ -221,6 +231,8 @@ fun RoomTile(
         val slide = { intermissionSlide(curtainClock.value) }
         val remake = room.remake
         val remakeClock = rememberRemakeClock(remake, motion)
+        val understudy = room.understudy
+        val understudyClock = rememberUnderstudyClock(understudy, motion)
         // La salle s'adapte à sa hauteur (stèle puis sièges rétrécissent) : son contenu ne déborde jamais sur la main
         val fit = roomFit(maxHeight.value, colWidth.value, roomStelaGapDp(density))
         val slotW = fit.slotWidthDp.dp
@@ -312,6 +324,8 @@ fun RoomTile(
                 remakeClock = remakeClock,
                 slotW = slotW,
                 showSlots = false,
+                understudy = understudy,
+                understudyClock = understudyClock,
                 mirrored = true,
                 lobby = room.lobby,
                 onCardClick = onCardClick,
@@ -346,6 +360,12 @@ fun RoomTile(
                 remakeClock = remakeClock,
                 slotW = slotW,
                 showSlots = hover == DragHover.VALID,
+                understudy = understudy,
+                understudyClock = understudyClock,
+                replaceable = room.replaceable,
+                showReplaceable = showReplaceable,
+                hoveredTarget = hoveredTarget,
+                replaceTarget = replaceTarget,
                 lobby = room.lobby,
                 centerOpen = centerOpen,
                 onCardClick = onCardClick,
@@ -405,6 +425,7 @@ internal fun roomThemeGradient(art: RoomArt): Brush = when (art) {
     RoomArt.LOBBY -> Brush.verticalGradient(listOf(Color(0xFF3E3350), Color(0xFF201A2A), Color(0xFF0F0C14)))
     RoomArt.INTERMISSION -> Brush.verticalGradient(listOf(Color(0xFF55182E), Color(0xFF2B0B18), Color(0xFF14040B)))
     RoomArt.REMAKE -> Brush.verticalGradient(listOf(Color(0xFF4C4018), Color(0xFF26200C), Color(0xFF110E05)))
+    RoomArt.UNDERSTUDY -> Brush.verticalGradient(listOf(Color(0xFF203650), Color(0xFF111D2C), Color(0xFF080E16)))
     RoomArt.HIDDEN -> Brush.verticalGradient(listOf(Color(0xFF351A47), Color(0xFF1A0D24), Color(0xFF0C0612)))
 }
 
@@ -876,6 +897,12 @@ private fun SlotGrid(
     quiet: Boolean = false,
     remake: RemakeUi? = null,
     remakeClock: State<Float>? = null,
+    understudy: UnderstudyUi? = null,
+    understudyClock: State<Float>? = null,
+    replaceable: Set<String> = emptySet(),
+    showReplaceable: Boolean = false,
+    hoveredTarget: String? = null,
+    replaceTarget: ((String) -> Modifier)? = null,
 ) {
     val slotH = slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp)
     if (lobby) {
@@ -899,9 +926,18 @@ private fun SlotGrid(
                     }
                     // Salle Intimiste : seuls les sièges de la salle se dessinent
                     val revived = remake?.revived?.firstOrNull { it.mine != mirrored && it.index == index && it.before.id == card?.id }
+                    val replaced = understudy?.replaced?.firstOrNull { it.mine != mirrored && it.arriving == card?.id }
+                    var seatModifier = slideModifier
+                    if (card != null && card.id in replaceable && replaceTarget != null) {
+                        seatModifier = seatModifier.then(replaceTarget(card.id))
+                        if (showReplaceable) seatModifier = seatModifier.replaceGlow(hovered = hoveredTarget == card.id)
+                    }
+                    // La carte qui arrive passe devant ses voisines
+                    if (replaced != null) seatModifier = seatModifier.zIndex(1f)
                     Seat(
-                        card, slotW, slotH, showSlots && index < slots.size, onCardClick, onCardUndo, slideModifier, quiet,
+                        card, slotW, slotH, showSlots && index < slots.size, onCardClick, onCardUndo, seatModifier, quiet || replaced != null,
                         revivedFrom = revived?.before, remakeClock = remakeClock,
+                        replacedFace = replaced?.before, understudyClock = understudyClock,
                     )
                 }
             }
@@ -954,6 +990,9 @@ private fun Seat(
     /** Remake : la face flop que la carte quitte au claquement du clap, au rythme de [remakeClock]. */
     revivedFrom: CardFaceUi? = null,
     remakeClock: State<Float>? = null,
+    /** Doublure : l'affiche que cette carte arrache en arrivant, au rythme de [understudyClock]. */
+    replacedFace: CardFaceUi? = null,
+    understudyClock: State<Float>? = null,
 ) {
     // La lueur est dessinée sous la carte, depuis le centre de l'emplacement
     Box(modifier.size(width, height).then(placementGlowModifier(card?.id, quiet))) {
@@ -980,7 +1019,18 @@ private fun Seat(
             } else {
                 Modifier.cardClickable { onCardClick(card) }
             }
-            if (revivedFrom != null && remakeClock != null) {
+            // Pose en attente sur un flop : un coin de l'affiche remplacée dépasse
+            card.covering?.let { old ->
+                BattleCard(
+                    card = old, size = CardSize.BOARD, width = width, stampSlam = false,
+                    modifier = Modifier.graphicsLayer {
+                        translationX = -9.dp.toPx(); translationY = -6.dp.toPx(); rotationZ = -13f
+                    }.clearAndSetSemantics {},
+                )
+            }
+            if (replacedFace != null && understudyClock != null) {
+                ReplacingCard(card, replacedFace, understudyClock, width, cardModifier.slotJitter(card.id))
+            } else if (revivedFrom != null && remakeClock != null) {
                 RevivingCard(card, revivedFrom, remakeClock, width, cardModifier.slotJitter(card.id))
             } else {
                 BattleCard(

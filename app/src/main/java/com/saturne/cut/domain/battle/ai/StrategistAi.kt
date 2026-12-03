@@ -13,14 +13,17 @@ data class StrategistAiConfig(
     val maxPerSubset: Int = 81,
     /** Combinaisons de déplacements gardées pour y ajouter des poses, en plus de « ne rien déplacer ». */
     val keptMoveSets: Int = 3,
+    val rollout: RolloutConfig = RolloutConfig(),
+    /** Prime par point de coût posé : à estimation égale ou presque, mieux vaut jouer que garder. */
+    val spendWeight: Double = 0.005,
 )
 
 /**
  * IA qui sait faire toutes les actions d'un joueur (voir [PlanSpace]) : chaque coup est essayé avec le moteur, adversaire
- * supposé passer, puis noté par l'estimation de [SmartAi]. N'utilise que la [PlayerView].
+ * supposé passer, puis noté par [RolloutEvaluator], qui joue la fin de partie. N'utilise que la [PlayerView].
  */
 class StrategistAi(private val config: StrategistAiConfig = StrategistAiConfig()) : BattleAi {
-    private val estimator = SmartAi()
+    private val evaluator = RolloutEvaluator(config.rollout)
 
     override val handlesMoves: Boolean get() = true
 
@@ -62,11 +65,9 @@ class StrategistAi(private val config: StrategistAiConfig = StrategistAiConfig()
             is TurnResolution.Resolved -> r.state
             is TurnResolution.Rejected -> return Double.NEGATIVE_INFINITY
         }
-        return estimator.evaluate(
-            resolved.rooms, side, view.turn, view.config,
-            resolved.player(side).globalAtkBonus, resolved.player(side.opponent).globalAtkBonus,
-            resolved.player(side).globalPvBonus, resolved.player(side.opponent).globalPvBonus,
-        )
+        var spent = 0
+        for (p in plan.placements) spent += view.hand.first { it.instanceId == p.instanceId }.def.cost
+        return evaluator.evaluate(resolved, side, view.config) + config.spendWeight * spent
     }
 
     private companion object { const val EPS = 1e-9 }

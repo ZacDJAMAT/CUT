@@ -242,5 +242,43 @@ class RoomEffectsLot4Test {
         val s = begin(state.copy(playerA = state.playerA.copy(seenOpponentCard = 30)))
         assertNull(s.playerA.seenOpponentCard)
     }
+
+    // --- Rushes (salles.md, Interaction avec la pioche, 37) ---
+
+    private fun rushes(deckA: List<CardInstance>) = Kit.state(
+        1, listOf(room(1, effect = RoomEffect.RUSHES, revealed = false)), deckA = deckA,
+    ).copy(phase = TurnPhase.IDLE)
+
+    private val pile = listOf(cost(1, 2), cost(2, 5), cost(3, 1), cost(4, 1))
+
+    @Test fun rushes_twoCardsAreSetAsideAndTheTurnDrawTakesTheNext() {
+        val s = begin(rushes(pile))
+        assertEquals(listOf(1, 2), s.playerA.rushes.map { it.instanceId })
+        assertEquals(listOf(3), s.playerA.hand.map { it.instanceId })
+    }
+
+    @Test fun rushes_chosenCardGoesToHandAndTheOtherUnderTheDeck() {
+        val s = BattleEngine.chooseRushes(begin(rushes(pile)), Side.A, 1)
+        assertEquals(listOf(3, 1), s.playerA.hand.map { it.instanceId })
+        assertEquals(listOf(4, 2), s.playerA.deck.map { it.instanceId })
+        assertTrue(s.playerA.rushes.isEmpty())
+    }
+
+    @Test fun rushes_aSingleCardNeedsNoChoice() {
+        val s = begin(rushes(listOf(cost(1, 2))))
+        assertTrue(s.playerA.rushes.isEmpty())
+        assertEquals(listOf(1), s.playerA.hand.map { it.instanceId })
+    }
+
+    /** IA et simulations : sans réponse, la carte au coût le plus élevé est gardée avant la résolution. */
+    @Test fun rushes_pendingChoiceIsMadeBeforeTheTurnResolves() {
+        val s = Kit.resolve(begin(rushes(pile)))
+        assertEquals(listOf(3, 2), s.playerA.hand.map { it.instanceId })
+    }
+
+    @Test fun rushes_aCardThatWasNotOfferedCannotBeChosen() {
+        val s = begin(rushes(pile))
+        assertEquals(s, BattleEngine.chooseRushes(s, Side.A, 4))
+    }
 }
 

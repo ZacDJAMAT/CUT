@@ -2,6 +2,8 @@ package com.saturne.cut.ui.screens.battle
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.saturne.cut.domain.battle.engine.ListSink
+import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.engine.MoveValidator
 import com.saturne.cut.domain.battle.fixtures.CardVisuals
@@ -116,7 +118,7 @@ class BattleTestViewModel(
     private fun startGame(): BattleTurnRunner.Started =
         BattleTurnRunner.start(deck(playerDeckId).cards, deck(opponentDeckId).cards, config, seed)
 
-    private val canAct: Boolean get() = !isResolving && heldStart == null && engineState.phase == TurnPhase.PLANNING && choiceFor == null
+    private val canAct: Boolean get() = !isResolving && heldStart == null && engineState.phase == TurnPhase.PLANNING && choiceFor == null && engineState.playerA.rushes.isEmpty()
 
     // --- Pose des cartes -------------------------------------------------------------------
 
@@ -152,6 +154,18 @@ class BattleTestViewModel(
         // Une carte à choix (Bandersnatch) ouvre son panneau de choix tout de suite
         val placed = engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def as? FilmDef
         if (placed?.ability == MythicAbility.CHOISIS_TON_HISTOIRE) choiceFor = id
+        publish()
+    }
+
+    /** Rushes : garde la carte [cardId] ; refusé tant que le tour n'est pas ouvert à l'écran. */
+    fun onChooseRushes(cardId: String) {
+        val id = cardId.toIntOrNull() ?: return
+        if (isResolving || heldStart != null) return
+        val sink = ListSink()
+        val next = BattleEngine.chooseRushes(engineState, Side.A, id, sink)
+        if (next === engineState) return
+        engineState = next
+        fullLog = fullLog + BattleLogFormatter.format(sink.events, BattleTurnRunner.namesOf(next))
         publish()
     }
 
@@ -316,7 +330,8 @@ class BattleTestViewModel(
     /** Toucher long sur une carte (main ou plateau) : ouvre sa fiche. */
     fun onShowDetail(cardId: String) {
         val id = cardId.toIntOrNull() ?: return
-        detail = cardDetail(engineState, config, TurnPlan(pending), id)
+        // La fiche décrit ce qui est affiché : pendant l'annonce du tour, une salle a pu déjà changer la main du moteur
+        detail = cardDetail(displayedState(), config, TurnPlan(pending), id)
         publish()
     }
 
@@ -419,6 +434,8 @@ class BattleTestViewModel(
         // Pendant l'annonce du tour, une Fuite de Scénario révélée à cette ouverture ne montre pas encore la main
         val leakPending = heldStart?.handsExposed == false
         _uiState.value = base.copy(
+            // Le choix des Rushes attend que le tour soit entièrement ouvert
+            rushes = if (heldStart != null || shown != null) emptyList() else base.rushes,
             opponentHand = if (leakPending) null else base.opponentHand,
             rooms = frame?.rooms ?: base.rooms,
             hand = frame?.hand ?: base.hand,

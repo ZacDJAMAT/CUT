@@ -85,4 +85,6 @@ enum class RoomEffect {
     SCRIPT_LEAK,
     /** Piratage : à la révélation, chacun prend la carte la plus chère de la main de l'autre. */
     PIRACY,
+    /** Rushes : à la révélation, chacun voit ses prochaines cartes et en garde une. */
+    RUSHES,
 }

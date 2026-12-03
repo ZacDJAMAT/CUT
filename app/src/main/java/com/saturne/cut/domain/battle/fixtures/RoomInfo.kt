@@ -43,7 +43,7 @@ data class RoomInfo(
             RoomEffect.FREE_SCREENING, RoomEffect.INTIMATE, RoomEffect.LOBBY,
             RoomEffect.INTERMISSION, RoomEffect.REMAKE, RoomEffect.UNDERSTUDY,
             RoomEffect.REBOOT, RoomEffect.SCRIPT_LEAK,
-            RoomEffect.PIRACY,
+            RoomEffect.PIRACY, RoomEffect.RUSHES,
             RoomEffect.NEUTRAL,
         )
 
@@ -230,6 +230,11 @@ data class RoomInfo(
                 effect, "Piratage",
                 "Piratage : à la révélation, chaque joueur reçoit la carte la plus chère de la main de l'adversaire.", "🏴‍☠️",
                 "Cartes échangées",
+            )
+            RoomEffect.RUSHES -> RoomInfo(
+                effect, "Rushes",
+                "Rushes : à la révélation, regardez les ${values.rushesCards} prochaines cartes de votre pioche et choisissez-en une.",
+                "📽️", "1 carte au choix",
             )
         }
 

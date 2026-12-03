@@ -94,6 +94,7 @@ fun toUiState(
         seenOpponentCard = if (state.handsExposed) null
         else me.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } }?.let(::handFace),
         opponentHand = if (state.handsExposed) state.playerB.hand.map(::handFace) else null,
+        rushes = me.rushes.map(::handFace),
     )
 }
 

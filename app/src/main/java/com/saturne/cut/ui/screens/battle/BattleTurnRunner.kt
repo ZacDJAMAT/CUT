@@ -36,7 +36,7 @@ internal object BattleTurnRunner {
         val sink = ListSink()
         // Le sink reçoit aussi la pioche de départ : le journal du tour 1 nomme toutes les cartes de la main
         val opening = BattleEngine.newGame(deckA, deckB, config, Random(seed), sink)
-        val state = BattleEngine.beginTurn(opening, config, sink)
+        val state = BattleEngine.autoChooseRushes(BattleEngine.beginTurn(opening, config, sink), Side.B, sink)
         return Started(state, BattleLogFormatter.format(sink.events, namesOf(state)), opening, sink.events.dropWhile { it !is TurnStarted })
     }
 
@@ -52,7 +52,8 @@ internal object BattleTurnRunner {
         return when (val r = BattleEngine.resolveTurn(before, planA, planB, config, sink)) {
             is TurnResolution.Rejected -> TurnOutcome.Failed(describe(r.error))
             is TurnResolution.Resolved -> {
-                val after = if (r.state.phase == TurnPhase.FINISHED) r.state else BattleEngine.beginTurn(r.state, config, sink)
+                val after = if (r.state.phase == TurnPhase.FINISHED) r.state
+                else BattleEngine.autoChooseRushes(BattleEngine.beginTurn(r.state, config, sink), Side.B, sink)
                 val names = namesOf(before, after)
                 TurnOutcome.Done(before, after, BattleLogFormatter.format(sink.events, names), sink.events.toList(), names, r.state)
             }

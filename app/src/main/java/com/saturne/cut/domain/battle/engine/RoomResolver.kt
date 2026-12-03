@@ -19,6 +19,7 @@ internal object RoomResolver {
                 RoomEffect.CONVENTION -> convention(st, index, config, sink)
                 RoomEffect.REBOOT -> reboot(st, index, sink)
                 RoomEffect.PIRACY -> piracy(st, index, sink)
+                RoomEffect.RUSHES -> rushes(st, index, config, sink)
                 // Aucun fait à appliquer (voir [BattleState.handsExposed]) : l'annonce suffit au journal et au déroulé
                 RoomEffect.SCRIPT_LEAK -> st.also { sink.emitLazy { RoomTriggered(index, RoomEffect.SCRIPT_LEAK) } }
                 RoomEffect.EXCLUSIVE, RoomEffect.TICKET_BOOTH, RoomEffect.INTIMATE -> evict(st, index, config, sink)
@@ -221,6 +222,29 @@ internal object RoomResolver {
             // Une carte vue qui change de main n'est plus une carte adverse connue
             val seen = player.seenOpponentCard?.takeIf { it !in moved }
             st = st.withPlayer(side, player.copy(hand = hand, seenOpponentCard = seen))
+        }
+        return st
+    }
+
+    /**
+     * Rushes : les prochaines cartes de chaque pioche sont mises de côté jusqu'au choix. S'il n'en reste qu'une, elle va en
+     * main sans choix.
+     */
+    private fun rushes(state: BattleState, index: Int, config: BattleConfig, sink: EventSink): BattleState {
+        if (Side.entries.all { state.player(it).deck.isEmpty() }) return state
+        sink.emitLazy { RoomTriggered(index, RoomEffect.RUSHES) }
+        var st = state
+        for (side in Side.entries) {
+            val player = st.player(side)
+            val offered = player.deck.take(config.roomValues.rushesCards)
+            st = when (offered.size) {
+                0 -> st
+                1 -> draw(st, side, 1, sink)
+                else -> {
+                    sink.emitLazy { RushesOffered(side, offered.map { it.instanceId }) }
+                    st.withPlayer(side, player.copy(deck = player.deck.drop(offered.size), rushes = offered))
+                }
+            }
         }
         return st
     }

@@ -56,10 +56,12 @@ object BattleEngine {
         state: BattleState, planA: TurnPlan, planB: TurnPlan, config: BattleConfig, sink: EventSink = NoOpSink,
     ): TurnResolution {
         check(state.phase == TurnPhase.PLANNING) { "resolveTurn impossible en phase ${state.phase}" }
-        MoveValidator.validate(state, Side.A, planA, config)?.let { return TurnResolution.Rejected(Side.A, it) }
-        MoveValidator.validate(state, Side.B, planB, config)?.let { return TurnResolution.Rejected(Side.B, it) }
+        // Un choix resté en attente (Rushes) est fait d'office : la carte entre en main avant les poses
+        val ready = autoChooseRushes(autoChooseRushes(state, Side.A, sink), Side.B, sink)
+        MoveValidator.validate(ready, Side.A, planA, config)?.let { return TurnResolution.Rejected(Side.A, it) }
+        MoveValidator.validate(ready, Side.B, planB, config)?.let { return TurnResolution.Rejected(Side.B, it) }
 
-        var st = place(state, Side.A, planA, config, sink)
+        var st = place(ready, Side.A, planA, config, sink)
         st = place(st, Side.B, planB, config, sink)
         sink.emitLazy { CardsRevealed(st.turn) }
         st = RoomResolver.onPlacement(st, planA, planB, sink, config)
@@ -67,7 +69,7 @@ object BattleEngine {
         st = RoomResolver.critic(st, config, sink)
         st = resolveRooms(st, config, sink)
         // Au dernier tour, une carte piochée ne servirait plus
-        if (!config.isLastTurn(st.turn)) st = RoomResolver.recall(st, state, config, sink)
+        if (!config.isLastTurn(st.turn)) st = RoomResolver.recall(st, ready, config, sink)
         st = noteFlops(st)
 
         if (config.isLastTurn(st.turn)) {
@@ -79,6 +81,21 @@ object BattleEngine {
             st = st.copy(phase = TurnPhase.IDLE)
         }
         return TurnResolution.Resolved(st)
+    }
+
+    /** Rushes : [instanceId] rejoint la main de [side], les autres cartes montrées passent sous sa pioche. */
+    fun chooseRushes(state: BattleState, side: Side, instanceId: Int, sink: EventSink = NoOpSink): BattleState {
+        val player = state.player(side)
+        val chosen = player.rushes.firstOrNull { it.instanceId == instanceId } ?: return state
+        sink.emitLazy { CardDrawn(side, instanceId) }
+        val rest = player.rushes.filter { it.instanceId != instanceId }
+        return state.withPlayer(side, player.copy(hand = player.hand + chosen, deck = player.deck + rest, rushes = emptyList()))
+    }
+
+    /** Choix d'office (IA, simulations) : la carte au coût le plus élevé, la première à égalité. */
+    fun autoChooseRushes(state: BattleState, side: Side, sink: EventSink = NoOpSink): BattleState {
+        val best = state.player(side).rushes.maxByOrNull { it.def.cost } ?: return state
+        return chooseRushes(state, side, best.instanceId, sink)
     }
 
     /** Date les flops du tour, quelle qu'en soit la cause (combat, capacité, salle, jeton). */

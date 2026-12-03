@@ -22,6 +22,8 @@ class BattleTestViewModelTest {
     private fun BattleTestViewModel.announce() {
         onTurnAnnounced()
         while (uiState.value.combat?.roomEffect == true) onCombatAdvance()
+        // Rushes : le choix bloque la pose tant qu'il n'est pas fait
+        uiState.value.rushes.firstOrNull()?.let { onChooseRushes(it.id) }
     }
 
     private fun BattleTestViewModel.affordable() = uiState.value.hand.first { it.cost <= uiState.value.energyLeft }

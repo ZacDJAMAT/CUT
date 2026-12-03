@@ -77,6 +77,7 @@ import com.saturne.cut.ui.components.battle.RemakeFlashWash
 import com.saturne.cut.ui.components.battle.LocalIgniteBlast
 import com.saturne.cut.ui.components.battle.PandoraWaveOverlay
 import com.saturne.cut.ui.components.battle.PiracyOverlay
+import com.saturne.cut.ui.components.battle.RushesOverlay
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_LIFT_MS
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.PremiersMotsOverlay
@@ -129,7 +130,7 @@ fun BattleScreen(
             onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() }, onReplaySameSeed = viewModel::onReplaySameSeed,
-            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onChooseStat = viewModel::onChooseStat, onExit = exit, onRoomTestStep = viewModel::onRoomTestStep,
+            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onChooseStat = viewModel::onChooseStat, onChooseRushes = viewModel::onChooseRushes, onExit = exit, onRoomTestStep = viewModel::onRoomTestStep,
         )
     }
     PreloadPosters(state.posterPaths)
@@ -253,7 +254,10 @@ fun BattleContent(
     val previewLanded = scenePreviewProgress?.let { it * PREMIERS_MOTS_MILLIS >= PREMIERS_MOTS_MILLIS - PREMIERS_MOTS_LIFT_MS } == true
     // Piratage : la carte volée entre en main au moment où l'animation l'y dépose
     val stolenCardId = combat?.piracy?.gained?.id?.takeIf { motionOn && !lentCardLanded }
-    val lentCardId = stolenCardId
+    // Rushes : la carte gardée n'apparaît dans la main que lorsque l'écran de choix l'y dépose
+    var rushesFlying by remember(state.gameId) { mutableStateOf<String?>(null) }
+    val lentCardId = rushesFlying
+        ?: stolenCardId
         ?: combat?.scene?.takeIf { motionOn && !lentCardLanded && !previewLanded && it.ability == MythicAbility.PREMIERS_MOTS && !it.mine }?.seen?.id
     // Siège de la mythique présentée : d'où elle part et où elle revient
     val stageSeat = remember { StageSeat() }
@@ -338,7 +342,8 @@ fun BattleContent(
 
                 val interactive = !state.isResolving && !state.isFinished
                 // Le chrono du tour ne court que pendant que le joueur joue : pas pendant une annonce, un déroulé ou une fenêtre ouverte
-                val turnClockRunning = interactive && announcement == null && state.detail == null && !confirmAbandon
+                // En pause aussi pendant le choix des Rushes
+                val turnClockRunning = interactive && announcement == null && state.detail == null && !confirmAbandon && state.rushes.isEmpty()
                 // Pose d'une carte choisie au toucher (le dépôt par glisser a son propre retour, dans la main)
                 val placeInRoom = { room: Int ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -468,6 +473,20 @@ fun BattleContent(
         }
         // Choisis ton histoire : le panneau noir du choix monte du bas, par-dessus le plateau et la main
         state.choicePrompt?.let { title -> StoryChoiceLayer(title, onChoose = actions.onChooseStat) }
+        // Rushes : le choix, par-dessus le plateau ; la main reste lisible dessous
+        key(state.gameId) {
+            RushesOverlay(
+                // Après les annonces de l'acte et du tour : le numéro n'est « montré » qu'une fois les deux passées
+                if (announcement == null && shownTurn == state.turn) state.rushes else emptyList(), spot = { id -> handSpots[id]?.let { HandCardSpot(it.bounds.translate(0f, -containerTop), it.rotationDeg) } },
+                onChoose = { id ->
+                    if (motion) rushesFlying = id
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    actions.onChooseRushes(id)
+                },
+                onLanding = { rushesFlying = null },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         // Piratage : les deux cartes se croisent au-dessus de tout, de votre main vers l'adversaire et inversement
         combat?.piracy?.let { piracy ->
             fun spot(id: String?) = id?.let { handSpots[it] }?.let { HandCardSpot(it.bounds.translate(0f, -containerTop), it.rotationDeg) }

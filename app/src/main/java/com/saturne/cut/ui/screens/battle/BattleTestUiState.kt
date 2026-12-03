@@ -191,6 +191,8 @@ data class BattleTestUiState(
     val seenOpponentCard: CardFaceUi? = null,
     /** Fuite de Scénario : la main adverse à découvert ; null tant qu'elle est secrète. */
     val opponentHand: List<CardFaceUi>? = null,
+    /** Rushes : les cartes entre lesquelles choisir ; vide hors choix. */
+    val rushes: List<CardFaceUi> = emptyList(),
     /** Titre de la carte posée qui attend un choix (Choisis ton histoire) ; null sans choix en attente. */
     val choicePrompt: String? = null,
     val log: List<String> = emptyList(),

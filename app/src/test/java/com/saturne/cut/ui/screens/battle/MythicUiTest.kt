@@ -855,7 +855,8 @@ class MythicUiTest {
     )
 
     @Test fun placingBandersnatch_opensTheChoice_thatBlocksOtherActionsUntilAnswered() {
-        val vm = BattleTestViewModel(decks = listOf(bandersnatchDeck(), RealDecks.all.first()))
+        // Salles sans effet : une salle tirée au hasard peut refuser la pose ou changer la main
+        val vm = BattleTestViewModel(baseConfig = com.saturne.cut.domain.battle.model.BattleConfig(), decks = listOf(bandersnatchDeck(), RealDecks.all.first()))
         vm.onTurnAnnounced()
         while (vm.uiState.value.combat?.roomEffect == true) vm.onCombatAdvance()
         val first = vm.uiState.value.hand.first().id

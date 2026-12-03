@@ -52,6 +52,8 @@ data class PlayerState(
     val seenOpponentCard: Int? = null,
     /** PV ajoutés à tous vos films (Vague 3D). */
     val globalPvBonus: Int = 0,
+    /** Rushes : cartes mises de côté en attendant le choix ; vide hors choix. */
+    val rushes: List<CardInstance> = emptyList(),
 )
 
 enum class TurnPhase {

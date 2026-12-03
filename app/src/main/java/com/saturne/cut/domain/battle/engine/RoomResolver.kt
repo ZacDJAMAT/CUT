@@ -18,6 +18,8 @@ internal object RoomResolver {
                 RoomEffect.FLOP_ROOM -> flopRoom(st, index, config, sink)
                 RoomEffect.CONVENTION -> convention(st, index, config, sink)
                 RoomEffect.REBOOT -> reboot(st, index, sink)
+                // Aucun fait à appliquer (voir [BattleState.handsExposed]) : l'annonce suffit au journal et au déroulé
+                RoomEffect.SCRIPT_LEAK -> st.also { sink.emitLazy { RoomTriggered(index, RoomEffect.SCRIPT_LEAK) } }
                 RoomEffect.EXCLUSIVE, RoomEffect.TICKET_BOOTH, RoomEffect.INTIMATE -> evict(st, index, config, sink)
                 else -> st
             }

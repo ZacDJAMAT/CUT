@@ -2,6 +2,8 @@ package com.saturne.cut.ui.screens.battle
 
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
+import com.saturne.cut.ui.components.battle.OpponentHandStrip
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -300,13 +302,33 @@ fun BattleContent(
                     },
                 )
                 // Zone de bandeaux : sa place est réservée en permanence, un bandeau ne recouvre jamais les salles
-                Box(
-                    Modifier.fillMaxWidth().height(if (tight) BattleLayout.bannerTightReserveHeight else BattleLayout.bannerReserveHeight),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    when {
-                        combat?.focusRoom != null && !combat.roomEffect -> CombatProgress(combat.focusRoom, state.rooms.size)
-                        else -> if (state.roomTest != null && state.errorText == null) RoomTestBar(state, actions) else StatusBanners(state)
+                // Fuite de Scénario : la bande s'agrandit pour la main adverse, les salles se resserrent d'autant
+                val leak = state.opponentHand
+                val bannerReserve = if (tight) BattleLayout.bannerTightReserveHeight else BattleLayout.bannerReserveHeight
+                val stripHeight = if (tight) BattleLayout.opponentHandTightHeight else BattleLayout.opponentHandHeight
+                // En salle de test, la barre d'outils garde sa bande et la main adverse prend la sienne en dessous
+                val testing = state.roomTest != null
+                val zoneHeight by animateDpAsState(
+                    if (leak != null && !testing) stripHeight else bannerReserve, tween(if (motion) 300 else 0), label = "banner",
+                )
+                val shownOpponentCards = remember(state.gameId) { HashSet<String>() }
+                // Au-dessus des salles : les cartes arrivent du haut à droite
+                Box(Modifier.fillMaxWidth().zIndex(1f)) {
+                    Column {
+                        Box(Modifier.fillMaxWidth().height(zoneHeight), contentAlignment = Alignment.Center) {
+                            val progress = combat?.focusRoom != null && !combat.roomEffect
+                            if (leak != null && !testing && state.errorText == null && !progress) {
+                                key(state.gameId) { OpponentHandStrip(leak, tight, onCardClick = { actions.onShowDetail(it) }, known = shownOpponentCards) }
+                            } else when {
+                                progress -> CombatProgress(combat?.focusRoom ?: 0, state.rooms.size)
+                                else -> if (state.roomTest != null && state.errorText == null) RoomTestBar(state, actions) else StatusBanners(state)
+                            }
+                        }
+                        if (leak != null && testing) {
+                            Box(Modifier.fillMaxWidth().height(stripHeight), contentAlignment = Alignment.Center) {
+                                key(state.gameId) { OpponentHandStrip(leak, tight, onCardClick = { actions.onShowDetail(it) }, known = shownOpponentCards) }
+                            }
+                        }
                     }
                 }
 

@@ -197,13 +197,13 @@ private class FanCardState(enterFrom: Float = 1f) {
 
 private const val LIFT_DP = 18f
 /** Pioche : durée d'un vol et écart entre deux départs ; les vols se chevauchent, la main se remplit d'un seul geste. */
-private const val DRAW_FLIGHT_MILLIS = 620
-private const val DRAW_STAGGER_MILLIS = 130L
+internal const val DRAW_FLIGHT_MILLIS = 620
+internal const val DRAW_STAGGER_MILLIS = 130L
 /** Retour dans la pioche (Reboot) : le même trajet à l'envers, plus vif. */
 private const val RETURN_STAGGER_MILLIS = 90L
 private const val RETURN_FLIGHT_MILLIS = 420
 /** Elle sort du coin à allure régulière pour qu'on la suive, puis se pose en douceur ; la même courbe à l'envers sert au retour. */
-private val DrawEasing = CubicBezierEasing(0.3f, 0.4f, 0.35f, 1f)
+internal val DrawEasing = CubicBezierEasing(0.3f, 0.4f, 0.35f, 1f)
 /** Hauteur de l'arc au-dessus de la place d'arrivée. */
 private const val DRAW_ARC_DP = 46f
 /** Inclinaison de la carte au départ. */
@@ -266,10 +266,6 @@ fun HandFan(
     // Cartes déjà vues dans cette main : une inconnue arrive de la pioche, une carte reprise du plateau non
     val known = remember { HashSet<String>() }
     val seeded = remember { booleanArrayOf(false) }
-    SideEffect {
-        cards.forEach { known += it.id }
-        seeded[0] = true
-    }
     BoxWithConstraints(
         modifier.fillMaxWidth().height(handAreaHeight(density)).onGloballyPositioned {
             areaOrigin = it.positionInRoot()
@@ -282,6 +278,11 @@ fun HandFan(
         }
         val cardW = fan.cardWidthDp
         val cardH = cardW * CardSize.HAND.heightDp / CardSize.HAND.widthDp
+        // Noté ici, après la composition des cartes : ce contenu se compose plus tard que la fonction qui l'englobe
+        SideEffect {
+            cards.forEach { known += it.id }
+            seeded[0] = true
+        }
 
         cards.forEachIndexed { i, card ->
             key(card.id) {
@@ -425,7 +426,7 @@ private fun Modifier.fanPlacement(left: State<Float>, drop: State<Float>, topPad
     .offset { IntOffset((left.value + FAN_SIDE_MARGIN_DP).dp.roundToPx(), (topPad + drop.value).dp.roundToPx()) }
 
 /** La carte piochée part de dos et se retourne au milieu du vol : 180° (dos) à 0° (face). */
-private fun flipAngle(enter: Float): Float {
+internal fun flipAngle(enter: Float): Float {
     val t = ((DrawEasing.transform(enter) - 0.3f) / 0.5f).coerceIn(0f, 1f)
     return 180f * (1f - t * t * (3f - 2f * t))
 }

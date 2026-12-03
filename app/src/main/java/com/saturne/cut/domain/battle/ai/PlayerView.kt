@@ -20,7 +20,8 @@ data class RoomView(
 
 /**
  * Ce qu'un joueur a le droit de savoir : sa main et son énergie, le plateau (public) et les effets
- * des salles révélées. Ni la main ni le deck adverses, sauf la carte révélée par Premiers mots ([knownOpponentCards]).
+ * des salles révélées. Ni la main ni le deck adverses, sauf la carte révélée par Premiers mots
+ * ou la main entière en Fuite de Scénario ([knownOpponentCards]).
  * Les Blair Witch adverses sont masquées jusqu'à la fin du tour 5 (Cassette retrouvée).
  */
 data class PlayerView(
@@ -75,7 +76,9 @@ data class PlayerView(
                 globalAtkTheirs = opponent.globalAtkBonus,
                 globalPvMine = state.player(side).globalPvBonus,
                 globalPvTheirs = opponent.globalPvBonus,
-                knownOpponentCards = listOfNotNull(seen?.let { id -> opponent.hand.firstOrNull { it.instanceId == id } }),
+                // Fuite de Scénario : toute la main adverse ; sinon la seule carte vue par Premiers mots
+                knownOpponentCards = if (state.handsExposed) opponent.hand
+                else listOfNotNull(seen?.let { id -> opponent.hand.firstOrNull { it.instanceId == id } }),
             )
         }
     }

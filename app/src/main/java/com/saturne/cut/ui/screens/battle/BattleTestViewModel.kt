@@ -416,7 +416,10 @@ class BattleTestViewModel(
         val base = toUiState(displayedState(), TurnPlan(pending), config, fullLog, selectedId)
         val shown = frames
         val frame = shown?.getOrNull(frameIndex)
+        // Pendant l'annonce du tour, une Fuite de Scénario révélée à cette ouverture ne montre pas encore la main
+        val leakPending = heldStart?.handsExposed == false
         _uiState.value = base.copy(
+            opponentHand = if (leakPending) null else base.opponentHand,
             rooms = frame?.rooms ?: base.rooms,
             hand = frame?.hand ?: base.hand,
             drawnIds = frame?.drawn ?: emptySet(),

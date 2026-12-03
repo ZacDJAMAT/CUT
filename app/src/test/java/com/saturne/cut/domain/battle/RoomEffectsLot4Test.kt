@@ -5,6 +5,7 @@ import com.saturne.cut.domain.battle.Kit.card
 import com.saturne.cut.domain.battle.Kit.film
 import com.saturne.cut.domain.battle.Kit.room
 import com.saturne.cut.domain.battle.Kit.seat
+import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.ListSink
 import com.saturne.cut.domain.battle.engine.TurnResolution
@@ -187,6 +188,26 @@ class RoomEffectsLot4Test {
         val state = rebootState()
         val s = begin(state.copy(playerA = state.playerA.copy(seenOpponentCard = 30)))
         assertNull(s.playerA.seenOpponentCard)
+    }
+
+    // --- Fuite de Scénario (salles.md, Interaction avec la main, 41) ---
+
+    private fun leak(revealed: Boolean) = Kit.state(
+        1, listOf(room(1, effect = RoomEffect.SCRIPT_LEAK, revealed = revealed)),
+        handB = listOf(card(30, film("X", 1, 1)), card(31, film("Y", 1, 1))),
+    )
+
+    @Test fun scriptLeak_eachSideSeesTheWholeOpponentHandOnceRevealed() {
+        assertTrue(PlayerView.of(leak(revealed = false), Side.A, Kit.config).knownOpponentCards.isEmpty())
+        assertEquals(listOf(30, 31), PlayerView.of(leak(revealed = true), Side.A, Kit.config).knownOpponentCards.map { it.instanceId })
+        assertTrue(PlayerView.of(leak(revealed = true), Side.B, Kit.config).knownOpponentCards.isEmpty())
+    }
+
+    @Test fun scriptLeak_isAnnouncedAtReveal() {
+        val sink = ListSink()
+        val s = begin(leak(revealed = false).copy(phase = TurnPhase.IDLE), sink)
+        assertTrue(s.handsExposed)
+        assertEquals(RoomEffect.SCRIPT_LEAK, sink.of<RoomTriggered>().single().effect)
     }
 }
 

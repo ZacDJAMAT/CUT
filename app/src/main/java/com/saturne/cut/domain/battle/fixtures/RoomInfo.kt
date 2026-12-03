@@ -42,7 +42,7 @@ data class RoomInfo(
             RoomEffect.EXCLUSIVE, RoomEffect.BOX_OFFICE, RoomEffect.TICKET_BOOTH, RoomEffect.PREMIERE,
             RoomEffect.FREE_SCREENING, RoomEffect.INTIMATE, RoomEffect.LOBBY,
             RoomEffect.INTERMISSION, RoomEffect.REMAKE, RoomEffect.UNDERSTUDY,
-            RoomEffect.REBOOT,
+            RoomEffect.REBOOT, RoomEffect.SCRIPT_LEAK,
             RoomEffect.NEUTRAL,
         )
 
@@ -219,6 +219,11 @@ data class RoomInfo(
                 effect, "Reboot",
                 "Reboot : à la révélation, chaque joueur remet sa main dans son deck, le mélange et repioche autant de cartes.", "🔄",
                 "Main repiochée",
+            )
+            RoomEffect.SCRIPT_LEAK -> RoomInfo(
+                effect, "Fuite de Scénario",
+                "Fuite de Scénario : dès la révélation, chaque joueur voit la main de l'adversaire jusqu'à la fin de la partie.", "👁️",
+                "Mains visibles",
             )
         }
 

@@ -90,7 +90,10 @@ fun toUiState(
         pendingCount = pendingInstances.size,
         log = log,
         endGame = state.outcome?.let { buildEndGame(it, rooms) },
-        seenOpponentCard = me.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } }?.let(::handFace),
+        // La main entière visible rend inutile le rappel de la carte vue par Premiers mots
+        seenOpponentCard = if (state.handsExposed) null
+        else me.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } }?.let(::handFace),
+        opponentHand = if (state.handsExposed) state.playerB.hand.map(::handFace) else null,
     )
 }
 
@@ -601,9 +604,10 @@ private fun detailOf(state: BattleState, config: BattleConfig, plan: TurnPlan, i
     for (room in state.rooms) for (side in Side.entries) {
         if (room.seats(side).any { it.card.instanceId == instanceId }) return seatedDetail(state, config, plan, room, side, emptyList(), instanceId)
     }
-    // Carte de la main adverse révélée par Premiers mots
-    val seen = state.playerA.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } }
-    val inHand = state.playerA.hand.firstOrNull { it.instanceId == instanceId } ?: seen?.takeIf { it.instanceId == instanceId } ?: return null
+    // Carte de la main adverse : à découvert (Fuite de Scénario) ou révélée par Premiers mots
+    val visible = if (state.handsExposed) state.playerB.hand
+    else listOfNotNull(state.playerA.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } })
+    val inHand = (state.playerA.hand + visible).firstOrNull { it.instanceId == instanceId } ?: return null
     return handDetail(inHand, state, plan, config)
 }
 

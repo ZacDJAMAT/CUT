@@ -12,6 +12,7 @@ import com.saturne.cut.ui.components.battle.MYTHIC_INTRO_ENTRY_MS
 import com.saturne.cut.ui.components.battle.MYTHIC_INTRO_HOLD_MS
 import com.saturne.cut.ui.components.battle.MythicIntroUi
 import com.saturne.cut.ui.components.battle.donutArrivalMillis
+import com.saturne.cut.ui.components.battle.OPPONENT_STAGGER_MILLIS
 import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
 import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
 import com.saturne.cut.ui.components.battle.BANDERSNATCH_LAND_MS
@@ -641,6 +642,9 @@ object CombatSequenceBuilder {
             if (trigger.effect == RoomEffect.INTERMISSION) {
                 rooms = behindCurtain(roomsUi(previous, config), rooms, trigger.roomIndex)
                 hold = INTERMISSION_FRAME_MILLIS
+            }
+            if (trigger.effect == RoomEffect.SCRIPT_LEAK) {
+                hold = maxOf(hold, DRAW_BASE_MILLIS + OPPONENT_STAGGER_MILLIS * state.playerB.hand.size)
             }
             if (trigger.effect == RoomEffect.REMAKE) {
                 val revived = g.filterIsInstance<CardRevived>().mapTo(HashSet()) { it.instanceId.toString() }

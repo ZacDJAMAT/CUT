@@ -81,4 +81,6 @@ enum class RoomEffect {
     UNDERSTUDY,
     /** Reboot : à la révélation, chaque main retourne dans son deck et autant de cartes sont repiochées. */
     REBOOT,
+    /** Fuite de Scénario : dès la révélation, chacun voit la main de l'autre. */
+    SCRIPT_LEAK,
 }

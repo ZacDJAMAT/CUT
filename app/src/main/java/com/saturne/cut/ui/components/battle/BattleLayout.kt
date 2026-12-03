@@ -26,6 +26,10 @@ object BattleLayout {
     val bannerReserveHeight: Dp = 36.dp
     val bannerTightReserveHeight: Dp = 24.dp
 
+    /** Main adverse à découvert (Fuite de Scénario). */
+    val opponentHandHeight: Dp = 66.dp
+    val opponentHandTightHeight: Dp = 54.dp
+
     /** Hauteur maximale d'un bandeau : le message d'erreur. */
     val bannerHeight: Dp = 36.dp
 

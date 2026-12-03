@@ -74,6 +74,9 @@ data class BattleState(
     /** Graine des mélanges en cours de partie (Reboot), tirée à [com.saturne.cut.domain.battle.engine.BattleEngine.newGame]. */
     val reshuffleSeed: Long = 0L,
 ) {
+    /** Fuite de Scénario révélée : les deux mains sont à découvert jusqu'à la fin de la partie. */
+    val handsExposed: Boolean get() = rooms.any { it.activeEffect == RoomEffect.SCRIPT_LEAK }
+
     fun player(side: Side): PlayerState = if (side == Side.A) playerA else playerB
 
     fun withPlayer(side: Side, p: PlayerState): BattleState =

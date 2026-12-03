@@ -87,4 +87,6 @@ enum class RoomEffect {
     PIRACY,
     /** Rushes : à la révélation, chacun voit ses prochaines cartes et en garde une. */
     RUSHES,
+    /** Cinéma Ambulant : à un tour donné, vos cartes d'ici peuvent partir vers une autre salle. */
+    TRAVELING_CINEMA,
 }

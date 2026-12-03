@@ -25,6 +25,7 @@ object RealBattleConfig {
         RoomEffect.INTERMISSION, RoomEffect.REMAKE, RoomEffect.UNDERSTUDY,
         RoomEffect.REBOOT, RoomEffect.SCRIPT_LEAK,
         RoomEffect.PIRACY, RoomEffect.RUSHES,
+        RoomEffect.TRAVELING_CINEMA,
     )
 
     /** Partie avec salles à effet. */

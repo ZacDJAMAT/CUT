@@ -38,6 +38,20 @@ object RoomRules {
         return seats.indices.filter { seats[it].flopped && !CombatResolver.isFlopCulte(seats[it]) }.minByOrNull { seats[it].floppedTurn }
     }
 
+    /** Les salles une fois les déplacements [moves] du camp [side] faits : la carte prend le dernier siège de sa salle d'arrivée. */
+    fun moved(rooms: List<RoomState>, side: Side, moves: List<MoveCard>): List<RoomState> = moves.fold(rooms) { current, move ->
+        val from = current.firstOrNull { r -> r.seats(side).any { it.card.instanceId == move.instanceId } } ?: return@fold current
+        val seat = from.seats(side).first { it.card.instanceId == move.instanceId }
+        current.map { room ->
+            when (room.index) {
+                from.index -> room.withSeats(side, room.seats(side).filter { it.card.instanceId != move.instanceId })
+                // Déplacée, elle n'a pas été jouée dans sa nouvelle salle
+                move.toRoom -> room.withSeats(side, room.seats(side) + seat.copy(moved = true))
+                else -> room
+            }
+        }
+    }
+
     /** [seats] une fois [seated] assise au siège [at] donné par [seatFor]. */
     fun seatAt(seats: List<SeatedCard>, at: Int, seated: SeatedCard): List<SeatedCard> =
         if (at >= seats.size) seats + seated else seats.mapIndexed { i, s -> if (i == at) seated else s }

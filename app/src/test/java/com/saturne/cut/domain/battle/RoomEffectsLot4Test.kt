@@ -280,5 +280,52 @@ class RoomEffectsLot4Test {
         val s = begin(rushes(pile))
         assertEquals(s, BattleEngine.chooseRushes(s, Side.A, 4))
     }
+
+    // --- Cinéma Ambulant (salles.md, Interaction avec le plateau, 33) ---
+
+    private fun travel(a: List<SeatedCard>, turn: Int = 4, other: List<SeatedCard> = emptyList(), b: List<SeatedCard> = emptyList()) = Kit.state(
+        turn, listOf(room(0, a = other), room(1, a = a, b = b, effect = RoomEffect.TRAVELING_CINEMA)),
+        handA = listOf(card(50, film("N", 0, 5))),
+    )
+
+    private fun moving(vararg moves: Pair<Int, Int>, placements: List<PlaceCard> = emptyList()) =
+        TurnPlan(placements, moves = moves.map { MoveCard(it.first, it.second) })
+
+    private fun rejected(state: BattleState, plan: TurnPlan) =
+        BattleEngine.resolveTurn(state, plan, TurnPlan.EMPTY, Kit.config) is TurnResolution.Rejected
+
+    @Test fun travel_bothSidesMoveAtOnceBeforePlacements() {
+        val sink = ListSink()
+        val state = travel(listOf(alive(0), alive(1)), b = listOf(alive(12)))
+        val r = Kit.resolve(state, planA = moving(1 to 2), planB = moving(12 to 0), sink = sink)
+        assertEquals(listOf(0), ids(r, 1, Side.A))
+        assertEquals(listOf(1), ids(r, 2, Side.A))
+        assertEquals(listOf(12), ids(r, 0, Side.B))
+        assertTrue(r.rooms[2].seatsA.single().moved)
+        assertEquals(2, sink.of<CardMoved>().size)
+    }
+
+    @Test fun travel_aFreedSeatTakesANewCardTheSameTurn() {
+        val full = listOf(alive(0), alive(1), alive(2), alive(3))
+        val r = Kit.resolve(travel(full), planA = moving(1 to 0, placements = listOf(PlaceCard(50, 1))))
+        assertEquals(listOf(0, 2, 3, 50), ids(r, 1, Side.A))
+    }
+
+    @Test fun travel_onlyOnItsTurn() {
+        assertTrue(rejected(travel(listOf(alive(0)), turn = 3), moving(0 to 0)))
+        assertTrue(rejected(travel(listOf(alive(0)), turn = 5), moving(0 to 0)))
+    }
+
+    @Test fun travel_flopsStayAndAFullRoomRefuses() {
+        assertTrue(rejected(travel(listOf(flop(0, "A", 5, 2))), moving(0 to 0)))
+        val full = listOf(alive(10), alive(11), alive(14), alive(15))
+        assertTrue(rejected(travel(listOf(alive(0)), other = full), moving(0 to 0)))
+    }
+
+    /** Porte fermée : on n'entre pas dans une salle fermée (décidé le 2026-12-03). */
+    @Test fun travel_aLockedRoomCannotBeEntered() {
+        val psychosis = seat(60, film("P", 0, 90).copy(ability = MythicAbility.PORTE_FERMEE)).copy(placedTurn = 2)
+        assertTrue(rejected(travel(listOf(alive(0)), other = listOf(psychosis)), moving(0 to 0)))
+    }
 }
 

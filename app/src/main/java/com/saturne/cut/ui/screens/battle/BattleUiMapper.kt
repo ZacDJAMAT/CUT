@@ -71,8 +71,14 @@ fun toUiState(
         if (cheapest == card.def.cost) face else face.copy(playCost = cheapest)
     }
     val finished = state.outcome != null
-    val rooms = roomsUi(state, config, pendingInstances, replaces = replacesOf(pendingPlan))
-    val selected = hand.firstOrNull { it.id == selectedInstanceId?.toString() }
+    val movable = movableCards(state, config, pendingPlan)
+    val rooms = roomsUi(state, config, pendingInstances, replaces = replacesOf(pendingPlan), moves = pendingPlan.moves).map { room ->
+        room.copy(movable = room.mySlots.mapNotNullTo(HashSet()) { face -> face?.id?.takeIf { it in movable } })
+    }
+    // La carte choisie au toucher vient de la main, ou du plateau si elle peut être déplacée
+    val chosenId = selectedInstanceId?.toString()
+    val selected = hand.firstOrNull { it.id == chosenId }
+        ?: rooms.firstNotNullOfOrNull { room -> room.mySlots.firstOrNull { it?.id == chosenId && it?.id in room.movable } }
 
     return BattleTestUiState(
         turn = state.turn,
@@ -86,7 +92,7 @@ fun toUiState(
         hand = hand,
         selectedCardId = selected?.id,
         selectedTitle = selected?.title,
-        hasProgress = !finished && (state.turn > 1 || pendingInstances.isNotEmpty()),
+        hasProgress = !finished && (state.turn > 1 || pendingInstances.isNotEmpty() || pendingPlan.moves.isNotEmpty()),
         pendingCount = pendingInstances.size,
         log = log,
         endGame = state.outcome?.let { buildEndGame(it, rooms) },
@@ -96,6 +102,16 @@ fun toUiState(
         opponentHand = if (state.handsExposed) state.playerB.hand.map(::handFace) else null,
         rushes = me.rushes.map(::handFace),
     )
+}
+
+/** Cinéma Ambulant : vos cartes qui peuvent encore partir ce tour-ci (celles déjà déplacées se touchent pour annuler). */
+private fun movableCards(state: BattleState, config: BattleConfig, plan: TurnPlan): Set<String> {
+    if (state.phase != TurnPhase.PLANNING) return emptySet()
+    return state.rooms.flatMapIndexedTo(HashSet()) { from, room ->
+        room.seats(Side.A)
+            .filter { s -> MoveValidator.canLeave(state, Side.A, from, s, config) && plan.moves.none { it.instanceId == s.card.instanceId } }
+            .map { it.card.instanceId.toString() }
+    }
 }
 
 // --- Fin de partie ---------------------------------------------------------------------------
@@ -173,16 +189,21 @@ internal fun roomsUi(
     fx: CardFx = CardFx.NONE,
     /** Cibles des poses en attente (Doublure) : carte posée vers carte flop remplacée. */
     replaces: Map<Int, Int> = emptyMap(),
+    /** Déplacements en attente (Cinéma Ambulant) : les cartes sont montrées à leur arrivée, en pointillés. */
+    moves: List<MoveCard> = emptyList(),
 ): List<RoomUi> {
     // Main affichée : les cartes déjà en attente de pose n'y figurent plus
     val hand = state.playerA.hand.filter { card -> pending.none { it.first.instanceId == card.instanceId } }
-    val camps = Camps(CampContext.of(state, Side.A), CampContext.of(state, Side.B), campWithPending(state, pending, replaces, config))
+    val shifted = if (moves.isEmpty()) state else state.copy(rooms = RoomRules.moved(state.rooms, Side.A, moves))
+    val camps = Camps(CampContext.of(state, Side.A), CampContext.of(state, Side.B), campWithPending(shifted, pending, replaces, config))
     return state.rooms.map {
         roomUi(
             it, state.turn, config, pending.filter { p -> p.second == it.index }.map { p -> p.first }, hits, fx, hand, camps,
             locked = MoveValidator.isRoomLocked(state, Side.A, it.index),
             chained = MoveValidator.isRoomLocked(state, Side.A, it.index) || MoveValidator.isRoomLocked(state, Side.B, it.index),
             replaces = replaces,
+            shifted = shifted.rooms[it.index],
+            arrived = moves.filter { move -> move.toRoom == it.index }.mapTo(HashSet()) { move -> move.instanceId },
         )
     }
 }
@@ -216,18 +237,25 @@ private fun campWithPending(
 private fun roomUi(
     room: RoomState, turn: Int, config: BattleConfig, pending: List<CardInstance>, hits: Map<Int, Int>, fx: CardFx,
     hand: List<CardInstance>, camps: Camps, locked: Boolean, chained: Boolean, replaces: Map<Int, Int>,
+    /** La salle une fois vos déplacements en attente faits, et les cartes qui y arrivent. */
+    shifted: RoomState = room, arrived: Set<Int> = emptySet(),
 ): RoomUi {
     val info = RoomInfo.of(room.effect, config.roomValues)
     val mine = sideView(room, Side.A, turn, config, emptyList(), hits, fx, camps.mine)
     val theirs = sideView(room, Side.B, turn, config, emptyList(), hits, fx, camps.theirs)
-    val preview = if (pending.isEmpty()) null else sideView(room, Side.A, turn, config, pending, hits, fx, camps.preview, replaces)
+    val settled = if (shifted === room || shifted == room) mine else sideView(shifted, Side.A, turn, config, emptyList(), hits, fx, camps.preview)
+    val preview = if (pending.isEmpty() && arrived.isEmpty()) null
+    else sideView(shifted, Side.A, turn, config, pending, hits, fx, camps.preview, replaces, arrived)
     // Les cartes déjà là gardent leurs chiffres réels ; une pose qui remplace un flop le garde dessous, en coin
-    val myFaces = if (preview == null) mine.faces else {
+    val myFaces = if (preview == null) settled.faces else {
         val waiting = pending.mapTo(HashSet()) { it.instanceId.toString() }
-        val before = withPending(room, Side.A, pending, replaces, turn, config)
+        val moved = arrived.mapTo(HashSet()) { it.toString() }
         preview.faces.mapIndexed { i, face ->
-            if (before.getOrNull(i)?.card?.instanceId?.toString() !in waiting) mine.faces[i]
-            else face.copy(covering = mine.faces.getOrNull(i))
+            when (face.id) {
+                in waiting -> face.copy(covering = settled.faces.getOrNull(i))
+                in moved -> face
+                else -> settled.faces.getOrNull(i) ?: face
+            }
         }
     }
     val replaceable = if (room.activeEffect != RoomEffect.UNDERSTUDY) emptySet() else {
@@ -248,7 +276,7 @@ private fun roomUi(
         lobby = room.activeEffect == RoomEffect.LOBBY,
         scoredByAtk = room.activeEffect == RoomEffect.BOX_OFFICE,
         theirPv = theirs.pv, theirAtk = theirs.atk, myPv = mine.pv, myAtk = mine.atk,
-        previewPv = preview?.pv, previewAtk = preview?.atk,
+        previewPv = preview?.pv ?: settled.pv.takeIf { settled !== mine }, previewAtk = preview?.atk ?: settled.atk.takeIf { settled !== mine },
         handBonuses = if (room.revealed) handBonuses(room.effect, hand, config) else emptyList(),
         synergyHints = synergyHints(room, turn, config, pending, hand),
         locked = locked,
@@ -305,10 +333,11 @@ private val noFilm = FilmDef("", "", CardRarity.COMMON, 0, CardKind.MOVIE, 0, 0)
 /** [extra] : cartes ajoutées virtuellement (aperçu des poses en attente), jamais présentes dans l'état du moteur. */
 private fun sideView(
     room: RoomState, side: Side, turn: Int, config: BattleConfig, extra: List<CardInstance>, hits: Map<Int, Int>,
-    fx: CardFx, camp: CampContext, replaces: Map<Int, Int> = emptyMap(),
+    fx: CardFx, camp: CampContext, replaces: Map<Int, Int> = emptyMap(), arrived: Set<Int> = emptySet(),
 ): SideView {
     val seats = if (extra.isEmpty()) room.seats(side) else withPending(room, side, extra, replaces, turn, config)
     val waiting = extra.mapTo(HashSet()) { it.instanceId }
+    waiting += arrived
     val atk = IntArray(seats.size)
     val pv = IntArray(seats.size)
     val effect = room.activeEffect

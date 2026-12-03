@@ -15,6 +15,9 @@ sealed interface PlanError {
 
     /** L'effet de la salle refuse cette carte (Exclusif, Guichet). */
     data class CardNotAllowed(val roomIndex: Int) : PlanError
+
+    /** La carte ne peut pas être déplacée vers cette salle (Cinéma Ambulant). */
+    data class MoveNotAllowed(val roomIndex: Int) : PlanError
 }
 
 sealed interface TurnResolution {

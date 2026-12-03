@@ -56,6 +56,8 @@ class BattleTestViewModel(
     private var seed: Long = Random.nextLong(1, 1_000_000)
     private var aiRandom: Random = Random(seed * 31 + 2)
     private var pending: List<PlaceCard> = emptyList()
+    /** Cinéma Ambulant : déplacements préparés avec les poses. */
+    private var moves: List<MoveCard> = emptyList()
     /** Choix des cartes posées qui en demandent un (Choisis ton histoire), par instanceId. */
     private var choices: Map<Int, StatChoice> = emptyMap()
     /** Carte posée dont le choix est en attente : le dialogue est ouvert tant qu'elle n'est pas nulle. */
@@ -147,14 +149,39 @@ class BattleTestViewModel(
 
     /** Pose la carte si le moteur l'accepte ; un refus ne change rien (ni pose, ni message). */
     private fun place(id: Int, roomIndex: Int, replaces: Int? = null) {
+        if (isOnBoard(id)) {
+            move(id, roomIndex)
+            return
+        }
         val candidate = pending + PlaceCard(id, roomIndex, replaces)
-        if (MoveValidator.validate(engineState, Side.A, TurnPlan(candidate), config) != null) return
+        if (MoveValidator.validate(engineState, Side.A, plan(candidate), config) != null) return
         pending = candidate
         selectedId = null
         // Une carte à choix (Bandersnatch) ouvre son panneau de choix tout de suite
         val placed = engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def as? FilmDef
         if (placed?.ability == MythicAbility.CHOISIS_TON_HISTOIRE) choiceFor = id
         publish()
+    }
+
+    private fun plan(placements: List<PlaceCard> = pending, movement: List<MoveCard> = moves) = TurnPlan(placements, moves = movement)
+
+    /** Une carte de votre camp déjà en salle : la « poser » ailleurs, c'est la déplacer. */
+    private fun isOnBoard(id: Int) = engineState.rooms.any { room -> room.seatsA.any { it.card.instanceId == id } }
+
+    private fun move(id: Int, roomIndex: Int) {
+        val candidate = moves + MoveCard(id, roomIndex)
+        if (MoveValidator.validate(engineState, Side.A, plan(movement = candidate), config) != null) return
+        moves = candidate
+        selectedId = null
+        publish()
+    }
+
+    /** Un déplacement annulé peut reprendre un siège : les dernières poses qui n'y tiennent plus sont retirées. */
+    private fun dropUnfitting() {
+        while (pending.isNotEmpty() && MoveValidator.validate(engineState, Side.A, plan(), config) != null) {
+            dropChoicesOf(pending.last().instanceId)
+            pending = pending.dropLast(1)
+        }
     }
 
     /** Rushes : garde la carte [cardId] ; refusé tant que le tour n'est pas ouvert à l'écran. */
@@ -186,13 +213,14 @@ class BattleTestViewModel(
         if (!canAct) return false
         // Une carte visée n'est évaluée qu'au changement de cible : pas de cache
         if (target != null) {
-            val plan = TurnPlan(pending + PlaceCard(id, roomIndex, target.toIntOrNull()))
+            val plan = plan(pending + PlaceCard(id, roomIndex, target.toIntOrNull()))
             return MoveValidator.validate(engineState, Side.A, plan, config) == null
         }
         val key = id * 16 + roomIndex
         val slot = key and (CACHE_SIZE - 1)
         if (cacheKeys[slot] == key) return cacheValues[slot]
-        val ok = MoveValidator.validate(engineState, Side.A, TurnPlan(pending + PlaceCard(id, roomIndex)), config) == null
+        val candidate = if (isOnBoard(id)) plan(movement = moves + MoveCard(id, roomIndex)) else plan(pending + PlaceCard(id, roomIndex))
+        val ok = MoveValidator.validate(engineState, Side.A, candidate, config) == null
         cacheKeys[slot] = key
         cacheValues[slot] = ok
         return ok
@@ -202,9 +230,11 @@ class BattleTestViewModel(
     fun onClearError() { if (errorText != null) { errorText = null; publish() } }
 
     fun onUndo() {
-        if (!canAct || pending.isEmpty()) return
-        dropChoicesOf(pending.last().instanceId)
-        pending = pending.dropLast(1)
+        if (!canAct || (pending.isEmpty() && moves.isEmpty())) return
+        if (pending.isEmpty()) moves = moves.dropLast(1) else {
+            dropChoicesOf(pending.last().instanceId)
+            pending = pending.dropLast(1)
+        }
         selectedId = null
         errorText = null
         publish()
@@ -217,8 +247,15 @@ class BattleTestViewModel(
     }
 
     fun onUndoCard(cardId: String) {
-        if (!canAct || pending.isEmpty()) return
         val id = cardId.toIntOrNull()
+        if (canAct && moves.any { it.instanceId == id }) {
+            moves = moves.filterNot { it.instanceId == id }
+            dropUnfitting()
+            selectedId = null
+            publish()
+            return
+        }
+        if (!canAct || pending.isEmpty()) return
         dropChoicesOf(id ?: pending.last().instanceId)
         pending = if (id != null) pending.filterNot { it.instanceId == id } else pending.dropLast(1)
         selectedId = null
@@ -235,7 +272,7 @@ class BattleTestViewModel(
         selectedId = null
         publish()
         val before = engineState
-        val planA = TurnPlan(pending, choices.filterKeys { id -> pending.any { it.instanceId == id } })
+        val planA = TurnPlan(pending, choices.filterKeys { id -> pending.any { it.instanceId == id } }, moves)
         val rnd = aiRandom
         val motion = motionEnabled
         resolveJob = viewModelScope.launch {
@@ -264,6 +301,7 @@ class BattleTestViewModel(
         heldStart = if (motionEnabled && engineState.phase == TurnPhase.PLANNING) p.outcome.beforeTurnStart else null
         openingFrames = if (heldStart != null) p.opening else emptyList()
         pending = emptyList()
+        moves = emptyList()
         choices = emptyMap()
         choiceFor = null
         fullLog = fullLog + p.outcome.log
@@ -331,7 +369,7 @@ class BattleTestViewModel(
     fun onShowDetail(cardId: String) {
         val id = cardId.toIntOrNull() ?: return
         // La fiche décrit ce qui est affiché : pendant l'annonce du tour, une salle a pu déjà changer la main du moteur
-        detail = cardDetail(displayedState(), config, TurnPlan(pending), id)
+        detail = cardDetail(displayedState(), config, plan(), id)
         publish()
     }
 
@@ -377,6 +415,7 @@ class BattleTestViewModel(
         heldStart = if (motionEnabled) started.opening else null
         openingFrames = if (motionEnabled) openingOf(started) else emptyList()
         pending = emptyList()
+        moves = emptyList()
         choices = emptyMap()
         choiceFor = null
         selectedId = null
@@ -428,7 +467,7 @@ class BattleTestViewModel(
 
     private fun publish() {
         cacheKeys.fill(-1)
-        val base = toUiState(displayedState(), TurnPlan(pending), config, fullLog, selectedId)
+        val base = toUiState(displayedState(), plan(), config, fullLog, selectedId)
         val shown = frames
         val frame = shown?.getOrNull(frameIndex)
         // Pendant l'annonce du tour, une Fuite de Scénario révélée à cette ouverture ne montre pas encore la main
@@ -443,7 +482,7 @@ class BattleTestViewModel(
             returningIds = frame?.returning ?: emptySet(),
             errorText = errorText,
             isResolving = isResolving,
-            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.intro, it.ignite, it.scene, it.roomEffect, it.piracy) },
+            combat = frame?.let { CombatUi(frameIndex, shown.size, it.holdMillis, it.focusRoom, it.attack, it.damage, it.intro, it.ignite, it.scene, it.roomEffect, it.piracy, it.flights) },
             energyLeft = frame?.energy ?: base.energyLeft,
             energyTotal = frame?.energy ?: base.energyTotal,
             choicePrompt = choiceFor?.let { id -> engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def?.let(::displayName) },

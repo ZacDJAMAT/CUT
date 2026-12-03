@@ -81,4 +81,5 @@ internal fun roomTestChecklist(effect: RoomEffect): String = when (effect) {
     RoomEffect.SCRIPT_LEAK -> "La main adverse apparaît en haut ; toucher une carte ouvre sa fiche."
     RoomEffect.PIRACY -> "À la révélation, les deux cartes les plus chères changent de main (main complète coupée)."
     RoomEffect.RUSHES -> "À la révélation, choisir 1 carte sur 2, jouable ce tour (main complète coupée)."
+    RoomEffect.TRAVELING_CINEMA -> "Au tour 4, les cartes d'ici flottent : les glisser vers une autre salle."
 }

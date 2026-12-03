@@ -1,5 +1,8 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.ui.components.battle.TravelOverlay
+import com.saturne.cut.ui.components.battle.LocalSeatReport
+import com.saturne.cut.ui.components.battle.DraggedBoardCard
 import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
 import com.saturne.cut.ui.components.battle.OpponentHandStrip
@@ -261,7 +264,11 @@ fun BattleContent(
         ?: combat?.scene?.takeIf { motionOn && !lentCardLanded && !previewLanded && it.ability == MythicAbility.PREMIERS_MOTS && !it.mine }?.seen?.id
     // Siège de la mythique présentée : d'où elle part et où elle revient
     val stageSeat = remember { StageSeat() }
+    // Cinéma Ambulant : les sièges n'annoncent leur place que pendant les vols
+    val seatSpots = remember { mutableStateMapOf<Int, Rect>() }
+    val reportSeat = remember { { key: Int, bounds: Rect -> if (seatSpots[key] != bounds) seatSpots[key] = bounds } }
     CompositionLocalProvider(
+        LocalSeatReport provides if (combat?.flights.isNullOrEmpty()) null else reportSeat,
         LocalIgniteBlast provides blastState, LocalStelaReport provides if (measuring) reportStela else null, LocalStageSeat provides stageSeat,
     ) {
     Box(modifier.fillMaxSize().background(BattleColors.Ink).desaturate { noir }.onGloballyPositioned { containerTop = it.positionInRoot().y }) {
@@ -367,7 +374,11 @@ fun BattleContent(
                     onCardClick = { touched ->
                         val selected = state.selectedCardId
                         val room = state.rooms.firstOrNull { touched.id in it.replaceable }
-                        if (interactive && selected != null && room != null && actions.canPlace(selected, room.index, touched.id)) {
+                        // Cinéma Ambulant : un toucher choisit la carte à déplacer, un second ouvre sa fiche
+                        if (interactive && selected != touched.id && state.rooms.any { touched.id in it.movable }) {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            actions.onSelectCard(touched.id)
+                        } else if (interactive && selected != null && room != null && actions.canPlace(selected, room.index, touched.id)) {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             actions.onDropCard(selected, room.index, touched.id)
                         } else actions.onShowDetail(touched.id)
@@ -378,6 +389,10 @@ fun BattleContent(
                     },
                     onBoardCenter = { boardCenterY = it },
                     combat = combat,
+                    onMoveCard = { card, room ->
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        actions.onDropCard(card, room, null)
+                    },
                     // clipToBounds : l'effet 3D des salles ne peut jamais déborder sur les bandeaux ni sur la main
                     modifier = Modifier.weight(1f).clipToBounds(),
                 )
@@ -473,6 +488,11 @@ fun BattleContent(
         }
         // Choisis ton histoire : le panneau noir du choix monte du bas, par-dessus le plateau et la main
         state.choicePrompt?.let { title -> StoryChoiceLayer(title, onChoose = actions.onChooseStat) }
+        // Cinéma Ambulant : la carte glissée suit le doigt, puis les vols à la révélation
+        dropState.boardCard?.let { DraggedBoardCard(it) { dropState.boardAt.copy(y = dropState.boardAt.y - containerTop) } }
+        combat?.flights?.takeIf { motion && it.isNotEmpty() }?.let { flights ->
+            key(combat.index) { TravelOverlay(flights, spot = { seatSpots[it]?.translate(0f, -containerTop) }, Modifier.fillMaxSize()) }
+        }
         // Rushes : le choix, par-dessus le plateau ; la main reste lisible dessous
         key(state.gameId) {
             RushesOverlay(

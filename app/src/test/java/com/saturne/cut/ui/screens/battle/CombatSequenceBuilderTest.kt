@@ -245,6 +245,23 @@ class CombatSequenceBuilderTest {
         assertEquals(listOf("30"), frame.hand!!.map { it.id })
     }
 
+    /** salles.md, 33 : à la révélation, la carte déplacée vole de son ancien siège au nouveau ; la préparation la montre arrivée. */
+    @Test
+    fun revelation_cinemaAmbulant_laCarteVoleVersSaNouvelleSalle() {
+        val before = Kit.state(4, listOf(Kit.room(1, a = listOf(Kit.seat(10, Kit.film("A", 0, 5))), effect = RoomEffect.TRAVELING_CINEMA)))
+        val plan = TurnPlan(emptyList(), moves = listOf(com.saturne.cut.domain.battle.model.MoveCard(10, 0)))
+        val sink = ListSink()
+        BattleEngine.resolveTurn(before, plan, TurnPlan.EMPTY, Kit.config, sink)
+        val frame = CombatSequenceBuilder.build(before, sink.events, Kit.config).first()
+        assertEquals(1, frame.flights.size)
+        assertTrue(frame.rooms[0].mySlots.first()!!.inFlight)
+        val planning = toUiState(before, TurnPlan.EMPTY, Kit.config, emptyList())
+        assertEquals(setOf("10"), planning.rooms[1].movable)
+        val moved = toUiState(before, plan, Kit.config, emptyList())
+        assertEquals(listOf("10"), moved.rooms[0].mySlots.mapNotNull { it?.id })
+        assertTrue(moved.rooms[1].mySlots.all { it == null })
+    }
+
     private fun open(before: BattleState): Pair<BattleState, List<CombatFrame>> {
         val sink = ListSink()
         val state = BattleEngine.beginTurn(before, Kit.config, sink)

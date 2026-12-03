@@ -93,7 +93,7 @@ import kotlin.time.Duration.Companion.milliseconds
 enum class RoomArt { NEUTRAL, IMAX, ART_HOUSE, DRIVE_IN, ARMORED, OPEN_CASTING, SILENT_FILM,
     BIG_SCREEN, MIDNIGHT, MATINEE, MASTERCLASS, RED_CARPET, FESTIVAL, RETROSPECTIVE, MARATHON, EIGHTIES, CLASSIC, NEW_RELEASES, HOMAGE,
     VIDEO_STORE, EDITING_ROOM, RECALL, VIP, POPCORN_BAR, CRITIC, DARK_ROOM, FLOP_ROOM, CONVENTION,
-    EXCLUSIVE, BOX_OFFICE, TICKET_BOOTH, PREMIERE, FREE_SCREENING, INTIMATE, LOBBY, INTERMISSION, REMAKE, UNDERSTUDY, REBOOT, SCRIPT_LEAK, PIRACY, RUSHES,
+    EXCLUSIVE, BOX_OFFICE, TICKET_BOOTH, PREMIERE, FREE_SCREENING, INTIMATE, LOBBY, INTERMISSION, REMAKE, UNDERSTUDY, REBOOT, SCRIPT_LEAK, PIRACY, RUSHES, TRAVELING_CINEMA,
     HIDDEN,
 }
 
@@ -143,6 +143,8 @@ data class RoomUi(
     val remake: RemakeUi? = null,
     /** Doublure : vos cartes flop sur lesquelles une pose peut se faire. */
     val replaceable: Set<String> = emptySet(),
+    /** Cinéma Ambulant : vos cartes qui peuvent partir ce tour-ci ; elles flottent au-dessus de leur siège. */
+    val movable: Set<String> = emptySet(),
     /** Doublure (rejeu du tour uniquement) : les affiches arrachées sous les cartes qui les remplacent. */
     val understudy: UnderstudyUi? = null,
 ) {
@@ -196,6 +198,10 @@ fun RoomTile(
     hoveredTarget: String? = null,
     /** Enregistre la zone d'un flop remplaçable pour le dépôt. */
     replaceTarget: ((String) -> Modifier)? = null,
+    /** Glisser d'une carte du plateau (Cinéma Ambulant). */
+    boardDrag: (@Composable (CardFaceUi) -> Modifier)? = null,
+    /** Carte choisie au toucher : celle du plateau est mise en évidence. */
+    selectedCardId: String? = null,
 ) {
     val motion = rememberMotionEnabled()
     val stelaReport = LocalStelaReport.current
@@ -326,6 +332,7 @@ fun RoomTile(
                 showSlots = false,
                 understudy = understudy,
                 understudyClock = understudyClock,
+                spotBase = seatKey(room.index, mine = false, index = 0),
                 mirrored = true,
                 lobby = room.lobby,
                 onCardClick = onCardClick,
@@ -366,11 +373,17 @@ fun RoomTile(
                 showReplaceable = showReplaceable,
                 hoveredTarget = hoveredTarget,
                 replaceTarget = replaceTarget,
+                spotBase = seatKey(room.index, mine = true, index = 0),
+                movable = room.movable,
+                boardDrag = boardDrag,
+                selectedCardId = selectedCardId,
                 lobby = room.lobby,
                 centerOpen = centerOpen,
                 onCardClick = onCardClick,
                 onCardUndo = onCardUndo,
-                modifier = gridMeasure(stelaReport, room.deadly?.mySide == true, BOTTOM_GRID_KEY_BASE - room.index),
+                // Cinéma Ambulant : les cartes soulevées passent devant la stèle (elle-même devant les grilles) et ses totaux
+                modifier = gridMeasure(stelaReport, room.deadly?.mySide == true, BOTTOM_GRID_KEY_BASE - room.index)
+                    .zIndex(if (room.movable.isEmpty()) 0f else 2f),
             )
         }
 
@@ -430,6 +443,7 @@ internal fun roomThemeGradient(art: RoomArt): Brush = when (art) {
     RoomArt.SCRIPT_LEAK -> Brush.verticalGradient(listOf(Color(0xFF54351C), Color(0xFF2B1B0E), Color(0xFF140C06)))
     RoomArt.PIRACY -> Brush.verticalGradient(listOf(Color(0xFF3F1B1B), Color(0xFF1F0D12), Color(0xFF0E0608)))
     RoomArt.RUSHES -> Brush.verticalGradient(listOf(Color(0xFF2C3A4A), Color(0xFF171F29), Color(0xFF0A0E13)))
+    RoomArt.TRAVELING_CINEMA -> Brush.verticalGradient(listOf(Color(0xFF4F2418), Color(0xFF29120C), Color(0xFF130806)))
     RoomArt.HIDDEN -> Brush.verticalGradient(listOf(Color(0xFF351A47), Color(0xFF1A0D24), Color(0xFF0C0612)))
 }
 
@@ -907,10 +921,15 @@ private fun SlotGrid(
     showReplaceable: Boolean = false,
     hoveredTarget: String? = null,
     replaceTarget: ((String) -> Modifier)? = null,
+    /** Clé du premier siège de cette grille, pour les vols entre salles. */
+    spotBase: Int = 0,
+    movable: Set<String> = emptySet(),
+    boardDrag: (@Composable (CardFaceUi) -> Modifier)? = null,
+    selectedCardId: String? = null,
 ) {
     val slotH = slotW * (CardSize.BOARD.heightDp / CardSize.BOARD.widthDp)
     if (lobby) {
-        LobbyGrid(slots, slotW, slotH, showSlots, centerOpen, onCardClick, onCardUndo, mirrored, modifier)
+        LobbyGrid(slots, slotW, slotH, showSlots, centerOpen, onCardClick, onCardUndo, mirrored, modifier, spotBase)
         return
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(SlotGap)) {
@@ -936,10 +955,15 @@ private fun SlotGrid(
                         seatModifier = seatModifier.then(replaceTarget(card.id))
                         if (showReplaceable) seatModifier = seatModifier.replaceGlow(hovered = hoveredTarget == card.id)
                     }
+                    if (card != null && card.id in movable) {
+                        seatModifier = seatModifier.floatingCard(card.id, selected = card.id == selectedCardId)
+                        if (boardDrag != null) seatModifier = seatModifier.then(boardDrag(card))
+                    }
+                    seatModifier = seatModifier.seatSpot(spotBase + index)
                     // La carte qui arrive passe devant ses voisines
                     if (replaced != null) seatModifier = seatModifier.zIndex(1f)
                     Seat(
-                        card, slotW, slotH, showSlots && index < slots.size, onCardClick, onCardUndo, seatModifier, quiet || replaced != null,
+                        card, slotW, slotH, showSlots && index < slots.size, onCardClick, onCardUndo, seatModifier, quiet || replaced != null || card?.inFlight == true,
                         revivedFrom = revived?.before, remakeClock = remakeClock,
                         replacedFace = replaced?.before, understudyClock = understudyClock,
                     )
@@ -961,6 +985,7 @@ private fun LobbyGrid(
     onCardUndo: ((String) -> Unit)?,
     mirrored: Boolean,
     modifier: Modifier = Modifier,
+    spotBase: Int = 0,
 ) {
     val center = slots.indexOfFirst { it?.personBonus != null }
     val faces = arrayOfNulls<CardFaceUi>(LOBBY_CENTER + 1)
@@ -973,7 +998,8 @@ private fun LobbyGrid(
             val open = showSlots && (place != LOBBY_CENTER || centerOpen)
             key(card?.id ?: "place$place") {
                 Box(Modifier.offset(x.dp, y.dp)) {
-                    Seat(card, slotW * LOBBY_CARD_SCALE, slotH * LOBBY_CARD_SCALE, open, onCardClick, onCardUndo)
+                    val spot = if (card == null) Modifier else Modifier.seatSpot(spotBase + slots.indexOfFirst { it?.id == card.id })
+                    Seat(card, slotW * LOBBY_CARD_SCALE, slotH * LOBBY_CARD_SCALE, open, onCardClick, onCardUndo, spot)
                 }
             }
         }

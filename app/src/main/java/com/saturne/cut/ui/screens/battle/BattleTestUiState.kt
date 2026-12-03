@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.ui.components.battle.TravelFlight
 import androidx.compose.runtime.Immutable
 import com.saturne.cut.ui.components.battle.PiracyUi
 import com.saturne.cut.ui.components.battle.MythicIntroUi
@@ -88,6 +89,8 @@ data class CombatFrame(
     val energy: Int? = null,
     /** Piratage : les deux cartes qui changent de main à cette image. */
     val piracy: PiracyUi? = null,
+    /** Cinéma Ambulant : les cartes qui volent de leur ancien siège au nouveau à cette image. */
+    val flights: List<TravelFlight> = emptyList(),
 )
 
 /** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
@@ -104,6 +107,7 @@ data class CombatUi(
     val scene: AbilityScene? = null,
     val roomEffect: Boolean = false,
     val piracy: PiracyUi? = null,
+    val flights: List<TravelFlight> = emptyList(),
 )
 
 enum class GameResult { VICTORY, DEFEAT, DRAW }

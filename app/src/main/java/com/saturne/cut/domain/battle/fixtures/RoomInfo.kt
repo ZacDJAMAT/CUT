@@ -44,6 +44,7 @@ data class RoomInfo(
             RoomEffect.INTERMISSION, RoomEffect.REMAKE, RoomEffect.UNDERSTUDY,
             RoomEffect.REBOOT, RoomEffect.SCRIPT_LEAK,
             RoomEffect.PIRACY, RoomEffect.RUSHES,
+            RoomEffect.TRAVELING_CINEMA,
             RoomEffect.NEUTRAL,
         )
 
@@ -235,6 +236,11 @@ data class RoomInfo(
                 effect, "Rushes",
                 "Rushes : à la révélation, regardez les ${values.rushesCards} prochaines cartes de votre pioche et choisissez-en une.",
                 "📽️", "1 carte au choix",
+            )
+            RoomEffect.TRAVELING_CINEMA -> RoomInfo(
+                effect, "Cinéma Ambulant",
+                "Cinéma Ambulant : au tour ${values.travelingTurn}, vous pouvez déplacer vos cartes d'ici vers une autre salle qui a un siège libre.",
+                "🚚", "En route",
             )
         }
 

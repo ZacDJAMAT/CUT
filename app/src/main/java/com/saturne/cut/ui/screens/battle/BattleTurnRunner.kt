@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.domain.battle.ai.TravelMoves
 import com.saturne.cut.domain.battle.ai.BattleAi
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.BattleEngine
@@ -47,7 +48,7 @@ internal object BattleTurnRunner {
         aiEnergyCap: Int = Int.MAX_VALUE,
     ): TurnOutcome {
         val view = PlayerView.of(before, Side.B, config)
-        val planB = ai.plan(view.copy(energy = minOf(view.energy, aiEnergyCap)), aiRandom)
+        val planB = TravelMoves.addTo(ai.plan(view.copy(energy = minOf(view.energy, aiEnergyCap)), aiRandom), before, Side.B, config)
         val sink = ListSink()
         return when (val r = BattleEngine.resolveTurn(before, planA, planB, config, sink)) {
             is TurnResolution.Rejected -> TurnOutcome.Failed(describe(r.error))
@@ -87,6 +88,7 @@ internal object BattleTurnRunner {
         is PlanError.NotEnoughEnergy -> null
         // Refus silencieux : la salle ne s'éclaire pas, cela suffit
         is PlanError.CardNotAllowed -> null
+        is PlanError.MoveNotAllowed -> null
         is PlanError.RoomFull -> "Salle pleine"
         is PlanError.CardNotInHand -> "Carte indisponible"
         is PlanError.DuplicateCard -> "Déjà posée"

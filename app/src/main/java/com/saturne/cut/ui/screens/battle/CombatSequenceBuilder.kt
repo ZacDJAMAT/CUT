@@ -1,5 +1,8 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.ui.components.battle.travelMillis
+import com.saturne.cut.ui.components.battle.seatKey
+import com.saturne.cut.ui.components.battle.TravelFlight
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.AuraCalculator
@@ -363,7 +366,11 @@ object CombatSequenceBuilder {
 
         // Révélation (les flops à la pose, comme une salle interdite, se voient dès la révélation en Acte I)
         val revealEvents = resolution.filter { it is CardPlaced || it is CardRemoved || (noCombat && it is CardFlopped && it.instanceId !in abilityFlops) }
-        var current = apply(before, revealEvents, before)
+        // Cinéma Ambulant : les déplacements des deux camps précèdent les poses, chaque carte vole jusqu'à son siège
+        val travels = resolution.takeWhile { it !is CardsRevealed }.filterIsInstance<CardMoved>()
+        val arrived = apply(before, travels, before)
+        if (travels.isNotEmpty()) frames.add(travelFrame(before, arrived, travels, config))
+        var current = apply(arrived, revealEvents, before)
         // Cartes piochées par une capacité : la main affichée les ajoute une capacité après l'autre, au lieu de les montrer dès le début
         val drawsCards = resolution.any { it is CardDrawn && it.side == Side.A }
         val playedIds = resolution.filterIsInstance<CardPlaced>().filter { it.side == Side.A }.mapTo(HashSet()) { it.instanceId }
@@ -716,6 +723,26 @@ object CombatSequenceBuilder {
         room.copy(
             intermission = IntermissionUi(theirSlotsBefore = old.theirSlots, mySlotsBefore = old.mySlots),
             totalsBefore = RoomTotalsBefore(old.myPv, old.myAtk, old.theirPv, old.theirAtk, delayMillis = INTERMISSION_SWAP_MILLIS),
+        )
+    }
+
+    private fun travelFrame(before: BattleState, arrived: BattleState, travels: List<CardMoved>, config: BattleConfig): CombatFrame {
+        fun seatIndex(state: BattleState, room: Int, e: CardMoved) = state.rooms[room].seats(e.side).indexOfFirst { it.card.instanceId == e.instanceId }
+        val rooms = roomsUi(arrived, config)
+        val flying = travels.mapTo(HashSet()) { it.instanceId.toString() }
+        val flights = travels.mapNotNull { e ->
+            val room = rooms.first { it.index == e.toRoom }
+            val mine = e.side == Side.A
+            val face = (if (mine) room.mySlots else room.theirSlots).firstOrNull { it?.id == e.instanceId.toString() } ?: return@mapNotNull null
+            TravelFlight(
+                face, from = seatKey(e.fromRoom, mine, seatIndex(before, e.fromRoom, e)),
+                to = seatKey(e.toRoom, mine, seatIndex(arrived, e.toRoom, e)),
+            )
+        }
+        fun hide(slots: List<CardFaceUi?>) = slots.map { if (it != null && it.id in flying) it.copy(inFlight = true) else it }
+        return CombatFrame(
+            rooms.map { it.copy(mySlots = hide(it.mySlots), theirSlots = hide(it.theirSlots)) },
+            travelMillis(flights.size), flights = flights,
         )
     }
 

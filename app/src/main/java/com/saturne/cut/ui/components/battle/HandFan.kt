@@ -91,6 +91,22 @@ class BattleDropState {
     var hoveredTarget by mutableStateOf<String?>(null)
         private set
     private var validator: (Int, String?) -> Boolean = { _, _ -> true }
+    /** Carte du plateau en cours de glisser (Cinéma Ambulant) et position du doigt, pour la dessiner par-dessus les salles. */
+    var boardCard by mutableStateOf<CardFaceUi?>(null)
+        private set
+    var boardAt by mutableStateOf(Offset.Zero)
+        private set
+
+    internal fun beginBoard(card: CardFaceUi, at: Offset, slopPx: Float, isValid: (Int) -> Boolean) {
+        begin(card.id, slopPx) { room, _ -> isValid(room) }
+        boardCard = card
+        boardAt = at
+    }
+
+    internal fun moveBoard(at: Offset) {
+        boardAt = at
+        update(at.x, at.y)
+    }
     private var slopPx = 0f
 
     fun registerRoom(index: Int, bounds: Bounds) { if (index in rooms.indices) rooms[index] = bounds }
@@ -122,7 +138,7 @@ class BattleDropState {
     /** Termine le glisser et rend la salle survolée (ou null) ; la carte visée se lit avant, dans [hoveredTarget]. */
     internal fun end(): Int? {
         val room = hoveredRoom
-        draggedCardId = null; hoveredIndex = -1; hoverValid = false; hoveredTarget = null
+        draggedCardId = null; hoveredIndex = -1; hoverValid = false; hoveredTarget = null; boardCard = null
         validator = { _, _ -> true }
         return room
     }
@@ -143,6 +159,37 @@ fun Modifier.replaceDropTarget(state: BattleDropState, roomIndex: Int, cardId: S
         val b = c.boundsInRoot()
         state.registerTarget(cardId, roomIndex, Bounds(b.left, b.top, b.right, b.bottom))
     }
+
+/** Glisser une carte du plateau vers une autre salle (Cinéma Ambulant) : même survol des salles que depuis la main. */
+@Composable
+fun Modifier.boardDraggable(
+    state: BattleDropState, card: CardFaceUi, canDrop: (Int) -> Boolean, onDrop: (Int) -> Unit,
+): Modifier {
+    val slopPx = with(LocalDensity.current) { 24.dp.toPx() }
+    val currentCard by rememberUpdatedState(card)
+    val currentCanDrop by rememberUpdatedState(canDrop)
+    val currentDrop by rememberUpdatedState(onDrop)
+    var coords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    return this
+        .onGloballyPositioned { coords = it }
+        .pointerInput(card.id) {
+            detectDragGestures(
+                onDragStart = { start ->
+                    val at = coords?.localToRoot(start) ?: return@detectDragGestures
+                    state.beginBoard(currentCard, at, slopPx) { room -> currentCanDrop(room) }
+                },
+                onDrag = { change, _ ->
+                    change.consume()
+                    coords?.localToRoot(change.position)?.let(state::moveBoard)
+                },
+                onDragEnd = {
+                    val room = state.end()
+                    if (room != null && currentCanDrop(room)) currentDrop(room)
+                },
+                onDragCancel = { state.end() },
+            )
+        }
+}
 
 /**
  * Place d'une carte de la main à l'écran : [bounds], son cadre au repos avant inclinaison (coordonnées racine), et [rotationDeg], l'inclinaison de

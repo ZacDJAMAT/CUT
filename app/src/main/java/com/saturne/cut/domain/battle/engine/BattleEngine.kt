@@ -61,7 +61,8 @@ object BattleEngine {
         MoveValidator.validate(ready, Side.A, planA, config)?.let { return TurnResolution.Rejected(Side.A, it) }
         MoveValidator.validate(ready, Side.B, planB, config)?.let { return TurnResolution.Rejected(Side.B, it) }
 
-        var st = place(ready, Side.A, planA, config, sink)
+        var st = travel(ready, planA, planB, sink)
+        st = place(st, Side.A, planA, config, sink)
         st = place(st, Side.B, planB, config, sink)
         sink.emitLazy { CardsRevealed(st.turn) }
         st = RoomResolver.onPlacement(st, planA, planB, sink, config)
@@ -117,6 +118,20 @@ object BattleEngine {
             sink.emitLazy { CardDrawn(side, card.instanceId) }
             p.copy(deck = p.deck.drop(1), hand = p.hand + card)
         }
+    }
+
+    /** Cinéma Ambulant : les déplacements des deux camps, révélés ensemble avant les poses. */
+    private fun travel(state: BattleState, planA: TurnPlan, planB: TurnPlan, sink: EventSink): BattleState {
+        val moves = listOf(Side.A to planA.moves, Side.B to planB.moves)
+        if (moves.all { it.second.isEmpty() }) return state
+        val source = state.rooms.firstOrNull { it.activeEffect == RoomEffect.TRAVELING_CINEMA } ?: return state
+        sink.emitLazy { RoomTriggered(source.index, source.effect) }
+        var rooms = state.rooms
+        for ((side, list) in moves) {
+            for (move in list) sink.emitLazy { CardMoved(side, move.instanceId, source.index, move.toRoom) }
+            rooms = RoomRules.moved(rooms, side, list)
+        }
+        return state.copy(rooms = rooms)
     }
 
     private fun place(state: BattleState, side: Side, plan: TurnPlan, config: BattleConfig, sink: EventSink): BattleState {

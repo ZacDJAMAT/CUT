@@ -322,7 +322,7 @@ fun BattleCard(
             .onGloballyPositioned { if (igniting) blastCenter = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }
             // Carte présentée : elle annonce sa place et laisse son siège vide (la présentation la dessine)
             .then(if (card.onStage && stageSeat != null) Modifier.onGloballyPositioned { stageSeat.report(card.id, it) } else Modifier)
-            .then(if (card.onStage) Modifier.graphicsLayer { alpha = 0f } else Modifier)
+            .then(if (card.onStage || card.inFlight) Modifier.graphicsLayer { alpha = 0f } else Modifier)
             .graphicsLayer {
                 val t = entry.value
                 if (t < 1f) {

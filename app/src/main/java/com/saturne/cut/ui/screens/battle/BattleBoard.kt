@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.ui.components.battle.boardDraggable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,8 @@ internal fun RoomsRow(
     modifier: Modifier = Modifier,
     /** Image du déroulé en cours : met en avant la salle qui se bat et estompe les autres. */
     combat: CombatUi? = null,
+    /** Cinéma Ambulant : carte du plateau déposée dans une autre salle. */
+    onMoveCard: (String, Int) -> Unit = { _, _ -> },
 ) {
     BoxWithConstraints(modifier) {
         // Marge haute et basse toujours présentes : les cartes ne touchent ni la barre du haut ni la main
@@ -74,6 +77,10 @@ internal fun RoomsRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             val selectedId = state.selectedCardId
+            // Cinéma Ambulant : glisser une carte du plateau vers une autre salle
+            val boardDrag: @Composable (CardFaceUi) -> Modifier = { card ->
+                Modifier.boardDraggable(dropState, card, { to -> canPlace(card.id, to, null) }) { to -> onMoveCard(card.id, to) }
+            }
             // Loge : le siège central ne s'ouvre qu'à un acteur ou un réalisateur
             val movingId = dropState.draggedCardId ?: selectedId
             val personInHand = movingId != null && state.hand.any { it.id == movingId && it.personBonus != null }
@@ -103,6 +110,8 @@ internal fun RoomsRow(
                         showReplaceable = interactive && movingId != null,
                         hoveredTarget = dropState.hoveredTarget,
                         replaceTarget = { id -> Modifier.replaceDropTarget(dropState, room.index, id) },
+                        boardDrag = if (!interactive) null else boardDrag,
+                        selectedCardId = dropState.boardCard?.id ?: selectedId,
                     )
                 }
             }

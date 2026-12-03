@@ -21,13 +21,32 @@ object MoveValidator {
         return Side.entries.any { camp -> room.seats(camp).any { AuraCalculator.isActive(it, MythicAbility.PORTE_FERMEE) && it.placedTurn < state.turn } }
     }
 
+    /** Cinéma Ambulant : [seat], dans la salle [from], peut-elle partir ce tour-ci ? Ni flop, ni salle fermée. */
+    fun canLeave(state: BattleState, side: Side, from: Int, seat: SeatedCard, config: BattleConfig): Boolean =
+        state.turn == config.roomValues.travelingTurn && state.rooms[from].activeEffect == RoomEffect.TRAVELING_CINEMA &&
+            !seat.flopped && !isRoomLocked(state, side, from)
+
     /** Renvoie la première erreur du plan, ou null s'il est légal. Les poses sont évaluées dans l'ordre. */
     fun validate(state: BattleState, side: Side, plan: TurnPlan, config: BattleConfig): PlanError? {
         val hand = state.player(side).hand
         val energy = state.player(side).energy
         val placements = plan.placements
-        val seated = IntArray(state.rooms.size) { state.rooms[it].seats(side).size }
-        val films = IntArray(state.rooms.size) { r -> state.rooms[r].seats(side).count { it.card.def is FilmDef } }
+        // Les déplacements d'abord : les poses comptent les sièges tels qu'ils seront ensuite
+        var rooms = state.rooms
+        for (i in plan.moves.indices) {
+            val move = plan.moves[i]
+            if (move.toRoom !in rooms.indices) return PlanError.InvalidRoom(move.toRoom)
+            for (j in 0 until i) if (plan.moves[j].instanceId == move.instanceId) return PlanError.DuplicateCard(move.instanceId)
+            val from = state.rooms.indexOfFirst { r -> r.seats(side).any { it.card.instanceId == move.instanceId } }
+            if (from < 0 || from == move.toRoom) return PlanError.MoveNotAllowed(move.toRoom)
+            val seat = state.rooms[from].seats(side).first { it.card.instanceId == move.instanceId }
+            if (!canLeave(state, side, from, seat, config) || isRoomLocked(state, side, move.toRoom)) return PlanError.MoveNotAllowed(move.toRoom)
+            val destination = rooms[move.toRoom]
+            if (!RoomRules.canSeat(destination.activeEffect, destination.seats(side), seat.card.def, config)) return PlanError.RoomFull(move.toRoom)
+            rooms = RoomRules.moved(rooms, side, listOf(move))
+        }
+        val seated = IntArray(rooms.size) { rooms[it].seats(side).size }
+        val films = IntArray(rooms.size) { r -> rooms[r].seats(side).count { it.card.def is FilmDef } }
         val played = IntArray(state.rooms.size)
         var spent = 0
         // Doublure : les sièges tels qu'ils seront au fil des poses, une carte pouvant en remplacer une autre
@@ -43,7 +62,7 @@ object MoveValidator {
             if (isRoomLocked(state, side, p.roomIndex)) return PlanError.RoomLocked(p.roomIndex)
             if (RoomRules.forbids(effect, card.def, played[p.roomIndex], config)) return PlanError.CardNotAllowed(p.roomIndex)
             if (effect == RoomEffect.UNDERSTUDY) {
-                val seats = understudy[p.roomIndex] ?: state.rooms[p.roomIndex].seats(side)
+                val seats = understudy[p.roomIndex] ?: rooms[p.roomIndex].seats(side)
                 val at = RoomRules.seatFor(effect, seats, card.def, p.replaces, config) ?: return PlanError.RoomFull(p.roomIndex)
                 understudy[p.roomIndex] = RoomRules.seatAt(seats, at, SeatedCard(card, placedTurn = state.turn))
             } else {

@@ -1,0 +1,73 @@
+package com.saturne.cut.domain.battle.ai
+
+import com.saturne.cut.domain.battle.engine.BattleEngine
+import com.saturne.cut.domain.battle.engine.TurnResolution
+import com.saturne.cut.domain.battle.model.*
+import kotlin.random.Random
+
+/** Paramètres de la nouvelle IA (CineClap/05-architecture/plan-ia.md). */
+data class StrategistAiConfig(
+    /** Coups essayés au plus par combinaison de déplacements. */
+    val maxPlans: Int = 1_500,
+    /** Répartitions essayées au plus pour un même groupe de cartes. */
+    val maxPerSubset: Int = 81,
+    /** Combinaisons de déplacements gardées pour y ajouter des poses, en plus de « ne rien déplacer ». */
+    val keptMoveSets: Int = 3,
+)
+
+/**
+ * IA qui sait faire toutes les actions d'un joueur (voir [PlanSpace]) : chaque coup est essayé avec le moteur, adversaire
+ * supposé passer, puis noté par l'estimation de [SmartAi]. N'utilise que la [PlayerView].
+ */
+class StrategistAi(private val config: StrategistAiConfig = StrategistAiConfig()) : BattleAi {
+    private val estimator = SmartAi()
+
+    override val handlesMoves: Boolean get() = true
+
+    override fun plan(view: PlayerView, random: Random): TurnPlan = search(view, random).first
+
+    /** La carte qui permet le meilleur coup ce tour-ci ; la plus chère à égalité. */
+    override fun chooseRushes(view: PlayerView, random: Random): Int? = view.rushes
+        .map { card -> card to search(view.copy(hand = view.hand + card, rushes = emptyList()), random).second }
+        .maxWithOrNull(compareBy<Pair<CardInstance, Double>> { it.second }.thenBy { it.first.def.cost })
+        ?.first?.instanceId
+
+    private fun search(view: PlayerView, random: Random): Pair<TurnPlan, Double> {
+        val base = view.hypotheticalState()
+        val space = PlanSpace(view, base, config.maxPlans, config.maxPerSubset)
+        var moveSets = space.moveSets()
+        if (moveSets.size > config.keptMoveSets + 1) {
+            val ranked = moveSets.sortedByDescending { score(base, TurnPlan(emptyList(), moves = it), view) }
+            moveSets = (listOf(emptyList<MoveCard>()) + ranked.take(config.keptMoveSets)).distinct()
+        }
+        var best = TurnPlan.EMPTY
+        var bestScore = Double.NEGATIVE_INFINITY
+        var ties = 0
+        for (moves in moveSets) for (plan in space.plans(moves, random)) {
+            val s = score(base, plan, view)
+            if (s > bestScore + EPS) {
+                best = plan; bestScore = s; ties = 1
+            } else if (s > bestScore - EPS) {
+                ties++
+                if (random.nextInt(ties) == 0) best = plan
+            }
+        }
+        return best to bestScore
+    }
+
+    private fun score(base: BattleState, plan: TurnPlan, view: PlayerView): Double {
+        val side = view.side
+        val (planA, planB) = if (side == Side.A) plan to TurnPlan.EMPTY else TurnPlan.EMPTY to plan
+        val resolved = when (val r = BattleEngine.resolveTurn(base, planA, planB, view.config)) {
+            is TurnResolution.Resolved -> r.state
+            is TurnResolution.Rejected -> return Double.NEGATIVE_INFINITY
+        }
+        return estimator.evaluate(
+            resolved.rooms, side, view.turn, view.config,
+            resolved.player(side).globalAtkBonus, resolved.player(side.opponent).globalAtkBonus,
+            resolved.player(side).globalPvBonus, resolved.player(side.opponent).globalPvBonus,
+        )
+    }
+
+    private companion object { const val EPS = 1e-9 }
+}

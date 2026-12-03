@@ -118,7 +118,7 @@ class BattleTestViewModel(
     private fun pickOpponentDeck(playerId: String): String = (aiDecks.filter { it.id != playerId }.ifEmpty { aiDecks }).random().id
 
     private fun startGame(): BattleTurnRunner.Started =
-        BattleTurnRunner.start(deck(playerDeckId).cards, deck(opponentDeckId).cards, config, seed)
+        BattleTurnRunner.start(deck(playerDeckId).cards, deck(opponentDeckId).cards, config, seed, ai, aiRandom)
 
     private val canAct: Boolean get() = !isResolving && heldStart == null && engineState.phase == TurnPhase.PLANNING && choiceFor == null && engineState.playerA.rushes.isEmpty()
 

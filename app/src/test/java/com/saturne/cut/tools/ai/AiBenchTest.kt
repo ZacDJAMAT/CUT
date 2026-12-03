@@ -3,6 +3,7 @@ package com.saturne.cut.tools.ai
 import com.saturne.cut.data.local.toDeckCard
 import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.RandomAi
+import com.saturne.cut.domain.battle.ai.StrategistAi
 import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
 import com.saturne.cut.domain.battle.model.FilmDef
 import com.saturne.cut.domain.battle.model.MythicAbility
@@ -46,6 +47,12 @@ class AiBenchTest {
         val first = run()
         assertEquals(first.score, run().score, 0.0)
         assertEquals(160, first.games)
+    }
+
+    /** plan-ia.md, lot 1 : aucun plan refusé, toutes salles et mythiques confondues ([AiBench.play] échoue sur un refus). */
+    @Test fun strategistAi_staysLegalWithEveryRoom() {
+        val result = AiBench.duel(decks, StrategistAi(), StrategistAi(), RealBattleConfig.WITH_ROOMS, pairs = 100)
+        assertEquals(RealBattleConfig.ENABLED_ROOM_EFFECTS, result.byRoom.keys)
     }
 
     private companion object { const val SAMPLES = 300 }

@@ -2,6 +2,8 @@ package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.ai.TravelMoves
 import com.saturne.cut.domain.battle.ai.BattleAi
+import com.saturne.cut.domain.battle.ai.GreedyAi
+import com.saturne.cut.domain.battle.ai.takeRushes
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.ListSink
@@ -33,11 +35,15 @@ internal object BattleTurnRunner {
         data class Failed(val message: String?) : TurnOutcome
     }
 
-    fun start(deckA: List<CardDef>, deckB: List<CardDef>, config: BattleConfig, seed: Long): Started {
+    /** [ai] joue le camp B : elle fait ses choix dès l'ouverture d'un tour. */
+    fun start(
+        deckA: List<CardDef>, deckB: List<CardDef>, config: BattleConfig, seed: Long,
+        ai: BattleAi = GreedyAi(), aiRandom: Random = Random(seed * 31 + 2),
+    ): Started {
         val sink = ListSink()
         // Le sink reçoit aussi la pioche de départ : le journal du tour 1 nomme toutes les cartes de la main
         val opening = BattleEngine.newGame(deckA, deckB, config, Random(seed), sink)
-        val state = BattleEngine.autoChooseRushes(BattleEngine.beginTurn(opening, config, sink), Side.B, sink)
+        val state = ai.takeRushes(BattleEngine.beginTurn(opening, config, sink), Side.B, config, aiRandom, sink)
         return Started(state, BattleLogFormatter.format(sink.events, namesOf(state)), opening, sink.events.dropWhile { it !is TurnStarted })
     }
 
@@ -48,13 +54,14 @@ internal object BattleTurnRunner {
         aiEnergyCap: Int = Int.MAX_VALUE,
     ): TurnOutcome {
         val view = PlayerView.of(before, Side.B, config)
-        val planB = TravelMoves.addTo(ai.plan(view.copy(energy = minOf(view.energy, aiEnergyCap)), aiRandom), before, Side.B, config)
+        val chosen = ai.plan(view.copy(energy = minOf(view.energy, aiEnergyCap)), aiRandom)
+        val planB = if (ai.handlesMoves) chosen else TravelMoves.addTo(chosen, before, Side.B, config)
         val sink = ListSink()
         return when (val r = BattleEngine.resolveTurn(before, planA, planB, config, sink)) {
             is TurnResolution.Rejected -> TurnOutcome.Failed(describe(r.error))
             is TurnResolution.Resolved -> {
                 val after = if (r.state.phase == TurnPhase.FINISHED) r.state
-                else BattleEngine.autoChooseRushes(BattleEngine.beginTurn(r.state, config, sink), Side.B, sink)
+                else ai.takeRushes(BattleEngine.beginTurn(r.state, config, sink), Side.B, config, aiRandom, sink)
                 val names = namesOf(before, after)
                 TurnOutcome.Done(before, after, BattleLogFormatter.format(sink.events, names), sink.events.toList(), names, r.state)
             }

@@ -3,6 +3,7 @@ package com.saturne.cut.tools.ai
 import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.RandomAi
 import com.saturne.cut.domain.battle.ai.SmartAi
+import com.saturne.cut.domain.battle.ai.StrategistAi
 import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
 import com.saturne.cut.domain.battle.fixtures.RoomInfo
 import com.saturne.cut.domain.battle.model.BattleConfig
@@ -37,6 +38,8 @@ class AiBaselineTest {
             Triple("tactique contre aléatoire", SmartAi() to RandomAi, rooms),
             Triple("tactique contre gloutonne", SmartAi() to GreedyAi(), rooms),
             Triple("tactique contre gloutonne", SmartAi() to GreedyAi(), BattleConfig()),
+            Triple("stratège contre gloutonne", StrategistAi() to GreedyAi(), rooms),
+            Triple("stratège contre tactique", StrategistAi() to SmartAi(), rooms),
         )
         val results = duels.map { (name, ais, config) ->
             val r = AiBench.duel(decks, ais.first, ais.second, config, pairs)
@@ -56,7 +59,7 @@ class AiBaselineTest {
         out.appendLine("\n## Temps par tour (sur cette machine, pas sur un téléphone)\n")
         out.appendLine("| IA | moyenne | 95e centile | maximum |")
         out.appendLine("|---|---|---|---|")
-        for ((name, ai) in listOf("gloutonne" to GreedyAi(), "tactique" to SmartAi())) {
+        for ((name, ai) in listOf("gloutonne" to GreedyAi(), "tactique" to SmartAi(), "stratège" to StrategistAi())) {
             val timed = TimedAi(ai)
             val random = Random(7)
             val matchups = List(TIMED_GAMES) { decks.drawBattle(random) to decks.drawBattle(random) }

@@ -3,6 +3,7 @@ package com.saturne.cut.tools.ai
 import com.saturne.cut.domain.battle.ai.BattleAi
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.ai.TravelMoves
+import com.saturne.cut.domain.battle.ai.takeRushes
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.TurnResolution
 import com.saturne.cut.domain.battle.model.BattleConfig
@@ -29,17 +30,21 @@ data class DuelResult(val score: Double, val margin: Double, val games: Int, val
 
 object AiBench {
     /**
-     * Une partie, jouée comme dans l'app (`BattleTurnRunner`) : Rushes choisis dès l'ouverture du tour et déplacements du
-     * Cinéma Ambulant ajoutés au plan.
+     * Une partie, jouée comme dans l'app (`BattleTurnRunner`) : Rushes choisis dès l'ouverture du tour et, pour une IA qui ne
+     * les gère pas, déplacements du Cinéma Ambulant ajoutés au plan.
      */
     fun play(deckA: List<CardDef>, deckB: List<CardDef>, aiA: BattleAi, aiB: BattleAi, config: BattleConfig, seed: Long): BattleState {
         val randomA = Random(seed * 31 + 1)
         val randomB = Random(seed * 31 + 2)
         var state = BattleEngine.newGame(deckA, deckB, config, Random(seed))
         repeat(config.turns) {
-            state = BattleEngine.autoChooseRushes(BattleEngine.autoChooseRushes(BattleEngine.beginTurn(state, config), Side.A), Side.B)
-            fun planOf(side: Side, ai: BattleAi, random: Random): TurnPlan =
-                TravelMoves.addTo(ai.plan(PlayerView.of(state, side, config), random), state, side, config)
+            state = BattleEngine.beginTurn(state, config)
+            state = aiA.takeRushes(state, Side.A, config, randomA)
+            state = aiB.takeRushes(state, Side.B, config, randomB)
+            fun planOf(side: Side, ai: BattleAi, random: Random): TurnPlan {
+                val plan = ai.plan(PlayerView.of(state, side, config), random)
+                return if (ai.handlesMoves) plan else TravelMoves.addTo(plan, state, side, config)
+            }
             val planA = planOf(Side.A, aiA, randomA)
             val planB = planOf(Side.B, aiB, randomB)
             state = when (val r = BattleEngine.resolveTurn(state, planA, planB, config)) {
@@ -105,6 +110,10 @@ object AiBench {
 /** Mesure le temps de chaque décision d'une IA (un seul fil, pour ne pas fausser la mesure). */
 class TimedAi(private val ai: BattleAi) : BattleAi {
     private val nanos = ArrayList<Long>()
+
+    override val handlesMoves: Boolean get() = ai.handlesMoves
+
+    override fun chooseRushes(view: PlayerView, random: Random): Int? = ai.chooseRushes(view, random)
 
     override fun plan(view: PlayerView, random: Random): TurnPlan {
         val start = System.nanoTime()

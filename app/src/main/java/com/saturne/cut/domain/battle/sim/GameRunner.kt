@@ -2,6 +2,7 @@ package com.saturne.cut.domain.battle.sim
 
 import com.saturne.cut.domain.battle.ai.BattleAi
 import com.saturne.cut.domain.battle.ai.PlayerView
+import com.saturne.cut.domain.battle.ai.takeRushes
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.EventSink
 import com.saturne.cut.domain.battle.engine.NoOpSink
@@ -23,6 +24,8 @@ object GameRunner {
         var state = BattleEngine.newGame(deckA, deckB, config, Random(seed), sink)
         repeat(config.turns) {
             state = BattleEngine.beginTurn(state, config, sink)
+            state = aiA.takeRushes(state, Side.A, config, randomA, sink)
+            state = aiB.takeRushes(state, Side.B, config, randomB, sink)
             val planA = aiA.plan(PlayerView.of(state, Side.A, config), randomA)
             val planB = aiB.plan(PlayerView.of(state, Side.B, config), randomB)
             state = when (val r = BattleEngine.resolveTurn(state, planA, planB, config, sink)) {

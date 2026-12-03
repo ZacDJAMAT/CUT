@@ -202,6 +202,7 @@ internal fun roomsUi(
             locked = MoveValidator.isRoomLocked(state, Side.A, it.index),
             chained = MoveValidator.isRoomLocked(state, Side.A, it.index) || MoveValidator.isRoomLocked(state, Side.B, it.index),
             replaces = replaces,
+            finished = state.outcome != null,
             shifted = shifted.rooms[it.index],
             arrived = moves.filter { move -> move.toRoom == it.index }.mapTo(HashSet()) { move -> move.instanceId },
         )
@@ -236,7 +237,7 @@ private fun campWithPending(
 
 private fun roomUi(
     room: RoomState, turn: Int, config: BattleConfig, pending: List<CardInstance>, hits: Map<Int, Int>, fx: CardFx,
-    hand: List<CardInstance>, camps: Camps, locked: Boolean, chained: Boolean, replaces: Map<Int, Int>,
+    hand: List<CardInstance>, camps: Camps, locked: Boolean, chained: Boolean, replaces: Map<Int, Int>, finished: Boolean,
     /** La salle une fois vos déplacements en attente faits, et les cartes qui y arrivent. */
     shifted: RoomState = room, arrived: Set<Int> = emptySet(),
 ): RoomUi {
@@ -270,6 +271,7 @@ private fun roomUi(
         shortEffect = if (room.revealed) info.shortText else "",
         revealTurn = RoomInfo.revealTurn(room.index, config),
         revealed = room.revealed,
+        effectSpent = room.revealed && RoomRules.isEffectSpent(room.effect, turn, finished, config),
         // Salle Intimiste : les cartes en trop (flop à la révélation) restent visibles
         theirSlots = List(maxOf(capacity, theirs.faces.size)) { theirs.faces.getOrNull(it) },
         mySlots = List(maxOf(capacity, myFaces.size)) { myFaces.getOrNull(it) },

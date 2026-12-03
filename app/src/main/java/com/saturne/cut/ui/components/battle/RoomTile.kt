@@ -57,6 +57,7 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -73,6 +74,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
@@ -119,6 +123,8 @@ data class RoomUi(
     val previewPv: Int? = null,
     val previewAtk: Int? = null,
     val shortEffect: String = "",
+    /** L'effet ne s'appliquera plus : le texte de la stèle est grisé. */
+    val effectSpent: Boolean = false,
     /** Cartes de la main que l'effet de la salle touche si elles sont posées ici (vide si aucun effet sur les cartes). */
     val handBonuses: List<HandBonusUi> = emptyList(),
     /** Cartes de la main qui activent une saga ou un lien de casting avec les cartes que vous avez déjà dans cette salle (même cachée : ce sont vos cartes). */
@@ -212,9 +218,10 @@ fun RoomTile(
         tween(if (motion) 120 else 0),
         label = "frame",
     )
+    val spent = if (room.effectSpent) " Effet terminé." else ""
     val status = roomStatusText(room.revealed, room.revealTurn, room.mySlots.count { it != null }, room.mySlots.size)
     val compact = density != BattleDensity.COMFORTABLE
-    val description = "${if (room.revealed) room.name else "Salle non révélée"}. ${if (room.revealed) room.effectText else ""} $status. " +
+    val description = "${if (room.revealed) room.name else "Salle non révélée"}. ${if (room.revealed) room.effectText else ""}$spent $status. " +
         "Vous : ${room.myPv} PV, ${room.myAtk} ATK. Adversaire : ${room.theirPv} PV, ${room.theirAtk} ATK." +
         if (room.locked) " Salle fermée : vous ne pouvez plus y poser de carte." else ""
 
@@ -547,6 +554,12 @@ private fun CentralRoomStela(
                     maxHeight = maxHeight,
                     maxTitleSp = if (compact) 14f else 18f,
                 )
+                // Effet terminé : le texte se grise, après le temps de le lire et de voir l'effet se jouer
+                val spentFraction by animateFloatAsState(
+                    targetValue = if (room.effectSpent) 1f else 0f,
+                    animationSpec = if (motion && room.effectSpent) tween(StelaSpentFadeMillis, StelaSpentDelayMillis) else tween(0),
+                    label = "spent",
+                )
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -560,8 +573,8 @@ private fun CentralRoomStela(
                     }
 
                     Text(
-                        text = description,
-                        color = Color.White,
+                        text = stelaStatColors(description, spentFraction),
+                        color = lerp(Color.White, BattleColors.Flop, spentFraction),
                         fontSize = fit.descriptionSp.sp,
                         lineHeight = fit.descriptionLineHeightSp.sp,
                         fontWeight = FontWeight.Bold,
@@ -619,10 +632,24 @@ private fun CentralRoomStela(
     }
 }
 
+/** Montant et sigle d'une statistique : « +1 ATK », « PV ÷2 », « 3 PV ». */
+private val StelaStatPattern = Regex("""(?:[+−]?\d+ )?(?:ATK|PV)(?: ÷\d+)?""")
+
+/** Texte de stèle où tout ce qui touche l'ATK est en orange et tout ce qui touche les PV en vert. */
+internal fun stelaStatColors(text: String, spentFraction: Float = 0f): AnnotatedString = buildAnnotatedString {
+    append(text)
+    StelaStatPattern.findAll(text).forEach { match ->
+        val color = if ("ATK" in match.value) BattleColors.Atk else BattleColors.StatBonus
+        addStyle(SpanStyle(color = lerp(color, BattleColors.Flop, spentFraction)), match.range.first, match.range.last + 1)
+    }
+}
+
 /** Tailles (en sp) retenues pour le titre et la description de la stèle. */
 private class StelaTextFit(val titleSp: Float, val descriptionSp: Float, val descriptionLineHeightSp: Float)
 
 private const val MinStelaSp = 5.5f
+private const val StelaSpentDelayMillis = 1500
+private const val StelaSpentFadeMillis = 500
 private val StelaOutlineWidth = 3.dp
 /** Marges du contenu de la stèle : titre et description restent à distance du bord et des médaillons. */
 private val StelaContentSidePadding = 10.dp
@@ -670,7 +697,7 @@ private fun rememberStelaTextFit(
 
             val descriptionWidth = (maxWidth - StelaTextSidePadding * 2).coerceAtLeast(0.dp).roundToPx()
             val descriptionHeight = (maxHeight - titleHeightPx.toDp() - StelaTextTopPadding).coerceAtLeast(0.dp).roundToPx()
-            var descriptionSp = 14f
+            var descriptionSp = 13f
             while (true) {
                 val result = measurer.measure(
                     text = description,

@@ -44,7 +44,7 @@ data class RoomValues(
     val ticketCardsPerTurn: Int = 1,
     val ticketPvBonus: Int = 2,
     val premiereDiscount: Int = 1,
-    val premiereMinCost: Int = 1,
+    val premiereMinCost: Int = 0,
     val freeScreeningTurn: Int = 6,
     val intimateSeats: Int = 2,
     val intimateAtkBonus: Int = 3,

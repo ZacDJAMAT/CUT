@@ -99,13 +99,14 @@ class RoomEffectsLot3Test {
         assertEquals(listOf(false, true, false), flops(s))
     }
 
-    @Test fun premiere_discountsWithMinimumOne_onlyWhenRevealed() {
+    @Test fun premiere_discountsDownToFree_onlyWhenRevealed() {
         val s = Kit.state(2, listOf(room(0, effect = RoomEffect.PREMIERE)), handA = hand(big, cheap), energyA = 2)
         val after = Kit.resolve(s, planA = plan(0 to 0))
         assertEquals(0, after.playerA.energy)
         assertEquals(PlanError.NotEnoughEnergy(3, 2), validate(s, plan(0 to 1)))
         assertNull(validate(s, plan(1 to 0)))
-        assertEquals(1, Kit.resolve(s, planA = plan(1 to 0)).playerA.energy)
+        // salles.md, Avant-première : une carte à 1 est gratuite ici
+        assertEquals(2, Kit.resolve(s, planA = plan(1 to 0)).playerA.energy)
         val hidden = Kit.state(2, listOf(room(0, effect = RoomEffect.PREMIERE, revealed = false)), handA = hand(big), energyA = 2)
         assertEquals(PlanError.NotEnoughEnergy(3, 2), validate(hidden, plan(0 to 0)))
     }

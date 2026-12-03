@@ -72,4 +72,24 @@ object RoomRules {
         RoomEffect.TICKET_BOOTH -> playedThisTurn >= config.roomValues.ticketCardsPerTurn
         else -> false
     }
+
+    /**
+     * L'effet [effect] d'une salle révélée ne s'appliquera plus au tour [turn] : effet à la révélation, effet d'un seul tour
+     * passé, ou combats retardés désormais ouverts. [finished] : la partie est terminée.
+     */
+    fun isEffectSpent(effect: RoomEffect, turn: Int, finished: Boolean, config: BattleConfig): Boolean {
+        val values = config.roomValues
+        return when (effect) {
+            RoomEffect.VIDEO_STORE, RoomEffect.FLOP_ROOM, RoomEffect.CONVENTION,
+            RoomEffect.REBOOT, RoomEffect.PIRACY, RoomEffect.RUSHES -> true
+            // Appliqué à l'ouverture du tour
+            RoomEffect.REMAKE -> turn >= values.remakeTurn
+            RoomEffect.MIDNIGHT, RoomEffect.MATINEE -> turn >= config.combatStartTurnFor(effect)
+            // Appliqués pendant le tour
+            RoomEffect.TRAVELING_CINEMA -> finished || turn > values.travelingTurn
+            RoomEffect.CRITIC -> finished || turn > values.criticTurn
+            RoomEffect.FREE_SCREENING -> finished || turn > values.freeScreeningTurn
+            else -> false
+        }
+    }
 }

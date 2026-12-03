@@ -3,8 +3,10 @@ package com.saturne.cut.tools.ai
 import com.saturne.cut.data.local.CardEntity
 import com.saturne.cut.data.local.MediaTypeCode
 import com.saturne.cut.data.local.toBattleDef
+import com.saturne.cut.data.local.toBuilderCard
 import com.saturne.cut.data.local.toDeckCard
 import com.saturne.cut.domain.battle.model.CardDef
+import com.saturne.cut.domain.deck.BuilderCard
 import com.saturne.cut.domain.deck.DeckGenerator
 import com.saturne.cut.domain.deck.DeckPool
 import com.saturne.cut.domain.deck.DeckRecipe
@@ -70,6 +72,23 @@ class AiBenchDecks private constructor(
         check(DeckRules.layout(deck.map { it.toDeckCard()!! }).isComplete) { "deck hors structure : ${deck.map { it.id }}" }
         return deck
     }
+
+    /** Collection de [size] cartes distinctes, tirées uniformément. */
+    fun collection(size: Int, random: Random): List<CardEntity> =
+        cards.values.sortedBy { it.id }.shuffled(random).take(size)
+
+    /** Deck rempli au hasard dans [owned], case par case ; null si une case n'a aucune carte. */
+    fun randomDeck(owned: List<CardEntity>, random: Random): List<CardEntity>? {
+        val deck = ArrayList<CardEntity>()
+        for (slot in DeckStructure.slots.sortedBy { it.maxCost }) {
+            val current = deck.map { it.toDeckCard()!! }
+            deck += owned.filter { DeckRules.accepts(slot, it.toDeckCard()!!) && DeckRules.addError(current, it.toDeckCard()!!) == null }
+                .randomOrNull(random) ?: return null
+        }
+        return deck
+    }
+
+    fun builderCard(card: CardEntity): BuilderCard = card.toBuilderCard(links[card.id].orEmpty())!!
 
     /** Définitions de combat, avec les liens de casting entre les cartes du deck (comme `DeckRepository.toBattleDeck`). */
     fun battle(deck: List<CardEntity>): List<CardDef> {

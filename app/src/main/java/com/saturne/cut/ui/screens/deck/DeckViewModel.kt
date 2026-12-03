@@ -11,6 +11,7 @@ import com.saturne.cut.data.local.user.DeckEntity
 import com.saturne.cut.data.repository.DeckRepository
 import com.saturne.cut.domain.battle.fixtures.NamedDeck
 import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
+import com.saturne.cut.domain.deck.DeckBuilder
 import com.saturne.cut.domain.deck.DeckRules
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.model.CardKind
@@ -20,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -55,12 +57,20 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     /** Cartes possédées du catalogue, par coût puis par titre. */
     private val ownedCards = MutableStateFlow<List<CardEntity>?>(null)
 
+    /** Deck en cours de construction automatique, null si aucun. */
+    private val buildingDeckId = MutableStateFlow<Long?>(null)
+
     val uiState: StateFlow<DeckUiState> = combine(
         decks, ownedCards, filter, locked,
     ) { deckList, owned, currentFilter, lockedPage -> Input(deckList, owned, currentFilter, lockedPage) }
         .mapLatest(::toUiState)
         // Le calcul (cartes, filtres, règles de chaque carte) ne tourne pas sur le fil principal
         .flowOn(Dispatchers.Default)
+        // Ajouté après le calcul : démarrer ou finir une construction ne refait pas toute la page
+        .combine(buildingDeckId) { state, building ->
+            if (building == null) state
+            else state.copy(canAutoBuild = false, isAutoBuilding = building == state.selectedDeck?.id)
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DeckUiState())
 
     private val _detail = MutableStateFlow<CardDetailUi?>(null)
@@ -105,6 +115,22 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     fun onSelectDeck(id: Long) {
         if (uiState.value.selectedDeck?.id == id) return
         viewModelScope.launch { repository.setActive(id) }
+    }
+
+    /** Complète le deck affiché ; un second appui pendant le calcul est ignoré. */
+    fun onAutoBuild() {
+        val deck = uiState.value.selectedDeck ?: return
+        if (!buildingDeckId.compareAndSet(null, deck.id)) return
+        viewModelScope.launch {
+            try {
+                // Une petite collection se calcule en un clin d'œil : sans durée minimale, le spinner ne ferait que clignoter
+                val minimum = launch { delay(MIN_BUILD_MILLIS) }
+                repository.autoBuild(deck.id)
+                minimum.join()
+            } finally {
+                buildingDeckId.value = null
+            }
+        }
     }
 
     fun onClearDeck() {
@@ -242,6 +268,8 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
             locked = input.locked.cards.map(::toItem),
             lockedExhausted = input.locked.exhausted,
             filter = input.filter,
+            canAutoBuild = summary != null &&
+                DeckBuilder.canComplete(summary.cards.map { it.rules }, owned.mapNotNull { it.toDeckCard() }),
         )
     }
 
@@ -261,5 +289,6 @@ class DeckViewModel(application: Application) : AndroidViewModel(application) {
     private companion object {
         const val LOCKED_PAGE = 120
         const val LOCKED_STEP = 40
+        const val MIN_BUILD_MILLIS = 500L
     }
 }

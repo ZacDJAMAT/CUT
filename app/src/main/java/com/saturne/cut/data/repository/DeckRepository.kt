@@ -7,16 +7,19 @@ import com.saturne.cut.data.local.CutDatabase
 import com.saturne.cut.data.local.MediaTypeCode
 import com.saturne.cut.data.local.battleId
 import com.saturne.cut.data.local.toBattleDef
+import com.saturne.cut.data.local.toBuilderCard
 import com.saturne.cut.data.local.toDeckCard
 import com.saturne.cut.data.local.toVisual
 import com.saturne.cut.data.local.user.DeckEntity
 import com.saturne.cut.data.local.user.UserDatabase
 import com.saturne.cut.domain.battle.fixtures.CardVisuals
 import com.saturne.cut.domain.battle.fixtures.NamedDeck
+import com.saturne.cut.domain.deck.DeckBuilder
 import com.saturne.cut.domain.deck.DeckRules
 import com.saturne.cut.domain.deck.DeckStructure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 /** Decks du joueur (base utilisateur) et lecture de leurs cartes (catalogue). Les règles de [DeckRules] sont appliquées ici. */
@@ -94,6 +97,29 @@ class DeckRepository(context: Context) {
             val out = known[outId]?.toDeckCard() ?: return@withTransaction
             val swapped = DeckRules.replace(current.mapNotNull { known[it]?.toDeckCard() }, out, card) ?: return@withTransaction
             deckDao.update(deck.copy(cardIds = swapped.joinToString(",") { it.id.toString() }))
+        }
+    }
+
+    /**
+     * Remplit les cases libres du deck avec les meilleures cartes possédées ([DeckBuilder]) ; les cartes en place restent. Sans
+     * effet si la collection ne suffit pas, ou si le deck a changé pendant le calcul.
+     */
+    suspend fun autoBuild(deckId: Long) {
+        val before = deckDao.byId(deckId)?.cardIds ?: return
+        val ids = deckDao.byId(deckId)?.cardIdList() ?: return
+        val owned = collectionDao.observeAllCards().first().mapNotNull { it.id.toIntOrNull() }.toSet()
+        val byId = cards(owned + ids)
+        val allLinks = withContext(Dispatchers.IO) { catalog.cardDao().allLinks() }
+        val built = withContext(Dispatchers.Default) {
+            val links = allLinks.groupBy({ it.personCardId }, { it.workCardId })
+            fun builderCard(id: Int) = byId[id]?.toBuilderCard(links[id].orEmpty())
+            val current = ids.mapNotNull(::builderCard)
+            if (current.size != ids.size) null else DeckBuilder.complete(current, owned.mapNotNull(::builderCard))
+        } ?: return
+        userDatabase.withTransaction {
+            val deck = deckDao.byId(deckId) ?: return@withTransaction
+            if (deck.cardIds != before) return@withTransaction
+            deckDao.update(deck.copy(cardIds = built.joinToString(",") { it.id.toString() }))
         }
     }
 

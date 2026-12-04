@@ -10,6 +10,7 @@ import com.saturne.cut.domain.account.AccessPolicy
 import com.saturne.cut.domain.account.DisplayNameRules
 import com.saturne.cut.domain.account.SessionState
 import com.saturne.cut.domain.account.accountErrorKind
+import com.saturne.cut.domain.collection.CollectionProgress
 import com.saturne.cut.domain.collection.ShowcasePicker
 import com.saturne.cut.ui.screens.auth.AccountErrorMessages
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,7 +18,10 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -111,7 +115,12 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         )
     }
 
-    private fun observeStats(): Flow<ProfileStats> = collection.observeCollectionCount().map { ProfileStats(uniqueCards = it) }
+    private fun observeStats(): Flow<ProfileStats> {
+        val progress = flow { emit(catalog.catalogGroupCounts()) }
+            .flatMapLatest { catalogCounts -> collection.observeProgress(catalogCounts) }
+            .catch { emit(CollectionProgress.EMPTY) }
+        return combine(collection.observeCollectionCount(), progress) { unique, tally -> ProfileStats(uniqueCards = unique, progress = tally) }
+    }
 
     /**
      * Vitrine enregistrée, place par place : une carte qui n'est plus possédée laisse sa place vide (sans remplacement).

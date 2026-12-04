@@ -73,7 +73,7 @@
     <string name="edit_showcase">Modifier la vitrine</string>
     <string name="showcase_editor_title">Vitrine</string>
     <string name="showcase_editor_empty">Aucune carte dans ta collection.</string>
-    <string name="showcase_editor_swap">Vitrine pleine\u00A0: touche la carte à remplacer par «\u00A0%1$s\u00A0»</string>
+    <string name="showcase_editor_swap">Touche la carte à remplacer par «\u00A0%1$s\u00A0»</string>
     <string name="showcase_editor_no_match">Aucune de tes cartes ne correspond.</string>
     <string name="role_admin_title">Rôles</string>
 </resources>

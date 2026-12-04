@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.profile
 
+import com.saturne.cut.domain.collection.CollectionProgress
 import com.saturne.cut.domain.model.CutCardModel
 
 /** Ce que montre l'onglet Profil, selon la session. */
@@ -29,9 +30,14 @@ data class ProfileIdentity(
     val profileLoaded: Boolean,
 )
 
-/** Statistiques de la collection : le nombre de cartes possédées. */
+/**
+ * Statistiques de la collection.
+ * @property uniqueCards nombre de cartes possédées
+ * @property progress progression par rareté et par type ; null tant que le catalogue n'est pas compté
+ */
 data class ProfileStats(
     val uniqueCards: Int = 0,
+    val progress: CollectionProgress? = null,
 )
 
 /** Vitrine du profil : ses places dans l'ordre d'affichage, null pour une place vide. */

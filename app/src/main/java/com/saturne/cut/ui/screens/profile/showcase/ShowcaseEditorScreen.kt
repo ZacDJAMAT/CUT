@@ -13,6 +13,19 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material3.Text
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.remember
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
@@ -29,7 +42,6 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.saturne.cut.ui.components.CardDimensions
 import androidx.activity.compose.BackHandler
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.ui.components.sheet.SheetLinkButton
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MythicCardAuraOverlay
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
@@ -45,7 +57,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,6 +90,13 @@ private val SEARCH_HEIGHT = 48.dp
 
 /** Contour d'échange : blanc, pour ne pas se confondre avec le cadre doré des cartes déjà en vitrine. */
 private val SWAP_COLOR = BattleColors.OnDark
+
+/** Carte en attente d'échange : voile, taille maximale et entrée courte. */
+private const val SWAP_SCRIM_ALPHA = 0.85f
+private const val SWAP_CARD_WIDTH_FRACTION = 0.6f
+private const val SWAP_CARD_HEIGHT_FRACTION = 0.85f
+private const val SWAP_INITIAL_SCALE = 0.92f
+private const val SWAP_FADE_MILLIS = 180
 private val EDITOR_PADDING = 16.dp
 private val STAGE_PADDING = 12.dp
 private val SECTION_GAP = 16.dp
@@ -148,36 +166,72 @@ private fun ShowcaseEditorContent(
             verticalArrangement = Arrangement.spacedBy(GRID_SPACING),
         ) {
             ActiveSlots(state.slotCards, swapping = replacing != null, onSlotClick)
-            // Une seule ligne sous les places : la grille ne descend presque pas pendant un échange
-            replacing?.let {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(R.string.showcase_editor_swap, it.name),
-                        color = BattleColors.OnDarkMuted, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                    SheetLinkButton("Annuler", onCancelReplace, color = BattleColors.OnDark)
+        }
+        // Pendant un échange, la carte à placer couvre la collection et le bouton : seules les places du haut restent touchables
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            Column(Modifier.fillMaxSize()) {
+            CollectionHeader(
+                state.query, onQueryChange,
+                Modifier.padding(start = EDITOR_PADDING, end = EDITOR_PADDING / 2, top = SECTION_GAP, bottom = GRID_SPACING),
+            )
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                when {
+                    state.loading -> CutLoadingState()
+                    state.cards.isEmpty() -> CutEmptyState(stringResource(R.string.showcase_editor_empty))
+                    state.visibleCards.isEmpty() -> CutEmptyState(stringResource(R.string.showcase_editor_no_match))
+                    else -> EditorGrid(state, onCardToggle)
+                }
+            }
+            state.error?.let { SheetError(it, Modifier.padding(horizontal = EDITOR_PADDING)) }
+            SheetPrimaryButton(
+                "Enregistrer", onSave,
+                Modifier.fillMaxWidth().padding(horizontal = EDITOR_PADDING, vertical = GRID_SPACING),
+                enabled = !state.loading, busy = state.saving,
+            )
+            }
+            SwapPreview(replacing, onCancel = onCancelReplace)
+        }
+    }
+}
+
+/**
+ * Carte en attente d'échange, en grand au centre et sans contour, sur un voile qui couvre la collection : elle se passe
+ * de texte. Toucher le voile ou la carte annule l'échange ; TalkBack annonce la consigne.
+ */
+@Composable
+private fun BoxScope.SwapPreview(card: CutCardModel?, onCancel: () -> Unit) {
+    // La dernière carte reste dessinée pendant la sortie du voile
+    var shown by remember { mutableStateOf(card) }
+    if (card != null) shown = card
+    val instruction = shown?.let { stringResource(R.string.showcase_editor_swap, it.name) }.orEmpty()
+    AnimatedVisibility(
+        visible = card != null,
+        enter = fadeIn(tween(SWAP_FADE_MILLIS)) + scaleIn(tween(SWAP_FADE_MILLIS), initialScale = SWAP_INITIAL_SCALE),
+        exit = fadeOut(tween(SWAP_FADE_MILLIS)),
+        modifier = Modifier.matchParentSize(),
+    ) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .background(BattleColors.Ink.copy(alpha = SWAP_SCRIM_ALPHA))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClickLabel = "Annuler l'échange",
+                    onClick = onCancel,
+                )
+                .semantics { contentDescription = instruction; liveRegion = LiveRegionMode.Polite },
+            contentAlignment = Alignment.Center,
+        ) {
+            // La plus grande carte qui tient dans la zone, avec de l'air autour
+            val width = min(maxWidth * SWAP_CARD_WIDTH_FRACTION, maxHeight * SWAP_CARD_HEIGHT_FRACTION * CardDimensions.ASPECT_RATIO)
+            shown?.let { preview ->
+                Box(Modifier.width(width)) {
+                    ScaledCutCard(card = preview, modifier = Modifier.fillMaxWidth())
+                    if (preview.rarity == CardRarity.MYTHIC) MythicCardAuraOverlay(cardId = preview.id, modifier = Modifier.matchParentSize())
                 }
             }
         }
-        CollectionHeader(
-            state.query, onQueryChange,
-            Modifier.padding(start = EDITOR_PADDING, end = EDITOR_PADDING / 2, top = SECTION_GAP, bottom = GRID_SPACING),
-        )
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            when {
-                state.loading -> CutLoadingState()
-                state.cards.isEmpty() -> CutEmptyState(stringResource(R.string.showcase_editor_empty))
-                state.visibleCards.isEmpty() -> CutEmptyState(stringResource(R.string.showcase_editor_no_match))
-                else -> EditorGrid(state, onCardToggle)
-            }
-        }
-        state.error?.let { SheetError(it, Modifier.padding(horizontal = EDITOR_PADDING)) }
-        SheetPrimaryButton(
-            "Enregistrer", onSave,
-            Modifier.fillMaxWidth().padding(horizontal = EDITOR_PADDING, vertical = GRID_SPACING),
-            enabled = !state.loading, busy = state.saving,
-        )
     }
 }
 
@@ -250,23 +304,18 @@ private fun EditorGrid(state: ShowcaseEditorUiState, onCardToggle: (String) -> U
         modifier = Modifier.fillMaxSize(),
     ) {
         items(state.visibleCards, key = { it.id }) { card ->
-            EditorCard(card, inShowcase = card.id in state.selection, waiting = card.id == state.replacingId) { onCardToggle(card.id) }
+            EditorCard(card, inShowcase = card.id in state.selection) { onCardToggle(card.id) }
         }
     }
 }
 
 /**
- * Une carte de la collection : contour doré quand elle est en vitrine, contour blanc quand elle attend sa place dans une
- * vitrine pleine (les cartes de la vitrine prennent alors le même contour blanc). Toutes restent touchables.
+ * Une carte de la collection : contour doré quand elle est en vitrine. Toutes restent touchables ; dans une vitrine
+ * pleine, une nouvelle carte passe en grand au centre ([SwapPreview]) en attendant sa place.
  */
 @Composable
-private fun EditorCard(card: CutCardModel, inShowcase: Boolean, waiting: Boolean, onClick: () -> Unit) {
-    val outline = when {
-        inShowcase -> BattleColors.Gold
-        waiting -> SWAP_COLOR
-        else -> null
-    }
-    OutlinedCard(card, outline, if (inShowcase) "Retirer de la vitrine" else "Ajouter à la vitrine", onClick)
+private fun EditorCard(card: CutCardModel, inShowcase: Boolean, onClick: () -> Unit) {
+    OutlinedCard(card, if (inShowcase) BattleColors.Gold else null, if (inShowcase) "Retirer de la vitrine" else "Ajouter à la vitrine", onClick)
 }
 
 /** Forme d'une carte à sa taille d'affichage : le coin de [CardDimensions.Corner] réduit dans la même proportion que la carte. */

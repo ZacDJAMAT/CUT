@@ -199,14 +199,16 @@ internal fun rememberClapShake(clapBurst: Int, motion: Boolean): Animatable<Floa
 @Composable
 internal fun rememberTurnAnnouncement(state: BattleTestUiState, motion: Boolean, onDone: () -> Unit): BattleAnnouncement? {
     var announcedTurn by rememberSaveable { mutableIntStateOf(-1) }
+    var announcedGame by rememberSaveable { mutableIntStateOf(0) }
     var announcement by remember { mutableStateOf<BattleAnnouncement?>(null) }
-    LaunchedEffect(state.turn, state.isResolving, state.isFinished) {
+    LaunchedEffect(state.gameId, state.turn, state.isResolving, state.isFinished) {
         if (state.isResolving || state.isFinished || state.turn < 1) return@LaunchedEffect
-        if (announcedTurn == state.turn || !motion) {
+        if ((announcedTurn == state.turn && announcedGame == state.gameId) || !motion) {
             onDone()
             return@LaunchedEffect
         }
         announcedTurn = state.turn
+        announcedGame = state.gameId
         try {
             // Une seule coroutine : chaque annonce attend la fin de la précédente, jamais deux en même temps
             for (next in turnAnnouncements(state.actStart, state.act, state.turn, state.maxTurns)) {

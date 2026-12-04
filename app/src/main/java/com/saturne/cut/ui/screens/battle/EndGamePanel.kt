@@ -171,7 +171,10 @@ private fun RoomResultCard(room: EndRoomUi, reveal: Reveal, from: Float) {
         RoomResult.THEIRS -> BattleColors.Theirs
         RoomResult.TIED -> BattleColors.CinemaSilverDark
     }
-    val description = "Salle ${room.index + 1}, ${room.name} : $label. Vous ${room.myPv} PV. Adversaire ${room.theirPv} PV."
+    val unit = if (room.scoredByAtk) "ATK" else "PV"
+    val mine = if (room.scoredByAtk) room.myAtk else room.myPv
+    val theirs = if (room.scoredByAtk) room.theirAtk else room.theirPv
+    val description = "Salle ${room.index + 1}, ${room.name} : $label. Vous $mine $unit. Adversaire $theirs $unit."
     val shape = RoundedCornerShape(14.dp)
     Row(
         Modifier.fillMaxWidth().reveal(reveal, from, from + 0.20f, rise = 24f)
@@ -185,7 +188,7 @@ private fun RoomResultCard(room: EndRoomUi, reveal: Reveal, from: Float) {
         StarPoster(room)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("Salle ${room.index + 1} · ${room.name}", color = BattleColors.CinemaChrome, fontSize = 14.sp, fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            PvDuel(room.myPv, room.theirPv)
+            PvDuel(mine, theirs)
         }
         Stamp(stamp, tint, reveal, from + 0.12f)
     }
@@ -208,7 +211,7 @@ private fun StarPoster(room: EndRoomUi) {
     }
 }
 
-/** Barre de PV face à face : vos PV à gauche en bleu, ceux de l'adversaire à droite en rouge. */
+/** Barre de score face à face (PV, ou ATK en Box-office) : vos PV à gauche en bleu, ceux de l'adversaire à droite en rouge. */
 @Composable
 private fun PvDuel(mine: Int, theirs: Int) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {

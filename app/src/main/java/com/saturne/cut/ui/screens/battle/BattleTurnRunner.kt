@@ -1,6 +1,9 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.domain.battle.ai.TravelMoves
 import com.saturne.cut.domain.battle.ai.BattleAi
+import com.saturne.cut.domain.battle.ai.GreedyAi
+import com.saturne.cut.domain.battle.ai.takeRushes
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.ListSink
@@ -12,7 +15,7 @@ import kotlin.random.Random
 /** Logique pure (sans coroutines) du ViewModel : démarrage de partie et résolution d'un tour. Testable en JVM. */
 internal object BattleTurnRunner {
     /** [opening] : la donne de départ, avant la pioche et l'énergie du tour 1 (affichée jusqu'à l'annonce du tour). */
-    class Started(val state: BattleState, val log: List<String>, val opening: BattleState)
+    class Started(val state: BattleState, val log: List<String>, val opening: BattleState, val events: List<BattleEvent>)
 
     sealed interface TurnOutcome {
         /**
@@ -32,22 +35,33 @@ internal object BattleTurnRunner {
         data class Failed(val message: String?) : TurnOutcome
     }
 
-    fun start(deckA: List<CardDef>, deckB: List<CardDef>, config: BattleConfig, seed: Long): Started {
+    /** [ai] joue le camp B : elle fait ses choix dès l'ouverture d'un tour. */
+    fun start(
+        deckA: List<CardDef>, deckB: List<CardDef>, config: BattleConfig, seed: Long,
+        ai: BattleAi = GreedyAi(), aiRandom: Random = Random(seed * 31 + 2),
+    ): Started {
         val sink = ListSink()
         // Le sink reçoit aussi la pioche de départ : le journal du tour 1 nomme toutes les cartes de la main
         val opening = BattleEngine.newGame(deckA, deckB, config, Random(seed), sink)
-        val state = BattleEngine.beginTurn(opening, config, sink)
-        return Started(state, BattleLogFormatter.format(sink.events, namesOf(state)), opening)
+        val state = ai.takeRushes(BattleEngine.beginTurn(opening, config, sink), Side.B, config, aiRandom, sink)
+        return Started(state, BattleLogFormatter.format(sink.events, namesOf(state)), opening, sink.events.dropWhile { it !is TurnStarted })
     }
 
     /** Plan de l'IA, résolution, puis ouverture du tour suivant si la partie continue. À appeler hors thread principal. */
-    fun resolve(before: BattleState, planA: TurnPlan, ai: BattleAi, aiRandom: Random, config: BattleConfig): TurnOutcome {
-        val planB = ai.plan(PlayerView.of(before, Side.B, config), aiRandom)
+    fun resolve(
+        before: BattleState, planA: TurnPlan, ai: BattleAi, aiRandom: Random, config: BattleConfig,
+        /** Outil de test : énergie que l'IA s'autorise quand le joueur a une énergie illimitée. */
+        aiEnergyCap: Int = Int.MAX_VALUE,
+    ): TurnOutcome {
+        val view = PlayerView.of(before, Side.B, config)
+        val chosen = ai.plan(view.copy(energy = minOf(view.energy, aiEnergyCap)), aiRandom)
+        val planB = if (ai.handlesMoves) chosen else TravelMoves.addTo(chosen, before, Side.B, config)
         val sink = ListSink()
         return when (val r = BattleEngine.resolveTurn(before, planA, planB, config, sink)) {
             is TurnResolution.Rejected -> TurnOutcome.Failed(describe(r.error))
             is TurnResolution.Resolved -> {
-                val after = if (r.state.phase == TurnPhase.FINISHED) r.state else BattleEngine.beginTurn(r.state, config, sink)
+                val after = if (r.state.phase == TurnPhase.FINISHED) r.state
+                else ai.takeRushes(BattleEngine.beginTurn(r.state, config, sink), Side.B, config, aiRandom, sink)
                 val names = namesOf(before, after)
                 TurnOutcome.Done(before, after, BattleLogFormatter.format(sink.events, names), sink.events.toList(), names, r.state)
             }
@@ -79,6 +93,9 @@ internal object BattleTurnRunner {
     /** Message affiché pour un refus, ou null : un manque d'énergie ne produit aucun message, la carte ne se pose simplement pas. */
     fun describe(error: PlanError): String? = when (error) {
         is PlanError.NotEnoughEnergy -> null
+        // Refus silencieux : la salle ne s'éclaire pas, cela suffit
+        is PlanError.CardNotAllowed -> null
+        is PlanError.MoveNotAllowed -> null
         is PlanError.RoomFull -> "Salle pleine"
         is PlanError.CardNotInHand -> "Carte indisponible"
         is PlanError.DuplicateCard -> "Déjà posée"

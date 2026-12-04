@@ -235,6 +235,16 @@ fun BattleCard(
     width: Dp = size.widthDp.dp,
     /** Vrai : l'appelant dessine les pastilles lui-même ; la carte n'affiche que le corps. */
     statsOverlay: Boolean = false,
+    /** Hors combat (construction de deck) : la carte est grisée comme une carte injouable, et ce texte dit pourquoi. */
+    unavailable: String? = null,
+    /** Faux : les éclairs d'une mythique sont figés. La construction de deck les anime alors que le reste de la carte ne bouge pas. */
+    lightningMotion: Boolean = rememberMotionEnabled(),
+    /** Faux : pas d'éclairs, même sur une mythique (carte pas encore acquise). */
+    lightning: Boolean = true,
+    /** Faux : carte flop grisée et voilée sans son tampon (Remake : le tampon s'arrache à part). */
+    flopStamp: Boolean = true,
+    /** Faux : le tampon est déjà en place, sans retomber (Doublure : l'affiche recomposée avant d'être arrachée). */
+    stampSlam: Boolean = true,
 ) {
     val m = remember(size) { metricsFor(size) }
     val motion = rememberMotionEnabled()
@@ -252,9 +262,10 @@ fun BattleCard(
     val flop = card.status == CardStatus.FLOP || shattered || (card.eliminatedAtMs > 0 && !motion)
     val pending = card.status == CardStatus.PENDING
     val tooExpensive = energyAvailable != null && size != CardSize.BOARD && card.costsMoreThan(energyAvailable)
-    val description = remember(card, tooExpensive) {
+    val greyed = tooExpensive || unavailable != null
+    val description = remember(card, tooExpensive, unavailable) {
         if (card.hidden) "Carte adverse cachée"
-        else cardDescription(card) + if (tooExpensive) ", coût supérieur à l'énergie disponible" else ""
+        else cardDescription(card) + (unavailable?.let { ", $it" } ?: if (tooExpensive) ", coût supérieur à l'énergie disponible" else "")
     }
     val borderColor = when {
         selected || dragging -> Color.White
@@ -311,7 +322,7 @@ fun BattleCard(
             .onGloballyPositioned { if (igniting) blastCenter = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }
             // Carte présentée : elle annonce sa place et laisse son siège vide (la présentation la dessine)
             .then(if (card.onStage && stageSeat != null) Modifier.onGloballyPositioned { stageSeat.report(card.id, it) } else Modifier)
-            .then(if (card.onStage) Modifier.graphicsLayer { alpha = 0f } else Modifier)
+            .then(if (card.onStage || card.inFlight) Modifier.graphicsLayer { alpha = 0f } else Modifier)
             .graphicsLayer {
                 val t = entry.value
                 if (t < 1f) {
@@ -321,7 +332,7 @@ fun BattleCard(
                 val punch = if (igniteT.value < 1f) ignitePunch(igniteT.value) else 1f
                 if (punch != 1f) { scaleX *= punch; scaleY *= punch }
             }
-            .then(if (tooExpensive) Modifier.greyscale() else Modifier)
+            .then(if (greyed) Modifier.greyscale() else Modifier)
             .clearAndSetSemantics { contentDescription = description },
     ) {
         // Flammes de l'aura : derrière la carte, elles débordent autour d'elle (surtout vers le haut)
@@ -350,7 +361,7 @@ fun BattleCard(
                     displayHeight = height,
                     tmdbSize = size.tmdbSize(),
                     modifier = Modifier.fillMaxSize(),
-                    desaturate = flop || tooExpensive,
+                    desaturate = flop || greyed,
                 )
             }
 
@@ -413,14 +424,14 @@ fun BattleCard(
             StickerStack(card.stickers, card.id, m.stickerSize, m.stickerBottom, m.inset)
 
             // Tampon FLOP animé
-            if (flop) {
-                val stamp = remember { Animatable(0f) }
+            if (flop) Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.5f)))
+            if (flop && flopStamp) {
+                val stamp = remember { Animatable(if (stampSlam) 0f else 1f) }
                 LaunchedEffect(Unit) {
                     if (motion) stamp.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium)) else stamp.snapTo(1f)
                 }
                 val stampScale: () -> Float = { 1.9f - 0.9f * stamp.value }
                 val stampAlpha: () -> Float = { (stamp.value * 3f).coerceIn(0f, 1f) }
-                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.5f)))
                 Text(
                     "FLOP", color = BattleColors.PvCritical, fontSize = m.stampSp.sp, fontWeight = FontWeight.Black, maxLines = 1,
                     modifier = Modifier.align(Alignment.Center)
@@ -441,7 +452,7 @@ fun BattleCard(
             if (card.boostAtk != 0 || card.boostPv != 0) BoostNumbers(card.boostAtk, card.boostPv, card.boostDelayMillis, motion, m.stampSp)
 
             // Voile sombre subtil opaque si non jouable (sans découpe ni texte parasite)
-            if (tooExpensive) {
+            if (greyed) {
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.28f)))
             }
 
@@ -469,6 +480,10 @@ fun BattleCard(
         }
         // Braises de l'aura, devant la carte
         if (aura && motion) MythicEmbers(auraSeed, emberCount(size), auraTime, Modifier.matchParentSize().graphicsLayer { alpha = auraStrength })
+        // Mythique visible et en vie : les éclairs rubis du jeu à collectionner, sous les pastilles pour qu'elles restent lisibles
+        if (lightning && card.rarity == CardRarity.MYTHIC && !card.hidden && !flop) {
+            MythicLightning(auraSeed, m.corner, lightningMotion, Modifier.matchParentSize())
+        }
         // Embrasement de la révélation : flash, ondes de choc et braises, dessinés bien au-delà de la carte
         if (igniting) Box(Modifier.matchParentSize().drawBehind { if (igniteT.value < 1f) drawIgnite(igniteT.value, m.corner, full = !shaderBlast) })
         // Sans pellicule : le champ de force de la carte, dessiné un peu au-delà de ses bords
@@ -579,7 +594,7 @@ private fun Modifier.tiltTowardCenter(dx: Float, dy: Float): Modifier = graphics
  * Vrai si la carte coûte plus d'énergie que la réserve (carte vivante seulement).
  * Source unique : le grisage de la carte et le blocage du glisser-déposer en dépendent.
  */
-internal fun CardFaceUi.costsMoreThan(energy: Int): Boolean = status == CardStatus.ALIVE && cost > energy
+internal fun CardFaceUi.costsMoreThan(energy: Int): Boolean = status == CardStatus.ALIVE && (playCost ?: cost) > energy
 
 /** Grise tout le contenu, corps et pastilles de stats compris, en passant par une couche hors écran (les pastilles débordent de la carte, d'où la marge). */
 private fun Modifier.greyscale(): Modifier = this.drawWithContent {

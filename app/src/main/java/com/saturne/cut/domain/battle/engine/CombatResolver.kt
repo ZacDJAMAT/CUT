@@ -23,26 +23,26 @@ internal object CombatResolver {
         share: IntArray,
         sink: EventSink,
     ): RoomState {
-        val cap = if (room.activeEffect == RoomEffect.ARMORED) config.roomValues.armoredMaxLossPerTurn else Int.MAX_VALUE
+        val effect = room.activeEffect
         val chronoA = hasChrono(room.seatsA)
         val chronoB = hasChrono(room.seatsB)
         val totalA = sum(room.seatsA, atkA) + extraAtkA
         val totalB = sum(room.seatsB, atkB) + extraAtkB
         if (chronoA != chronoB) {
             return if (chronoA) {
-                val flopB = FlopControl.apply(room.index, Side.B, attack(room.index, Side.A, totalA, room.seatsB, pvB, cap, share, sink), pvB, sink)
+                val flopB = FlopControl.apply(room.index, Side.B, attack(room.index, Side.A, totalA, room.seatsB, pvB, effect, config, share, sink), pvB, sink)
                 val retaliation = sum(flopB, atkB) + extraAtkB
-                val flopA = FlopControl.apply(room.index, Side.A, attack(room.index, Side.B, retaliation, room.seatsA, pvA, cap, share, sink), pvA, sink)
+                val flopA = FlopControl.apply(room.index, Side.A, attack(room.index, Side.B, retaliation, room.seatsA, pvA, effect, config, share, sink), pvA, sink)
                 room.copy(seatsA = flopA, seatsB = flopB)
             } else {
-                val flopA = FlopControl.apply(room.index, Side.A, attack(room.index, Side.B, totalB, room.seatsA, pvA, cap, share, sink), pvA, sink)
+                val flopA = FlopControl.apply(room.index, Side.A, attack(room.index, Side.B, totalB, room.seatsA, pvA, effect, config, share, sink), pvA, sink)
                 val retaliation = sum(flopA, atkA) + extraAtkA
-                val flopB = FlopControl.apply(room.index, Side.B, attack(room.index, Side.A, retaliation, room.seatsB, pvB, cap, share, sink), pvB, sink)
+                val flopB = FlopControl.apply(room.index, Side.B, attack(room.index, Side.A, retaliation, room.seatsB, pvB, effect, config, share, sink), pvB, sink)
                 room.copy(seatsA = flopA, seatsB = flopB)
             }
         }
-        val newB = attack(room.index, Side.A, totalA, room.seatsB, pvB, cap, share, sink)
-        val newA = attack(room.index, Side.B, totalB, room.seatsA, pvA, cap, share, sink)
+        val newB = attack(room.index, Side.A, totalA, room.seatsB, pvB, effect, config, share, sink)
+        val newA = attack(room.index, Side.B, totalB, room.seatsA, pvA, effect, config, share, sink)
         val flopA = FlopControl.apply(room.index, Side.A, newA, pvA, sink)
         val flopB = FlopControl.apply(room.index, Side.B, newB, pvB, sink)
         return room.copy(seatsA = flopA, seatsB = flopB)
@@ -58,16 +58,21 @@ internal object CombatResolver {
         return total
     }
 
-    /** Répartit [totalAtk] sur les cibles vivantes de [defenders] ; [source] : carte dont la capacité inflige les dégâts (null : combat). */
+    /**
+     * Répartit [totalAtk] sur les cibles vivantes de [defenders], selon l'effet [effect] de leur salle (dégâts doublés, perte plafonnée) ; [source] : carte dont la capacité inflige les dégâts (null : combat). */
     fun attack(
         roomIndex: Int, attacker: Side, totalAtk: Int, defenders: List<SeatedCard>, defPv: IntArray,
-        cap: Int, share: IntArray, sink: EventSink, source: Int? = null,
+        effect: RoomEffect, config: BattleConfig, share: IntArray, sink: EventSink, source: Int? = null,
     ): List<SeatedCard> {
+        val cap = if (effect == RoomEffect.ARMORED) config.roomValues.armoredMaxLossPerTurn else Int.MAX_VALUE
+        val factor = if (effect == RoomEffect.BIG_SCREEN) config.roomValues.bigScreenDamageFactor else 1
         if (totalAtk <= 0) return defenders
         var targets = 0
         for (s in defenders) if (isTarget(s)) targets++
         if (targets == 0) return defenders // plus de cible vivante : dégâts perdus
-        DamageDistributor.distribute(totalAtk, targets, share)
+        // Salle Noire : en combat, pas de répartition (les dégâts d'une capacité restent répartis)
+        val single = if (effect == RoomEffect.DARK_ROOM && source == null) toughest(defenders, defPv) else -1
+        if (single < 0) DamageDistributor.distribute(totalAtk, targets, share)
         val result = ArrayList<SeatedCard>(defenders.size)
         var k = 0
         for (i in defenders.indices) {
@@ -76,7 +81,7 @@ internal object CombatResolver {
                 result += s
                 continue
             }
-            val incoming = share[k++]
+            val incoming = if (single < 0) share[k++] * factor else if (i == single) totalAtk * factor else 0
             val remaining = (defPv[i] - s.damage).coerceAtLeast(0)
             val applied = minOf(incoming, cap, remaining)
             if (incoming > 0) {
@@ -85,6 +90,18 @@ internal object CombatResolver {
             result += s.copy(damage = s.damage + applied)
         }
         return result
+    }
+
+    /** Siège du film ou de la série vivant au plus de PV restants (le plus bas à égalité), -1 s'il n'y en a pas. */
+    fun toughest(seats: List<SeatedCard>, pv: IntArray): Int {
+        var best = -1
+        var bestPv = -1
+        for (i in seats.indices) {
+            if (!isTarget(seats[i])) continue
+            val remaining = (pv[i] - seats[i].damage).coerceAtLeast(0)
+            if (remaining > bestPv) { best = i; bestPv = remaining }
+        }
+        return best
     }
 
     /** Seuls les films et séries vivants sont ciblés ; les personnes sont sautées. */

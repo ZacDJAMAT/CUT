@@ -8,6 +8,7 @@ import com.saturne.cut.domain.battle.engine.MythicPower
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.CampContext
 import com.saturne.cut.domain.battle.engine.MoveValidator
+import com.saturne.cut.domain.battle.engine.RoomRules
 import com.saturne.cut.domain.battle.fixtures.CardVisuals
 import com.saturne.cut.domain.battle.fixtures.RoomInfo
 import com.saturne.cut.domain.battle.model.*
@@ -60,12 +61,24 @@ fun toUiState(
     val pendingInstances = pendingPlan.placements.mapNotNull { p ->
         me.hand.firstOrNull { it.instanceId == p.instanceId }?.let { it to p.roomIndex }
     }
-    val energyLeft = (me.energy - pendingInstances.sumOf { it.first.def.cost }).coerceAtLeast(0)
+    val spent = pendingInstances.sumOf { (card, room) -> RoomRules.playCost(state.rooms[room].activeEffect, card.def, state.turn, config) }
+    val energyLeft = (me.energy - spent).coerceAtLeast(0)
     val pendingIds = pendingInstances.mapTo(HashSet()) { it.first.instanceId }
-    val hand = me.hand.filter { it.instanceId !in pendingIds }.map(::handFace)
+    val hand = me.hand.filter { it.instanceId !in pendingIds }.map { card ->
+        // Coût le plus bas parmi les salles : la carte reste jouable si une salle la rend abordable
+        val cheapest = state.rooms.minOf { RoomRules.playCost(it.activeEffect, card.def, state.turn, config) }
+        val face = handFace(card)
+        if (cheapest == card.def.cost) face else face.copy(playCost = cheapest)
+    }
     val finished = state.outcome != null
-    val rooms = roomsUi(state, config, pendingInstances)
-    val selected = hand.firstOrNull { it.id == selectedInstanceId?.toString() }
+    val movable = movableCards(state, config, pendingPlan)
+    val rooms = roomsUi(state, config, pendingInstances, replaces = replacesOf(pendingPlan), moves = pendingPlan.moves).map { room ->
+        room.copy(movable = room.mySlots.mapNotNullTo(HashSet()) { face -> face?.id?.takeIf { it in movable } })
+    }
+    // La carte choisie au toucher vient de la main, ou du plateau si elle peut être déplacée
+    val chosenId = selectedInstanceId?.toString()
+    val selected = hand.firstOrNull { it.id == chosenId }
+        ?: rooms.firstNotNullOfOrNull { room -> room.mySlots.firstOrNull { it?.id == chosenId && it?.id in room.movable } }
 
     return BattleTestUiState(
         turn = state.turn,
@@ -79,12 +92,26 @@ fun toUiState(
         hand = hand,
         selectedCardId = selected?.id,
         selectedTitle = selected?.title,
-        hasProgress = !finished && (state.turn > 1 || pendingInstances.isNotEmpty()),
+        hasProgress = !finished && (state.turn > 1 || pendingInstances.isNotEmpty() || pendingPlan.moves.isNotEmpty()),
         pendingCount = pendingInstances.size,
         log = log,
         endGame = state.outcome?.let { buildEndGame(it, rooms) },
-        seenOpponentCard = me.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } }?.let(::handFace),
+        // La main entière visible rend inutile le rappel de la carte vue par Premiers mots
+        seenOpponentCard = if (state.handsExposed) null
+        else me.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } }?.let(::handFace),
+        opponentHand = if (state.handsExposed) state.playerB.hand.map(::handFace) else null,
+        rushes = me.rushes.map(::handFace),
     )
+}
+
+/** Cinéma Ambulant : vos cartes qui peuvent encore partir ce tour-ci (celles déjà déplacées se touchent pour annuler). */
+private fun movableCards(state: BattleState, config: BattleConfig, plan: TurnPlan): Set<String> {
+    if (state.phase != TurnPhase.PLANNING) return emptySet()
+    return state.rooms.flatMapIndexedTo(HashSet()) { from, room ->
+        room.seats(Side.A)
+            .filter { s -> MoveValidator.canLeave(state, Side.A, from, s, config) && plan.moves.none { it.instanceId == s.card.instanceId } }
+            .map { it.card.instanceId.toString() }
+    }
 }
 
 // --- Fin de partie ---------------------------------------------------------------------------
@@ -107,7 +134,7 @@ fun buildEndGame(outcome: GameOutcome, rooms: List<RoomUi>): EndGameUi {
                 i, r.name, r.art,
                 when (c.byRoom.getOrNull(i)) { Side.A -> RoomResult.MINE; Side.B -> RoomResult.THEIRS; null -> RoomResult.TIED },
                 r.myPv, r.theirPv, r.myAtk, r.theirAtk,
-                star = star?.first, starIsMine = star?.second ?: true,
+                star = star?.first, starIsMine = star?.second ?: true, scoredByAtk = r.scoredByAtk,
             )
         },
         totalPvMine = c.totalPvA,
@@ -160,15 +187,24 @@ internal fun roomsUi(
     pending: List<Pair<CardInstance, Int>> = emptyList(),
     hits: Map<Int, Int> = emptyMap(),
     fx: CardFx = CardFx.NONE,
+    /** Cibles des poses en attente (Doublure) : carte posée vers carte flop remplacée. */
+    replaces: Map<Int, Int> = emptyMap(),
+    /** Déplacements en attente (Cinéma Ambulant) : les cartes sont montrées à leur arrivée, en pointillés. */
+    moves: List<MoveCard> = emptyList(),
 ): List<RoomUi> {
     // Main affichée : les cartes déjà en attente de pose n'y figurent plus
     val hand = state.playerA.hand.filter { card -> pending.none { it.first.instanceId == card.instanceId } }
-    val camps = Camps(CampContext.of(state, Side.A), CampContext.of(state, Side.B), campWithPending(state, pending))
+    val shifted = if (moves.isEmpty()) state else state.copy(rooms = RoomRules.moved(state.rooms, Side.A, moves))
+    val camps = Camps(CampContext.of(state, Side.A), CampContext.of(state, Side.B), campWithPending(shifted, pending, replaces, config))
     return state.rooms.map {
         roomUi(
             it, state.turn, config, pending.filter { p -> p.second == it.index }.map { p -> p.first }, hits, fx, hand, camps,
             locked = MoveValidator.isRoomLocked(state, Side.A, it.index),
             chained = MoveValidator.isRoomLocked(state, Side.A, it.index) || MoveValidator.isRoomLocked(state, Side.B, it.index),
+            replaces = replaces,
+            finished = state.outcome != null,
+            shifted = shifted.rooms[it.index],
+            arrived = moves.filter { move -> move.toRoom == it.index }.mapTo(HashSet()) { move -> move.instanceId },
         )
     }
 }
@@ -176,26 +212,57 @@ internal fun roomsUi(
 /** Vue de chaque camp sur tout le plateau ([preview] : camp A avec ses poses en attente), pour les capacités « toutes salles ». */
 internal class Camps(val mine: CampContext, val theirs: CampContext, val preview: CampContext)
 
+internal fun replacesOf(plan: TurnPlan): Map<Int, Int> =
+    plan.placements.mapNotNull { p -> p.replaces?.let { p.instanceId to it } }.toMap()
+
+/** Les sièges d'un camp une fois les poses en attente [cards] assises, comme le fera le moteur. */
+private fun withPending(
+    room: RoomState, side: Side, cards: List<CardInstance>, replaces: Map<Int, Int>, turn: Int, config: BattleConfig,
+): List<SeatedCard> = cards.fold(room.seats(side)) { seats, card ->
+    val at = RoomRules.seatFor(room.activeEffect, seats, card.def, replaces[card.instanceId], config) ?: seats.size
+    RoomRules.seatAt(seats, at, SeatedCard(card, placedTurn = turn))
+}
+
 /** Camp A avec ses poses en attente, comme si elles étaient déjà sur le plateau. */
-private fun campWithPending(state: BattleState, pending: List<Pair<CardInstance, Int>>): CampContext {
+private fun campWithPending(
+    state: BattleState, pending: List<Pair<CardInstance, Int>>, replaces: Map<Int, Int>, config: BattleConfig,
+): CampContext {
     if (pending.isEmpty()) return CampContext.of(state, Side.A)
     val rooms = state.rooms.map { r ->
-        val extra = pending.filter { it.second == r.index }.map { SeatedCard(it.first, placedTurn = state.turn) }
-        if (extra.isEmpty()) r else r.withSeats(Side.A, r.seatsA + extra)
+        val extra = pending.filter { it.second == r.index }.map { it.first }
+        if (extra.isEmpty()) r else r.withSeats(Side.A, withPending(r, Side.A, extra, replaces, state.turn, config))
     }
     return CampContext.of(rooms, Side.A, state.playerA.globalAtkBonus, state.playerA.globalPvBonus)
 }
 
 private fun roomUi(
     room: RoomState, turn: Int, config: BattleConfig, pending: List<CardInstance>, hits: Map<Int, Int>, fx: CardFx,
-    hand: List<CardInstance>, camps: Camps, locked: Boolean, chained: Boolean,
+    hand: List<CardInstance>, camps: Camps, locked: Boolean, chained: Boolean, replaces: Map<Int, Int>, finished: Boolean,
+    /** La salle une fois vos déplacements en attente faits, et les cartes qui y arrivent. */
+    shifted: RoomState = room, arrived: Set<Int> = emptySet(),
 ): RoomUi {
     val info = RoomInfo.of(room.effect, config.roomValues)
     val mine = sideView(room, Side.A, turn, config, emptyList(), hits, fx, camps.mine)
     val theirs = sideView(room, Side.B, turn, config, emptyList(), hits, fx, camps.theirs)
-    val preview = if (pending.isEmpty()) null else sideView(room, Side.A, turn, config, pending, hits, fx, camps.preview)
-    val myFaces = if (preview == null) mine.faces else mine.faces + preview.faces.takeLast(pending.size)
-    val capacity = config.seatsPerSide
+    val settled = if (shifted === room || shifted == room) mine else sideView(shifted, Side.A, turn, config, emptyList(), hits, fx, camps.preview)
+    val preview = if (pending.isEmpty() && arrived.isEmpty()) null
+    else sideView(shifted, Side.A, turn, config, pending, hits, fx, camps.preview, replaces, arrived)
+    // Les cartes déjà là gardent leurs chiffres réels ; une pose qui remplace un flop le garde dessous, en coin
+    val myFaces = if (preview == null) settled.faces else {
+        val waiting = pending.mapTo(HashSet()) { it.instanceId.toString() }
+        val moved = arrived.mapTo(HashSet()) { it.toString() }
+        preview.faces.mapIndexed { i, face ->
+            when (face.id) {
+                in waiting -> face.copy(covering = settled.faces.getOrNull(i))
+                in moved -> face
+                else -> settled.faces.getOrNull(i) ?: face
+            }
+        }
+    }
+    val replaceable = if (room.activeEffect != RoomEffect.UNDERSTUDY) emptySet() else {
+        myFaces.filter { it.status == CardStatus.FLOP }.mapTo(HashSet()) { it.id }
+    }
+    val capacity = RoomRules.seatCount(room.activeEffect, config)
     return RoomUi(
         index = room.index,
         art = if (room.revealed) RoomArt.valueOf(room.effect.name) else RoomArt.HIDDEN,
@@ -204,14 +271,19 @@ private fun roomUi(
         shortEffect = if (room.revealed) info.shortText else "",
         revealTurn = RoomInfo.revealTurn(room.index, config),
         revealed = room.revealed,
-        theirSlots = List(capacity) { theirs.faces.getOrNull(it) },
-        mySlots = List(capacity) { myFaces.getOrNull(it) },
+        effectSpent = room.revealed && RoomRules.isEffectSpent(room.effect, turn, finished, config),
+        // Salle Intimiste : les cartes en trop (flop à la révélation) restent visibles
+        theirSlots = List(maxOf(capacity, theirs.faces.size)) { theirs.faces.getOrNull(it) },
+        mySlots = List(maxOf(capacity, myFaces.size)) { myFaces.getOrNull(it) },
+        lobby = room.activeEffect == RoomEffect.LOBBY,
+        scoredByAtk = room.activeEffect == RoomEffect.BOX_OFFICE,
         theirPv = theirs.pv, theirAtk = theirs.atk, myPv = mine.pv, myAtk = mine.atk,
-        previewPv = preview?.pv, previewAtk = preview?.atk,
+        previewPv = preview?.pv ?: settled.pv.takeIf { settled !== mine }, previewAtk = preview?.atk ?: settled.atk.takeIf { settled !== mine },
         handBonuses = if (room.revealed) handBonuses(room.effect, hand, config) else emptyList(),
         synergyHints = synergyHints(room, turn, config, pending, hand),
         locked = locked,
         chained = chained,
+        replaceable = replaceable,
         totalsBefore = if (mine.delayMillis == 0 && theirs.delayMillis == 0) null else RoomTotalsBefore(
             myPv = mine.pvBefore, myAtk = mine.atkBefore, theirPv = theirs.pvBefore, theirAtk = theirs.atkBefore,
             delayMillis = maxOf(mine.delayMillis, theirs.delayMillis),
@@ -235,7 +307,7 @@ private fun synergyHints(room: RoomState, turn: Int, config: BattleConfig, pendi
                 val seats = mine + SeatedCard(card, 0, false)
                 val partners = AuraCalculator.sagaPartners(seats, seats.lastIndex, def, config.sagaValues.maxPartners)
                 if (partners == 0) null
-                else HandBonusUi(id, displayName(def), "Saga : +${AuraCalculator.sagaAtk(def, partners, config)} ATK, +${AuraCalculator.sagaPv(def, partners, config)} PV", true)
+                else HandBonusUi(id, displayName(def), "Saga : +${AuraCalculator.sagaAtk(def, partners, config, room.activeEffect)} ATK, +${AuraCalculator.sagaPv(def, partners, config, room.activeEffect)} PV", true)
             }
             is PersonDef -> {
                 if (room.activeEffect == RoomEffect.SILENT_FILM) return@mapNotNull null
@@ -263,10 +335,11 @@ private val noFilm = FilmDef("", "", CardRarity.COMMON, 0, CardKind.MOVIE, 0, 0)
 /** [extra] : cartes ajoutées virtuellement (aperçu des poses en attente), jamais présentes dans l'état du moteur. */
 private fun sideView(
     room: RoomState, side: Side, turn: Int, config: BattleConfig, extra: List<CardInstance>, hits: Map<Int, Int>,
-    fx: CardFx, camp: CampContext,
+    fx: CardFx, camp: CampContext, replaces: Map<Int, Int> = emptyMap(), arrived: Set<Int> = emptySet(),
 ): SideView {
-    val real = room.seats(side)
-    val seats = if (extra.isEmpty()) real else real + extra.map { SeatedCard(it, 0, false, placedTurn = turn) }
+    val seats = if (extra.isEmpty()) room.seats(side) else withPending(room, side, extra, replaces, turn, config)
+    val waiting = extra.mapTo(HashSet()) { it.instanceId }
+    waiting += arrived
     val atk = IntArray(seats.size)
     val pv = IntArray(seats.size)
     val effect = room.activeEffect
@@ -281,15 +354,15 @@ private fun sideView(
         val def = s.card.def
         val status = when {
             s.flopped -> CardStatus.FLOP
-            i >= real.size -> CardStatus.PENDING
+            s.card.instanceId in waiting -> CardStatus.PENDING
             else -> CardStatus.ALIVE
         }
         when (def) {
             is PersonDef -> {
                 val multiplier = livingFilms.ifEmpty { listOf(noFilm) }
                     .maxOf { AuraCalculator.multiplier(def, it, effect, turn, config) }
-                val active = effect != RoomEffect.SILENT_FILM
-                personFace(s.card, status, multiplier, active)
+                val active = effect != RoomEffect.SILENT_FILM && !s.flopped
+                personFace(s.card, status, multiplier, active, AuraCalculator.personBonus(def, effect, config))
             }
             is FilmDef -> if (side == Side.B && PlayerView.isCassetteHidden(turn, s)) {
                 // Cassette retrouvée adverse : ni identité ni stats, et elle ne compte pas dans les totaux affichés
@@ -328,7 +401,7 @@ private fun sideView(
                     spawned = s.card.instanceId in fx.spawned, movedFrom = fx.moved[s.card.instanceId] ?: 0,
                     igniting = s.card.instanceId in fx.ignited,
                     onStage = s.card.instanceId == fx.staged,
-                    powerActive = i < real.size && MythicPower.isActive(seats, i, room.seats(side.opponent), effect, turn, pv, camp, room.index, config),
+                    powerActive = s.card.instanceId !in waiting && MythicPower.isActive(seats, i, room.seats(side.opponent), effect, turn, pv, camp, room.index, config),
                     atkBase = def.atk, costBase = def.cost, pvBase = def.pv,
                     stickers = if (s.flopped) emptyList() else stickersFor(def, seats, i, effect, config),
                 )
@@ -340,7 +413,9 @@ private fun sideView(
         val id = it.id.toIntOrNull()
         if (id in fx.frozen) it.copy(frozen = true) else fx.eliminated[id]?.let { shoot -> it.copy(eliminatedAtMs = shoot) } ?: it
     }
-    return SideView(marked, totalAtk, totalPv, totalAtkBefore, totalPvBefore, statsDelay)
+    // Grand Écran : le total de la salle montre l'ATK qui frappera vraiment, les cartes gardent la leur
+    val factor = if (effect == RoomEffect.BIG_SCREEN) config.roomValues.bigScreenDamageFactor else 1
+    return SideView(marked, totalAtk * factor, totalPv, totalAtkBefore * factor, totalPvBefore, statsDelay)
 }
 
 /** Face d'une carte adverse cachée : seul le coût est connu. */
@@ -356,15 +431,18 @@ private fun hiddenFace(card: CardInstance, status: CardStatus): CardFaceUi = Car
 private fun stickersFor(def: FilmDef, seats: List<SeatedCard>, index: Int, effect: RoomEffect, config: BattleConfig): List<StickerKind> {
     val partners = if (def.sagaId == null) 0 else AuraCalculator.sagaPartners(seats, index, def, config.sagaValues.maxPartners)
     val casting = if (effect == RoomEffect.SILENT_FILM) emptyList() else seats.mapNotNull { seat ->
-        (seat.card.def as? PersonDef)?.takeIf { def.id in it.castingLinks }
+        (seat.card.def as? PersonDef)?.takeIf { !seat.flopped && def.id in it.castingLinks }
     }.map { if (it.kind == CardKind.ACTOR) StickerKind.STAR else StickerKind.MEGAPHONE }
     return List(partners) { StickerKind.POPCORN } + casting
 }
 
-private fun personFace(card: CardInstance, status: CardStatus, multiplier: Int, active: Boolean): CardFaceUi {
+/** [bonus] : bonus avant multiplicateur, supplément de salle compris. */
+private fun personFace(
+    card: CardInstance, status: CardStatus, multiplier: Int, active: Boolean, bonus: Int = (card.def as PersonDef).bonus,
+): CardFaceUi {
     val def = card.def as PersonDef
     val stat = if (def.kind == CardKind.ACTOR) StatKind.ATK else StatKind.PV
-    val value = if (active) def.bonus * multiplier else 0
+    val value = if (active) bonus * multiplier else 0
     return CardFaceUi(
         id = card.instanceId.toString(), title = displayName(def), posterPath = CardVisuals.find(def.id)?.imagePath,
         cost = def.cost, kind = def.kind, rarity = def.rarity,
@@ -372,7 +450,7 @@ private fun personFace(card: CardInstance, status: CardStatus, multiplier: Int, 
         pv = if (stat == StatKind.PV) value else 0,
         pvMax = if (stat == StatKind.PV) value else 0,
         status = status,
-        personBonus = PersonBonusUi(def.bonus, multiplier, stat, active),
+        personBonus = PersonBonusUi(bonus, multiplier, stat, active),
         atkBase = if (stat == StatKind.ATK) def.bonus else 0,
         costBase = def.cost,
     )
@@ -459,7 +537,7 @@ private fun inGame(state: BattleState): List<CardDef> =
 /** Bonus qu'un lien de casting donne à [film] : ATK ou PV de la personne, multiplié comme au moteur. Vide en Film Muet. */
 private fun linkBadges(person: PersonDef, film: FilmDef, effect: RoomEffect, turn: Int, config: BattleConfig): List<LinkBadgeUi> {
     if (effect == RoomEffect.SILENT_FILM) return emptyList()
-    val gain = person.bonus * AuraCalculator.multiplier(person, film, effect, turn, config)
+    val gain = AuraCalculator.personBonus(person, effect, config) * AuraCalculator.multiplier(person, film, effect, turn, config)
     return listOf(LinkBadgeUi(if (person.kind == CardKind.ACTOR) StatKind.ATK else StatKind.PV, gain))
 }
 
@@ -493,18 +571,23 @@ private fun linkedFilmsInGame(state: BattleState, plan: TurnPlan, person: Person
  * (nul en main). [deckPartners] : ceux de votre pioche, listés après et grisés. Seuls les partenaires en salle comptent pour le bonus ;
  * les pastilles suivent le même rang (au plus [maxPartners]).
  */
-private fun sagaDetail(def: FilmDef, partners: List<FilmDef>, deckPartners: List<FilmDef>, location: String?, config: BattleConfig): SagaDetailUi? {
+private fun sagaDetail(
+    def: FilmDef, partners: List<FilmDef>, deckPartners: List<FilmDef>, location: String?, config: BattleConfig,
+    effect: RoomEffect = RoomEffect.NEUTRAL,
+): SagaDetailUi? {
     if (def.sagaId == null) return null
     val values = config.sagaValues
     val counted = minOf(partners.size, values.maxPartners)
     val rows = partners.map { it to location } + deckPartners.map { it to DECK_LABEL }
+    val atkPerPartner = AuraCalculator.sagaAtk(def, 1, config, effect)
+    val pvPerPartner = AuraCalculator.sagaPv(def, 1, config, effect)
     return SagaDetailUi(
         name = def.sagaName,
-        atkPerPartner = values.atkFor(def.cost), pvPerPartner = values.pvFor(def.cost), maxPartners = values.maxPartners,
-        bonusAtk = AuraCalculator.sagaAtk(def, counted, config), bonusPv = AuraCalculator.sagaPv(def, counted, config),
+        atkPerPartner = atkPerPartner, pvPerPartner = pvPerPartner, maxPartners = values.maxPartners,
+        bonusAtk = atkPerPartner * counted, bonusPv = pvPerPartner * counted,
         partners = rows.mapIndexed { i, (f, where) ->
             val badges = if (i < values.maxPartners) {
-                listOf(LinkBadgeUi(StatKind.ATK, values.atkFor(def.cost)), LinkBadgeUi(StatKind.PV, values.pvFor(def.cost)))
+                listOf(LinkBadgeUi(StatKind.ATK, atkPerPartner), LinkBadgeUi(StatKind.PV, pvPerPartner))
             } else {
                 emptyList()
             }
@@ -555,9 +638,10 @@ private fun detailOf(state: BattleState, config: BattleConfig, plan: TurnPlan, i
     for (room in state.rooms) for (side in Side.entries) {
         if (room.seats(side).any { it.card.instanceId == instanceId }) return seatedDetail(state, config, plan, room, side, emptyList(), instanceId)
     }
-    // Carte de la main adverse révélée par Premiers mots
-    val seen = state.playerA.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } }
-    val inHand = state.playerA.hand.firstOrNull { it.instanceId == instanceId } ?: seen?.takeIf { it.instanceId == instanceId } ?: return null
+    // Carte de la main adverse : à découvert (Fuite de Scénario) ou révélée par Premiers mots
+    val visible = if (state.handsExposed) state.playerB.hand
+    else listOfNotNull(state.playerA.seenOpponentCard?.let { id -> state.playerB.hand.firstOrNull { it.instanceId == id } })
+    val inHand = (state.playerA.hand + visible).firstOrNull { it.instanceId == instanceId } ?: return null
     return handDetail(inHand, state, plan, config)
 }
 
@@ -604,21 +688,21 @@ private fun seatedDetail(
 ): CardDetailUi {
     val turn = state.turn
     val effect = room.activeEffect
-    val seats = room.seats(side) + extra.map { SeatedCard(it, 0, false, placedTurn = turn) }
+    val seats = withPending(room, side, extra, replacesOf(plan), turn, config)
     val idx = seats.indexOfFirst { it.card.instanceId == instanceId }
     val seat = seats[idx]
     val def = seat.card.def
     val camp = if (extra.isEmpty()) CampContext.of(state, side) else campWithPending(state, plan.placements.mapNotNull { p ->
         state.playerA.hand.firstOrNull { it.instanceId == p.instanceId }?.let { it to p.roomIndex }
-    })
-    val face = sideView(room, side, turn, config, extra, emptyMap(), CardFx.NONE, camp).faces[idx]
+    }, replacesOf(plan), config)
+    val face = sideView(room, side, turn, config, extra, emptyMap(), CardFx.NONE, camp, replacesOf(plan)).faces[idx]
     val atk = IntArray(seats.size)
     val pv = IntArray(seats.size)
     AuraCalculator.compute(seats, effect, turn, config, atk, pv, opponents = room.seats(side.opponent), roomIndex = room.index, camp = camp)
     val info = RoomInfo.of(room.effect, config.roomValues)
     val year = CardVisuals.find(def.id)?.releaseYear
     val silent = effect == RoomEffect.SILENT_FILM
-    val lastDay = config.isLastTurn(turn)
+    val lastDay = AuraCalculator.isLastDay(effect, turn, config)
     val open = effect == RoomEffect.OPEN_CASTING
     val openBonus = config.roomValues.openCastingMultiplierBonus
     fun explain(person: PersonDef, film: FilmDef): String = multiplierExplanation(
@@ -650,13 +734,15 @@ private fun seatedDetail(
             if (silent && seats.any { it.card.def is PersonDef }) lines += "Film Muet : les bonus des personnes sont désactivés dans cette salle."
             if (!silent) for (s in seats) {
                 val p = s.card.def as? PersonDef ?: continue
+                if (s.flopped) continue
                 val m = AuraCalculator.multiplier(p, plainDef, effect, turn, config)
-                val gain = p.bonus * m
+                val bonus = AuraCalculator.personBonus(p, effect, config)
+                val gain = bonus * m
                 if (p.kind == CardKind.ACTOR) fromActors += gain else fromDirectors += gain
-                lines += "${displayName(p)} (${roleLabel(p.kind)}) : +${p.bonus} ${statLabel(p.kind)} ${explain(p, def)} = +$gain ${statLabel(p.kind)}"
+                lines += "${displayName(p)} (${roleLabel(p.kind)}) : +$bonus ${statLabel(p.kind)} ${explain(p, def)} = +$gain ${statLabel(p.kind)}"
             }
             val partnerFilms = seats.filterIndexed { j, s -> j != idx && !s.flopped }.mapNotNull { it.card.def as? FilmDef }.filter { it.sagaId == def.sagaId }
-            val saga = sagaDetail(def, partnerFilms, deckPartnersOf(state, def, partnerFilms), location = "SALLE ${room.index + 1}", config = config)
+            val saga = sagaDetail(def, partnerFilms, deckPartnersOf(state, def, partnerFilms), location = "SALLE ${room.index + 1}", config = config, effect = effect)
             val atkBonus = atk[idx] - def.atk
             val pvBonus = pv[idx] - def.pv
             val sagaAtkGain = saga?.bonusAtk ?: 0
@@ -671,6 +757,12 @@ private fun seatedDetail(
             )
         }
         is PersonDef -> {
+            if (seat.flopped) {
+                return CardDetailUi(
+                    face, year, atkBase = 0, atkBonus = 0,
+                    bonusLines = listOf("FLOP : la carte garde sa place et ne donne plus de bonus."), baseFace = handFace(seat.card),
+                )
+            }
             val lines = ArrayList<String>()
             val films = seats.filter { it.card.def is FilmDef && !it.flopped }.map { it.card.def as FilmDef }
             when {
@@ -681,7 +773,7 @@ private fun seatedDetail(
                 }
                 else -> films.forEach { f ->
                     val m = AuraCalculator.multiplier(def, f, effect, turn, config)
-                    lines += "${displayName(f)} : ${explain(def, f)} = +${def.bonus * m} ${statLabel(def.kind)}"
+                    lines += "${displayName(f)} : ${explain(def, f)} = +${AuraCalculator.personBonus(def, effect, config) * m} ${statLabel(def.kind)}"
                 }
             }
             val links = linkedFilmsInGame(state, plan, def, config)

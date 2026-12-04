@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.ui.components.battle.AbandonButton
 import com.saturne.cut.ui.components.battle.BattleLayout
@@ -31,8 +33,9 @@ internal fun BottomBar(
     actions: BattleActions,
 ) {
     val clock = rememberTurnClock(key = state.seed to state.turn, running = turnClockRunning, onExpire = actions.onEndTurn)
+    val haptic = LocalHapticFeedback.current
     // Aucune carte jouable (énergie de départ trop basse ou épuisée par les poses) : le bouton ACTION ! appelle à appuyer
-    val noPlayableCard = !state.isResolving && !state.isFinished && state.hand.none { it.cost <= state.energyLeft }
+    val noPlayableCard = !state.isResolving && !state.isFinished && state.hand.none { (it.playCost ?: it.cost) <= state.energyLeft }
     Row(
         Modifier
             .fillMaxWidth()
@@ -56,7 +59,10 @@ internal fun BottomBar(
             )
         }
         EndTurnButton(
-            onClick = actions.onEndTurn,
+            onClick = {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                actions.onEndTurn()
+            },
             enabled = !state.isResolving && !state.isFinished,
             turn = maxOf(shownTurn, 1),
             maxTurns = state.maxTurns,

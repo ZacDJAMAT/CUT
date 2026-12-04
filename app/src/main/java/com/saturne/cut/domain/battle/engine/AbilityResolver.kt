@@ -45,7 +45,7 @@ internal object AbilityResolver {
             MythicAbility.RECETTE_DU_JOUR -> recetteDuJour(st, side, id, sink)
             MythicAbility.TOUT_D_UN_COUP -> {
                 var p = st.player(side)
-                repeat(MythicValues.TOUT_D_UN_COUP_CARDS) { p = BattleEngine.draw(p, side, config, sink) }
+                repeat(MythicValues.TOUT_D_UN_COUP_CARDS) { p = BattleEngine.draw(p, side, sink) }
                 modify(st.withPlayer(side, p), room.index, side, id, 0, MythicValues.TOUT_D_UN_COUP_PV_PER_CARD * p.hand.size, sink)
             }
             MythicAbility.VAGUE_3D -> {
@@ -120,8 +120,9 @@ internal object AbilityResolver {
         val enemy = side.opponent
         val eff = effective(st, room, enemy, config)
         val target = pick(room.seats(enemy), eff, strongest = true) ?: return st
-        val id = room.seats(enemy)[target].card.instanceId
-        val dest = st.rooms.firstOrNull { it.index != room.index && it.seats(enemy).size < config.seatsPerSide }
+        val card = room.seats(enemy)[target].card
+        val id = card.instanceId
+        val dest = st.rooms.firstOrNull { it.index != room.index && RoomRules.canSeat(it.activeEffect, it.seats(enemy), card.def, config) }
         if (dest == null) {
             sink.emitLazy { AbilityFizzled(enemy, id, room.index) }
             return st
@@ -145,7 +146,8 @@ internal object AbilityResolver {
             if (eff.atk[i] > bestAtk) { bestAtk = eff.atk[i]; bestId = other.seats(side)[i].card.instanceId; bestRoom = other.index }
         }
         if (bestId < 0 || bestId == selfId) return st
-        if (room.seats(side).size >= config.seatsPerSide) {
+        val best = st.rooms.first { it.index == bestRoom }.seats(side).first { it.card.instanceId == bestId }.card
+        if (!RoomRules.canSeat(room.activeEffect, room.seats(side), best.def, config)) {
             sink.emitLazy { AbilityFizzled(side, bestId, bestRoom) }
             return st
         }
@@ -153,16 +155,15 @@ internal object AbilityResolver {
         return modify(moved, room.index, side, bestId, MythicValues.RACCORD_BONUS, MythicValues.RACCORD_BONUS, sink)
     }
 
-    /** [MythicValues.SORTIE_ESTIVALE_DAMAGE] dégâts répartis dans chaque salle adverse (hors salles figées, plafond Salle Blindée respecté). */
+    /** [MythicValues.SORTIE_ESTIVALE_DAMAGE] dégâts répartis dans chaque salle adverse (hors salles figées, effets de dégâts de la salle appliqués). */
     private fun sortieEstivale(st: BattleState, side: Side, sourceId: Int, config: BattleConfig, sink: EventSink): BattleState {
         val enemy = side.opponent
-        val share = IntArray(config.seatsPerSide.coerceAtLeast(st.rooms.maxOf { it.seats(enemy).size }))
+        val share = IntArray(RoomRules.maxSeats(config))
         var next = st
         for (room in st.rooms) {
             if (isFrozen(room, st.turn)) continue
             val eff = effective(next, room, enemy, config)
-            val cap = if (room.activeEffect == RoomEffect.ARMORED) config.roomValues.armoredMaxLossPerTurn else Int.MAX_VALUE
-            val hit = CombatResolver.attack(room.index, side, MythicValues.SORTIE_ESTIVALE_DAMAGE, room.seats(enemy), eff.pv, cap, share, sink, sourceId)
+            val hit = CombatResolver.attack(room.index, side, MythicValues.SORTIE_ESTIVALE_DAMAGE, room.seats(enemy), eff.pv, room.activeEffect, config, share, sink, sourceId)
             next = replaceRoom(next, room.index) { it.withSeats(enemy, hit) }
         }
         return next
@@ -174,8 +175,9 @@ internal object AbilityResolver {
         config: BattleConfig, sink: EventSink,
     ): BattleState {
         var next = st
-        val free = config.seatsPerSide - st.rooms.first { it.index == roomIndex }.seats(owner).size
-        repeat(minOf(count, free.coerceAtLeast(0))) {
+        repeat(count) {
+            val room = next.rooms.first { it.index == roomIndex }
+            if (!RoomRules.canSeat(room.activeEffect, room.seats(owner), def, config)) return@repeat
             val card = CardInstance(next.nextTokenId, def)
             sink.emitLazy { TokenCreated(owner, roomIndex, card, flopped) }
             next = replaceRoom(next, roomIndex) { it.withSeats(owner, it.seats(owner) + SeatedCard(card, flopped = flopped, placedTurn = st.turn)) }
@@ -189,8 +191,8 @@ internal object AbilityResolver {
      * mais l'écran en est informé ([AbilityFizzled]) pour jouer son repli.
      */
     private fun produitsDerives(st: BattleState, roomIndex: Int, side: Side, selfId: Int, config: BattleConfig, sink: EventSink): BattleState {
-        val seated = st.rooms.first { it.index == roomIndex }.seats(side).size
-        if (seated >= config.seatsPerSide) {
+        val room = st.rooms.first { it.index == roomIndex }
+        if (!RoomRules.canSeat(room.activeEffect, room.seats(side), TokenDefs.FIGURINE, config)) {
             sink.emitLazy { AbilityFizzled(side, selfId, roomIndex) }
             return st
         }
@@ -295,7 +297,7 @@ internal object AbilityResolver {
         val src = st.rooms.first { it.index == from }.seats(side).firstOrNull { it.card.instanceId == id } ?: return st
         sink.emitLazy { CardMoved(side, id, from, to) }
         return replaceRoom(replaceRoom(st, from) { r -> r.withSeats(side, r.seats(side).filter { it.card.instanceId != id }) }, to) { r ->
-            r.withSeats(side, r.seats(side) + src)
+            r.withSeats(side, r.seats(side) + src.copy(moved = true))
         }
     }
 }

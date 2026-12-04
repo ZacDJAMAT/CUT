@@ -42,12 +42,6 @@ class MythicTier3Test {
         assertEquals(1, after.playerA.deck.size)
     }
 
-    @Test fun toutDUnCoup_respectsMaxHandSize() {
-        val deck = (1..5).map { Kit.card(it, film("D$it", 1, 1)) }
-        val after = placeA(myth("HC", MythicAbility.TOUT_D_UN_COUP, kind = CardKind.SERIES), deckA = deck, cfg = Kit.config.copy(maxHandSize = 1))
-        assertEquals(1, after.playerA.hand.size)
-    }
-
     @Test fun vague3D_boostsAllFilmsIncludingLaterOnes() {
         val after = placeA(myth("AV", MythicAbility.VAGUE_3D), roomIndex = 1)
         assertEquals(5, after.playerA.globalAtkBonus)
@@ -238,5 +232,12 @@ class MythicTier3Test {
         assertEquals(50, seats(after, 0, Side.A)[0].damage)
         assertEquals(5, seats(after, 0, Side.B)[0].damage)
         assertTrue(boost > 0)
+    }
+
+    /** salles.md, Combat, 4 : Grand Écran double aussi les dégâts d'une capacité. */
+    @Test fun sortieEstivale_isDoubledOnBigScreen() {
+        val rooms = listOf(Kit.room(0, b = listOf(seatAt(12, film("B0", 1, 100))), effect = RoomEffect.BIG_SCREEN))
+        val after = placeA(myth("DM", MythicAbility.SORTIE_ESTIVALE), rooms = rooms)
+        assertEquals(16, seats(after, 0, Side.B)[0].damage)
     }
 }

@@ -145,7 +145,7 @@ class BalancePool(val rows: List<BalanceRow>, val formula: FormulaConfig, val sy
             }
 
         /** Lignes CSV du résultat de [sql] sur la base embarquée, mises en cache dans [fileName] tant que la base ne change pas. */
-        private fun queryCsv(fileName: String, sql: String): List<String> {
+        internal fun queryCsv(fileName: String, sql: String): List<String> {
             val db = database()
             check(db.exists()) { "base absente : $db" }
             val export = File(reportsDir(), fileName)

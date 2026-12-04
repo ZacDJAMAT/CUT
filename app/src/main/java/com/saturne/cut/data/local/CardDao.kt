@@ -53,6 +53,25 @@ interface CardDao {
     @Query("SELECT * FROM card_links WHERE person_card_id IN (:ids) AND work_card_id IN (:ids)")
     suspend fun linksAmong(ids: List<Int>): List<CardLinkEntity>
 
+    /** Toutes les cartes jouables, réduites à ce que demande le générateur de decks de l'IA. */
+    @Query("""
+        SELECT id, media_type AS mediaType, rarity_id AS rarityId, cost, saga_id AS sagaId, notoriety_score AS notorietyScore
+        FROM cards WHERE cost IS NOT NULL
+    """)
+    suspend fun battlePool(): List<BattlePoolTuple>
+
+    @Query("SELECT * FROM card_links")
+    suspend fun allLinks(): List<CardLinkEntity>
+
+    data class BattlePoolTuple(
+        val id: Int,
+        val mediaType: Int,
+        val rarityId: Int,
+        val cost: Int,
+        val sagaId: Int?,
+        val notorietyScore: Double?,
+    )
+
     /** Tirage SQL uniforme au sein d'une rareté (~1 ms pour 12 k lignes). */
     @Query("SELECT * FROM cards WHERE rarity_id = :rarityId ORDER BY RANDOM() LIMIT 1")
     suspend fun randomOfRarity(rarityId: Int): CardEntity?
@@ -130,6 +149,22 @@ interface CardDao {
         limit: Int,
         offset: Int
     ): List<CardEntity>
+
+    /**
+     * Une page du catalogue pour la construction de deck, par coût puis par titre. [mediaTypes] : les [MediaTypeCode] montrés,
+     * ignorés si [hasTypes] vaut 0. [costMask] : un bit par coût exact, le bit 5 pour « 5 et plus » (0 : tous les coûts). Les cartes sans stats de combat ne
+     * peuvent pas entrer dans un deck : elles sont écartées.
+     */
+    @Query("""
+        SELECT * FROM cards
+        WHERE cost IS NOT NULL
+          AND (:hasQuery = 0 OR title LIKE '%' || :query || '%')
+          AND (:hasTypes = 0 OR media_type IN (:mediaTypes))
+          AND (:costMask = 0 OR ((:costMask >> MIN(cost, 5)) & 1) = 1)
+        ORDER BY cost ASC, notoriety_score DESC, id ASC
+        LIMIT :limit OFFSET :offset
+    """)
+    suspend fun deckCatalogPage(query: String, hasQuery: Int, mediaTypes: List<Int>, hasTypes: Int, costMask: Int, limit: Int, offset: Int): List<CardEntity>
 
     @Query("SELECT * FROM cards WHERE (:mediaType IS NULL OR media_type = :mediaType) AND (:rarityId IS NULL OR rarity_id = :rarityId) ORDER BY notoriety_score DESC LIMIT :limit")
     suspend fun filterCards(mediaType: Int?, rarityId: Int?, limit: Int = 50): List<CardEntity>

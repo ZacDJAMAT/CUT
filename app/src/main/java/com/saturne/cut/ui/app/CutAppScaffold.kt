@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.ui.components.CardZoomHost
+import com.saturne.cut.ui.screens.cineclap.CineClapHub
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.packopening.PackOpeningScreen
 import com.saturne.cut.ui.screens.profile.ProfileScreen
@@ -48,11 +49,11 @@ fun CutAppScaffold(
         Scaffold(
             modifier = modifier,
             bottomBar = {
-                // Pendant une partie, la barre de navigation est masquée : l'écran de partie occupe tout l'écran
-                // et sort vers le menu Combat (abandon, fin de partie, « Quitter le mode combat »).
+                // Pendant une partie, la barre de navigation glisse hors de l'écran : l'écran de partie occupe tout l'écran
+                // et sort vers le menu CinéClap (abandon, fin de partie, « Quitter le mode combat »).
                 // Pendant l'ouverture d'un pack, elle est retirée puis remonte pour recevoir les cartes envoyées dans la collection.
-                if (!nav.inGame) AnimatedVisibility(
-                    visible = !nav.packOpeningFullScreen,
+                AnimatedVisibility(
+                    visible = !nav.packOpeningFullScreen && !nav.inGame,
                     enter = expandVertically(expandFrom = Alignment.Top),
                     exit = shrinkVertically(shrinkTowards = Alignment.Top),
                 ) {
@@ -82,12 +83,9 @@ fun CutAppScaffold(
                         )
                     }
                     AppTab.COLLECTION -> tabStates.SaveableStateProvider(tab.name) { CardGalleryScreen() }
-                    // Combat hors du conteneur d'état, comme avant : son état n'est pas conservé hors de l'onglet
-                    AppTab.COMBAT -> CombatTabContent(
-                        inBattle = nav.inBattle,
-                        onInBattleChange = { nav.inBattle = it },
-                        battleDebugTools = access.battleDebugTools,
-                    )
+                    // Combat hors du conteneur d'état, comme avant : son état n'est pas conservé hors de l'onglet.
+                    // Le hub signale une partie (ou l'écran Versus) en plein écran : la barre de navigation se retire.
+                    AppTab.COMBAT -> CineClapHub(access.battleDebugTools, onFullScreenChange = { nav.inBattle = it })
                     AppTab.PROFILE -> tabStates.SaveableStateProvider(tab.name) { ProfileScreen() }
                 }
             }

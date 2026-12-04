@@ -7,8 +7,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.LocalActivity
+import androidx.compose.material.icons.filled.MovieFilter
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.SportsKabaddi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.NavigationBar
@@ -75,7 +75,7 @@ fun CutNavigationBar(
         NavigationBarItem(
             selected = currentTab == AppTab.COMBAT,
             onClick = { onTabSelected(AppTab.COMBAT) },
-            icon = { Icon(Icons.Default.SportsKabaddi, contentDescription = null) },
+            icon = { Icon(Icons.Default.MovieFilter, contentDescription = null) },
             label = { Text(stringResource(R.string.tab_combat)) },
         )
         // Toujours « Profil », même en invité : l'onglet garde le même nom quelle que soit la session

@@ -107,11 +107,32 @@ object CardVisuals {
         "dean-norris" to CardVisual("Dean Norris", "/mKRrEbsxAX3ro700HsViFArRM7l.jpg", null, CardKind.ACTOR, 14329),
         "mike-vogel" to CardVisual("Mike Vogel", "/s85Qt8oUJZ3QnUeAmQjh5amq6R6.jpg", null, CardKind.ACTOR, 6858),
         "melissa-benoist" to CardVisual("Melissa Benoist", "/1F0fCPNhb5W0WyFe8Tszfbx1DEp.jpg", null, CardKind.ACTOR, 129104),
+        "thor" to CardVisual("Thor", "/q8pF6s9b9veTQvxTqMDIQf9nJKi.jpg", 2011, CardKind.MOVIE, 10195),
+        "keanu-reeves" to CardVisual("Keanu Reeves", "/8RZLOyYGsoRe9p44q3xin9QkMHv.jpg", null, CardKind.ACTOR, 6384),
+        "liam-neeson" to CardVisual("Liam Neeson", "/sRLev3wJioBgun3ZoeAUFpkLy0D.jpg", null, CardKind.ACTOR, 3896),
+        "anthony-hopkins" to CardVisual("Anthony Hopkins", "/iaf7SHSkGDpnyrDh1Jolilwk2TD.jpg", null, CardKind.ACTOR, 4173),
+        "christopher-nolan" to CardVisual("Christopher Nolan", "/xuAIuYSmsUzKlUMBFGVZaWsY3DZ.jpg", null, CardKind.DIRECTOR, 525),
+        "steven-spielberg" to CardVisual("Steven Spielberg", "/tZxcg19YQ3e8fJ0pOs7hjlnmmr6.jpg", null, CardKind.DIRECTOR, 488),
+        "martin-scorsese" to CardVisual("Martin Scorsese", "/g3DjfKsgZQWZiw30I20hZVk1oMX.jpg", null, CardKind.DIRECTOR, 1032),
+        "quentin-tarantino" to CardVisual("Quentin Tarantino", "/1gjcpAa99FAOWGnrUvHEXXsRs7o.jpg", null, CardKind.DIRECTOR, 138),
+        "peter-jackson" to CardVisual("Peter Jackson", "/bNc908d59Ba8VDNr4eCcm4G1cR.jpg", null, CardKind.DIRECTOR, 108),
+        "morgan-freeman" to CardVisual("Morgan Freeman", "/905k0RFzH0Kd6gx8oSxRdnr6FL.jpg", null, CardKind.ACTOR, 192),
+        "samuel-l-jackson" to CardVisual("Samuel L. Jackson", "/AiAYAqwpM5xmiFrAIeQvUXDCVvo.jpg", null, CardKind.ACTOR, 2231),
+        "robert-de-niro" to CardVisual("Robert De Niro", "/cT8htcckIuyI1Lqwt1CvD02ynTh.jpg", null, CardKind.ACTOR, 380),
+        "leonardo-dicaprio" to CardVisual("Leonardo DiCaprio", "/wo2hJpn04vbtmh0B9utCFdsQhxM.jpg", null, CardKind.ACTOR, 6193),
+        "harrison-ford" to CardVisual("Harrison Ford", "/pjBMJVPpcZK23Vt1nzr1zEBTWrP.jpg", null, CardKind.ACTOR, 3),
+        "django-unchained" to CardVisual("Django Unchained", "/vRXUnWrXUgXRoX0BaEcuNMfyeQt.jpg", 2012, CardKind.MOVIE, 68718),
+        "communaute-de-l-anneau" to CardVisual("Le Seigneur des anneaux : La Communauté de l'anneau", "/5OPg6M0yHr21Ovs1fni2H1xpKuF.jpg", 2001, CardKind.MOVIE, 120),
     ) + MYTHIC_VISUALS + RealBalanceDeckData.visuals // cartes des 5 decks d'équilibrage (fichier généré)
 
-    fun find(defId: String): CardVisual? = all[defId]
+    /** Visuels des cartes des decks du joueur, lus dans la base à l'exécution. */
+    private val runtime = java.util.concurrent.ConcurrentHashMap<String, CardVisual>()
 
-    fun of(defId: String): CardVisual = requireNotNull(all[defId]) { "visuel inconnu : $defId" }
+    fun register(visuals: Map<String, CardVisual>) = runtime.putAll(visuals)
+
+    fun find(defId: String): CardVisual? = all[defId] ?: runtime[defId]
+
+    fun of(defId: String): CardVisual = requireNotNull(find(defId)) { "visuel inconnu : $defId" }
 
     /** URL complète d'une image TMDB, ex. `w342` pour une affiche, `w185` pour une miniature. */
     fun imageUrl(imagePath: String, size: String = DEFAULT_IMAGE_SIZE): String = TMDB_IMAGE_BASE + size + imagePath

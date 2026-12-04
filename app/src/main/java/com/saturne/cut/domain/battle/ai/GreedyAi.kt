@@ -1,5 +1,6 @@
 package com.saturne.cut.domain.battle.ai
 
+import com.saturne.cut.domain.battle.engine.RoomRules
 import com.saturne.cut.domain.battle.model.*
 import kotlin.random.Random
 
@@ -24,26 +25,34 @@ class GreedyAi(private val config: GreedyAiConfig = GreedyAiConfig()) : BattleAi
 
         val chosen = eligible.filterIndexed { i, _ -> mask and (1 shl i) != 0 }
         val rooms = view.rooms.size
-        // Une salle fermée (Porte fermée) compte comme pleine
-        val seats = IntArray(rooms) { if (view.rooms[it].locked) view.config.seatsPerSide else view.rooms[it].mine.size }
+        val seated = IntArray(rooms) { view.rooms[it].mine.size }
+        val seatedFilms = IntArray(rooms) { r -> view.rooms[r].mine.count { it.card.def is FilmDef } }
+        val played = IntArray(rooms)
         val margin = IntArray(rooms) { livePv(view.rooms[it].mine) - livePv(view.rooms[it].theirs) }
         val films = IntArray(rooms) { r -> view.rooms[r].mine.count { it.alive() } }
         val placements = ArrayList<PlaceCard>()
-        val limit = view.config.seatsPerSide
+
+        // Une salle fermée (Porte fermée) n'accepte rien
+        fun allowed(def: CardDef, r: Int) = !view.rooms[r].locked &&
+            !RoomRules.forbids(view.rooms[r].effect, def, played[r], view.config) &&
+            RoomRules.canSeat(view.rooms[r].effect, seated[r], seatedFilms[r], def, view.config)
 
         for (c in chosen.filter { it.def is FilmDef }.sortedByDescending { it.def.cost }) {
-            val r = argBest(rooms, { seats[it] < limit }) { -margin[it] }
+            val r = argBest(rooms, { allowed(c.def, it) }) { -margin[it] }
             if (r < 0) continue
             placements += PlaceCard(c.instanceId, r)
-            seats[r]++
+            seated[r]++
+            seatedFilms[r]++
+            played[r]++
             margin[r] += (c.def as FilmDef).pv
             films[r]++
         }
         for (c in chosen.filter { it.def is PersonDef }) {
-            val r = argBest(rooms, { seats[it] < limit }) { films[it] }
+            val r = argBest(rooms, { allowed(c.def, it) }) { films[it] }
             if (r < 0) continue
             placements += PlaceCard(c.instanceId, r)
-            seats[r]++
+            seated[r]++
+            played[r]++
         }
         return TurnPlan(placements)
     }

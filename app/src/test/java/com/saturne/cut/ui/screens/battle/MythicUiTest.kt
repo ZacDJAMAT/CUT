@@ -610,7 +610,7 @@ class MythicUiTest {
             while (state.phase == TurnPhase.PLANNING) {
                 val planA = ai.plan(com.saturne.cut.domain.battle.ai.PlayerView.of(state, Side.A, cfg), rnd)
                 val done = BattleTurnRunner.resolve(state, planA, ai, rnd, cfg) as BattleTurnRunner.TurnOutcome.Done
-                assertEquals("${a.id}/${b.id} graine $seed tour ${state.turn}", seats(done.state), seats(CombatSequenceBuilder.apply(state, done.events)))
+                assertEquals("${a.id}/${b.id} graine $seed tour ${state.turn}", seats(done.beforeTurnStart), seats(CombatSequenceBuilder.apply(state, done.events)))
                 CombatSequenceBuilder.build(state, done.events, cfg)
                 state = done.state
             }
@@ -855,8 +855,10 @@ class MythicUiTest {
     )
 
     @Test fun placingBandersnatch_opensTheChoice_thatBlocksOtherActionsUntilAnswered() {
-        val vm = BattleTestViewModel(decks = listOf(bandersnatchDeck(), RealDecks.all.first()))
+        // Salles sans effet : une salle tirée au hasard peut refuser la pose ou changer la main
+        val vm = BattleTestViewModel(baseConfig = com.saturne.cut.domain.battle.model.BattleConfig(), decks = listOf(bandersnatchDeck(), RealDecks.all.first()))
         vm.onTurnAnnounced()
+        while (vm.uiState.value.combat?.roomEffect == true) vm.onCombatAdvance()
         val first = vm.uiState.value.hand.first().id
         vm.onDropCard(first, 0)
         assertNotNull(vm.uiState.value.choicePrompt)

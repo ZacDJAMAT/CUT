@@ -12,6 +12,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.intl.LocaleList
@@ -91,6 +93,8 @@ fun SheetTitle(title: String, accent: Color, fontSize: TextUnit = SHEET_TITLE_SI
             brush = MythTitleBrush, fontSize = fontSize, lineHeight = fontSize * TITLE_LINE_HEIGHT_RATIO, fontWeight = FontWeight.Black,
             letterSpacing = 1.5.sp, textAlign = TextAlign.Center,
         ),
+        // Annoncé comme titre : les lecteurs d'écran permettent de sauter de rubrique en rubrique
+        modifier = Modifier.semantics { heading() },
     )
     Box(
         Modifier.padding(top = 6.dp, bottom = 12.dp).size(DIVIDER_WIDTH, DIVIDER_HEIGHT).drawWithCache {

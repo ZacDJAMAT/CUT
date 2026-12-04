@@ -49,6 +49,9 @@ object SheetColors {
 
     /** Or vif des indicateurs de chargement et des actions mises en avant. Même raison que [OnDark]. */
     val Gold = BattleColors.Gold
+
+    /** Liseré d'un champ ou d'un bouton au repos, assez contrasté sur fond sombre (≥ 3:1). Même raison que [OnDark]. */
+    val Outline = BattleColors.CinemaSilverDark
 }
 
 private val BUTTON_CORNER = 10.dp
@@ -56,6 +59,9 @@ private val BUTTON_MIN_HEIGHT = 48.dp
 private val BUTTON_BORDER_WIDTH = 1.dp
 private val BUSY_INDICATOR_SIZE = 20.dp
 private const val DISABLED_ALPHA = 0.4f
+
+/** Opacité d'un lien désactivé, celle des contenus désactivés de Material. */
+private const val LINK_DISABLED_ALPHA = 0.38f
 
 /** Bouton principal : libellé doré en capitales dans un cadre doré. [busy] remplace le libellé par une attente. */
 @Composable
@@ -95,7 +101,8 @@ fun SheetLinkButton(
     color: Color = SheetSoft,
 ) {
     TextButton(onClick = onClick, enabled = enabled, modifier = modifier) {
-        Text(text, color = color, fontSize = 14.sp, textAlign = TextAlign.Center)
+        // La couleur imposée au texte masquerait sinon l'état désactivé du bouton
+        Text(text, color = if (enabled) color else color.copy(alpha = LINK_DISABLED_ALPHA), fontSize = 14.sp, textAlign = TextAlign.Center)
     }
 }
 

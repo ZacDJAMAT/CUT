@@ -17,7 +17,7 @@ Codes de constats : **B** bloquant, **C** à corriger, **S** suggestion (1re pas
 | D1 | Qui voit les outils dev ? | Rôles `tester`/`admin` seulement, même en build debug. Les outils de debug du **combat** gardent leur règle actuelle, car le combat est gelé. | 1 |
 | D2 | Où placer le simulateur ? | Hors de la barre du bas : Profil > ⚙️ Compte > Administration > Outils de test. Barre fixe à 4 onglets. | 1, 6 |
 | D3 | Header | Logo + titre à gauche, actions à droite, identique sur tous les onglets. | 2 |
-| D4 | Header de Collection | Header fixe ; seuls la recherche et les filtres se replient au défilement. | 4 |
+| D4 | Header de Collection | La barre du haut se replie aussi au défilement, avec la recherche et les filtres : comportement actuel conservé (`CutTabScaffold` + en-tête de la galerie), pas de barre fixe (décision utilisateur 2026-12-02). | 4 |
 | D5 | Titres | Noms des onglets (Boosters, Collection, Combat, Profil) plutôt que « STUDIO PACKS » / « CINÉCLAP ». | 2, 3 |
 | D6 | Badge de rôle | Masqué pour un joueur simple. | 5 |
 | D7 | Vitrine vide | Emplacements vides cliquables + court texte d'aide. | 5 |
@@ -62,18 +62,22 @@ Codes de constats : **B** bloquant, **C** à corriger, **S** suggestion (1re pas
 
 ## Lot 4 : Onglet Collection · ~1 j · `game-developer`
 
-- [ ] **B2 / D4** : `AppTopBar("Collection", actions = compteur + menu)` fixe ; seuls la recherche et les filtres se replient.
-- [ ] **N3** : filtres (types, raretés) regroupés derrière une action « Filtrer » (feuille `CollectionFiltersSheet` avec le tri) ; une seule rangée de puces actives.
-- [ ] **N4** : la grille ne saute plus quand le lien « Réinitialiser » apparaît.
-- [ ] **N5** : l'état « Aucun résultat » propose « Effacer la recherche et les filtres » ; badge sur le tri quand il n'est pas celui par défaut.
-- [ ] **N6** : feuille de tri en `selectable` + `selectableGroup`.
-- [ ] **N7** : cibles tactiles des filtres ≥ 48 dp ; **N8** : bascule « Les miennes / Toutes » avec points de suspension en grande police.
-- [ ] **C7** : chargement, vide et erreur via les composants communs (un seul libellé pour le vide).
-- [ ] **S5** : pagination visible (fixée en bas ou indicateur dans le header).
-- [ ] **N10 / N18** : `OwnedCountBadge`, grille adaptative.
-- [ ] Dette : découper `CardGalleryScreen.kt` (> 300 lignes) : `AllCardsPager` → `GalleryPager.kt`, feuille de tri → `GallerySortSheet.kt`.
-- [ ] Erreur de chargement : le ViewModel ne met plus `e.localizedMessage` dans l'état (catégorie d'erreur + texte `strings.xml`), test à l'appui (sécurité, faible).
-- [ ] Compteur : description TalkBack « %1$d cartes sur %2$d » (`plurals`), état déplié/replié, libellé de remplacement pendant le chargement.
+- [x] **B2 / D4** : `AppTopBar("Collection", actions = compteur + menu)` ; la barre du haut se replie aussi, comportement conservé (D4 réécrite).
+- [x] **N3** (revu le 2026-12-03, décision utilisateur) : raretés puis types restent en rangées défilantes dans l'en-tête, appliqués au tap ; le bouton à côté de la bascule ouvre seulement la feuille « Trier » (`CollectionSortSheet`) : boutons radio restylés (lignes arrondies, liseré et point dorés), « Appliquer » et « Réinitialiser » ; brouillon local abandonné à la fermeture. Un point doré sur le bouton signale un tri autre que celui par défaut. Plus de rangée de puces actives.
+- [x] **N4** : le lien « Réinitialiser les filtres » quitte l'en-tête.
+- [x] **N5** : « Aucun résultat » propose « Effacer la recherche et les filtres ».
+- [x] **N6** : tri en `selectable` + `selectableGroup`, la ligne cochée est le tri effectif ; libellés raccourcis (« Plus connues »…).
+- [x] **N7** : cibles tactiles des filtres ≥ 48 dp (`toggleable` + `minimumInteractiveComponentSize`) ; **N8** : bascule « Ma collection / Global » (anciennement « Les miennes / Toutes ») avec points de suspension.
+- [x] **C7** : chargement, vide et erreur via les composants communs (« Aucun résultat » unique pour les deux modes).
+- [x] **S5** : barre compacte ‹ « 2 / 12 » › fixée sous le pager, hors de la grille.
+- ~~**N10**~~ — abandonné (doublons retirés, décision 2026-12-02) : `OwnedCountBadge` supprimé, plus de « x{count} » ni « Non obtenue » sous les cartes ; une carte non possédée reste assombrie et l'annonce à TalkBack. Aucune marque « nouvelle » dans la Collection.
+- [x] **N18** : grille adaptative et espacements partagés (`CardGridDefaults`).
+- [x] Dette : `CardGalleryScreen.kt` découpé (`GalleryPager.kt`, `GalleryCardItem.kt`, `CollectionSortSheet.kt`, `GallerySortOptions.kt`, `CollectionFilterChips.kt`).
+- [x] Erreur de chargement : `GalleryUiState.Error(GalleryLoadError)`, texte `strings.xml`, plus d'`e.localizedMessage` ; le flux Room de « Ma collection » ne fait plus planter l'app (tests `GalleryLoadTest`).
+- [x] Bug : en « Global », un tri par date d'obtention retombait sans le dire sur la notoriété ; `effectiveSort()` sert partout (tests `GalleryFilterStateTest`).
+- [x] Compteur : description TalkBack « %1$d cartes sur %2$d » (`plurals`), état déplié/replié, libellé de remplacement pendant le chargement ; textes du menu dans `strings.xml`.
+- [x] Report du lot 3 : `clickableWithBounds` (déplacé dans `ClickableWithBounds.kt`) annoncé « bouton, Agrandir la carte ».
+- [x] Corrections de revue : brouillon de la feuille réduit au tri (`FilterDraftSaver` supprimé, `withSort` testé), code mort `activeFilterCount` retiré, bouton « Trier » dans `CollectionSortButton.kt` ; rareté choisie en fond plein avec coche dorée, bascule à 48 dp aux coins des champs, couleurs de `SheetColors`, espacements des filtres agrandis ; menu de progression lisible à 200 % (largeur minimale, nombres jamais coupés) et raretés dans l'ordre de l'en-tête ; en-tête mesuré à sa vraie hauteur en paysage ou grande police.
 
 ## Lot 5 : Onglet Profil, page principale et connexion · ~0,5 j · `game-developer`
 
@@ -102,7 +106,7 @@ Codes de constats : **B** bloquant, **C** à corriger, **S** suggestion (1re pas
 ## Lot 7 : Aperçu de carte et finitions transverses · ~0,5 j · `game-developer`
 
 - [ ] **N9** : `CardZoomOverlay` : bouton Fermer visible, chevron « Revenir à la carte » dans la fiche ; option précédent / suivant dans Collection.
-- [ ] **N10** : nombre d'exemplaires dans l'aperçu.
+- ~~**N10**~~ — abandonné (doublons retirés, décision 2026-12-02).
 - [ ] **N20** : avatar de la barre du bas qui suit la taille de police.
 - [ ] **N18** : grilles adaptatives restantes (éditeur de vitrine).
 - [ ] Passe finale **N17 / D8** : registre et `strings.xml` sur ce qui reste.
@@ -116,4 +120,4 @@ Codes de constats : **B** bloquant, **C** à corriger, **S** suggestion (1re pas
 
 ## Reste à vérifier sur appareil (aucun appareil pendant l'audit)
 
-Marges système (navigation gestuelle et 3 boutons, encoche, paysage), double marge Boosters, rotation, grande police à 200 %, petit écran 360 × 640, compte `PLAYER` en build debug et en build release.
+Marges système (navigation gestuelle et 3 boutons, encoche), double marge Boosters, grande police à 200 %, petit écran 360 × 640, compte `PLAYER` en build debug et en build release.

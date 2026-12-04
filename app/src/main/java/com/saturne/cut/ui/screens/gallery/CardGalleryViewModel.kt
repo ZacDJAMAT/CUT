@@ -1,6 +1,5 @@
 package com.saturne.cut.ui.screens.gallery
 
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.saturne.cut.data.repository.CollectionRepository
 import com.saturne.cut.data.repository.LocalCardRepository
@@ -11,6 +10,12 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
+
+/** Délai de saisie avant de relancer la recherche. */
+private const val SEARCH_DEBOUNCE_MS = 400L
+
+/** Durée pendant laquelle la progression reste partagée sans abonné (rotation). */
+private const val PROGRESS_SHARING_TIMEOUT_MS = 5_000L
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 class CardGalleryViewModel(
@@ -39,20 +44,22 @@ class CardGalleryViewModel(
                 .flatMapLatest { catalogCounts -> collectionRepository.observeProgress(catalogCounts) }
                 .catch { emit(CollectionProgress.EMPTY) }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(PROGRESS_SHARING_TIMEOUT_MS), null)
 
     init {
         viewModelScope.launch {
             combine(
-                _searchQuery.debounce(400L).distinctUntilChanged(),
+                // Une recherche effacée s'applique tout de suite : pas d'attente avant de retrouver toute la liste
+                _searchQuery.debounce { if (it.isBlank()) 0L else SEARCH_DEBOUNCE_MS }.distinctUntilChanged(),
                 _filterState,
                 _reloadTrigger
             ) { query, filters, _ -> query to filters }
                 .collectLatest { (query, filters) ->
+                    _uiState.update { it.whileReloading(filters.showAllCards) }
                     if (filters.showAllCards) {
-                        loadAllCardsMode(query, filters)
+                        _uiState.value = loadCatalogTotal(CatalogCriteria(query, filters), ::countCatalogCards)
                     } else {
-                        fetchAndApplyFilters(query, filters)
+                        observeCollection(query, filters).collect { _uiState.value = it }
                     }
                 }
         }
@@ -60,118 +67,83 @@ class CardGalleryViewModel(
 
     fun onSearchQueryChange(newQuery: String) { _searchQuery.value = newQuery }
 
+    /** Retire ou ajoute un type (puces de l'en-tête). */
     fun toggleKindFilter(kind: CardKind) {
-        val current = _filterState.value.selectedKinds
-        val newSet = if (current.contains(kind)) current - kind else current + kind
-        _filterState.value = _filterState.value.copy(selectedKinds = newSet)
+        _filterState.update { it.copy(selectedKinds = it.selectedKinds.toggled(kind)) }
     }
 
+    /** Retire ou ajoute une rareté (puces de l'en-tête). */
     fun toggleRarityFilter(rarity: CardRarity) {
-        val current = _filterState.value.selectedRarities
-        val newSet = if (current.contains(rarity)) current - rarity else current + rarity
-        _filterState.value = _filterState.value.copy(selectedRarities = newSet)
+        _filterState.update { it.copy(selectedRarities = it.selectedRarities.toggled(rarity)) }
     }
 
-    fun setSortOption(option: SortOption) {
-        _filterState.value = _filterState.value.copy(sortOption = option)
+    /** Applique le tri validé dans la feuille « Trier ». */
+    fun applySort(sort: SortOption) {
+        _filterState.update { it.withSort(sort) }
     }
 
-    fun clearFilters() {
-        _filterState.value = _filterState.value.copy(
-            selectedKinds = emptySet(),
-            selectedRarities = emptySet()
-        )
+    /** Sortie de l'état « Aucun résultat » : recherche vidée et réglages remis à zéro. */
+    fun clearSearchAndFilters() {
+        _searchQuery.value = ""
+        _filterState.update { it.cleared() }
     }
 
     /** Relance le chargement après une erreur. */
     fun refresh() {
-        _reloadTrigger.value++
+        _reloadTrigger.update { it + 1 }
     }
 
     fun setShowAllCards(showAll: Boolean) {
-        _filterState.value = _filterState.value.copy(showAllCards = showAll)
+        _filterState.update { it.copy(showAllCards = showAll) }
     }
 
-    private fun SortOption.toCatalogSort(): String = when (this) {
+    private suspend fun countCatalogCards(criteria: CatalogCriteria): Int =
+        catalogRepository.countCatalogCards(criteria.query, criteria.filters.selectedKinds, criteria.filters.selectedRarities)
+
+    /** Clé de tri des repositories ; le catalogue ne reçoit jamais de tri par date grâce à [GalleryFilterState.effectiveSort]. */
+    private fun SortOption.toSortKey(): String = when (this) {
         SortOption.ALPHABETICAL -> "alpha"
         SortOption.RELEASE_YEAR -> "year"
         SortOption.NOTORIETY_SCORE_DESC -> "score_desc"
         SortOption.NOTORIETY_SCORE_ASC -> "score_asc"
         SortOption.RARITY_DESC -> "rarity_desc"
         SortOption.RARITY_ASC -> "rarity_asc"
-        // Pas de date d'obtention dans le catalogue : on retombe sur la notoriété
-        SortOption.ACQUIRED_RECENT, SortOption.ACQUIRED_OLDEST -> "score_desc"
-    }
-
-    /** Clé de tri de la collection : celles du catalogue, plus les dates d'obtention. */
-    private fun SortOption.toCollectionSort(): String = when (this) {
         SortOption.ACQUIRED_RECENT -> "recent"
         SortOption.ACQUIRED_OLDEST -> "oldest"
-        else -> toCatalogSort()
-    }
-
-    /** Mode "toutes les cartes" : on ne charge que le total, les pages sont chargées à la demande. */
-    private suspend fun loadAllCardsMode(query: String, filters: GalleryFilterState) {
-        _uiState.value = GalleryUiState.Loading
-        try {
-            val total = catalogRepository.countCatalogCards(query, filters.selectedKinds, filters.selectedRarities)
-            _uiState.value = GalleryUiState.AllCards(
-                criteria = CatalogCriteria(query, filters),
-                totalCount = total
-            )
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            _uiState.value = GalleryUiState.Error(e.localizedMessage ?: "Erreur inconnue")
-        }
     }
 
     /**
-     * Flux d'une page de 25 cartes du catalogue complet, avec le nombre d'exemplaires possédés
-     * (0 = non possédée). Se met à jour quand la collection change.
+     * Flux d'une page de cartes du catalogue complet, chacune marquée possédée ou non.
+     * Se met à jour quand la collection change ; un échec de lecture devient [GalleryPage.Failed].
      */
-    fun observeCatalogPage(criteria: CatalogCriteria, page: Int): Flow<List<GalleryCard>> =
+    fun observeCatalogPage(criteria: CatalogCriteria, page: Int): Flow<GalleryPage> =
         collectionRepository.observeTotalCardCount().map {
             val filters = criteria.filters
             val cards = catalogRepository.getCatalogPage(
                 query = criteria.query,
                 selectedKinds = filters.selectedKinds,
                 selectedRarities = filters.selectedRarities,
-                sortBy = filters.sortOption.toCatalogSort(),
+                sortBy = filters.effectiveSort().toSortKey(),
                 limit = ALL_CARDS_PAGE_SIZE,
                 offset = page * ALL_CARDS_PAGE_SIZE
             )
             val owned = collectionRepository.getOwnedForIds(cards.map { it.id })
-            cards.map { GalleryCard(card = it, count = owned[it.id]?.count ?: 0, acquiredAt = owned[it.id]?.acquiredAt) }
-        }
+            cards.map { GalleryCard(card = it, owned = (owned[it.id]?.count ?: 0) > 0) }
+        }.toPageStates()
 
-    private suspend fun fetchAndApplyFilters(query: String, filters: GalleryFilterState) {
-        _uiState.value = GalleryUiState.Loading
-
+    /** Mode « Ma collection » : cartes possédées hydratées via le catalogue, en suivant la collection. */
+    private fun observeCollection(query: String, filters: GalleryFilterState): Flow<GalleryUiState> =
         collectionRepository.observeFilteredCollection(
             query = query,
             selectedKinds = filters.selectedKinds,
             selectedRarities = filters.selectedRarities,
-            sortBy = filters.sortOption.toCollectionSort()
-        ).collect { collectedEntities ->
-            // Hydratation via le catalogue
+            sortBy = filters.effectiveSort().toSortKey()
+        ).map { collectedEntities ->
             val ids = collectedEntities.map { it.id.toIntOrNull() ?: 0 }
             val hydratedById = catalogRepository.getCardsBySqlIds(ids).associateBy { it.id }
-            
-            // Map pour la galerie (ajoute count et garde l'ordre)
-            val finalCards = collectedEntities.mapNotNull { entity ->
-                val card = hydratedById[entity.id]
-                if (card != null) {
-                    GalleryCard(
-                        card = card,
-                        count = entity.count,
-                        acquiredAt = entity.acquiredAt
-                    )
-                } else null
-            }.filter { filters.selectedKinds.isEmpty() || it.card.kind in filters.selectedKinds }
-            // ^ la base utilisateur ne distingue pas acteur et réalisateur (même media_type) : on affine ici sur le type hydraté
-            
-            _uiState.value = GalleryUiState.Success(finalCards)
-        }
-    }
+            // L'ordre de la collection est gardé ; une carte absente du catalogue est ignorée
+            collectedEntities.mapNotNull { entity -> hydratedById[entity.id]?.let { GalleryCard(card = it, owned = entity.count > 0) } }
+                // La base utilisateur ne distingue pas acteur et réalisateur (même media_type) : on affine ici sur le type hydraté
+                .filter { filters.selectedKinds.isEmpty() || it.card.kind in filters.selectedKinds }
+        }.toGalleryStates(CatalogCriteria(query, filters))
 }

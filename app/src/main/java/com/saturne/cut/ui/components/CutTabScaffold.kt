@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -34,11 +35,15 @@ import com.saturne.cut.ui.components.sheet.SheetColors
  * Le bas n'est pas traité ici : la coque de l'app y place la barre de navigation et en consomme l'inset
  * (`tabOwnsShellInsets`). Les insets du haut sont consommés ici, pour que [AppTopBar] ne les ajoute pas une seconde fois.
  * Le combat et l'ouverture de packs gèrent leurs propres insets et n'utilisent pas cette coque.
+ *
+ * @param expandSignal chaque nouvelle valeur redéploie la barre repliée (ex. quand plus rien ne défile pour la faire revenir) ;
+ * laissé à sa valeur par défaut, il ne change rien
  */
 @Composable
 fun CutTabScaffold(
     modifier: Modifier = Modifier,
     topBar: @Composable () -> Unit = {},
+    expandSignal: Any? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     // La barre se replie quand on descend dans le contenu et réapparaît dès qu'on remonte
@@ -54,6 +59,7 @@ fun CutTabScaffold(
             }
         }
     }
+    LaunchedEffect(expandSignal) { barOffsetPx = 0f }
     Column(
         modifier
             .fillMaxSize()

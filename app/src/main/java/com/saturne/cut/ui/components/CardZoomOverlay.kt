@@ -49,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -163,18 +162,6 @@ private const val SHEET_FLING_VELOCITY = 600f
 
 /** Carte sélectionnée pour l'aperçu en grand, avec sa position d'origine (coordonnées fenêtre). */
 data class ZoomedCard(val card: CutCardModel, val origin: Rect, val originAlpha: Float = 1f)
-
-/**
- * Rend l'élément cliquable et fournit ses bornes (coordonnées fenêtre) au clic,
- * pour que [CardZoomOverlay] puisse animer l'agrandissement depuis cette position.
- */
-fun Modifier.clickableWithBounds(onClick: (Rect) -> Unit): Modifier = composed {
-    var bounds by remember { mutableStateOf(Rect.Zero) }
-    this
-        // Place entière, même quand la liste en rogne une partie : l'agrandissement part de la vraie taille de la carte
-        .onGloballyPositioned { bounds = Rect(it.positionInWindow(), Size(it.size.width.toFloat(), it.size.height.toFloat())) }
-        .clickable { onClick(bounds) }
-}
 
 /** Ouvre l'aperçu en grand d'une carte ; fourni par [CardZoomHost]. */
 val LocalCardZoom = staticCompositionLocalOf<(ZoomedCard) -> Unit> { {} }

@@ -1,6 +1,6 @@
 ---
 name: game-visual-reviewer
-description: Reviewer visuel et UX de CUT. Vérifie que les écrans et composants sont cohérents (thème, couleurs de rareté, typographie, espacements, iconographie), lisibles (contraste, tailles de texte, hiérarchie), adaptés (tailles d'écran, orientation, grande police, mode sombre, accessibilité TalkBack) et que les textes sont justes et homogènes en français. À utiliser sur un diff ou sur toute l'app. Ne modifie pas le code : rend un rapport avec correctifs précis.
+description: Reviewer visuel et UX de CUT. Vérifie que les écrans et composants sont cohérents (thème, couleurs de rareté, typographie, espacements, iconographie), lisibles (contraste, tailles de texte, hiérarchie), adaptés (tailles d'écran en portrait, grande police, mode sombre, accessibilité TalkBack) et que les textes sont justes et homogènes en français. À utiliser sur un diff ou sur toute l'app. Ne modifie pas le code : rend un rapport avec correctifs précis.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -25,7 +25,7 @@ Commence par lire la référence visuelle du projet : `ui/theme/` (`Color.kt`, `
 - Tailles en `sp` (pas de texte < 12 sp hors mentions mineures), hiérarchie claire, troncatures (`maxLines`, `overflow`) pour les titres de films longs.
 
 **Adaptation**
-- Petits écrans (≈ 360 × 640 dp), grands écrans et tablettes, orientation paysage, encoches et barres système (`WindowInsets`), clavier (`imePadding`).
+- Portrait uniquement (`.claude/rules/orientation.md`) : aucun constat sur le paysage. Petits écrans (≈ 360 × 640 dp), grands écrans et tablettes en portrait, encoches et barres système (`WindowInsets`), clavier (`imePadding`).
 - Police système à 200 % : rien de coupé ni superposé.
 - Accessibilité : `contentDescription` utiles (ou `null` pour le décoratif), cibles tactiles ≥ 48 dp, rôles et états sémantiques, ordre de lecture TalkBack, information jamais portée par la seule couleur (rareté : couleur + symbole ou texte), respect de la réduction des animations, haptique non indispensable.
 

@@ -12,14 +12,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.R
-import com.saturne.cut.domain.account.AccountErrorKind
 import com.saturne.cut.ui.components.AppTopBar
+import com.saturne.cut.ui.components.AppTopBarNavigation
 import com.saturne.cut.ui.components.CutLoadingState
 import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.screens.admin.RoleAdminScreen
-import com.saturne.cut.ui.screens.auth.GoogleTokenResult
 import com.saturne.cut.ui.screens.auth.SignInScreen
-import com.saturne.cut.ui.screens.auth.rememberGoogleSignInLauncher
 import com.saturne.cut.ui.screens.profile.components.AccountDialogActions
 import com.saturne.cut.ui.screens.profile.components.AccountDialogs
 import com.saturne.cut.ui.screens.profile.components.AccountsUnavailableContent
@@ -63,11 +61,6 @@ fun ProfileScreen(modifier: Modifier = Modifier, viewModel: ProfileViewModel = v
         if (!signedIn || rightLost) page = ProfilePage.HOME
     }
     BackHandler(enabled = signedIn && page != ProfilePage.HOME) { page = ProfilePage.HOME }
-    // Confirmation de la suppression d'un compte Google ; sans configuration Google, l'échec s'affiche dans le dialogue
-    val googleReauth = rememberGoogleSignInLauncher(
-        onStarted = viewModel::onDeleteGoogleRequestStarted,
-        onResult = viewModel::onDeleteGoogleResult,
-    ) ?: { viewModel.onDeleteGoogleResult(GoogleTokenResult.Failed(AccountErrorKind.GOOGLE_UNAVAILABLE)) }
 
     when (state.phase) {
         ProfilePhase.LOADING -> CutTabScaffold(modifier, topBar = { AppTopBar(stringResource(R.string.tab_profile)) }) {
@@ -83,25 +76,22 @@ fun ProfileScreen(modifier: Modifier = Modifier, viewModel: ProfileViewModel = v
                     onEditShowcase = { page = ProfilePage.SHOWCASE_EDITOR },
                     onManageRoles = { page = ProfilePage.ROLE_ADMIN },
                     onOpenTestTools = { page = ProfilePage.TEST_TOOLS },
-                    onResetPassword = viewModel::onResetPasswordClick,
                     onSignOut = viewModel::onSignOutClick,
-                    onDeleteAccount = viewModel::onDeleteAccountClick,
                 ),
                 dialogActions = AccountDialogActions(
                     onNameDraftChange = viewModel::onNameDraftChange,
                     onSaveName = viewModel::onSaveName,
                     onConfirmSignOut = viewModel::onConfirmSignOut,
-                    onDeletePasswordChange = viewModel::onDeletePasswordChange,
-                    onConfirmDelete = viewModel::onConfirmDelete,
-                    onConfirmDeleteWithGoogle = googleReauth,
                     onDismiss = viewModel::onDismissDialog,
                 ),
                 modifier = modifier,
             )
             ProfilePage.SHOWCASE_EDITOR -> ShowcaseEditorScreen(onClose = { page = ProfilePage.HOME }, modifier)
             ProfilePage.ROLE_ADMIN -> RoleAdminScreen(onClose = { page = ProfilePage.HOME }, modifier)
-            // Simulateur affiché tel quel ; « Retour » ramène au profil (BackHandler ci-dessus)
-            ProfilePage.TEST_TOOLS -> GachaSimulatorScreen()
+            // Simulateur affiché tel quel sous une barre à flèche retour ; la coque consomme l'inset du haut à sa place
+            ProfilePage.TEST_TOOLS -> CutTabScaffold(modifier, topBar = {
+                AppTopBar(stringResource(R.string.profile_test_tools), navigation = AppTopBarNavigation.Back { page = ProfilePage.HOME })
+            }) { GachaSimulatorScreen() }
         }
     }
 }

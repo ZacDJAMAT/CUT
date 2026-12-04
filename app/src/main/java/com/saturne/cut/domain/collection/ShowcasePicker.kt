@@ -7,6 +7,9 @@ package com.saturne.cut.domain.collection
 object ShowcasePicker {
     const val SHOWCASE_SIZE = 5
 
+    /** Place vide dans la vitrine enregistrée : les places gardent leur position quand on retire une carte. */
+    const val EMPTY_SLOT = ""
+
     /** Ordre « meilleures d'abord » : rareté, puis notoriété, puis identifiant pour un ordre stable. */
     val BEST_FIRST: Comparator<OwnedCard> = compareByDescending<OwnedCard> { it.rarityId }
         .thenByDescending { it.notorietyScore }
@@ -15,12 +18,15 @@ object ShowcasePicker {
     /**
      * @param saved vitrine enregistrée ; null = jamais configurée
      * @param owned cartes possédées
-     * @return les cartes enregistrées encore possédées, sans doublon, dans leur ordre. Une carte qui n'est plus
-     *   possédée disparaît sans être remplacée ; une vitrine jamais configurée ou vide reste vide.
+     * @return les [SHOWCASE_SIZE] places, dans leur ordre : null pour une place vide, une carte qui n'est plus possédée
+     *   ou un doublon. Rien n'est décalé ni remplacé ; une vitrine jamais configurée ou vide n'a que des places vides.
      */
-    fun resolve(saved: List<String>?, owned: List<OwnedCard>): List<OwnedCard> {
+    fun resolve(saved: List<String>?, owned: List<OwnedCard>): List<OwnedCard?> {
         val ownedById = owned.associateBy { it.id }
-        return saved.orEmpty().distinct().mapNotNull { ownedById[it] }.take(SHOWCASE_SIZE)
+        val seen = HashSet<String>()
+        return List(SHOWCASE_SIZE) { index ->
+            saved?.getOrNull(index)?.takeIf { seen.add(it) }?.let { ownedById[it] }
+        }
     }
 
     /**

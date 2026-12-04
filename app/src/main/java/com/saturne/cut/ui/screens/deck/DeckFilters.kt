@@ -234,7 +234,7 @@ private fun SortButton(sort: DeckSort, onNext: () -> Unit) {
 }
 
 @Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () -> Unit, modifier: Modifier) {
+internal fun SearchField(query: String, onQuery: (String) -> Unit, onClose: () -> Unit, modifier: Modifier) {
     // Le texte vit ici : il ne doit pas attendre l'aller-retour par le ViewModel pour suivre la frappe
     var text by rememberSaveable { mutableStateOf(query) }
     val focus = LocalFocusManager.current

@@ -15,7 +15,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
-import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.ui.components.AppTopBar
 import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.components.sheet.SheetBody
@@ -34,9 +33,7 @@ data class ProfileActions(
     val onEditShowcase: () -> Unit,
     val onManageRoles: () -> Unit,
     val onOpenTestTools: () -> Unit,
-    val onResetPassword: () -> Unit,
     val onSignOut: () -> Unit,
-    val onDeleteAccount: () -> Unit,
 )
 
 /** Page du profil connecté : identité, vitrine, collection, puis compte ; chaque partie est une rubrique de la fiche. */
@@ -54,14 +51,11 @@ fun ProfileContent(
         AccountActionsSection(
             canManageRoles = state.canManageRoles,
             canOpenTestTools = state.canOpenTestTools,
-            canResetPassword = identity.authMethod == AuthMethod.EMAIL,
             busy = state.busy,
             notice = state.notice,
             onManageRoles = actions.onManageRoles,
             onOpenTestTools = actions.onOpenTestTools,
-            onResetPassword = actions.onResetPassword,
             onSignOut = actions.onSignOut,
-            onDeleteAccount = actions.onDeleteAccount,
             modifier = Modifier.padding(vertical = SheetSpacing.Section),
         )
     }

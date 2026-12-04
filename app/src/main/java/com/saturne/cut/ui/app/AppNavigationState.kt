@@ -14,8 +14,8 @@ import androidx.compose.ui.geometry.Offset
  * Navigation entre les onglets de l'app, sans bibliothèque de navigation.
  *
  * L'onglet courant et la partie en cours survivent à la rotation et à la mort du processus ;
- * la position de l'onglet Collection et le plein écran de l'ouverture de pack sont recalculés
- * par les écrans eux-mêmes, ils ne sont donc pas sauvegardés.
+ * la position de l'onglet Collection, le plein écran de l'ouverture de pack et l'envoi de ses cartes
+ * sont recalculés par les écrans eux-mêmes, ils ne sont donc pas sauvegardés.
  */
 @Stable
 class AppNavigationState internal constructor(
@@ -34,6 +34,12 @@ class AppNavigationState internal constructor(
 
     /** Ouverture de pack (révélation et bilan) : la barre de navigation est retirée, l'écran prend toute la hauteur. */
     var packOpeningFullScreen: Boolean by mutableStateOf(false)
+
+    /**
+     * Cartes d'un pack en vol vers l'onglet Collection : la barre de navigation ignore les touchers, sinon changer
+     * d'onglet interromprait l'envoi et ferait réapparaître le bilan au retour.
+     */
+    var packCardsInFlight: Boolean by mutableStateOf(false)
 
     /** Partie de combat affichée : la barre de navigation est masquée. */
     val inGame: Boolean

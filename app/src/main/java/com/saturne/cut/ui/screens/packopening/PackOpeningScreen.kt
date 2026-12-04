@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
+import com.saturne.cut.ui.components.TouchBlocker
 import com.saturne.cut.ui.screens.packopening.components.CardStackRevealView
 import com.saturne.cut.ui.screens.packopening.components.animations.SymbolBackdrop
 import com.saturne.cut.ui.screens.packopening.components.animations.preloadHiddenRarityArt
@@ -63,9 +64,12 @@ fun PackOpeningScreen(
         state.phase == PackPhase.CARD_REVEAL || (state.phase == PackPhase.SUMMARY && !isSendingToCatalog)
     LaunchedEffect(fullScreen) { onFullScreenChange(fullScreen) }
 
-    // Si on quitte l'écran en pleine animation, la barre de navigation doit revenir
+    // Si on quitte l'écran en pleine animation, la barre de navigation doit revenir, et ne pas rester bloquée
     DisposableEffect(Unit) {
-        onDispose { onFullScreenChange(false) }
+        onDispose {
+            onFullScreenChange(false)
+            onCatalogTransferStateChange(false)
+        }
     }
     // Chrome des cartes cachées décodé dès l'ouverture de l'écran, bien avant l'arrivée de la première carte
     LaunchedEffect(Unit) {
@@ -183,6 +187,9 @@ fun PackOpeningScreen(
                 !isInteracting && !isCardAnimating,
             onSkip = skipToSummary,
         )
+
+        // En dernier : pendant le vol des cartes vers la collection, rien dans l'écran du pack ne réagit (la barre est bloquée par la coque)
+        if (state.phase == PackPhase.SUMMARY && isSendingToCatalog) TouchBlocker()
     }
 }
 

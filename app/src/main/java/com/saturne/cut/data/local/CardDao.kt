@@ -109,7 +109,7 @@ interface CardDao {
     /** Nombre total de cartes du catalogue correspondant aux filtres (pour la pagination). */
     @Query("""
         SELECT COUNT(*) FROM cards 
-        WHERE (:hasQuery = 0 OR title LIKE '%' || :query || '%')
+        WHERE (:hasQuery = 0 OR title GLOB :query)
           AND (:hasTypes = 0 OR (CASE WHEN media_type = 2 THEN 10 + COALESCE(person_role, 0) ELSE media_type END) IN (:mediaTypes))
           AND (:hasRarities = 0 OR rarity_id IN (:rarityIds))
     """)
@@ -125,7 +125,7 @@ interface CardDao {
     /** Une page du catalogue complet. `sortBy` : score_desc, score_asc, rarity_desc, rarity_asc, alpha, year. */
     @Query("""
         SELECT * FROM cards 
-        WHERE (:hasQuery = 0 OR title LIKE '%' || :query || '%')
+        WHERE (:hasQuery = 0 OR title GLOB :query)
           AND (:hasTypes = 0 OR (CASE WHEN media_type = 2 THEN 10 + COALESCE(person_role, 0) ELSE media_type END) IN (:mediaTypes))
           AND (:hasRarities = 0 OR rarity_id IN (:rarityIds))
         ORDER BY 

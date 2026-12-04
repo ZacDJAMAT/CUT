@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.ui.components.CardZoomHost
+import com.saturne.cut.ui.components.TouchBlocker
 import com.saturne.cut.ui.screens.cineclap.CineClapHub
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.packopening.PackOpeningScreen
@@ -57,12 +58,17 @@ fun CutAppScaffold(
                     enter = expandVertically(expandFrom = Alignment.Top),
                     exit = shrinkVertically(shrinkTowards = Alignment.Top),
                 ) {
-                    CutNavigationBar(
-                        currentTab = nav.currentTab,
-                        onTabSelected = nav::selectTab,
-                        chrome = chrome,
-                        onCollectionTabPositioned = { nav.collectionTabCenter = it },
-                    )
+                    Box {
+                        CutNavigationBar(
+                            currentTab = nav.currentTab,
+                            // Garde aussi côté action : TalkBack active un onglet par la sémantique, sans passer par les gestes
+                            onTabSelected = { if (!nav.packCardsInFlight) nav.selectTab(it) },
+                            chrome = chrome,
+                            onCollectionTabPositioned = { nav.collectionTabCenter = it },
+                        )
+                        // Pendant l'envoi des cartes vers la collection, un onglet touché interromprait leur vol
+                        if (nav.packCardsInFlight) TouchBlocker()
+                    }
                 }
             }
         ) { innerPadding ->
@@ -78,6 +84,7 @@ fun CutAppScaffold(
                 when (val tab = nav.currentTab) {
                     AppTab.BOOSTERS -> tabStates.SaveableStateProvider(tab.name) {
                         PackOpeningScreen(
+                            onCatalogTransferStateChange = { nav.packCardsInFlight = it },
                             onFullScreenChange = { nav.packOpeningFullScreen = it },
                             collectionTabCenter = nav.collectionTabCenter,
                         )

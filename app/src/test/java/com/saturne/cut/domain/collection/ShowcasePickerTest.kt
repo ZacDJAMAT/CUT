@@ -21,7 +21,8 @@ class ShowcasePickerTest {
         card("r1", rarityId = 2, score = 99.0),
     )
 
-    private fun ids(cards: List<OwnedCard>) = cards.map { it.id }
+    private fun ids(cards: List<OwnedCard?>) = cards.map { it?.id }
+    private val none = List<String?>(5) { null }
 
     @Test
     fun `la photo initiale prend les 5 meilleures d'une vitrine jamais configuree`() {
@@ -46,9 +47,9 @@ class ShowcasePickerTest {
     }
 
     @Test
-    fun `la vitrine enregistree garde son ordre, sans doublon ni carte non possedee`() {
+    fun `la vitrine enregistree garde ses places, un doublon ou une carte non possedee laisse une place vide`() {
         val saved = listOf("r1", "inconnue", "c1", "r1", "e2")
-        assertEquals(listOf("r1", "c1", "e2"), ids(ShowcasePicker.resolve(saved, owned)))
+        assertEquals(listOf("r1", null, "c1", null, "e2"), ids(ShowcasePicker.resolve(saved, owned)))
     }
 
     @Test
@@ -59,13 +60,13 @@ class ShowcasePickerTest {
 
     @Test
     fun `une carte plus possedee disparait sans etre remplacee`() {
-        assertEquals(emptyList<String>(), ids(ShowcasePicker.resolve(listOf("x"), owned)))
-        assertEquals(listOf("c1"), ids(ShowcasePicker.resolve(listOf("vendue", "c1"), owned)))
+        assertEquals(none, ids(ShowcasePicker.resolve(listOf("x"), owned)))
+        assertEquals(listOf(null, "c1", null, null, null), ids(ShowcasePicker.resolve(listOf("vendue", "c1"), owned)))
     }
 
     @Test
     fun `une vitrine vide ou jamais configuree reste vide`() {
-        assertEquals(emptyList<String>(), ids(ShowcasePicker.resolve(emptyList(), owned)))
-        assertEquals(emptyList<String>(), ids(ShowcasePicker.resolve(null, owned)))
+        assertEquals(none, ids(ShowcasePicker.resolve(emptyList(), owned)))
+        assertEquals(none, ids(ShowcasePicker.resolve(null, owned)))
     }
 }

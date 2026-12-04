@@ -1,6 +1,5 @@
 package com.saturne.cut.ui.screens.profile
 
-import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.collection.CollectionProgress
 import com.saturne.cut.domain.model.CutCardModel
 
@@ -23,31 +22,27 @@ enum class ProfilePhase {
  * Identité du compte, déjà mise en forme.
  * @property memberSince date d'inscription ; null tant que le serveur ne l'a pas fixée
  * @property profileLoaded faux tant que le profil distant n'est pas lu : le pseudo n'est pas encore modifiable
- * @property authMethod méthode de connexion : elle décide de la réinitialisation et de la confirmation proposées
  */
 data class ProfileIdentity(
     val displayName: String,
     val avatarInitial: String,
-    val email: String,
-    val roleLabel: String,
     val memberSince: String?,
     val profileLoaded: Boolean,
-    val authMethod: AuthMethod,
 )
 
 /**
  * Statistiques de la collection.
+ * @property uniqueCards nombre de cartes possédées
  * @property progress progression par rareté et par type ; null tant que le catalogue n'est pas compté
  */
 data class ProfileStats(
     val uniqueCards: Int = 0,
-    val totalCards: Int = 0,
     val progress: CollectionProgress? = null,
 )
 
-/** Vitrine du profil : cartes complètes, dans l'ordre d'affichage. */
+/** Vitrine du profil : ses places dans l'ordre d'affichage, null pour une place vide. */
 data class ProfileShowcase(
-    val cards: List<CutCardModel> = emptyList(),
+    val cards: List<CutCardModel?> = emptyList(),
 )
 
 /** Dialogue ouvert par-dessus le profil (un seul à la fois). */
@@ -57,15 +52,8 @@ sealed interface ProfileDialog {
     /** Des cartes ne sont pas encore envoyées au compte : la déconnexion les perdrait. */
     data class PendingSignOut(val pendingCards: Int) : ProfileDialog
 
-    /**
-     * Suppression du compte, confirmée par le mot de passe ou, pour un compte Google, par Google.
-     * @property withGoogle la confirmation passe par le sélecteur de comptes Google (aucun champ à saisir)
-     */
-    data class DeleteAccount(
-        val password: String = "",
-        val error: String? = null,
-        val withGoogle: Boolean = false,
-    ) : ProfileDialog
+    /** Demande de confirmation avant la déconnexion. */
+    data object ConfirmSignOut : ProfileDialog
 }
 
 /**

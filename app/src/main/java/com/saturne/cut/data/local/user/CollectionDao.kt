@@ -38,7 +38,7 @@ interface CollectionDao {
      */
     @Query("""
         SELECT * FROM collected_cards 
-        WHERE (:hasQuery = 0 OR title LIKE '%' || :query || '%')
+        WHERE (:hasQuery = 0 OR title GLOB :query)
           AND (:hasTypes = 0 OR media_type IN (:mediaTypes))
           AND (:hasRarities = 0 OR rarity_id IN (:rarityIds))
         ORDER BY 

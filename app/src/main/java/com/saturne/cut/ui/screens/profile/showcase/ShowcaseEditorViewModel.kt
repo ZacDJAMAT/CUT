@@ -38,9 +38,7 @@ class ShowcaseEditorViewModel(application: Application) : AndroidViewModel(appli
         loading = viewModelScope.launch {
             val owned = container.collectionSync.observeRanking().first()
             val saved = (sessions.state.value as? SessionState.SignedIn)?.profile?.showcase
-            val countById = owned.associate { it.id to it.count }
             val cards = catalog.getCardsByCollectionIds(owned.map { it.id })
-                .map { ShowcaseEditorCard(it, countById[it.id] ?: 0) }
             _uiState.update {
                 it.copy(loading = false, cards = cards, selection = ShowcaseSelection.initial(saved, owned))
             }
@@ -50,13 +48,30 @@ class ShowcaseEditorViewModel(application: Application) : AndroidViewModel(appli
     /** Fermeture après enregistrement prise en compte : la prochaine ouverture ne doit pas se refermer aussitôt. */
     fun onFinishHandled() = _uiState.update { it.copy(finished = false) }
 
+    /** Carte de la collection : ajout ou retrait ; vitrine pleine, elle attend la place à échanger (un second appui annule). */
     fun onCardToggle(cardId: String) = _uiState.update { state ->
-        if (state.saving) state else state.copy(selection = ShowcaseSelection.toggle(state.selection, cardId), error = null)
+        when {
+            state.saving -> state
+            state.full && cardId !in state.selection ->
+                state.copy(replacingId = if (state.replacingId == cardId) null else cardId, error = null)
+            else -> state.copy(selection = ShowcaseSelection.toggle(state.selection, cardId), replacingId = null, error = null)
+        }
     }
+
+    /** Place de la vitrine : reçoit la carte en attente d'échange, sinon se vide. */
+    fun onSlotClick(slot: Int) = _uiState.update { state ->
+        if (state.saving) return@update state
+        val selection = ShowcaseSelection.replace(state.selection, slot, state.replacingId)
+        state.copy(selection = selection, replacingId = null, error = null)
+    }
+
+    fun onCancelReplace() = _uiState.update { it.copy(replacingId = null) }
+
+    fun onQueryChange(query: String) = _uiState.update { it.copy(query = query) }
 
     /** Enregistre la sélection telle quelle : une sélection vide donne une vitrine vide. */
     fun onSave() {
-        val cardIds = _uiState.value.selection
+        val cardIds = ShowcaseSelection.toSaved(_uiState.value.selection)
         if (_uiState.value.saving) return
         _uiState.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {

@@ -27,14 +27,13 @@ import com.saturne.cut.ui.components.battle.MythTitleBrush
 import com.saturne.cut.ui.components.sheet.SheetLabelValue
 import com.saturne.cut.ui.components.sheet.SheetText
 import com.saturne.cut.ui.screens.profile.ProfileIdentity
-import com.saturne.cut.ui.screens.profile.ProfileLabels
 
 private val AVATAR_SIZE = 88.dp
 private val AVATAR_BORDER_WIDTH = 2.dp
 private val AVATAR_INITIAL_SIZE = 40.sp
 private val INFO_SPACING = 12.dp
 
-/** Identité du compte : avatar à l'initiale, pseudo modifiable, e-mail, méthode de connexion, rôle et date d'inscription. */
+/** Identité du compte : avatar à l'initiale, pseudo modifiable et date d'inscription. */
 @Composable
 fun ProfileIdentitySection(
     identity: ProfileIdentity,
@@ -51,14 +50,11 @@ fun ProfileIdentitySection(
                 EditIconButton(onEditName, stringResource(R.string.edit_display_name), enabled = enabled)
             }
         }
-        Text(identity.roleLabel.uppercase(), style = SheetText.HeaderLabel)
         Column(
             Modifier.fillMaxWidth().padding(top = INFO_SPACING),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(INFO_SPACING),
         ) {
-            SheetLabelValue("E-mail", identity.email)
-            SheetLabelValue("Connexion", ProfileLabels.authMethod(identity.authMethod))
             identity.memberSince?.let { SheetLabelValue("Membre depuis le", it) }
         }
     }

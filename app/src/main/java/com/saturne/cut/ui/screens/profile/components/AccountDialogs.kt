@@ -26,10 +26,6 @@ data class AccountDialogActions(
     val onNameDraftChange: (String) -> Unit,
     val onSaveName: () -> Unit,
     val onConfirmSignOut: () -> Unit,
-    val onDeletePasswordChange: (String) -> Unit,
-    val onConfirmDelete: () -> Unit,
-    /** Confirmation de la suppression d'un compte Google : ouvre le sélecteur de comptes Google. */
-    val onConfirmDeleteWithGoogle: () -> Unit,
     val onDismiss: () -> Unit,
 )
 
@@ -62,27 +58,14 @@ fun AccountDialogs(dialog: ProfileDialog?, busy: Boolean, actions: AccountDialog
         ) {
             SheetBody(pendingCardsMessage(dialog.pendingCards), fontSize = 15.sp)
         }
-        is ProfileDialog.DeleteAccount -> SheetDialog(
-            title = "Supprimer le compte",
-            confirmLabel = if (dialog.withGoogle) "Confirmer avec Google" else "Supprimer",
-            onConfirm = if (dialog.withGoogle) actions.onConfirmDeleteWithGoogle else actions.onConfirmDelete,
+        ProfileDialog.ConfirmSignOut -> SheetDialog(
+            title = "Se déconnecter",
+            confirmLabel = "Se déconnecter",
+            onConfirm = actions.onConfirmSignOut,
             onDismiss = actions.onDismiss,
             busy = busy,
-            danger = true,
         ) {
-            SheetBody(
-                "Votre compte, votre profil et votre collection en ligne seront définitivement effacés. " +
-                    if (dialog.withGoogle) "Confirmez avec votre compte Google." else "Confirmez avec votre mot de passe.",
-                fontSize = 15.sp,
-            )
-            // Un compte Google n'a pas de mot de passe CUT : Google confirme l'identité à sa place
-            if (!dialog.withGoogle) {
-                SheetTextField(
-                    dialog.password, actions.onDeletePasswordChange, "Mot de passe",
-                    enabled = !busy, password = true, imeAction = ImeAction.Done,
-                )
-            }
-            dialog.error?.let { SheetError(it) }
+            SheetBody("Voulez-vous vraiment vous déconnecter de votre compte ?", fontSize = 15.sp)
         }
     }
 }

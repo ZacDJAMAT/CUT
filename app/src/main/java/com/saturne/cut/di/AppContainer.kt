@@ -1,6 +1,7 @@
 package com.saturne.cut.di
 
 import android.app.Application
+import android.content.pm.ApplicationInfo
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.saturne.cut.data.account.AccountPrefs
@@ -32,6 +33,9 @@ class AppContainer(application: Application) {
 
     /** Portée de l'application : survit aux écrans, la session et la synchronisation y tournent. */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Build debuggable : source unique, lue par [com.saturne.cut.domain.account.AccessPolicy] via les ViewModels. */
+    val debuggableBuild: Boolean = (application.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
     /** Faux si la build n'a pas de configuration Firebase : l'app reste alors en invité. */
     val accountsAvailable: Boolean = FirebaseAvailability.isReady(application)

@@ -30,6 +30,8 @@ import kotlinx.coroutines.delay
  * paquet vers l'onglet Collection ([targetInRoot], centre de l'onglet dans la racine),
  * où elles rétrécissent et s'effacent. La dernière carte est dessinée en dernier, donc
  * reste naturellement au premier plan.
+ *
+ * @param columns nombre de colonnes du bilan, pour placer une carte dont la position n'a pas été mesurée.
  */
 @Composable
 fun CatalogTransferAnimation(
@@ -38,6 +40,7 @@ fun CatalogTransferAnimation(
     targetInRoot: Offset?,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    columns: Int = SUMMARY_DEFAULT_COLUMNS,
 ) {
     val gatherProgress = remember(pack) { Animatable(0f) }
     val exitProgress = remember(pack) { Animatable(0f) }
@@ -61,6 +64,7 @@ fun CatalogTransferAnimation(
         val layout = TransferLayout(
             width = constraints.maxWidth.toFloat(),
             height = constraints.maxHeight.toFloat(),
+            columns = columns,
             cardWidthPx = with(density) { CardDimensions.Width.toPx() },
             depthStep = with(density) { Offset(3.dp.toPx(), 4.dp.toPx()) },
             exitBelowPx = with(density) { 120.dp.toPx() },
@@ -104,6 +108,7 @@ private const val FADE_OUT_FRACTION = 0.3f
 private class TransferLayout(
     val width: Float,
     val height: Float,
+    private val columns: Int,
     private val cardWidthPx: Float,
     private val depthStep: Offset,
     exitBelowPx: Float,
@@ -142,12 +147,25 @@ private class TransferLayout(
         )
     }
 
-    /** Place approximative dans la grille de 2 colonnes, si la carte n'a pas été mesurée. */
-    private fun fallbackCenter(index: Int): Offset {
-        val column = index % 2
-        val row = index / 2
-        return Offset(x = width * if (column == 0) 0.27f else 0.73f, y = height * (0.28f + row * 0.22f))
-    }
+    private fun fallbackCenter(index: Int): Offset = fallbackCardCenter(index, columns, width, height)
+}
+
+/** Marge latérale de la grille de repli, en fraction de la largeur (0,27 / 0,73 en 2 colonnes, comme avant). */
+private const val FALLBACK_SIDE_MARGIN_FRACTION = 0.04f
+private const val FALLBACK_FIRST_ROW_Y_FRACTION = 0.28f
+private const val FALLBACK_ROW_STEP_Y_FRACTION = 0.22f
+
+/**
+ * Place approximative d'une carte du bilan dans une grille de [columns] colonnes réparties sur [width], si la carte
+ * n'a pas été mesurée. Les colonnes se partagent la largeur hors marges ; leurs centres sont au milieu de chaque part.
+ */
+internal fun fallbackCardCenter(index: Int, columns: Int, width: Float, height: Float): Offset {
+    val safeColumns = columns.coerceAtLeast(1)
+    val column = index % safeColumns
+    val row = index / safeColumns
+    val usableFraction = 1f - 2f * FALLBACK_SIDE_MARGIN_FRACTION
+    val xFraction = FALLBACK_SIDE_MARGIN_FRACTION + (column + 0.5f) * usableFraction / safeColumns
+    return Offset(x = width * xFraction, y = height * (FALLBACK_FIRST_ROW_Y_FRACTION + row * FALLBACK_ROW_STEP_Y_FRACTION))
 }
 
 private fun lerpOffset(start: Offset, end: Offset, fraction: Float): Offset = Offset(

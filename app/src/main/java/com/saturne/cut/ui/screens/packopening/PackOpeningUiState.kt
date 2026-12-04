@@ -18,6 +18,5 @@ data class PackOpeningUiState(
     val currentPack: BoosterPackResult? = null,
     val currentCardIndex: Int = 0,
     val isAutoSkipping: Boolean = false,
-    val ownedCounts: Map<String, Int> = emptyMap(), // Compte les doublons
     val newCardIdsInCurrentPack: Set<String> = emptySet()
 )

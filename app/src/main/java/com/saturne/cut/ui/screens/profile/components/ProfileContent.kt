@@ -1,21 +1,23 @@
 package com.saturne.cut.ui.screens.profile.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.R
 import com.saturne.cut.domain.account.AuthMethod
+import com.saturne.cut.ui.components.AppTopBar
+import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetSpacing
@@ -31,6 +33,7 @@ data class ProfileActions(
     val onEditName: () -> Unit,
     val onEditShowcase: () -> Unit,
     val onManageRoles: () -> Unit,
+    val onOpenTestTools: () -> Unit,
     val onResetPassword: () -> Unit,
     val onSignOut: () -> Unit,
     val onDeleteAccount: () -> Unit,
@@ -50,10 +53,12 @@ fun ProfileContent(
         ProfileStatsSection(state.stats, Modifier.padding(vertical = SheetSpacing.Section))
         AccountActionsSection(
             canManageRoles = state.canManageRoles,
+            canOpenTestTools = state.canOpenTestTools,
             canResetPassword = identity.authMethod == AuthMethod.EMAIL,
             busy = state.busy,
             notice = state.notice,
             onManageRoles = actions.onManageRoles,
+            onOpenTestTools = actions.onOpenTestTools,
             onResetPassword = actions.onResetPassword,
             onSignOut = actions.onSignOut,
             onDeleteAccount = actions.onDeleteAccount,
@@ -74,20 +79,20 @@ fun AccountsUnavailableContent(modifier: Modifier = Modifier) {
     }
 }
 
-/** Colonne défilante centrée, sur le fond des écrans de compte. */
+/** Page de l'onglet Profil : barre du haut fixe, puis colonne défilante centrée. */
 @Composable
 private fun ProfilePage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    Box(
-        modifier
-            .fillMaxSize()
-            .background(SheetColors.Background)
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState()),
-        contentAlignment = Alignment.TopCenter,
-    ) {
-        Column(
-            Modifier.widthIn(max = PROFILE_MAX_WIDTH).fillMaxWidth().padding(horizontal = SheetSpacing.Horizontal, vertical = SheetSpacing.Section),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) { content() }
+    CutTabScaffold(modifier, topBar = { AppTopBar(stringResource(R.string.tab_profile)) }) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                Modifier.widthIn(max = PROFILE_MAX_WIDTH).fillMaxWidth().padding(horizontal = SheetSpacing.Horizontal, vertical = SheetSpacing.Section),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) { content() }
+        }
     }
 }

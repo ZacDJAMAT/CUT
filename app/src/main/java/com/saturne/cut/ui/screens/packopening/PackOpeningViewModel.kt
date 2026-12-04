@@ -55,7 +55,7 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
     fun prepareNextPack() {
         if (idPoolByRarity.isEmpty()) return
         viewModelScope.launch {
-            // Le pack précédent doit être entièrement écrit avant de calculer les compteurs de celui-ci
+            // Le pack précédent doit être entièrement écrit avant de savoir quelles cartes de celui-ci sont nouvelles
             persistJob?.join()
             val currentState = _uiState.value
             val pack = engine.openBoosterFromSqlPool(
@@ -107,16 +107,13 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
     }
 
     /**
-     * Ce que la collection contiendra une fois le pack déchiré (badges NEW et ×N), calculé sans rien écrire :
-     * une carte est nouvelle si elle n'est pas encore possédée, et son compteur gagne un par exemplaire du pack.
+     * Identifiants des cartes du pack qui seront nouvelles dans la collection (pastille « nouvelle » du bilan), calculés
+     * sans rien écrire : une carte est nouvelle si elle n'est pas encore possédée avant la découpe du sachet.
      */
-    private suspend fun previewOwnership(pack: BoosterPackResult): PreviewedOwnership {
-        val cards = pack.cards
-        val before = collectionRepository.getOwnedCountsForIds(cards.map { it.id })
-        val after = before.toMutableMap()
-        cards.forEach { after[it.id] = (after[it.id] ?: 0) + 1 }
-        val newIds = cards.map { it.id }.filter { (before[it] ?: 0) == 0 }.toSet()
-        return PreviewedOwnership(newIds, after)
+    private suspend fun previewOwnership(pack: BoosterPackResult): Set<String> {
+        val ids = pack.cards.map { it.id }
+        val before = collectionRepository.getOwnedCountsForIds(ids)
+        return ids.filter { (before[it] ?: 0) == 0 }.toSet()
     }
 
     private fun showError(error: Throwable) {
@@ -125,15 +122,12 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    private fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, persisted: PreviewedOwnership) = copy(
+    private fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, newCardIds: Set<String>) = copy(
         phase = PackPhase.SEALED_PACK,
         playerState = pack.updatedState,
         currentPack = pack,
         currentCardIndex = 0,
         isAutoSkipping = false,
-        ownedCounts = persisted.ownedCounts,
-        newCardIdsInCurrentPack = persisted.newCardIds
+        newCardIdsInCurrentPack = newCardIds
     )
-
-    private class PreviewedOwnership(val newCardIds: Set<String>, val ownedCounts: Map<String, Int>)
 }

@@ -4,18 +4,13 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -48,6 +43,15 @@ object SheetColors {
 
     /** Action irréversible (suppression du compte). */
     val Danger = BattleColors.MythicPale
+
+    /** Texte principal sur fond sombre. Alias : les composants partagés n'importent pas la palette du combat. */
+    val OnDark = BattleColors.OnDark
+
+    /** Or vif des indicateurs de chargement et des actions mises en avant. Même raison que [OnDark]. */
+    val Gold = BattleColors.Gold
+
+    /** Liseré d'un champ ou d'un bouton au repos, assez contrasté sur fond sombre (≥ 3:1). Même raison que [OnDark]. */
+    val Outline = BattleColors.CinemaSilverDark
 }
 
 private val BUTTON_CORNER = 10.dp
@@ -55,6 +59,9 @@ private val BUTTON_MIN_HEIGHT = 48.dp
 private val BUTTON_BORDER_WIDTH = 1.dp
 private val BUSY_INDICATOR_SIZE = 20.dp
 private const val DISABLED_ALPHA = 0.4f
+
+/** Opacité d'un lien désactivé, celle des contenus désactivés de Material. */
+private const val LINK_DISABLED_ALPHA = 0.38f
 
 /** Bouton principal : libellé doré en capitales dans un cadre doré. [busy] remplace le libellé par une attente. */
 @Composable
@@ -94,7 +101,8 @@ fun SheetLinkButton(
     color: Color = SheetSoft,
 ) {
     TextButton(onClick = onClick, enabled = enabled, modifier = modifier) {
-        Text(text, color = color, fontSize = 14.sp, textAlign = TextAlign.Center)
+        // La couleur imposée au texte masquerait sinon l'état désactivé du bouton
+        Text(text, color = if (enabled) color else color.copy(alpha = LINK_DISABLED_ALPHA), fontSize = 14.sp, textAlign = TextAlign.Center)
     }
 }
 
@@ -136,15 +144,4 @@ fun SheetTextField(
 @Composable
 fun SheetError(message: String, modifier: Modifier = Modifier) {
     Text(message, color = SheetColors.Error, fontSize = 14.sp, textAlign = TextAlign.Center, modifier = modifier.fillMaxWidth())
-}
-
-/** Barre d'un sous-écran : retour et titre. */
-@Composable
-fun SheetTopBar(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour", tint = BattleColors.OnDark)
-        }
-        Text(title, style = SheetText.HeaderName)
-    }
 }

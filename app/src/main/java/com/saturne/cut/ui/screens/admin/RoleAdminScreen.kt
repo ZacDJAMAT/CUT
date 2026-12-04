@@ -1,15 +1,14 @@
 package com.saturne.cut.ui.screens.admin
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
@@ -26,27 +25,31 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.R
 import com.saturne.cut.domain.account.Role
 import com.saturne.cut.domain.account.UserProfile
+import com.saturne.cut.ui.components.AppTopBar
+import com.saturne.cut.ui.components.AppTopBarNavigation
+import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.sheet.SheetBody
-import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetError
 import com.saturne.cut.ui.components.sheet.SheetLinkButton
-import com.saturne.cut.ui.components.sheet.SheetSoft
 import com.saturne.cut.ui.components.sheet.SheetSpacing
 import com.saturne.cut.ui.components.sheet.SheetText
-import com.saturne.cut.ui.components.sheet.SheetTopBar
 import com.saturne.cut.ui.screens.profile.ProfileLabels
 
 private val ROW_VERTICAL_PADDING = 10.dp
 private val ROW_LOADER_SIZE = 20.dp
-private const val SELF_ROW_ALPHA = 0.5f
+/** Hauteur de la ligne du rôle et retrait de son texte, alignés sur ceux du lien des autres comptes. */
+private val SELF_ROLE_MIN_HEIGHT = 48.dp
+private val SELF_ROLE_PADDING = 12.dp
 private const val DIVIDER_ALPHA = 0.5f
 
 /** Gestion des rôles (administrateurs) : comptes par pages de 50, rôle modifiable par un menu. */
@@ -73,8 +76,10 @@ private fun RoleAdminContent(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier.fillMaxSize().background(SheetColors.Background).statusBarsPadding()) {
-        SheetTopBar("Rôles", onBack)
+    CutTabScaffold(
+        modifier,
+        topBar = { AppTopBar(stringResource(R.string.role_admin_title), navigation = AppTopBarNavigation.Back(onBack)) },
+    ) {
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = SheetSpacing.Horizontal)) {
             items(state.users, key = { it.uid }) { user ->
                 UserRoleRow(
@@ -106,7 +111,7 @@ private fun ListFooter(state: RoleAdminUiState, onLoadMore: () -> Unit, onRetry:
     }
 }
 
-/** Un compte : pseudo, e-mail et méthode de connexion (deux comptes peuvent partager un e-mail), puis son rôle, qui ouvre le menu des rôles. Sa propre ligne est grisée. */
+/** Un compte : pseudo, e-mail et méthode de connexion (deux comptes peuvent partager un e-mail), puis son rôle, qui ouvre le menu des rôles. Son propre rôle n'est qu'affiché. */
 @Composable
 private fun UserRoleRow(user: UserProfile, isSelf: Boolean, enabled: Boolean, updating: Boolean, onRoleChange: (Role) -> Unit) {
     var menuOpen by remember { mutableStateOf(false) }
@@ -119,15 +124,15 @@ private fun UserRoleRow(user: UserProfile, isSelf: Boolean, enabled: Boolean, up
             Text(ProfileLabels.accountLine(user.email, user.authMethod), style = SheetText.HeaderDetail, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Box {
-            if (updating) {
-                CircularProgressIndicator(color = BattleColors.Gold, strokeWidth = 2.dp, modifier = Modifier.size(ROW_LOADER_SIZE))
-            } else {
-                SheetLinkButton(
+            when {
+                updating -> CircularProgressIndicator(color = BattleColors.Gold, strokeWidth = 2.dp, modifier = Modifier.size(ROW_LOADER_SIZE))
+                // Son propre rôle se lit sans se modifier : une simple étiquette, plutôt qu'un lien désactivé peu lisible
+                isSelf -> Text(
                     ProfileLabels.role(user.role),
-                    onClick = { menuOpen = true },
-                    enabled = enabled,
-                    color = if (isSelf) SheetSoft.copy(alpha = SELF_ROW_ALPHA) else BattleColors.Gold,
+                    style = SheetText.HeaderLabel,
+                    modifier = Modifier.heightIn(min = SELF_ROLE_MIN_HEIGHT).wrapContentHeight().padding(horizontal = SELF_ROLE_PADDING),
                 )
+                else -> SheetLinkButton(ProfileLabels.role(user.role), onClick = { menuOpen = true }, enabled = enabled, color = BattleColors.Gold)
             }
             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 Role.entries.forEach { role ->

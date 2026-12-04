@@ -1,37 +1,24 @@
 package com.saturne.cut.ui.screens.packopening
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.ui.screens.packopening.components.SealedBoosterPackView
-import com.saturne.cut.ui.screens.packopening.components.TopGachaHud
 import com.saturne.cut.ui.screens.packopening.components.animations.rememberPackSpotlight
 
 internal object PackOpeningColors {
@@ -88,28 +75,6 @@ internal fun PoolErrorView(message: String?, onRetry: () -> Unit, modifier: Modi
         Spacer(modifier = Modifier.height(16.dp))
         Button(onClick = onRetry) {
             Text("Réessayer")
-        }
-    }
-}
-
-@Composable
-internal fun FadingHud(visible: Boolean, modifier: Modifier = Modifier) {
-    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
-        TopGachaHud(
-            modifier = Modifier
-                .fillMaxWidth()
-                .statusBarsPadding()
-        )
-    }
-}
-
-@Composable
-internal fun SkipToSummaryButton(visible: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
-        TextButton(onClick = onClick, colors = ButtonDefaults.textButtonColors(contentColor = Color.White)) {
-            Text("PASSER", fontSize = 12.sp, fontWeight = FontWeight.Bold)
-            Spacer(modifier = Modifier.width(4.dp))
-            Icon(imageVector = Icons.Default.FastForward, contentDescription = "Passer", modifier = Modifier.height(16.dp))
         }
     }
 }

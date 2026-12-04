@@ -31,7 +31,6 @@ internal fun StackCard(
     index: Int,
     scene: RevealScene,
     isNew: Boolean,
-    ownedCount: Int,
     isPointerDown: Boolean,
 ) {
     val isCurrent = index == scene.currentIndex
@@ -52,7 +51,7 @@ internal fun StackCard(
         StackCardLayers(card, index, scene, isCurrent)
         // Badge d'obtention : seulement pour les nouvelles cartes, sans interaction ni animation en cours
         if (isCurrent && !isPointerDown && !controller.isAnimating && isNew) {
-            NewCardBadge(ownedCount)
+            NewCardBadge()
         }
     }
 }

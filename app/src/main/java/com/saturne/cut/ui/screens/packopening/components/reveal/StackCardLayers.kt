@@ -150,11 +150,10 @@ private fun RevealOverlay(controller: CardRevealController, rarity: CardRarity) 
     }
 }
 
+/** Badge « NOUVELLE » centré sous la carte révélée. */
 @Composable
-internal fun BoxScope.NewCardBadge(ownedCount: Int) {
+internal fun BoxScope.NewCardBadge() {
     OwnershipBadge(
-        isNew = true,
-        ownedCount = ownedCount,
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .offset(y = 10.dp)

@@ -1,3 +1,77 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">CUT</string>
+    <string name="logo_cut">CUT</string>
+
+    <!-- Barre de navigation -->
+    <string name="tab_boosters">Boosters</string>
+    <string name="tab_collection">Collection</string>
+    <string name="tab_combat">Combat</string>
+    <string name="tab_profile">Profil</string>
+
+    <!-- Profil -->
+    <string name="profile_test_tools">Outils de test</string>
+
+    <!-- Composants partagés -->
+    <string name="top_bar_back">Retour</string>
+    <string name="action_retry">Réessayer</string>
+    <string name="owned_badge_new">NEW</string>
+    <string name="card_zoom_open">Agrandir la carte</string>
+
+    <!-- Boosters -->
+    <string name="pack_skip">PASSER</string>
+    <string name="pack_send_to_collection">ENVOYER DANS LA COLLECTION</string>
+    <string name="pack_summary_new_card">Nouvelle carte</string>
+
+    <!-- Collection -->
+    <string name="collection_progress_details">Détails de la collection</string>
+    <string name="collection_progress_compact">%1$d\u00A0%%</string>
+    <string name="collection_progress_compact_low">&lt;\u00A01\u00A0%</string>
+    <string name="collection_load_error">Impossible de charger ta collection.</string>
+    <string name="collection_empty">Aucune carte pour l\'instant\u00A0: ouvre un booster\u00A0!</string>
+    <string name="collection_no_result">Aucun résultat.</string>
+    <string name="collection_clear_search_and_filters">Effacer la recherche et les filtres</string>
+    <string name="collection_progress_loading_label">…</string>
+    <string name="collection_progress_loading">Chargement…</string>
+    <plurals name="collection_progress_description">
+        <item quantity="one">%1$d carte sur %2$d</item>
+        <item quantity="many">%1$d cartes sur %2$d</item>
+        <item quantity="other">%1$d cartes sur %2$d</item>
+    </plurals>
+    <string name="collection_progress_expanded">Déplié</string>
+    <string name="collection_progress_collapsed">Replié</string>
+    <string name="collection_menu_owned">Cartes possédées</string>
+    <string name="collection_menu_owned_value">%1$d\u00A0·\u00A0%2$d\u00A0%%</string>
+    <string name="collection_menu_by_rarity">Par rareté</string>
+    <string name="collection_menu_by_type">Par type</string>
+    <string name="collection_menu_tally">%1$d / %2$d</string>
+    <string name="collection_search_hint">Rechercher</string>
+    <string name="collection_search_clear">Effacer la recherche</string>
+    <string name="collection_mode_mine">Mes cartes</string>
+    <string name="collection_mode_all">Toutes les cartes</string>
+    <string name="collection_card_not_owned">Non obtenue</string>
+    <string name="collection_page_previous">Page précédente</string>
+    <string name="collection_page_next">Page suivante</string>
+    <string name="collection_page_indicator">%1$d / %2$d</string>
+    <!-- Numéro de page, pas une quantité : pas de pluriel -->
+    <string name="collection_page_description" tools:ignore="PluralsCandidate">Page %1$d sur %2$d</string>
+
+    <!-- Collection : feuille « Trier » -->
+    <string name="collection_sort">Trier</string>
+    <string name="collection_filter_reset">Réinitialiser</string>
+    <string name="collection_filter_apply">Appliquer</string>
+    <string name="sort_notoriety_desc">Plus connues</string>
+    <string name="sort_notoriety_asc">Moins connues</string>
+    <string name="sort_rarity_desc">Plus rares</string>
+    <string name="sort_rarity_asc">Plus communes</string>
+    <string name="sort_alphabetical">Titre (A-Z)</string>
+    <string name="sort_release_year">Sortie récente</string>
+    <string name="sort_acquired_recent">Obtenues récemment</string>
+    <string name="sort_acquired_oldest">Obtenues en premier</string>
+
+    <!-- Profil et sous-pages -->
+    <string name="edit_display_name">Modifier le pseudo</string>
+    <string name="showcase_editor_title">Vitrine</string>
+    <string name="showcase_editor_hint">Choisis tes cartes dans l\'ordre d\'affichage. Sélection\u00A0: %2$d / %1$d</string>
+    <string name="showcase_editor_empty">Aucune carte dans ta collection.</string>
+    <string name="role_admin_title">Rôles</string>
 </resources>

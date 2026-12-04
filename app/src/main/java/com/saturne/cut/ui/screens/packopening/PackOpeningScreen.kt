@@ -1,11 +1,10 @@
 package com.saturne.cut.ui.screens.packopening
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -23,12 +22,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.ui.screens.packopening.components.CardStackRevealView
-import com.saturne.cut.ui.screens.packopening.components.CatalogTransferAnimation
-import com.saturne.cut.ui.screens.packopening.components.PackSummaryView
 import com.saturne.cut.ui.screens.packopening.components.animations.SymbolBackdrop
 import com.saturne.cut.ui.screens.packopening.components.animations.preloadHiddenRarityArt
 import com.saturne.cut.ui.screens.packopening.components.animations.preloadRevealSymbols
@@ -81,11 +77,29 @@ fun PackOpeningScreen(
     LaunchedEffect(state.phase) {
         if (state.phase == PackPhase.SEALED_PACK) {
             isSendingToCatalog = false
+            // Positions du bilan précédent : une carte de même id dans le pack suivant partirait d'une place périmée
+            cardBounds = emptyMap()
             skippedOpening = false
         }
     }
     LaunchedEffect(state.currentPack) {
         state.currentPack?.let { preloadPackAssets(context, it) }
+    }
+
+    // Mêmes gestes que les boutons « PASSER » et « Envoyer dans la collection », partagés avec « Retour »
+    val skipToSummary = haptic.then(HapticFeedbackType.LongPress, viewModel::skipToSummary)
+    val startSendToCollection = haptic.then(HapticFeedbackType.LongPress) {
+        isSendingToCatalog = true
+        onCatalogTransferStateChange(true)
+    }
+    // Composé dès l'entrée dans l'écran : l'aperçu en grand d'une carte, ouvert plus tard, garde la priorité
+    val backAction = packBackAction(state.phase, isPackExiting, state.isAutoSkipping, isSendingToCatalog)
+    BackHandler(enabled = backAction != null) {
+        when (backAction) {
+            PackBackAction.SKIP_TO_SUMMARY -> skipToSummary()
+            PackBackAction.SEND_TO_COLLECTION -> startSendToCollection()
+            PackBackAction.CONSUME, null -> Unit
+        }
     }
 
     Box(
@@ -115,7 +129,6 @@ fun PackOpeningScreen(
                     pack = pack,
                     currentIndex = state.currentCardIndex,
                     isAutoSkipping = state.isAutoSkipping,
-                    ownedCounts = state.ownedCounts,
                     newCardIds = state.newCardIdsInCurrentPack,
                     animateEntrance = !skippedOpening,
                     onCardTapOrSwipe = haptic.then(HapticFeedbackType.TextHandleMove, viewModel::nextCardOrSummary),
@@ -129,17 +142,14 @@ fun PackOpeningScreen(
                 val pack = state.currentPack ?: return@Box
                 SummaryPhase(
                     pack = pack,
-                    state = state,
+                    newCardIds = state.newCardIdsInCurrentPack,
                     isSendingToCatalog = isSendingToCatalog,
                     cardBounds = cardBounds,
                     collectionTabCenter = collectionTabCenter,
                     onCardBoundsChanged = { cardId, bounds ->
                         if (cardBounds[cardId] != bounds) cardBounds = cardBounds + (cardId to bounds)
                     },
-                    onSendToCollection = haptic.then(HapticFeedbackType.LongPress) {
-                        isSendingToCatalog = true
-                        onCatalogTransferStateChange(true)
-                    },
+                    onSendToCollection = startSendToCollection,
                     onTransferFinished = {
                         onCatalogTransferStateChange(false)
                         viewModel.prepareNextPack()
@@ -171,56 +181,9 @@ fun PackOpeningScreen(
             // Pas de « PASSER » tant que le sachet sort : il resterait dessiné par-dessus le récapitulatif
             showSkip = state.phase == PackPhase.CARD_REVEAL && !isPackExiting && !state.isAutoSkipping &&
                 !isInteracting && !isCardAnimating,
-            onSkip = haptic.then(HapticFeedbackType.LongPress, viewModel::skipToSummary),
+            onSkip = skipToSummary,
         )
     }
-}
-
-/** Bilan du pack, puis envoi des cartes vers l'onglet Collection. */
-@Composable
-private fun SummaryPhase(
-    pack: BoosterPackResult,
-    state: PackOpeningUiState,
-    isSendingToCatalog: Boolean,
-    cardBounds: Map<String, Rect>,
-    collectionTabCenter: Offset?,
-    onCardBoundsChanged: (String, Rect) -> Unit,
-    onSendToCollection: () -> Unit,
-    onTransferFinished: () -> Unit,
-) {
-    PackSummaryView(
-        pack = pack,
-        ownedCounts = state.ownedCounts,
-        newCardIds = state.newCardIdsInCurrentPack,
-        onSendToCollection = onSendToCollection,
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(top = 64.dp),
-        onCardBoundsChanged = onCardBoundsChanged,
-        hideCards = isSendingToCatalog,
-    )
-    if (isSendingToCatalog) {
-        CatalogTransferAnimation(
-            pack = pack,
-            sourceBounds = cardBounds,
-            targetInRoot = collectionTabCenter,
-            onFinished = onTransferFinished,
-            modifier = Modifier.fillMaxSize(),
-        )
-    }
-}
-
-/** HUD (titre) et bouton « PASSER », affichés par-dessus le contenu principal. */
-@Composable
-private fun BoxScope.Overlays(showHud: Boolean, showSkip: Boolean, onSkip: () -> Unit) {
-    FadingHud(visible = showHud, modifier = Modifier.align(Alignment.TopCenter))
-    SkipToSummaryButton(
-        visible = showSkip,
-        onClick = onSkip,
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .padding(end = 16.dp, bottom = 18.dp)
-    )
 }
 
 /** Retour haptique [type] puis [action]. */

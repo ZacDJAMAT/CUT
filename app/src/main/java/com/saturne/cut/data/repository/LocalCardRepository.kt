@@ -1,5 +1,6 @@
 package com.saturne.cut.data.repository
 
+import com.saturne.cut.domain.collection.TitleSearch
 import android.content.Context
 import com.saturne.cut.data.local.CardEntity
 import com.saturne.cut.data.local.CutDatabase
@@ -115,7 +116,7 @@ class LocalCardRepository(context: Context) {
         val rarityIds = selectedRarities.map { it.ordinal + 1 }
         val trimmed = query.trim()
         db.cardDao().countFilteredCards(
-            query = trimmed,
+            query = TitleSearch.globPattern(trimmed),
             hasQuery = if (trimmed.isNotBlank()) 1 else 0,
             mediaTypes = mediaTypes.ifEmpty { listOf(-1) },
             hasTypes = if (mediaTypes.isNotEmpty()) 1 else 0,
@@ -137,7 +138,7 @@ class LocalCardRepository(context: Context) {
         val rarityIds = selectedRarities.map { it.ordinal + 1 }
         val trimmed = query.trim()
         db.cardDao().getFilteredCardsPage(
-            query = trimmed,
+            query = TitleSearch.globPattern(trimmed),
             hasQuery = if (trimmed.isNotBlank()) 1 else 0,
             mediaTypes = mediaTypes.ifEmpty { listOf(-1) },
             hasTypes = if (mediaTypes.isNotEmpty()) 1 else 0,

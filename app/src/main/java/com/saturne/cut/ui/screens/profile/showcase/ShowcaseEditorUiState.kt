@@ -2,8 +2,8 @@ package com.saturne.cut.ui.screens.profile.showcase
 
 import com.saturne.cut.domain.collection.ShowcasePicker
 import com.saturne.cut.domain.collection.ShowcaseSelection
+import com.saturne.cut.domain.collection.TitleSearch
 import com.saturne.cut.domain.model.CutCardModel
-import java.text.Normalizer
 
 /**
  * Éditeur de vitrine.
@@ -34,12 +34,6 @@ data class ShowcaseEditorUiState(
 
     /** Collection filtrée par la recherche. */
     val visibleCards: List<CutCardModel> by lazy {
-        val q = query.trim().folded()
-        if (q.isEmpty()) cards else cards.filter { it.name.folded().contains(q) }
+        if (query.isBlank()) cards else cards.filter { TitleSearch.matches(it.name, query) }
     }
 }
-
-/** « Amélie » et « amelie » se retrouvent : accents et casse ne comptent pas dans la recherche. */
-internal fun String.folded(): String = Normalizer.normalize(this, Normalizer.Form.NFD).replace(DIACRITICS, "").lowercase()
-
-private val DIACRITICS = Regex("\\p{Mn}+")

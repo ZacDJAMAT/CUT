@@ -1,5 +1,6 @@
 package com.saturne.cut.data.repository
 
+import com.saturne.cut.domain.collection.TitleSearch
 import android.content.Context
 import androidx.room.withTransaction
 import com.saturne.cut.data.local.MediaTypeCode
@@ -119,7 +120,7 @@ class CollectionRepository(context: Context) {
         val hasRarities = if (rarityIdsList.isNotEmpty()) 1 else 0
         
         return userDao.observeFilteredCards(
-            query = trimmedQuery,
+            query = TitleSearch.globPattern(trimmedQuery),
             hasQuery = hasQuery,
             mediaTypes = mediaTypesList.ifEmpty { listOf(-1) },
             hasTypes = hasTypes,

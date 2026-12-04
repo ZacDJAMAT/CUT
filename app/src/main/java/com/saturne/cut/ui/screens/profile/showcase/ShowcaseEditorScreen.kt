@@ -26,11 +26,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.saturne.cut.domain.model.CutCardModel
 import com.saturne.cut.ui.screens.deck.SearchField
 import com.saturne.cut.ui.screens.profile.components.EmptySlot
+import com.saturne.cut.ui.screens.profile.components.showcaseStage
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,15 +62,20 @@ import com.saturne.cut.ui.components.CutLoadingState
 import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.components.ScaledCutCard
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetError
 import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
-import com.saturne.cut.ui.components.sheet.SheetSpacing
 
 private const val GRID_COLUMNS = 4
 private val GRID_SPACING = 8.dp
 private val SLOT_SPACING = 6.dp
 private val SEARCH_HEIGHT = 48.dp
+private val SWAP_ICON_SIZE = 14.dp
+
+/** Contour d'échange : blanc, pour ne pas se confondre avec le cadre doré des cartes déjà en vitrine. */
+private val SWAP_COLOR = BattleColors.OnDark
+private val EDITOR_PADDING = 16.dp
+private val STAGE_PADDING = 12.dp
+private val SECTION_GAP = 16.dp
 private val SELECTION_BORDER_WIDTH = 3.dp
 private val SELECTION_CORNER = 8.dp
 private val RANK_BADGE_SIZE = 20.dp
@@ -122,17 +134,28 @@ private fun ShowcaseEditorContent(
     ) {
         // Places de la vitrine, comme celles du deck : toucher une carte vide sa place, ou y pose la carte en attente d'échange
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = SheetSpacing.Horizontal),
+            Modifier
+                .padding(horizontal = EDITOR_PADDING)
+                .fillMaxWidth()
+                .showcaseStage()
+                .padding(STAGE_PADDING),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(GRID_SPACING),
         ) {
             ActiveSlots(state.slotCards, swapping = replacing != null, onSlotClick)
             replacing?.let {
-                SheetBody(stringResource(R.string.showcase_editor_swap, it.name), fontSize = 14.sp, modifier = Modifier.fillMaxWidth())
-                SheetLinkButton("Annuler", onCancelReplace)
+                Text(
+                    stringResource(R.string.showcase_editor_swap, it.name),
+                    color = BattleColors.OnDarkMuted, fontSize = 14.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                SheetLinkButton("Annuler", onCancelReplace, color = BattleColors.OnDark)
             }
         }
-        CollectionHeader(state.query, onQueryChange, Modifier.padding(horizontal = SheetSpacing.Horizontal, vertical = GRID_SPACING))
+        CollectionHeader(
+            state.query, onQueryChange,
+            Modifier.padding(start = EDITOR_PADDING, end = EDITOR_PADDING / 2, top = SECTION_GAP, bottom = GRID_SPACING),
+        )
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
                 state.loading -> CutLoadingState()
@@ -141,10 +164,10 @@ private fun ShowcaseEditorContent(
                 else -> EditorGrid(state, onCardToggle)
             }
         }
-        state.error?.let { SheetError(it, Modifier.padding(horizontal = SheetSpacing.Horizontal)) }
+        state.error?.let { SheetError(it, Modifier.padding(horizontal = EDITOR_PADDING)) }
         SheetPrimaryButton(
             "Enregistrer", onSave,
-            Modifier.fillMaxWidth().padding(horizontal = SheetSpacing.Horizontal, vertical = GRID_SPACING),
+            Modifier.fillMaxWidth().padding(horizontal = EDITOR_PADDING, vertical = GRID_SPACING),
             enabled = !state.loading, busy = state.saving,
         )
     }
@@ -152,7 +175,8 @@ private fun ShowcaseEditorContent(
 
 /**
  * Les cinq places de la vitrine, chacune à sa position ; une place vide reste en contour discret.
- * [swapping] : une carte attend un échange, chaque carte de la vitrine est cerclée d'or et la remplace au toucher.
+ * [swapping] : une carte attend un échange ; chaque carte de la vitrine prend le contour d'échange (blanc, pastille ⇄),
+ * distinct du cadre doré « en vitrine » de la grille, et la remplace au toucher.
  */
 @Composable
 private fun ActiveSlots(cards: List<CutCardModel?>, swapping: Boolean, onSlotClick: (Int) -> Unit) {
@@ -165,9 +189,12 @@ private fun ActiveSlots(cards: List<CutCardModel?>, swapping: Boolean, onSlotCli
                 } else {
                     Box(
                         Modifier
-                            .then(if (swapping) Modifier.border(SELECTION_BORDER_WIDTH, BattleColors.Gold, shape) else Modifier)
+                            .then(if (swapping) Modifier.border(SELECTION_BORDER_WIDTH, SWAP_COLOR, shape) else Modifier)
                             .clickable(onClickLabel = if (swapping) "Échanger avec cette carte" else "Retirer de la vitrine") { onSlotClick(index) },
-                    ) { CardWithAura(card) }
+                    ) {
+                        CardWithAura(card)
+                        if (swapping) SwapBadge(Modifier.align(Alignment.TopEnd).padding(RANK_BADGE_OFFSET))
+                    }
                 }
             }
         }
@@ -191,10 +218,13 @@ private fun CollectionHeader(query: String, onQueryChange: (String) -> Unit, mod
         if (searching) {
             SearchField(query, onQueryChange, onClose = { searching = false; onQueryChange("") }, Modifier.weight(1f))
         } else {
-            Text("Ma collection", color = BattleColors.OnDarkMuted, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "Ma collection", color = BattleColors.OnDark, fontSize = 16.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.semantics { heading() },
+            )
             Spacer(Modifier.weight(1f))
             IconButton(onClick = { searching = true }) {
-                Icon(Icons.Filled.Search, contentDescription = "Rechercher une carte", tint = BattleColors.Gold)
+                Icon(Icons.Filled.Search, contentDescription = "Rechercher une carte", tint = BattleColors.CinemaSilver)
             }
         }
     }
@@ -204,7 +234,7 @@ private fun CollectionHeader(query: String, onQueryChange: (String) -> Unit, mod
 private fun EditorGrid(state: ShowcaseEditorUiState, onCardToggle: (String) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(GRID_COLUMNS),
-        contentPadding = PaddingValues(start = SheetSpacing.Horizontal, end = SheetSpacing.Horizontal, bottom = GRID_SPACING),
+        contentPadding = PaddingValues(start = EDITOR_PADDING, end = EDITOR_PADDING, bottom = GRID_SPACING),
         horizontalArrangement = Arrangement.spacedBy(GRID_SPACING),
         verticalArrangement = Arrangement.spacedBy(GRID_SPACING),
         modifier = Modifier.fillMaxSize(),
@@ -217,15 +247,15 @@ private fun EditorGrid(state: ShowcaseEditorUiState, onCardToggle: (String) -> U
 }
 
 /**
- * Une carte de la collection : cadre doré et place quand elle est en vitrine, cadre argenté quand elle attend un échange
- * (vitrine pleine). Toutes restent touchables : une vitrine pleine propose l'échange.
+ * Une carte de la collection : cadre doré et place quand elle est en vitrine, contour d'échange (blanc, pastille ⇄) quand
+ * elle attend sa place dans une vitrine pleine. Toutes restent touchables : une vitrine pleine propose l'échange.
  */
 @Composable
 private fun EditorCard(card: CutCardModel, rank: Int?, waiting: Boolean, onClick: () -> Unit) {
     val shape = RoundedCornerShape(SELECTION_CORNER)
     val border = when {
         rank != null -> Modifier.border(SELECTION_BORDER_WIDTH, BattleColors.Gold, shape)
-        waiting -> Modifier.border(SELECTION_BORDER_WIDTH, BattleColors.CinemaSilver, shape)
+        waiting -> Modifier.border(SELECTION_BORDER_WIDTH, SWAP_COLOR, shape)
         else -> Modifier
     }
     Box(
@@ -235,6 +265,15 @@ private fun EditorCard(card: CutCardModel, rank: Int?, waiting: Boolean, onClick
     ) {
         CardWithAura(card)
         rank?.let { RankBadge(it, Modifier.align(Alignment.TopEnd).padding(RANK_BADGE_OFFSET)) }
+        if (waiting) SwapBadge(Modifier.align(Alignment.TopEnd).padding(RANK_BADGE_OFFSET))
+    }
+}
+
+/** Pastille d'échange : la même sur la carte en attente et sur les cartes de la vitrine qu'elle peut remplacer. */
+@Composable
+private fun SwapBadge(modifier: Modifier = Modifier) {
+    Box(modifier.size(RANK_BADGE_SIZE).background(SWAP_COLOR, CircleShape), contentAlignment = Alignment.Center) {
+        Icon(Icons.Filled.SwapHoriz, contentDescription = null, tint = BattleColors.Ink, modifier = Modifier.size(SWAP_ICON_SIZE))
     }
 }
 

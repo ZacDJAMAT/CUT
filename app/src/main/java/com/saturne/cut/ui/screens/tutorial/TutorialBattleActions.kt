@@ -2,7 +2,7 @@ package com.saturne.cut.ui.screens.tutorial
 
 import com.saturne.cut.domain.tutorial.TutorialAction
 import com.saturne.cut.ui.screens.battle.BattleActions
-import com.saturne.cut.ui.screens.battle.BattleTestViewModel
+import com.saturne.cut.ui.screens.battle.BattleViewModel
 
 /**
  * Actions de l'écran de combat pendant la partie scriptée : seule l'action que le tutoriel attend passe au combat, et
@@ -14,7 +14,7 @@ import com.saturne.cut.ui.screens.battle.BattleTestViewModel
  * relâcher quand le tutoriel le permettra (« Suite »).
  */
 internal class TutorialBattleActions(
-    private val battle: BattleTestViewModel,
+    private val battle: BattleViewModel,
     private val tutorial: TutorialViewModel,
     private val onAnnounced: (Int) -> Unit,
     private val onAdvanceHeld: () -> Unit,

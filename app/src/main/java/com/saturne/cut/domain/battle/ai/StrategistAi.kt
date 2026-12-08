@@ -2,7 +2,11 @@ package com.saturne.cut.domain.battle.ai
 
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.TurnResolution
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.CardInstance
+import com.saturne.cut.domain.battle.model.MoveCard
+import com.saturne.cut.domain.battle.model.Side
+import com.saturne.cut.domain.battle.model.TurnPlan
 import kotlin.random.Random
 
 /** Paramètres de la nouvelle IA (CineClap/05-architecture/plan-ia.md). */

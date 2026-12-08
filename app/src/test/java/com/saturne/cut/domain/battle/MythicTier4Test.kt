@@ -2,7 +2,21 @@ package com.saturne.cut.domain.battle
 
 import com.saturne.cut.domain.battle.Kit.film
 import com.saturne.cut.domain.battle.ai.PlayerView
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.AbilityFizzled
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.CardDef
+import com.saturne.cut.domain.battle.model.CardInstance
+import com.saturne.cut.domain.battle.model.CardMoved
+import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.MythicAbility
+import com.saturne.cut.domain.battle.model.MythicValues
+import com.saturne.cut.domain.battle.model.OpponentCardSeen
+import com.saturne.cut.domain.battle.model.PlaceCard
+import com.saturne.cut.domain.battle.model.RoomState
+import com.saturne.cut.domain.battle.model.SeatedCard
+import com.saturne.cut.domain.battle.model.Side
+import com.saturne.cut.domain.battle.model.StatChoice
+import com.saturne.cut.domain.battle.model.TurnPlan
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import org.junit.Assert.*

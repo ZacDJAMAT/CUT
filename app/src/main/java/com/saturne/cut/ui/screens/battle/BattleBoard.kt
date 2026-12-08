@@ -1,6 +1,6 @@
 package com.saturne.cut.ui.screens.battle
 
-import com.saturne.cut.ui.components.battle.boardDraggable
+import com.saturne.cut.ui.components.battle.board.boardDraggable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -14,18 +14,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.unit.dp
-import com.saturne.cut.ui.components.battle.ACTIVE_ROOM_ZOOM
+import com.saturne.cut.ui.components.battle.board.ACTIVE_ROOM_ZOOM
 import com.saturne.cut.ui.components.battle.BattleDensity
-import com.saturne.cut.ui.components.battle.BattleDropState
-import com.saturne.cut.ui.components.battle.CardFaceUi
-import com.saturne.cut.ui.components.battle.DragHover
-import com.saturne.cut.ui.components.battle.RoomAttack
-import com.saturne.cut.ui.components.battle.RoomFocus
-import com.saturne.cut.ui.components.battle.RoomTile
+import com.saturne.cut.ui.components.battle.board.BattleDropState
+import com.saturne.cut.ui.components.battle.card.CardFaceUi
+import com.saturne.cut.ui.components.battle.board.DragHover
+import com.saturne.cut.ui.components.battle.board.RoomAttack
+import com.saturne.cut.ui.components.battle.board.RoomFocus
+import com.saturne.cut.ui.components.battle.board.RoomTile
 import com.saturne.cut.ui.components.battle.roomColumnWidthDp
 import com.saturne.cut.ui.components.battle.roomContentHeightDp
-import com.saturne.cut.ui.components.battle.replaceDropTarget
-import com.saturne.cut.ui.components.battle.roomDropTarget
+import com.saturne.cut.ui.components.battle.board.replaceDropTarget
+import com.saturne.cut.ui.components.battle.board.roomDropTarget
 import com.saturne.cut.ui.components.battle.roomFit
 import com.saturne.cut.ui.components.battle.roomStelaGapDp
 import com.saturne.cut.ui.components.battle.roomsVerticalMarginDp
@@ -37,7 +37,7 @@ import com.saturne.cut.ui.components.battle.roomsVerticalMarginDp
  */
 @Composable
 internal fun RoomsRow(
-    state: BattleTestUiState,
+    state: BattleUiState,
     dropState: BattleDropState,
     density: BattleDensity,
     interactive: Boolean,

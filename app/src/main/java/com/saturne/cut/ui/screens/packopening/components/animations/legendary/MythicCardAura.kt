@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.ui.components.CardDimensions
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.drawIgnite
-import com.saturne.cut.ui.components.battle.rememberMythicTime
+import com.saturne.cut.ui.components.battle.mythic.drawIgnite
+import com.saturne.cut.ui.components.battle.mythic.rememberMythicTime
 import com.saturne.cut.ui.screens.packopening.components.animations.hash01
 import kotlin.math.PI
 import kotlin.math.cos

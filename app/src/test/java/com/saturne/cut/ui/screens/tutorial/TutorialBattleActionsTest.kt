@@ -5,7 +5,7 @@ import com.saturne.cut.domain.tutorial.TutorialAction
 import com.saturne.cut.domain.tutorial.TutorialMatch
 import com.saturne.cut.domain.tutorial.TutorialStage
 import com.saturne.cut.domain.tutorial.TutorialStageStore
-import com.saturne.cut.ui.screens.battle.BattleTestViewModel
+import com.saturne.cut.ui.screens.battle.BattleViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -14,14 +14,14 @@ import org.junit.Test
 
 /**
  * Le pont entre le tutoriel et un vrai combat du tutoriel (decks, salles, graine) : seule l'action attendue passe, et le
- * tutoriel n'avance que si le combat l'a jouée. Comme BattleTestViewModelTest, sans coroutine : la résolution d'un tour
+ * tutoriel n'avance que si le combat l'a jouée. Comme BattleViewModelTest, sans coroutine : la résolution d'un tour
  * n'est pas attendue (seul son départ, synchrone, compte).
  */
 class TutorialBattleActionsTest {
     private class MemoryStore(override var stage: TutorialStage = TutorialStage.NOT_STARTED) : TutorialStageStore
 
     private fun battle(motion: Boolean) =
-        BattleTestViewModel(TutorialMatch.config, listOf(TutorialMatch.playerDeck, TutorialMatch.opponentDeck)).apply {
+        BattleViewModel(TutorialMatch.config, listOf(TutorialMatch.playerDeck, TutorialMatch.opponentDeck)).apply {
             setMotionEnabled(motion)
             onNewGame(TutorialMatch.TUTORIAL_SEED)
         }
@@ -80,7 +80,7 @@ class TutorialBattleActionsTest {
 
     /**
      * Fin de tour hors de son étape : ignorée, rien ne part au combat. Le cas permis n'est pas joué ici : la résolution du
-     * combat part sur le fil principal, absent des tests JVM (comme dans BattleTestViewModelTest).
+     * combat part sur le fil principal, absent des tests JVM (comme dans BattleViewModelTest).
      */
     @Test fun finDeTour_ignoreeHorsDeSonEtape() {
         val tutorial = tutorialAtFirstPlacement()

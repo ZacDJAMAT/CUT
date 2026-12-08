@@ -1,6 +1,6 @@
 package com.saturne.cut.domain.battle.sim
 
-import com.saturne.cut.domain.battle.fixtures.StatProfile
+import com.saturne.cut.domain.battle.catalog.StatProfile
 import java.util.Locale
 
 /**

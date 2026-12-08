@@ -8,7 +8,11 @@ import com.saturne.cut.domain.battle.Kit.seat
 import com.saturne.cut.domain.battle.engine.AuraCalculator
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.ListSink
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.CombatSkipReason
+import com.saturne.cut.domain.battle.model.CombatSkipped
+import com.saturne.cut.domain.battle.model.DamageDealt
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.SeatedCard
 import com.saturne.cut.domain.model.CardRarity
 import org.junit.Assert.*
 import org.junit.Test
@@ -68,7 +72,7 @@ class RoomEffectsTest {
     }
 
     @Test fun newGame_neutralByDefault() {
-        val s = BattleEngine.newGame(com.saturne.cut.domain.battle.fixtures.TestDecks.PALIER_1, com.saturne.cut.domain.battle.fixtures.TestDecks.FULL_CURVE, Kit.config, Random(3))
+        val s = BattleEngine.newGame(com.saturne.cut.domain.battle.catalog.TestDecks.PALIER_1, com.saturne.cut.domain.battle.catalog.TestDecks.FULL_CURVE, Kit.config, Random(3))
         assertTrue(s.rooms.all { it.effect == RoomEffect.NEUTRAL })
         assertTrue(s.rooms.none { it.revealed })
     }
@@ -77,7 +81,7 @@ class RoomEffectsTest {
         val enabled = setOf(RoomEffect.IMAX, RoomEffect.ARMORED, RoomEffect.DRIVE_IN, RoomEffect.ART_HOUSE)
         repeat(50) { seed ->
             val s = BattleEngine.newGame(
-                com.saturne.cut.domain.battle.fixtures.TestDecks.PALIER_1, com.saturne.cut.domain.battle.fixtures.TestDecks.FULL_CURVE,
+                com.saturne.cut.domain.battle.catalog.TestDecks.PALIER_1, com.saturne.cut.domain.battle.catalog.TestDecks.FULL_CURVE,
                 Kit.config.copy(enabledRoomEffects = enabled), Random(seed),
             )
             assertTrue(s.rooms.all { it.effect in enabled })

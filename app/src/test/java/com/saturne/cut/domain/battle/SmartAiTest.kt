@@ -6,7 +6,7 @@ import com.saturne.cut.domain.battle.Kit.seat
 import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.ai.SmartAi
-import com.saturne.cut.domain.battle.fixtures.TestDecks
+import com.saturne.cut.domain.battle.catalog.TestDecks
 import com.saturne.cut.domain.battle.model.PlaceCard
 import com.saturne.cut.domain.battle.model.Side
 import com.saturne.cut.domain.battle.sim.GameRunner

@@ -4,7 +4,7 @@ import com.saturne.cut.domain.battle.Kit.film
 import com.saturne.cut.domain.battle.Kit.room
 import com.saturne.cut.domain.battle.Kit.seat
 import com.saturne.cut.domain.battle.engine.ListSink
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.DamageDealt
 import org.junit.Assert.*
 import org.junit.Test
 

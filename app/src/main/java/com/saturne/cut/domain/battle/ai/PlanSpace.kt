@@ -2,7 +2,16 @@ package com.saturne.cut.domain.battle.ai
 
 import com.saturne.cut.domain.battle.engine.MoveValidator
 import com.saturne.cut.domain.battle.engine.RoomRules
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.CardInstance
+import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.MoveCard
+import com.saturne.cut.domain.battle.model.MythicAbility
+import com.saturne.cut.domain.battle.model.PersonDef
+import com.saturne.cut.domain.battle.model.PlaceCard
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.StatChoice
+import com.saturne.cut.domain.battle.model.TurnPlan
 import kotlin.random.Random
 
 /**
@@ -21,7 +30,7 @@ internal class PlanSpace(
     fun moveSets(): List<List<MoveCard>> {
         val movable = state.rooms.indices.flatMap { from ->
             state.rooms[from].seats(view.side)
-                .filter { MoveValidator.canLeave(state, view.side, from, it, view.config) }
+                .filter { MoveValidator.canLeave(state, from, it, view.config) }
                 .map { from to it.card.instanceId }
         }
         val out = ArrayList<List<MoveCard>>()

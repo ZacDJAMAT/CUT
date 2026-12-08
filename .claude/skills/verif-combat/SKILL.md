@@ -16,7 +16,7 @@ Depuis la racine du dépôt (sous Windows avec l'outil Bash, `./gradlew` fonctio
 
 ```bash
 ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest \
-  --tests "*BattleTestViewModelTest" --tests "*CombatSequenceBuilderTest" --tests "*BattleUiMapperTest" \
+  --tests "*BattleViewModelTest" --tests "*CombatSequenceBuilderTest" --tests "*BattleUiMapperTest" \
   --tests "com.saturne.cut.domain.battle.*" --continue --console=plain
 ```
 

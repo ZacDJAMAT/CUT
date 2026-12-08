@@ -1,9 +1,9 @@
 package com.saturne.cut.domain.tutorial
 
-import com.saturne.cut.domain.battle.fixtures.MythicTestDecks
-import com.saturne.cut.domain.battle.fixtures.NamedDeck
-import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
-import com.saturne.cut.domain.battle.fixtures.RealCardCatalog
+import com.saturne.cut.domain.battle.catalog.MythicTestDecks
+import com.saturne.cut.domain.battle.catalog.NamedDeck
+import com.saturne.cut.domain.battle.catalog.RealBattleConfig
+import com.saturne.cut.domain.battle.catalog.RealCardCatalog
 import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.domain.battle.model.CardDef
 import com.saturne.cut.domain.battle.model.FilmDef

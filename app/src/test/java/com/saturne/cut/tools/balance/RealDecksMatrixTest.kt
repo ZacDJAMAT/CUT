@@ -3,9 +3,9 @@ package com.saturne.cut.tools.balance
 import com.saturne.cut.domain.battle.ai.BattleAi
 import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.SmartAi
-import com.saturne.cut.domain.battle.fixtures.NamedDeck
-import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
-import com.saturne.cut.domain.battle.fixtures.RealDecks
+import com.saturne.cut.domain.battle.catalog.NamedDeck
+import com.saturne.cut.domain.battle.catalog.RealBattleConfig
+import com.saturne.cut.domain.battle.catalog.RealDecks
 import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.domain.battle.model.FilmDef
 import com.saturne.cut.domain.battle.model.PersonDef

@@ -3,10 +3,14 @@ package com.saturne.cut.ui.screens.battle
 import com.saturne.cut.domain.battle.Kit
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.ListSink
-import com.saturne.cut.domain.battle.model.*
-import com.saturne.cut.ui.components.battle.CardStatus
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.TurnPhase
+import com.saturne.cut.domain.battle.model.TurnPlan
+import com.saturne.cut.ui.components.battle.card.CardStatus
 import com.saturne.cut.ui.components.battle.LOBBY_CENTER
 import com.saturne.cut.ui.components.battle.lobbySeat
+import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
 import org.junit.Assert.*
 import org.junit.Test
 

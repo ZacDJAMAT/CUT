@@ -15,7 +15,14 @@ import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.CaptureResolver
 import com.saturne.cut.domain.battle.engine.MoveValidator
 import com.saturne.cut.domain.battle.engine.PlanError
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.CardDef
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.SeatedCard
+import com.saturne.cut.domain.battle.model.Side
+import com.saturne.cut.domain.battle.model.TokenDefs
+import com.saturne.cut.domain.battle.model.TurnPhase
+import com.saturne.cut.domain.battle.model.TurnPlan
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.random.Random
@@ -157,7 +164,7 @@ class RoomEffectsLot3Test {
         )
         val config = Kit.config.copy(enabledRoomEffects = effects.toSet())
         val ais = listOf(RandomAi, GreedyAi(), SmartAi())
-        val deck = com.saturne.cut.domain.battle.fixtures.TestDecks.FULL_CURVE
+        val deck = com.saturne.cut.domain.battle.catalog.TestDecks.FULL_CURVE
         repeat(60) { seed ->
             val random = Random(seed)
             val ai = ais[seed % ais.size]

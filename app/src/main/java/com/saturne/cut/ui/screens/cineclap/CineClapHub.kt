@@ -38,18 +38,18 @@ import com.saturne.cut.data.local.BattlePrefs
 import com.saturne.cut.data.repository.AiDeckRepository
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
 import com.saturne.cut.domain.tutorial.CineClapPage
-import com.saturne.cut.ui.components.battle.BattleBackdrop
+import com.saturne.cut.ui.components.battle.board.BattleBackdrop
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.BattleSmoke
+import com.saturne.cut.ui.components.battle.board.BattleSmoke
 import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
 import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
 import com.saturne.cut.ui.screens.battle.BattleScreen
-import com.saturne.cut.ui.screens.battle.BattleTestViewModel
-import com.saturne.cut.ui.screens.battle.CombatMenuScreen
-import com.saturne.cut.ui.screens.battle.RoomTestDialog
-import com.saturne.cut.ui.screens.battle.DeckPickerDialog
-import com.saturne.cut.ui.screens.battle.VERSUS_FADE_MS
-import com.saturne.cut.ui.screens.battle.VersusScreen
+import com.saturne.cut.ui.screens.battle.BattleViewModel
+import com.saturne.cut.ui.screens.battle.menu.CombatMenuScreen
+import com.saturne.cut.ui.screens.battle.devtools.RoomTestDialog
+import com.saturne.cut.ui.screens.battle.devtools.DeckPickerDialog
+import com.saturne.cut.ui.screens.battle.menu.VERSUS_FADE_MS
+import com.saturne.cut.ui.screens.battle.menu.VersusScreen
 import com.saturne.cut.ui.screens.deck.DeckScreen
 import com.saturne.cut.ui.screens.deck.DeckViewModel
 import kotlinx.coroutines.launch
@@ -90,7 +90,7 @@ fun CineClapHub(
     onPageRequestHandled: (CineClapPage) -> Unit = {},
 ) {
     // Le même ViewModel sert au menu (choix du deck) et à la partie : le deck choisi y reste
-    val battleViewModel: BattleTestViewModel = viewModel()
+    val battleViewModel: BattleViewModel = viewModel()
     val deckViewModel: DeckViewModel = viewModel()
     val playable by deckViewModel.playable.collectAsState()
     LaunchedEffect(playable) { playable?.let { battleViewModel.setPlayerDecks(it.decks, it.activeId) } }
@@ -153,7 +153,7 @@ fun CineClapHub(
                 label = "hubStage",
             ) { shown ->
                 when (shown) {
-                    HubStage.BATTLE -> BattleScreen(onExit = { inBattle = false }, viewModel = battleViewModel, debugTools = debugTools)
+                    HubStage.BATTLE -> BattleScreen(onExit = { inBattle = false }, viewModel = battleViewModel)
                     HubStage.VERSUS -> {
                         BackHandler(enabled = inVersus) { inVersus = false }
                         VersusScreen(

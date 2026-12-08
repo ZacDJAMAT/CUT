@@ -6,7 +6,11 @@ import com.saturne.cut.domain.battle.Kit.room
 import com.saturne.cut.domain.battle.Kit.seat
 import com.saturne.cut.domain.battle.engine.AuraCalculator
 import com.saturne.cut.domain.battle.engine.CaptureResolver
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.BattleConfig
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.SagaValues
+import com.saturne.cut.domain.battle.model.SeatedCard
+import com.saturne.cut.domain.battle.model.Side
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

@@ -9,7 +9,25 @@ import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.ListSink
 import com.saturne.cut.domain.battle.engine.TurnResolution
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.BattleEvent
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.CardInstance
+import com.saturne.cut.domain.battle.model.CardMoved
+import com.saturne.cut.domain.battle.model.CardRemoved
+import com.saturne.cut.domain.battle.model.CardRevived
+import com.saturne.cut.domain.battle.model.CardStolen
+import com.saturne.cut.domain.battle.model.HandRebooted
+import com.saturne.cut.domain.battle.model.MoveCard
+import com.saturne.cut.domain.battle.model.MythicAbility
+import com.saturne.cut.domain.battle.model.PlaceCard
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.RoomState
+import com.saturne.cut.domain.battle.model.RoomTriggered
+import com.saturne.cut.domain.battle.model.SeatedCard
+import com.saturne.cut.domain.battle.model.Side
+import com.saturne.cut.domain.battle.model.TokenDefs
+import com.saturne.cut.domain.battle.model.TurnPhase
+import com.saturne.cut.domain.battle.model.TurnPlan
 import org.junit.Assert.*
 import org.junit.Test
 

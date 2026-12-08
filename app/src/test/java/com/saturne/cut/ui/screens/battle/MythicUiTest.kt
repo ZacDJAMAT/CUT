@@ -3,35 +3,57 @@ package com.saturne.cut.ui.screens.battle
 import com.saturne.cut.domain.battle.Kit
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.ListSink
-import com.saturne.cut.domain.battle.fixtures.NamedDeck
-import com.saturne.cut.domain.battle.fixtures.RealDecks
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.catalog.NamedDeck
+import com.saturne.cut.domain.battle.catalog.RealDecks
+import com.saturne.cut.domain.battle.model.BattleConfig
+import com.saturne.cut.domain.battle.model.BattleEvent
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.CardDef
+import com.saturne.cut.domain.battle.model.CardInstance
+import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.MythicAbility
+import com.saturne.cut.domain.battle.model.MythicValues
+import com.saturne.cut.domain.battle.model.PlaceCard
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.SeatedCard
+import com.saturne.cut.domain.battle.model.Side
+import com.saturne.cut.domain.battle.model.StatChoice
+import com.saturne.cut.domain.battle.model.TurnPhase
+import com.saturne.cut.domain.battle.model.TurnPlan
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.ui.components.battle.BANDERSNATCH_LAND_MS
-import com.saturne.cut.ui.components.battle.BANDERSNATCH_MILLIS
-import com.saturne.cut.ui.components.battle.CLIFFHANGER_BOOST_MS
-import com.saturne.cut.ui.components.battle.CLIFFHANGER_MILLIS
-import com.saturne.cut.ui.components.battle.CLIFFHANGER_RESUME_MILLIS
-import com.saturne.cut.ui.components.battle.CardStatus
-import com.saturne.cut.ui.components.battle.RoomAttack
-import com.saturne.cut.ui.components.battle.mythicEffectText
-import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_HOLD_MS
-import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_IN_MS
-import com.saturne.cut.ui.components.battle.handCardX
-import com.saturne.cut.ui.components.battle.premiersMotsReveal
-import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
-import com.saturne.cut.ui.components.battle.premiersMotsBreath
-import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
-import com.saturne.cut.ui.components.battle.INFILTRATION_MILLIS
-import com.saturne.cut.ui.components.battle.PRODUITS_FIZZLE_MILLIS
-import com.saturne.cut.ui.components.battle.PRODUITS_MILLIS
-import com.saturne.cut.ui.components.battle.RACCORD_FIZZLE_MILLIS
-import com.saturne.cut.ui.components.battle.RACCORD_MILLIS
-import com.saturne.cut.ui.components.battle.SANS_PELLICULE_MILLIS
-import com.saturne.cut.ui.components.battle.SANS_PELLICULE_SHIELD_MS
-import com.saturne.cut.ui.components.battle.TRUCAGE_FIZZLE_MILLIS
-import com.saturne.cut.ui.components.battle.TRUCAGE_MILLIS
+import com.saturne.cut.ui.components.battle.effects.BANDERSNATCH_LAND_MS
+import com.saturne.cut.ui.components.battle.effects.BANDERSNATCH_MILLIS
+import com.saturne.cut.ui.components.battle.effects.CLIFFHANGER_BOOST_MS
+import com.saturne.cut.ui.components.battle.effects.CLIFFHANGER_MILLIS
+import com.saturne.cut.ui.components.battle.effects.CLIFFHANGER_RESUME_MILLIS
+import com.saturne.cut.ui.components.battle.card.CardStatus
+import com.saturne.cut.ui.components.battle.board.RoomAttack
+import com.saturne.cut.ui.components.battle.mythic.mythicEffectText
+import com.saturne.cut.ui.components.battle.effects.PREMIERS_MOTS_HOLD_MS
+import com.saturne.cut.ui.components.battle.effects.PREMIERS_MOTS_IN_MS
+import com.saturne.cut.ui.components.battle.effects.handCardX
+import com.saturne.cut.ui.components.battle.effects.premiersMotsReveal
+import com.saturne.cut.ui.components.battle.effects.PREMIERS_MOTS_MILLIS
+import com.saturne.cut.ui.components.battle.effects.premiersMotsBreath
+import com.saturne.cut.ui.components.battle.effects.SATIRE_MILLIS
+import com.saturne.cut.ui.components.battle.effects.INFILTRATION_MILLIS
+import com.saturne.cut.ui.components.battle.effects.PRODUITS_FIZZLE_MILLIS
+import com.saturne.cut.ui.components.battle.effects.PRODUITS_MILLIS
+import com.saturne.cut.ui.components.battle.effects.RACCORD_FIZZLE_MILLIS
+import com.saturne.cut.ui.components.battle.effects.RACCORD_MILLIS
+import com.saturne.cut.ui.components.battle.effects.SANS_PELLICULE_MILLIS
+import com.saturne.cut.ui.components.battle.effects.SANS_PELLICULE_SHIELD_MS
+import com.saturne.cut.ui.components.battle.effects.TRUCAGE_FIZZLE_MILLIS
+import com.saturne.cut.ui.components.battle.effects.TRUCAGE_MILLIS
+import com.saturne.cut.ui.screens.battle.sequence.ABILITY_SCENE_MILLIS
+import com.saturne.cut.ui.screens.battle.sequence.BattleTurnPresenter
+import com.saturne.cut.ui.screens.battle.sequence.BattleTurnRunner
+import com.saturne.cut.ui.screens.battle.sequence.CHAINS_SCENE_MILLIS
+import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
+import com.saturne.cut.ui.screens.battle.sequence.FREEZE_SCENE_MILLIS
+import com.saturne.cut.ui.screens.battle.sequence.REVEAL_MILLIS
+import com.saturne.cut.ui.screens.battle.sequence.REVEAL_MYTHIC_MILLIS
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -295,8 +317,8 @@ class MythicUiTest {
         // Une carte ordinaire seule ne déclenche ni embrasement ni durée supplémentaire
         val plain = CombatSequenceBuilder.build(b, run(before, Kit.plan(1 to 1)).second, config).first()
         assertFalse(plain.ignite)
-        assertEquals(CombatSequenceBuilder.REVEAL_MILLIS, plain.holdMillis)
-        assertEquals(CombatSequenceBuilder.REVEAL_MYTHIC_MILLIS, reveal.holdMillis)
+        assertEquals(REVEAL_MILLIS, plain.holdMillis)
+        assertEquals(REVEAL_MYTHIC_MILLIS, reveal.holdMillis)
     }
 
     @Test fun trucage_carriesItsScene_onTheBoardBeforeTheMove_withTheTargetSeatEmpty() {
@@ -464,7 +486,7 @@ class MythicUiTest {
         val frames = CombatSequenceBuilder.build(b, events, config)
         val effects = frames[frames.indexOfFirst { it.intro != null } + 1]
         assertEquals(AbilityScene(MythicAbility.SORTIE_ESTIVALE, mine = true), effects.scene)
-        assertEquals(CombatSequenceBuilder.ABILITY_SCENE_MILLIS, effects.holdMillis)
+        assertEquals(ABILITY_SCENE_MILLIS, effects.holdMillis)
         assertTrue(effects.damage > 0)
         // L'annonce et les combats n'ont pas d'animation sur mesure
         assertEquals(1, frames.count { it.scene != null })
@@ -480,7 +502,7 @@ class MythicUiTest {
         val frames = CombatSequenceBuilder.build(b, events, config)
         val effects = frames[frames.indexOfFirst { it.intro != null } + 1]
         assertEquals(AbilityScene(MythicAbility.VAGUE_3D, mine = true), effects.scene)
-        assertEquals(CombatSequenceBuilder.ABILITY_SCENE_MILLIS, effects.holdMillis)
+        assertEquals(ABILITY_SCENE_MILLIS, effects.holdMillis)
         val delays = effects.rooms.flatMap { it.mySlots }.filterNotNull().filter { it.boostAtk > 0 }.map { it.boostDelayMillis }
         // La vague va de la gauche vers la droite : la salle 0 est touchée avant la salle 1
         assertTrue(delays.size >= 2)
@@ -519,13 +541,13 @@ class MythicUiTest {
         val scene = frames.single { it.scene?.ability == MythicAbility.TEMPS_FIGE }
         assertEquals(AbilityScene(MythicAbility.TEMPS_FIGE, mine = true, room = 1, roomCount = before.rooms.size), scene.scene)
         assertEquals(1, scene.focusRoom)
-        assertEquals(CombatSequenceBuilder.FREEZE_SCENE_MILLIS, scene.holdMillis)
+        assertEquals(FREEZE_SCENE_MILLIS, scene.holdMillis)
         // Toutes les cartes de la salle figée (les deux camps) portent le verre ; celles des autres salles non
         assertTrue(scene.rooms[1].mySlots.filterNotNull().all { it.frozen })
         assertTrue(scene.rooms[1].theirSlots.filterNotNull().all { it.frozen })
         assertTrue(scene.rooms[0].theirSlots.filterNotNull().none { it.frozen })
         // La salle figée n'a pas d'autre image d'introduction : l'animation la remplace
-        assertEquals(1, frames.count { it.focusRoom == 1 && it.attack == com.saturne.cut.ui.components.battle.RoomAttack.NONE })
+        assertEquals(1, frames.count { it.focusRoom == 1 && it.attack == com.saturne.cut.ui.components.battle.board.RoomAttack.NONE })
     }
 
     @Test fun porteFermee_chainsTheRoomOnTheRevealTurn_andKeepsThemForTheRestOfTheTurn() {
@@ -537,7 +559,7 @@ class MythicUiTest {
         assertTrue(sceneIndex >= 0)
         val scene = frames[sceneIndex]
         assertEquals(AbilityScene(MythicAbility.PORTE_FERMEE, mine = true, room = 1, roomCount = before.rooms.size), scene.scene)
-        assertEquals(CombatSequenceBuilder.CHAINS_SCENE_MILLIS, scene.holdMillis)
+        assertEquals(CHAINS_SCENE_MILLIS, scene.holdMillis)
         // La fermeture se joue dans la salle de la Psychose, pas dans les autres
         assertTrue(scene.rooms[1].chained && scene.rooms[1].chainsClosing)
         assertFalse(scene.rooms[0].chained)
@@ -598,12 +620,12 @@ class MythicUiTest {
 
     /** Le rejeu applique les faits du moteur (poses, jetons, déplacements, modificateurs, dégâts, flops) et retombe sur son état final. */
     @Test fun replayMatchesTheEngineOnGamesBetweenAllMythicDecks() {
-        val cfg = com.saturne.cut.domain.battle.fixtures.RealBattleConfig.WITH_ROOMS
+        val cfg = com.saturne.cut.domain.battle.catalog.RealBattleConfig.WITH_ROOMS
         val ai = com.saturne.cut.domain.battle.ai.GreedyAi()
         fun seats(s: BattleState) = s.rooms.map { r ->
             listOf(r.seatsA, r.seatsB).map { l -> l.map { listOf(it.card.instanceId, it.damage, it.flopped, it.atkMod, it.pvMod) } }
         }
-        val decks = com.saturne.cut.domain.battle.fixtures.MythicTestDecks.all
+        val decks = com.saturne.cut.domain.battle.catalog.MythicTestDecks.all
         for (a in decks) for (b in decks) for (seed in 1L..3L) {
             var state = BattleTurnRunner.start(a.cards, b.cards, cfg, seed).state
             val rnd = kotlin.random.Random(seed)
@@ -667,7 +689,7 @@ class MythicUiTest {
         val reduced = BattleTurnPresenter.prepare(done, config, motion = false).frames
         assertNotNull(reduced.single().intro)
         // Animations coupées en plein déroulé : seules les présentations restantes sont gardées, puis un toucher termine le tour
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         vm.applyPrepared(BattleTurnPresenter.prepare(done, config, motion = true))
         vm.setMotionEnabled(false)
         assertEquals(1, vm.uiState.value.combat!!.count)
@@ -793,10 +815,10 @@ class MythicUiTest {
     @Test fun handCardSpot_centerFollowsTheBottomPivotOfTheFan() {
         val bounds = androidx.compose.ui.geometry.Rect(100f, 200f, 188f, 326f)
         // Sans inclinaison : le centre est celui du cadre
-        assertEquals(bounds.center.x, com.saturne.cut.ui.components.battle.HandCardSpot(bounds, 0f).center.x, 0.001f)
-        assertEquals(bounds.center.y, com.saturne.cut.ui.components.battle.HandCardSpot(bounds, 0f).center.y, 0.001f)
+        assertEquals(bounds.center.x, com.saturne.cut.ui.components.battle.board.HandCardSpot(bounds, 0f).center.x, 0.001f)
+        assertEquals(bounds.center.y, com.saturne.cut.ui.components.battle.board.HandCardSpot(bounds, 0f).center.y, 0.001f)
         // Inclinée vers la droite autour du bord bas : le centre passe à droite et descend un peu
-        val tilted = com.saturne.cut.ui.components.battle.HandCardSpot(bounds, 10f).center
+        val tilted = com.saturne.cut.ui.components.battle.board.HandCardSpot(bounds, 10f).center
         assertTrue(tilted.x > bounds.center.x)
         assertTrue(tilted.y > bounds.center.y)
         // Le bas de la carte (le pivot) ne bouge pas : distance du centre au pivot = demi-hauteur
@@ -856,7 +878,7 @@ class MythicUiTest {
 
     @Test fun placingBandersnatch_opensTheChoice_thatBlocksOtherActionsUntilAnswered() {
         // Salles sans effet : une salle tirée au hasard peut refuser la pose ou changer la main
-        val vm = BattleTestViewModel(baseConfig = com.saturne.cut.domain.battle.model.BattleConfig(), decks = listOf(bandersnatchDeck(), RealDecks.all.first()))
+        val vm = BattleViewModel(baseConfig = com.saturne.cut.domain.battle.model.BattleConfig(), decks = listOf(bandersnatchDeck(), RealDecks.all.first()))
         vm.onTurnAnnounced()
         while (vm.uiState.value.combat?.roomEffect == true) vm.onCombatAdvance()
         val first = vm.uiState.value.hand.first().id

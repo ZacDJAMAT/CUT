@@ -1,7 +1,27 @@
 package com.saturne.cut.ui.screens.battle
 
-import com.saturne.cut.domain.battle.fixtures.RoomInfo
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.catalog.RoomInfo
+import com.saturne.cut.domain.battle.model.AbilityFizzled
+import com.saturne.cut.domain.battle.model.AbilityTriggered
+import com.saturne.cut.domain.battle.model.BattleEvent
+import com.saturne.cut.domain.battle.model.BonusEnergyGained
+import com.saturne.cut.domain.battle.model.CardDrawn
+import com.saturne.cut.domain.battle.model.CardFlopped
+import com.saturne.cut.domain.battle.model.CardMoved
+import com.saturne.cut.domain.battle.model.CardPlaced
+import com.saturne.cut.domain.battle.model.CardRemoved
+import com.saturne.cut.domain.battle.model.CardRevived
+import com.saturne.cut.domain.battle.model.CardStolen
+import com.saturne.cut.domain.battle.model.DamageDealt
+import com.saturne.cut.domain.battle.model.GlobalBonusChanged
+import com.saturne.cut.domain.battle.model.HandRebooted
+import com.saturne.cut.domain.battle.model.OpponentCardSeen
+import com.saturne.cut.domain.battle.model.RoomCaptured
+import com.saturne.cut.domain.battle.model.RoomRevealed
+import com.saturne.cut.domain.battle.model.RoomTriggered
+import com.saturne.cut.domain.battle.model.Side
+import com.saturne.cut.domain.battle.model.TokenCreated
+import com.saturne.cut.domain.battle.model.TurnStarted
 
 /**
  * Met en texte court les événements d'un tour (journal complet du menu). Pur : les noms viennent de [names]

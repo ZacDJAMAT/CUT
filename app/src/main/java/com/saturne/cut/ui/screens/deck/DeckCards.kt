@@ -20,10 +20,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import com.saturne.cut.ui.components.battle.BattleCard
+import com.saturne.cut.ui.components.battle.card.BattleCard
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.BattlePreviewSurface
-import com.saturne.cut.ui.components.battle.CardSize
+import com.saturne.cut.ui.components.battle.card.BattlePreviewSurface
+import com.saturne.cut.ui.components.battle.card.CardSize
 import com.saturne.cut.ui.components.battle.HexBadge
 import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
 import com.saturne.cut.ui.components.battle.rememberMotionEnabled

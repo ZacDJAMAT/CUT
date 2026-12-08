@@ -2,9 +2,9 @@ package com.saturne.cut.tools.formula
 
 import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.RandomAi
-import com.saturne.cut.domain.battle.fixtures.NamedDeck
-import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
-import com.saturne.cut.domain.battle.fixtures.RealDecks
+import com.saturne.cut.domain.battle.catalog.NamedDeck
+import com.saturne.cut.domain.battle.catalog.RealBattleConfig
+import com.saturne.cut.domain.battle.catalog.RealDecks
 import com.saturne.cut.domain.battle.sim.BatchSimulator
 import com.saturne.cut.domain.battle.sim.SimulationReport
 import com.saturne.cut.domain.battle.sim.SimulationSpec

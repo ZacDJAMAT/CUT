@@ -12,8 +12,8 @@ import com.saturne.cut.data.local.toDeckCard
 import com.saturne.cut.data.local.toVisual
 import com.saturne.cut.data.local.user.DeckEntity
 import com.saturne.cut.data.local.user.UserDatabase
-import com.saturne.cut.domain.battle.fixtures.CardVisuals
-import com.saturne.cut.domain.battle.fixtures.NamedDeck
+import com.saturne.cut.domain.battle.catalog.CardVisuals
+import com.saturne.cut.domain.battle.catalog.NamedDeck
 import com.saturne.cut.domain.deck.DeckBuilder
 import com.saturne.cut.domain.deck.DeckRules
 import com.saturne.cut.domain.deck.DeckStructure

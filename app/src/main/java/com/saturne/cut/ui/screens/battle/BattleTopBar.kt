@@ -18,9 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleLayout
-import com.saturne.cut.ui.components.battle.ClapBadge
+import com.saturne.cut.ui.components.battle.board.ClapBadge
 import com.saturne.cut.ui.components.battle.FitText
-import com.saturne.cut.ui.components.battle.PlayerBanner
+import com.saturne.cut.ui.components.battle.board.PlayerBanner
 import com.saturne.cut.ui.components.battle.actLabel
 
 /** Emplacement central fixe : le clap et l'acte y sont centrés sur l'écran, les bandeaux se partagent le reste à égalité. */
@@ -38,7 +38,7 @@ private val BANNER_TIGHT_HEIGHT = 32.dp
 /** Barre du haut : bannière du joueur, clap au centre exact de l'écran et bannière adverse. */
 @Composable
 internal fun BattleTopBar(
-    state: BattleTestUiState,
+    state: BattleUiState,
     tight: Boolean,
     onClapPositioned: (Offset) -> Unit,
     onClapClick: () -> Unit,

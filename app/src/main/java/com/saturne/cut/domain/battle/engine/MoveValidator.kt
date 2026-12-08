@@ -13,18 +13,17 @@ import com.saturne.cut.domain.battle.model.TurnPlan
 object MoveValidator {
     /**
      * Porte fermée : personne ne peut plus poser en [roomIndex] (ni l'adversaire, ni le camp de la Psychose) tant qu'une
-     * Psychose vivante, posée un tour précédent, s'y trouve. [side] est gardé pour les appelants, le verrou vaut pour les deux camps.
+     * Psychose vivante, posée un tour précédent, s'y trouve. Le verrou vaut pour les deux camps.
      */
-    @Suppress("UNUSED_PARAMETER")
-    fun isRoomLocked(state: BattleState, side: Side, roomIndex: Int): Boolean {
+    fun isRoomLocked(state: BattleState, roomIndex: Int): Boolean {
         val room = state.rooms.getOrNull(roomIndex) ?: return false
         return Side.entries.any { camp -> room.seats(camp).any { AuraCalculator.isActive(it, MythicAbility.PORTE_FERMEE) && it.placedTurn < state.turn } }
     }
 
     /** Cinéma Ambulant : [seat], dans la salle [from], peut-elle partir ce tour-ci ? Ni flop, ni salle fermée. */
-    fun canLeave(state: BattleState, side: Side, from: Int, seat: SeatedCard, config: BattleConfig): Boolean =
+    fun canLeave(state: BattleState, from: Int, seat: SeatedCard, config: BattleConfig): Boolean =
         state.turn == config.roomValues.travelingTurn && state.rooms[from].activeEffect == RoomEffect.TRAVELING_CINEMA &&
-            !seat.flopped && !isRoomLocked(state, side, from)
+            !seat.flopped && !isRoomLocked(state, from)
 
     /** Renvoie la première erreur du plan, ou null s'il est légal. Les poses sont évaluées dans l'ordre. */
     fun validate(state: BattleState, side: Side, plan: TurnPlan, config: BattleConfig): PlanError? {
@@ -40,7 +39,7 @@ object MoveValidator {
             val from = state.rooms.indexOfFirst { r -> r.seats(side).any { it.card.instanceId == move.instanceId } }
             if (from < 0 || from == move.toRoom) return PlanError.MoveNotAllowed(move.toRoom)
             val seat = state.rooms[from].seats(side).first { it.card.instanceId == move.instanceId }
-            if (!canLeave(state, side, from, seat, config) || isRoomLocked(state, side, move.toRoom)) return PlanError.MoveNotAllowed(move.toRoom)
+            if (!canLeave(state, from, seat, config) || isRoomLocked(state, move.toRoom)) return PlanError.MoveNotAllowed(move.toRoom)
             val destination = rooms[move.toRoom]
             if (!RoomRules.canSeat(destination.activeEffect, destination.seats(side), seat.card.def, config)) return PlanError.RoomFull(move.toRoom)
             rooms = RoomRules.moved(rooms, side, listOf(move))
@@ -59,7 +58,7 @@ object MoveValidator {
             val effect = state.rooms[p.roomIndex].activeEffect
             spent += RoomRules.playCost(effect, card.def, state.turn, config)
             if (spent > energy) return PlanError.NotEnoughEnergy(spent, energy)
-            if (isRoomLocked(state, side, p.roomIndex)) return PlanError.RoomLocked(p.roomIndex)
+            if (isRoomLocked(state, p.roomIndex)) return PlanError.RoomLocked(p.roomIndex)
             if (RoomRules.forbids(effect, card.def, played[p.roomIndex], config)) return PlanError.CardNotAllowed(p.roomIndex)
             if (effect == RoomEffect.UNDERSTUDY) {
                 val seats = understudy[p.roomIndex] ?: rooms[p.roomIndex].seats(side)

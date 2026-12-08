@@ -1,6 +1,9 @@
 package com.saturne.cut.domain.battle.engine
 
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.CardFlopped
+import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.SeatedCard
+import com.saturne.cut.domain.battle.model.Side
 
 /** Contrôle des flops. Un flop est définitif et la carte garde son siège (regles-combat.md sections 4 et 6). */
 internal object FlopControl {

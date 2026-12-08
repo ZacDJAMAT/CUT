@@ -1,7 +1,7 @@
 package com.saturne.cut.tools.balance
 
-import com.saturne.cut.domain.battle.fixtures.RealCardCatalog
-import com.saturne.cut.domain.battle.fixtures.RealCardStats
+import com.saturne.cut.domain.battle.catalog.RealCardCatalog
+import com.saturne.cut.domain.battle.catalog.RealCardStats
 import com.saturne.cut.domain.battle.stats.CardStatsFormula
 import com.saturne.cut.domain.battle.stats.CardStatsPool
 import com.saturne.cut.domain.battle.stats.FormulaConfig

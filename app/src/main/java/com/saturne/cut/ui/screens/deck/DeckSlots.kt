@@ -59,8 +59,8 @@ import com.saturne.cut.domain.deck.DeckSlot
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.BattlePreviewSurface
-import com.saturne.cut.ui.components.battle.icon
+import com.saturne.cut.ui.components.battle.card.BattlePreviewSurface
+import com.saturne.cut.ui.components.battle.card.icon
 import com.saturne.cut.ui.components.battle.rememberMotionEnabled
 import kotlin.math.roundToInt
 

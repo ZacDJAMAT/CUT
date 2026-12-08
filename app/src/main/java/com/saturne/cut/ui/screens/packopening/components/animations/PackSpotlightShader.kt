@@ -6,7 +6,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import com.saturne.cut.ui.components.battle.NOISE_AGSL
+import com.saturne.cut.ui.components.battle.mythic.NOISE_AGSL
 import com.saturne.cut.ui.screens.packopening.components.sealed.SPOTLIGHT_UNIFORM_COUNT
 
 /**

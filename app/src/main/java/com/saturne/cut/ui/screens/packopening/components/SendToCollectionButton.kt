@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.components.CardDimensions
-import com.saturne.cut.ui.components.battle.rememberMythicTime
+import com.saturne.cut.ui.components.battle.mythic.rememberMythicTime
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MythicCardSurge
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.SURGE_SETTLED
 import com.saturne.cut.ui.theme.toPalette

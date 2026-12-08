@@ -24,9 +24,9 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.MythTitleBrush
-import com.saturne.cut.ui.components.battle.drawMythDivider
-import com.saturne.cut.ui.components.battle.mythDividerBrush
+import com.saturne.cut.ui.components.battle.mythic.MythTitleBrush
+import com.saturne.cut.ui.components.battle.mythic.drawMythDivider
+import com.saturne.cut.ui.components.battle.mythic.mythDividerBrush
 
 /*
  * Visuel du texte de la fiche d'une carte (CardSheet.kt, en-tête et « Plus d'informations » de CardZoomOverlay.kt), partagé avec les écrans

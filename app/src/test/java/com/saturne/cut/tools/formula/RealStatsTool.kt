@@ -1,6 +1,6 @@
 package com.saturne.cut.tools.formula
 
-import com.saturne.cut.domain.battle.fixtures.RealCardSource
+import com.saturne.cut.domain.battle.catalog.RealCardSource
 import com.saturne.cut.domain.battle.stats.CardSourceRow
 import com.saturne.cut.domain.battle.stats.CardStatsPool
 import com.saturne.cut.domain.battle.stats.ComputedStats

@@ -1,6 +1,6 @@
 package com.saturne.cut.domain.battle.ai
 
-import com.saturne.cut.domain.battle.fixtures.NamedDeck
+import com.saturne.cut.domain.battle.catalog.NamedDeck
 import kotlin.random.Random
 
 /** D'où vient le deck d'un adversaire de niveau donné ; la base de cartes est derrière, côté données. */

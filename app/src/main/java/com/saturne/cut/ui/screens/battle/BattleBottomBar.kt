@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.saturne.cut.ui.components.battle.AbandonButton
 import com.saturne.cut.ui.components.battle.BattleLayout
 import com.saturne.cut.ui.components.battle.EndTurnButton
-import com.saturne.cut.ui.components.battle.EnergyOrb
+import com.saturne.cut.ui.components.battle.board.EnergyOrb
 
 /**
  * Barre du bas : abandon, orbe d'énergie, puis « Fin de tour » (bloqué pendant que les salles se battent).
@@ -23,7 +23,7 @@ import com.saturne.cut.ui.components.battle.EnergyOrb
  */
 @Composable
 internal fun BottomBar(
-    state: BattleTestUiState,
+    state: BattleUiState,
     /** Tour affiché dans le bouton ACTION : celui dont l'annonce est passée. */
     shownTurn: Int,
     compact: Boolean,

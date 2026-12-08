@@ -1,7 +1,15 @@
 package com.saturne.cut.domain.battle.ai
 
 import com.saturne.cut.domain.battle.engine.MoveValidator
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.BattleConfig
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.CardInstance
+import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.MythicAbility
+import com.saturne.cut.domain.battle.model.MythicValues
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.SeatedCard
+import com.saturne.cut.domain.battle.model.Side
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 
@@ -76,7 +84,7 @@ data class PlayerView(
                     val theirs = it.seats(side.opponent).map { s ->
                         if (isHiddenFor(state, s)) s.copy(card = CardInstance(s.card.instanceId, hiddenDef(s.card.def.cost))) else s
                     }
-                    RoomView(it.index, it.revealed, it.activeEffect, it.seats(side), theirs, MoveValidator.isRoomLocked(state, side, it.index))
+                    RoomView(it.index, it.revealed, it.activeEffect, it.seats(side), theirs, MoveValidator.isRoomLocked(state, it.index))
                 },
                 config = config,
                 globalAtkMine = state.player(side).globalAtkBonus,

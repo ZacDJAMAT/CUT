@@ -28,7 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.MythTitleBrush
+import com.saturne.cut.ui.components.battle.mythic.MythTitleBrush
 
 /** Couleurs des écrans de compte, autour du visuel de la fiche. */
 object SheetColors {

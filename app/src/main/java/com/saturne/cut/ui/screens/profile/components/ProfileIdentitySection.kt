@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
 import com.saturne.cut.ui.components.EditIconButton
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.MythTitleBrush
+import com.saturne.cut.ui.components.battle.mythic.MythTitleBrush
 import com.saturne.cut.ui.components.sheet.SheetLabelValue
 import com.saturne.cut.ui.components.sheet.SheetText
 import com.saturne.cut.ui.screens.profile.ProfileIdentity

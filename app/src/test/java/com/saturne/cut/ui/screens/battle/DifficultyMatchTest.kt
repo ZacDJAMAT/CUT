@@ -2,9 +2,9 @@ package com.saturne.cut.ui.screens.battle
 
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
 import com.saturne.cut.domain.battle.ai.OpponentDeckSource
-import com.saturne.cut.domain.battle.fixtures.NamedDeck
-import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
-import com.saturne.cut.domain.battle.fixtures.RealDecks
+import com.saturne.cut.domain.battle.catalog.NamedDeck
+import com.saturne.cut.domain.battle.catalog.RealBattleConfig
+import com.saturne.cut.domain.battle.catalog.RealDecks
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals

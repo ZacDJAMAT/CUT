@@ -5,8 +5,8 @@ import com.saturne.cut.domain.battle.ai.RandomAi
 import com.saturne.cut.domain.battle.ai.SmartAi
 import com.saturne.cut.domain.battle.ai.StrategistAi
 import com.saturne.cut.domain.battle.ai.StrategistAiConfig
-import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
-import com.saturne.cut.domain.battle.fixtures.RoomInfo
+import com.saturne.cut.domain.battle.catalog.RealBattleConfig
+import com.saturne.cut.domain.battle.catalog.RoomInfo
 import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.tools.balance.BalancePool
 import org.junit.Assume.assumeTrue

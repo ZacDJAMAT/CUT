@@ -41,8 +41,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.HandBonusUi
-import com.saturne.cut.ui.components.battle.RoomUi
+import com.saturne.cut.ui.components.battle.board.HandBonusUi
+import com.saturne.cut.ui.components.battle.board.RoomUi
 
 /** Abandon : demande confirmation avant de perdre la partie en cours et de revenir au menu. */
 @Composable

@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import com.saturne.cut.ui.components.battle.MythTitleBrush
+import com.saturne.cut.ui.components.battle.mythic.MythTitleBrush
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetTitle
 import com.saturne.cut.ui.screens.gallery.CollectionProgressMenuContent

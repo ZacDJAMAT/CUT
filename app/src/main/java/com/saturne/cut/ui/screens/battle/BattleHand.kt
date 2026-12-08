@@ -20,10 +20,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattleDensity
-import com.saturne.cut.ui.components.battle.BattleDropState
-import com.saturne.cut.ui.components.battle.HandCardSpots
-import com.saturne.cut.ui.components.battle.HandFan
-import com.saturne.cut.ui.components.battle.handAreaHeight
+import com.saturne.cut.ui.components.battle.board.BattleDropState
+import com.saturne.cut.ui.components.battle.board.HandCardSpots
+import com.saturne.cut.ui.components.battle.board.HandFan
+import com.saturne.cut.ui.components.battle.board.handAreaHeight
 
 /**
  * Zone de la main : la main elle-même (toujours visible, bloquée pendant la résolution), ou, une fois le panneau de fin apparu

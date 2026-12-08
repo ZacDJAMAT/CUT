@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.components.battle
 
+import com.saturne.cut.ui.components.battle.card.CardSize
 import org.junit.Assert.assertTrue
 import org.junit.Test
 

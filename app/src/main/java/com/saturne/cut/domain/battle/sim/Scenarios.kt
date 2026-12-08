@@ -2,7 +2,7 @@ package com.saturne.cut.domain.battle.sim
 
 import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.RandomAi
-import com.saturne.cut.domain.battle.fixtures.TestDecks
+import com.saturne.cut.domain.battle.catalog.TestDecks
 import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.domain.battle.model.RoomEffect
 

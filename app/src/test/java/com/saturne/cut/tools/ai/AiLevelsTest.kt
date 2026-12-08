@@ -3,7 +3,7 @@ package com.saturne.cut.tools.ai
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
 import com.saturne.cut.domain.battle.ai.StrategistAi
 import com.saturne.cut.domain.battle.ai.StrategistAiConfig
-import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
+import com.saturne.cut.domain.battle.catalog.RealBattleConfig
 import com.saturne.cut.domain.deck.DeckGenerator
 import com.saturne.cut.domain.deck.DeckRules
 import com.saturne.cut.tools.balance.BalancePool

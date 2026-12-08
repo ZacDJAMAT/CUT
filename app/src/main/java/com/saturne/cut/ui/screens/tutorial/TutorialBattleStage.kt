@@ -17,7 +17,7 @@ import com.saturne.cut.domain.tutorial.BattleSignal
 import com.saturne.cut.domain.tutorial.FrameAttack
 import com.saturne.cut.domain.tutorial.FrameSignal
 import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
-import com.saturne.cut.ui.components.battle.RoomAttack
+import com.saturne.cut.ui.components.battle.board.RoomAttack
 import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
 import com.saturne.cut.ui.screens.battle.BattleContent
 import com.saturne.cut.ui.screens.battle.BattleTestUiState

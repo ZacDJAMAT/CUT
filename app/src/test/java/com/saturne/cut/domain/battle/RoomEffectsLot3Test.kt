@@ -157,7 +157,7 @@ class RoomEffectsLot3Test {
         )
         val config = Kit.config.copy(enabledRoomEffects = effects.toSet())
         val ais = listOf(RandomAi, GreedyAi(), SmartAi())
-        val deck = com.saturne.cut.domain.battle.fixtures.TestDecks.FULL_CURVE
+        val deck = com.saturne.cut.domain.battle.catalog.TestDecks.FULL_CURVE
         repeat(60) { seed ->
             val random = Random(seed)
             val ai = ais[seed % ais.size]

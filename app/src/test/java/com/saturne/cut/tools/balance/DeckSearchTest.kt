@@ -1,8 +1,8 @@
 package com.saturne.cut.tools.balance
 
 import com.saturne.cut.domain.battle.ai.SmartAi
-import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
-import com.saturne.cut.domain.battle.fixtures.RealCardCatalog
+import com.saturne.cut.domain.battle.catalog.RealBattleConfig
+import com.saturne.cut.domain.battle.catalog.RealCardCatalog
 import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.domain.battle.model.CardDef
 import com.saturne.cut.domain.battle.sim.BatchSimulator

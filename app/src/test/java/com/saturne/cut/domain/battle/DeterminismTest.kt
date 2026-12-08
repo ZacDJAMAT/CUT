@@ -2,7 +2,7 @@ package com.saturne.cut.domain.battle
 
 import com.saturne.cut.domain.battle.ai.RandomAi
 import com.saturne.cut.domain.battle.engine.ListSink
-import com.saturne.cut.domain.battle.fixtures.TestDecks
+import com.saturne.cut.domain.battle.catalog.TestDecks
 import com.saturne.cut.domain.battle.sim.GameRunner
 import org.junit.Assert.*
 import org.junit.Test

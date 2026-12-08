@@ -1,7 +1,7 @@
 package com.saturne.cut.tools.ai
 
 import com.saturne.cut.domain.battle.ai.SmartAi
-import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
+import com.saturne.cut.domain.battle.catalog.RealBattleConfig
 import com.saturne.cut.domain.battle.model.CardDef
 import com.saturne.cut.domain.deck.BuilderWeights
 import com.saturne.cut.domain.deck.DeckBuilder

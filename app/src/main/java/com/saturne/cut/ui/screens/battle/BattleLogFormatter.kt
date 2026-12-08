@@ -1,6 +1,6 @@
 package com.saturne.cut.ui.screens.battle
 
-import com.saturne.cut.domain.battle.fixtures.RoomInfo
+import com.saturne.cut.domain.battle.catalog.RoomInfo
 import com.saturne.cut.domain.battle.model.*
 
 /**

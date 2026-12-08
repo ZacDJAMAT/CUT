@@ -4,7 +4,7 @@ import com.saturne.cut.data.local.toDeckCard
 import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.RandomAi
 import com.saturne.cut.domain.battle.ai.StrategistAi
-import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
+import com.saturne.cut.domain.battle.catalog.RealBattleConfig
 import com.saturne.cut.domain.battle.model.FilmDef
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.domain.battle.model.PersonDef

@@ -36,8 +36,8 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.tutorial.TutorialTarget
 import com.saturne.cut.ui.screens.tutorial.tutorialTarget
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.BattlePreviewSurface
-import com.saturne.cut.ui.components.battle.EnergyOrb
+import com.saturne.cut.ui.components.battle.card.BattlePreviewSurface
+import com.saturne.cut.ui.components.battle.board.EnergyOrb
 import java.util.Locale
 
 /** Coût moyen à la française, une décimale : « 3,2 ». */

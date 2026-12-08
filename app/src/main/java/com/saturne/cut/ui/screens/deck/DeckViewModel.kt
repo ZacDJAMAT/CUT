@@ -9,14 +9,14 @@ import com.saturne.cut.data.local.toBattleDef
 import com.saturne.cut.data.local.toDeckCard
 import com.saturne.cut.data.local.user.DeckEntity
 import com.saturne.cut.data.repository.DeckRepository
-import com.saturne.cut.domain.battle.fixtures.NamedDeck
-import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
+import com.saturne.cut.domain.battle.catalog.NamedDeck
+import com.saturne.cut.domain.battle.catalog.RealBattleConfig
 import com.saturne.cut.domain.deck.DeckBuilder
 import com.saturne.cut.domain.deck.DeckRules
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.ui.components.battle.CardDetailUi
+import com.saturne.cut.ui.components.battle.card.CardDetailUi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview

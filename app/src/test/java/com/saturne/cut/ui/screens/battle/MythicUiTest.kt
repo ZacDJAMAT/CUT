@@ -3,35 +3,38 @@ package com.saturne.cut.ui.screens.battle
 import com.saturne.cut.domain.battle.Kit
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.ListSink
-import com.saturne.cut.domain.battle.fixtures.NamedDeck
-import com.saturne.cut.domain.battle.fixtures.RealDecks
+import com.saturne.cut.domain.battle.catalog.NamedDeck
+import com.saturne.cut.domain.battle.catalog.RealDecks
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.ui.components.battle.BANDERSNATCH_LAND_MS
-import com.saturne.cut.ui.components.battle.BANDERSNATCH_MILLIS
-import com.saturne.cut.ui.components.battle.CLIFFHANGER_BOOST_MS
-import com.saturne.cut.ui.components.battle.CLIFFHANGER_MILLIS
-import com.saturne.cut.ui.components.battle.CLIFFHANGER_RESUME_MILLIS
-import com.saturne.cut.ui.components.battle.CardStatus
-import com.saturne.cut.ui.components.battle.RoomAttack
-import com.saturne.cut.ui.components.battle.mythicEffectText
-import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_HOLD_MS
-import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_IN_MS
-import com.saturne.cut.ui.components.battle.handCardX
-import com.saturne.cut.ui.components.battle.premiersMotsReveal
-import com.saturne.cut.ui.components.battle.PREMIERS_MOTS_MILLIS
-import com.saturne.cut.ui.components.battle.premiersMotsBreath
-import com.saturne.cut.ui.components.battle.SATIRE_MILLIS
-import com.saturne.cut.ui.components.battle.INFILTRATION_MILLIS
-import com.saturne.cut.ui.components.battle.PRODUITS_FIZZLE_MILLIS
-import com.saturne.cut.ui.components.battle.PRODUITS_MILLIS
-import com.saturne.cut.ui.components.battle.RACCORD_FIZZLE_MILLIS
-import com.saturne.cut.ui.components.battle.RACCORD_MILLIS
-import com.saturne.cut.ui.components.battle.SANS_PELLICULE_MILLIS
-import com.saturne.cut.ui.components.battle.SANS_PELLICULE_SHIELD_MS
-import com.saturne.cut.ui.components.battle.TRUCAGE_FIZZLE_MILLIS
-import com.saturne.cut.ui.components.battle.TRUCAGE_MILLIS
+import com.saturne.cut.ui.components.battle.effects.BANDERSNATCH_LAND_MS
+import com.saturne.cut.ui.components.battle.effects.BANDERSNATCH_MILLIS
+import com.saturne.cut.ui.components.battle.effects.CLIFFHANGER_BOOST_MS
+import com.saturne.cut.ui.components.battle.effects.CLIFFHANGER_MILLIS
+import com.saturne.cut.ui.components.battle.effects.CLIFFHANGER_RESUME_MILLIS
+import com.saturne.cut.ui.components.battle.card.CardStatus
+import com.saturne.cut.ui.components.battle.board.RoomAttack
+import com.saturne.cut.ui.components.battle.mythic.mythicEffectText
+import com.saturne.cut.ui.components.battle.effects.PREMIERS_MOTS_HOLD_MS
+import com.saturne.cut.ui.components.battle.effects.PREMIERS_MOTS_IN_MS
+import com.saturne.cut.ui.components.battle.effects.handCardX
+import com.saturne.cut.ui.components.battle.effects.premiersMotsReveal
+import com.saturne.cut.ui.components.battle.effects.PREMIERS_MOTS_MILLIS
+import com.saturne.cut.ui.components.battle.effects.premiersMotsBreath
+import com.saturne.cut.ui.components.battle.effects.SATIRE_MILLIS
+import com.saturne.cut.ui.components.battle.effects.INFILTRATION_MILLIS
+import com.saturne.cut.ui.components.battle.effects.PRODUITS_FIZZLE_MILLIS
+import com.saturne.cut.ui.components.battle.effects.PRODUITS_MILLIS
+import com.saturne.cut.ui.components.battle.effects.RACCORD_FIZZLE_MILLIS
+import com.saturne.cut.ui.components.battle.effects.RACCORD_MILLIS
+import com.saturne.cut.ui.components.battle.effects.SANS_PELLICULE_MILLIS
+import com.saturne.cut.ui.components.battle.effects.SANS_PELLICULE_SHIELD_MS
+import com.saturne.cut.ui.components.battle.effects.TRUCAGE_FIZZLE_MILLIS
+import com.saturne.cut.ui.components.battle.effects.TRUCAGE_MILLIS
+import com.saturne.cut.ui.screens.battle.sequence.BattleTurnPresenter
+import com.saturne.cut.ui.screens.battle.sequence.BattleTurnRunner
+import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -525,7 +528,7 @@ class MythicUiTest {
         assertTrue(scene.rooms[1].theirSlots.filterNotNull().all { it.frozen })
         assertTrue(scene.rooms[0].theirSlots.filterNotNull().none { it.frozen })
         // La salle figée n'a pas d'autre image d'introduction : l'animation la remplace
-        assertEquals(1, frames.count { it.focusRoom == 1 && it.attack == com.saturne.cut.ui.components.battle.RoomAttack.NONE })
+        assertEquals(1, frames.count { it.focusRoom == 1 && it.attack == com.saturne.cut.ui.components.battle.board.RoomAttack.NONE })
     }
 
     @Test fun porteFermee_chainsTheRoomOnTheRevealTurn_andKeepsThemForTheRestOfTheTurn() {
@@ -598,12 +601,12 @@ class MythicUiTest {
 
     /** Le rejeu applique les faits du moteur (poses, jetons, déplacements, modificateurs, dégâts, flops) et retombe sur son état final. */
     @Test fun replayMatchesTheEngineOnGamesBetweenAllMythicDecks() {
-        val cfg = com.saturne.cut.domain.battle.fixtures.RealBattleConfig.WITH_ROOMS
+        val cfg = com.saturne.cut.domain.battle.catalog.RealBattleConfig.WITH_ROOMS
         val ai = com.saturne.cut.domain.battle.ai.GreedyAi()
         fun seats(s: BattleState) = s.rooms.map { r ->
             listOf(r.seatsA, r.seatsB).map { l -> l.map { listOf(it.card.instanceId, it.damage, it.flopped, it.atkMod, it.pvMod) } }
         }
-        val decks = com.saturne.cut.domain.battle.fixtures.MythicTestDecks.all
+        val decks = com.saturne.cut.domain.battle.catalog.MythicTestDecks.all
         for (a in decks) for (b in decks) for (seed in 1L..3L) {
             var state = BattleTurnRunner.start(a.cards, b.cards, cfg, seed).state
             val rnd = kotlin.random.Random(seed)
@@ -793,10 +796,10 @@ class MythicUiTest {
     @Test fun handCardSpot_centerFollowsTheBottomPivotOfTheFan() {
         val bounds = androidx.compose.ui.geometry.Rect(100f, 200f, 188f, 326f)
         // Sans inclinaison : le centre est celui du cadre
-        assertEquals(bounds.center.x, com.saturne.cut.ui.components.battle.HandCardSpot(bounds, 0f).center.x, 0.001f)
-        assertEquals(bounds.center.y, com.saturne.cut.ui.components.battle.HandCardSpot(bounds, 0f).center.y, 0.001f)
+        assertEquals(bounds.center.x, com.saturne.cut.ui.components.battle.board.HandCardSpot(bounds, 0f).center.x, 0.001f)
+        assertEquals(bounds.center.y, com.saturne.cut.ui.components.battle.board.HandCardSpot(bounds, 0f).center.y, 0.001f)
         // Inclinée vers la droite autour du bord bas : le centre passe à droite et descend un peu
-        val tilted = com.saturne.cut.ui.components.battle.HandCardSpot(bounds, 10f).center
+        val tilted = com.saturne.cut.ui.components.battle.board.HandCardSpot(bounds, 10f).center
         assertTrue(tilted.x > bounds.center.x)
         assertTrue(tilted.y > bounds.center.y)
         // Le bas de la carte (le pivot) ne bouge pas : distance du centre au pivot = demi-hauteur

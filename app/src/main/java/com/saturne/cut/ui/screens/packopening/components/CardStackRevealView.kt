@@ -35,7 +35,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
-import com.saturne.cut.ui.components.battle.rememberMythicTime
+import com.saturne.cut.ui.components.battle.mythic.rememberMythicTime
 import com.saturne.cut.ui.screens.packopening.components.animations.EpicRevealBackdrop
 import com.saturne.cut.ui.screens.packopening.components.animations.EpicTint
 import com.saturne.cut.ui.screens.packopening.components.animations.LegendaryTint

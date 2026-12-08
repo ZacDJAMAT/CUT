@@ -8,7 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import com.saturne.cut.ui.components.battle.createMythicShader
+import com.saturne.cut.ui.components.battle.mythic.createMythicShader
 
 /**
  * Couleurs du projecteur qui éclaire le sachet ouvert : cœur presque blanc, halo, et deux teintes de rayons. Champs

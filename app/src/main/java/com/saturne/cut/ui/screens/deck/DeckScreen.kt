@@ -74,9 +74,9 @@ import com.saturne.cut.domain.deck.DeckAddError
 import com.saturne.cut.domain.deck.DeckRules
 import com.saturne.cut.domain.deck.DeckSlot
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.CardDetailSheet
-import com.saturne.cut.ui.components.battle.ClapBurstOverlay
-import com.saturne.cut.ui.components.battle.MythTitleBrush
+import com.saturne.cut.ui.components.battle.card.CardDetailSheet
+import com.saturne.cut.ui.components.battle.board.ClapBurstOverlay
+import com.saturne.cut.ui.components.battle.mythic.MythTitleBrush
 import com.saturne.cut.ui.components.battle.rememberMotionEnabled
 import kotlinx.coroutines.delay
 

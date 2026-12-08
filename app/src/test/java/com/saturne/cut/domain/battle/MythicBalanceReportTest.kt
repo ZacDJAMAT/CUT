@@ -1,9 +1,9 @@
 package com.saturne.cut.domain.battle
 
 import com.saturne.cut.domain.battle.ai.SmartAi
-import com.saturne.cut.domain.battle.fixtures.MythicTestDecks
-import com.saturne.cut.domain.battle.fixtures.RealBattleConfig
-import com.saturne.cut.domain.battle.fixtures.RealDecks
+import com.saturne.cut.domain.battle.catalog.MythicTestDecks
+import com.saturne.cut.domain.battle.catalog.RealBattleConfig
+import com.saturne.cut.domain.battle.catalog.RealDecks
 import com.saturne.cut.domain.battle.model.CardDef
 import com.saturne.cut.domain.battle.model.FilmDef
 import com.saturne.cut.domain.battle.sim.BatchSimulator

@@ -18,9 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleLayout
-import com.saturne.cut.ui.components.battle.ClapBadge
+import com.saturne.cut.ui.components.battle.board.ClapBadge
 import com.saturne.cut.ui.components.battle.FitText
-import com.saturne.cut.ui.components.battle.PlayerBanner
+import com.saturne.cut.ui.components.battle.board.PlayerBanner
 import com.saturne.cut.ui.components.battle.actLabel
 
 /** Emplacement central fixe : le clap et l'acte y sont centrés sur l'écran, les bandeaux se partagent le reste à égalité. */

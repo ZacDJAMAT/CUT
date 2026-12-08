@@ -1,6 +1,6 @@
 package com.saturne.cut.tools.formula
 
-import com.saturne.cut.domain.battle.fixtures.RealCardCatalog
+import com.saturne.cut.domain.battle.catalog.RealCardCatalog
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File

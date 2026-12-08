@@ -1,7 +1,7 @@
 package com.saturne.cut.ui.screens.battle
 
-import com.saturne.cut.ui.components.battle.IMPACT_DELAY_MILLIS
-import com.saturne.cut.ui.components.battle.RoomTotalsBefore
+import com.saturne.cut.ui.components.battle.board.IMPACT_DELAY_MILLIS
+import com.saturne.cut.ui.components.battle.board.RoomTotalsBefore
 
 import com.saturne.cut.domain.battle.engine.AuraCalculator
 import com.saturne.cut.domain.battle.engine.MythicPower
@@ -9,23 +9,23 @@ import com.saturne.cut.domain.battle.ai.PlayerView
 import com.saturne.cut.domain.battle.engine.CampContext
 import com.saturne.cut.domain.battle.engine.MoveValidator
 import com.saturne.cut.domain.battle.engine.RoomRules
-import com.saturne.cut.domain.battle.fixtures.CardVisuals
-import com.saturne.cut.domain.battle.fixtures.RoomInfo
+import com.saturne.cut.domain.battle.catalog.CardVisuals
+import com.saturne.cut.domain.battle.catalog.RoomInfo
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.ui.components.battle.CardDetailUi
-import com.saturne.cut.ui.components.battle.MythicDetailUi
-import com.saturne.cut.ui.components.battle.CastingLinkUi
-import com.saturne.cut.ui.components.battle.LinkBadgeUi
-import com.saturne.cut.ui.components.battle.CardFaceUi
-import com.saturne.cut.ui.components.battle.CardStatus
-import com.saturne.cut.ui.components.battle.HandBonusUi
-import com.saturne.cut.ui.components.battle.PersonBonusUi
-import com.saturne.cut.ui.components.battle.RoomArt
-import com.saturne.cut.ui.components.battle.SagaDetailUi
-import com.saturne.cut.ui.components.battle.StickerKind
-import com.saturne.cut.ui.components.battle.RoomUi
+import com.saturne.cut.ui.components.battle.card.CardDetailUi
+import com.saturne.cut.ui.components.battle.card.MythicDetailUi
+import com.saturne.cut.ui.components.battle.card.CastingLinkUi
+import com.saturne.cut.ui.components.battle.card.LinkBadgeUi
+import com.saturne.cut.ui.components.battle.card.CardFaceUi
+import com.saturne.cut.ui.components.battle.card.CardStatus
+import com.saturne.cut.ui.components.battle.board.HandBonusUi
+import com.saturne.cut.ui.components.battle.card.PersonBonusUi
+import com.saturne.cut.ui.components.battle.board.RoomArt
+import com.saturne.cut.ui.components.battle.card.SagaDetailUi
+import com.saturne.cut.ui.components.battle.card.StickerKind
+import com.saturne.cut.ui.components.battle.board.RoomUi
 import com.saturne.cut.ui.components.battle.SEATS_PER_SIDE
 import com.saturne.cut.ui.components.battle.StatKind
 import com.saturne.cut.ui.components.battle.TurnAct

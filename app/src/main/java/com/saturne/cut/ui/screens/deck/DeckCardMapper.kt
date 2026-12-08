@@ -7,13 +7,13 @@ import com.saturne.cut.domain.battle.model.FilmDef
 import com.saturne.cut.domain.battle.model.PersonDef
 import com.saturne.cut.domain.battle.model.RoomEffect
 import com.saturne.cut.domain.model.CardKind
-import com.saturne.cut.ui.components.battle.CardDetailUi
-import com.saturne.cut.ui.components.battle.CardFaceUi
-import com.saturne.cut.ui.components.battle.CastingLinkUi
-import com.saturne.cut.ui.components.battle.LinkBadgeUi
-import com.saturne.cut.ui.components.battle.MythicDetailUi
-import com.saturne.cut.ui.components.battle.PersonBonusUi
-import com.saturne.cut.ui.components.battle.SagaDetailUi
+import com.saturne.cut.ui.components.battle.card.CardDetailUi
+import com.saturne.cut.ui.components.battle.card.CardFaceUi
+import com.saturne.cut.ui.components.battle.card.CastingLinkUi
+import com.saturne.cut.ui.components.battle.card.LinkBadgeUi
+import com.saturne.cut.ui.components.battle.card.MythicDetailUi
+import com.saturne.cut.ui.components.battle.card.PersonBonusUi
+import com.saturne.cut.ui.components.battle.card.SagaDetailUi
 import com.saturne.cut.ui.components.battle.StatKind
 
 internal const val DECK_LOCATION = "DECK"

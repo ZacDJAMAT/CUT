@@ -1,6 +1,6 @@
 package com.saturne.cut.data.local
 
-import com.saturne.cut.domain.battle.fixtures.CardVisual
+import com.saturne.cut.domain.battle.catalog.CardVisual
 import com.saturne.cut.domain.battle.model.CardDef
 import com.saturne.cut.domain.battle.model.FilmDef
 import com.saturne.cut.domain.battle.model.MythicAbility

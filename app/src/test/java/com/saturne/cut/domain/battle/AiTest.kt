@@ -5,7 +5,7 @@ import com.saturne.cut.domain.battle.Kit.film
 import com.saturne.cut.domain.battle.Kit.room
 import com.saturne.cut.domain.battle.Kit.seat
 import com.saturne.cut.domain.battle.ai.*
-import com.saturne.cut.domain.battle.fixtures.TestDecks
+import com.saturne.cut.domain.battle.catalog.TestDecks
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.battle.sim.GameRunner
 import org.junit.Assert.*

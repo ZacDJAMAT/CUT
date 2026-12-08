@@ -3,12 +3,12 @@ package com.saturne.cut.ui.screens.battle
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.ui.components.battle.CardStatus
-import com.saturne.cut.ui.components.battle.LinkBadgeUi
-import com.saturne.cut.ui.components.battle.RoomArt
+import com.saturne.cut.ui.components.battle.card.CardStatus
+import com.saturne.cut.ui.components.battle.card.LinkBadgeUi
+import com.saturne.cut.ui.components.battle.board.RoomArt
 import com.saturne.cut.ui.components.battle.RoomLead
 import com.saturne.cut.ui.components.battle.StatKind
-import com.saturne.cut.ui.components.battle.StickerKind
+import com.saturne.cut.ui.components.battle.card.StickerKind
 import com.saturne.cut.ui.components.battle.TurnAct
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

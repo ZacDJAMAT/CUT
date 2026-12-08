@@ -8,8 +8,8 @@ import com.saturne.cut.data.local.toBattleDef
 import com.saturne.cut.data.local.toVisual
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
 import com.saturne.cut.domain.battle.ai.OpponentDeckSource
-import com.saturne.cut.domain.battle.fixtures.CardVisuals
-import com.saturne.cut.domain.battle.fixtures.NamedDeck
+import com.saturne.cut.domain.battle.catalog.CardVisuals
+import com.saturne.cut.domain.battle.catalog.NamedDeck
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.deck.DeckCard
 import com.saturne.cut.domain.deck.DeckGenerator

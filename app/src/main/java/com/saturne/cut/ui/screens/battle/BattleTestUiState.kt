@@ -1,20 +1,21 @@
 package com.saturne.cut.ui.screens.battle
 
-import com.saturne.cut.ui.components.battle.TravelFlight
+import com.saturne.cut.ui.components.battle.effects.TravelFlight
 import androidx.compose.runtime.Immutable
-import com.saturne.cut.ui.components.battle.PiracyUi
-import com.saturne.cut.ui.components.battle.MythicIntroUi
+import com.saturne.cut.ui.components.battle.effects.PiracyUi
+import com.saturne.cut.ui.components.battle.mythic.MythicIntroUi
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.domain.battle.model.StatChoice
-import com.saturne.cut.ui.components.battle.CardDetailUi
-import com.saturne.cut.ui.components.battle.CardFaceUi
-import com.saturne.cut.ui.components.battle.FigurineSpawn
-import com.saturne.cut.ui.components.battle.MythicDetailUi
-import com.saturne.cut.ui.components.battle.RoomAttack
-import com.saturne.cut.ui.components.battle.RoomArt
-import com.saturne.cut.ui.components.battle.RoomUi
-import com.saturne.cut.ui.components.battle.TrickMove
+import com.saturne.cut.ui.components.battle.card.CardDetailUi
+import com.saturne.cut.ui.components.battle.card.CardFaceUi
+import com.saturne.cut.ui.components.battle.effects.FigurineSpawn
+import com.saturne.cut.ui.components.battle.card.MythicDetailUi
+import com.saturne.cut.ui.components.battle.board.RoomAttack
+import com.saturne.cut.ui.components.battle.board.RoomArt
+import com.saturne.cut.ui.components.battle.board.RoomUi
+import com.saturne.cut.ui.components.battle.effects.TrickMove
 import com.saturne.cut.ui.components.battle.TurnAct
+import com.saturne.cut.ui.screens.battle.devtools.RoomTestSetup
 
 /**
  * Deck proposé dans le menu (les decks réels viennent de `RealDecks.all`). [summary] : totaux ATK et PV des films ;

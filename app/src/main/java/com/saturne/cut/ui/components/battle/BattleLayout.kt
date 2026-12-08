@@ -2,6 +2,7 @@ package com.saturne.cut.ui.components.battle
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.saturne.cut.ui.components.battle.board.handAreaHeight
 
 /**
  * Budget vertical de l'écran de combat. Chaque zone a une hauteur fixe ; le plateau prend le reste, et ses salles

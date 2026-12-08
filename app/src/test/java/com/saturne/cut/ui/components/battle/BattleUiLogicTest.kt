@@ -1,5 +1,10 @@
 package com.saturne.cut.ui.components.battle
 
+import com.saturne.cut.ui.components.battle.board.BattleDropState
+import com.saturne.cut.ui.components.battle.card.CardFaceUi
+import com.saturne.cut.ui.components.battle.card.CardStatus
+import com.saturne.cut.ui.components.battle.card.PersonBonusUi
+import com.saturne.cut.ui.components.battle.card.StickerKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

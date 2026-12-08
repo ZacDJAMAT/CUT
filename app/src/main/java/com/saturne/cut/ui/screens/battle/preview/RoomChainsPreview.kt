@@ -20,7 +20,7 @@ import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
 import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
-import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
+import com.saturne.cut.ui.screens.battle.sequence.CHAINS_SCENE_MILLIS
 import kotlinx.coroutines.delay
 
 /*
@@ -42,7 +42,7 @@ private fun chainsFrame(run: Int, closing: Boolean): BattleUiState {
     return base.copy(
         rooms = rooms, isResolving = closing, selectedCardId = null, selectedTitle = null,
         combat = if (closing) CombatUi(
-            run, 3, CombatSequenceBuilder.CHAINS_SCENE_MILLIS, focusRoom = CLOSED_ROOM,
+            run, 3, CHAINS_SCENE_MILLIS, focusRoom = CLOSED_ROOM,
             scene = AbilityScene(MythicAbility.PORTE_FERMEE, mine = true, room = CLOSED_ROOM, roomCount = ROOM_COUNT),
         ) else null,
     )

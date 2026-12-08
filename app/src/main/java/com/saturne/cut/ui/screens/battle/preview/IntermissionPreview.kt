@@ -18,6 +18,7 @@ import com.saturne.cut.ui.screens.battle.BattleContent
 import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
+import com.saturne.cut.ui.screens.battle.sequence.INTERMISSION_FRAME_MILLIS
 import com.saturne.cut.ui.screens.battle.toUiState
 import kotlinx.coroutines.delay
 
@@ -28,7 +29,7 @@ import kotlinx.coroutines.delay
  */
 
 private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
-private const val LOOP_MILLIS = CombatSequenceBuilder.INTERMISSION_FRAME_MILLIS + 1500L
+private const val LOOP_MILLIS = INTERMISSION_FRAME_MILLIS + 1500L
 private const val CURTAIN_ROOM = 1
 
 private val previewConfig = BattleConfig()

@@ -24,7 +24,7 @@ import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
 import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
-import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
+import com.saturne.cut.ui.screens.battle.sequence.ABILITY_SCENE_MILLIS
 import kotlinx.coroutines.delay
 
 /*
@@ -60,7 +60,7 @@ private fun waveFrame(mine: Boolean, run: Int): BattleUiState {
     return base.copy(
         rooms = rooms, isResolving = true, selectedCardId = null, selectedTitle = null,
         combat = CombatUi(
-            run, 3, CombatSequenceBuilder.ABILITY_SCENE_MILLIS, focusRoom = 0,
+            run, 3, ABILITY_SCENE_MILLIS, focusRoom = 0,
             scene = AbilityScene(MythicAbility.VAGUE_3D, mine),
         ),
     )

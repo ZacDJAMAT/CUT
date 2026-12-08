@@ -25,8 +25,8 @@ import com.saturne.cut.ui.screens.battle.DeckOption
 import com.saturne.cut.ui.screens.battle.FilmReelAct
 import com.saturne.cut.ui.screens.battle.RoomInfoDialog
 import com.saturne.cut.ui.screens.battle.cardDetail
+import com.saturne.cut.ui.screens.battle.sequence.ATTACK_MILLIS
 import com.saturne.cut.ui.screens.battle.sequence.BattleTurnRunner
-import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
 import com.saturne.cut.ui.screens.battle.toUiState
 
 /*
@@ -120,12 +120,12 @@ private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : salles en combat (main bloquée)")
 @Composable private fun CombatRunningPreview() = Screen(
-    previewCombat().copy(isResolving = true, combat = CombatUi(4, 12, CombatSequenceBuilder.ATTACK_MILLIS, focusRoom = 1, attack = RoomAttack.THEIRS)),
+    previewCombat().copy(isResolving = true, combat = CombatUi(4, 12, ATTACK_MILLIS, focusRoom = 1, attack = RoomAttack.THEIRS)),
 )
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : salle 1, nous attaquons")
 @Composable private fun CombatMineAttackPreview() = Screen(
-    previewCombat().copy(isResolving = true, combat = CombatUi(2, 12, CombatSequenceBuilder.ATTACK_MILLIS, focusRoom = 0, attack = RoomAttack.MINE)),
+    previewCombat().copy(isResolving = true, combat = CombatUi(2, 12, ATTACK_MILLIS, focusRoom = 0, attack = RoomAttack.MINE)),
 )
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Écran : fin de partie")

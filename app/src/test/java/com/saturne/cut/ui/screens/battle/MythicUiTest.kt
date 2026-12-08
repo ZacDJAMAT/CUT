@@ -32,9 +32,14 @@ import com.saturne.cut.ui.components.battle.effects.SANS_PELLICULE_MILLIS
 import com.saturne.cut.ui.components.battle.effects.SANS_PELLICULE_SHIELD_MS
 import com.saturne.cut.ui.components.battle.effects.TRUCAGE_FIZZLE_MILLIS
 import com.saturne.cut.ui.components.battle.effects.TRUCAGE_MILLIS
+import com.saturne.cut.ui.screens.battle.sequence.ABILITY_SCENE_MILLIS
 import com.saturne.cut.ui.screens.battle.sequence.BattleTurnPresenter
 import com.saturne.cut.ui.screens.battle.sequence.BattleTurnRunner
+import com.saturne.cut.ui.screens.battle.sequence.CHAINS_SCENE_MILLIS
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
+import com.saturne.cut.ui.screens.battle.sequence.FREEZE_SCENE_MILLIS
+import com.saturne.cut.ui.screens.battle.sequence.REVEAL_MILLIS
+import com.saturne.cut.ui.screens.battle.sequence.REVEAL_MYTHIC_MILLIS
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -298,8 +303,8 @@ class MythicUiTest {
         // Une carte ordinaire seule ne déclenche ni embrasement ni durée supplémentaire
         val plain = CombatSequenceBuilder.build(b, run(before, Kit.plan(1 to 1)).second, config).first()
         assertFalse(plain.ignite)
-        assertEquals(CombatSequenceBuilder.REVEAL_MILLIS, plain.holdMillis)
-        assertEquals(CombatSequenceBuilder.REVEAL_MYTHIC_MILLIS, reveal.holdMillis)
+        assertEquals(REVEAL_MILLIS, plain.holdMillis)
+        assertEquals(REVEAL_MYTHIC_MILLIS, reveal.holdMillis)
     }
 
     @Test fun trucage_carriesItsScene_onTheBoardBeforeTheMove_withTheTargetSeatEmpty() {
@@ -467,7 +472,7 @@ class MythicUiTest {
         val frames = CombatSequenceBuilder.build(b, events, config)
         val effects = frames[frames.indexOfFirst { it.intro != null } + 1]
         assertEquals(AbilityScene(MythicAbility.SORTIE_ESTIVALE, mine = true), effects.scene)
-        assertEquals(CombatSequenceBuilder.ABILITY_SCENE_MILLIS, effects.holdMillis)
+        assertEquals(ABILITY_SCENE_MILLIS, effects.holdMillis)
         assertTrue(effects.damage > 0)
         // L'annonce et les combats n'ont pas d'animation sur mesure
         assertEquals(1, frames.count { it.scene != null })
@@ -483,7 +488,7 @@ class MythicUiTest {
         val frames = CombatSequenceBuilder.build(b, events, config)
         val effects = frames[frames.indexOfFirst { it.intro != null } + 1]
         assertEquals(AbilityScene(MythicAbility.VAGUE_3D, mine = true), effects.scene)
-        assertEquals(CombatSequenceBuilder.ABILITY_SCENE_MILLIS, effects.holdMillis)
+        assertEquals(ABILITY_SCENE_MILLIS, effects.holdMillis)
         val delays = effects.rooms.flatMap { it.mySlots }.filterNotNull().filter { it.boostAtk > 0 }.map { it.boostDelayMillis }
         // La vague va de la gauche vers la droite : la salle 0 est touchée avant la salle 1
         assertTrue(delays.size >= 2)
@@ -522,7 +527,7 @@ class MythicUiTest {
         val scene = frames.single { it.scene?.ability == MythicAbility.TEMPS_FIGE }
         assertEquals(AbilityScene(MythicAbility.TEMPS_FIGE, mine = true, room = 1, roomCount = before.rooms.size), scene.scene)
         assertEquals(1, scene.focusRoom)
-        assertEquals(CombatSequenceBuilder.FREEZE_SCENE_MILLIS, scene.holdMillis)
+        assertEquals(FREEZE_SCENE_MILLIS, scene.holdMillis)
         // Toutes les cartes de la salle figée (les deux camps) portent le verre ; celles des autres salles non
         assertTrue(scene.rooms[1].mySlots.filterNotNull().all { it.frozen })
         assertTrue(scene.rooms[1].theirSlots.filterNotNull().all { it.frozen })
@@ -540,7 +545,7 @@ class MythicUiTest {
         assertTrue(sceneIndex >= 0)
         val scene = frames[sceneIndex]
         assertEquals(AbilityScene(MythicAbility.PORTE_FERMEE, mine = true, room = 1, roomCount = before.rooms.size), scene.scene)
-        assertEquals(CombatSequenceBuilder.CHAINS_SCENE_MILLIS, scene.holdMillis)
+        assertEquals(CHAINS_SCENE_MILLIS, scene.holdMillis)
         // La fermeture se joue dans la salle de la Psychose, pas dans les autres
         assertTrue(scene.rooms[1].chained && scene.rooms[1].chainsClosing)
         assertFalse(scene.rooms[0].chained)

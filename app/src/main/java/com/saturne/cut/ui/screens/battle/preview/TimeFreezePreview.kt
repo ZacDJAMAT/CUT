@@ -20,7 +20,7 @@ import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
 import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
-import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
+import com.saturne.cut.ui.screens.battle.sequence.FREEZE_SCENE_MILLIS
 import kotlinx.coroutines.delay
 
 /*
@@ -43,7 +43,7 @@ private fun freezeFrame(run: Int): BattleUiState {
     return base.copy(
         rooms = rooms, isResolving = true, selectedCardId = null, selectedTitle = null,
         combat = CombatUi(
-            run, 3, CombatSequenceBuilder.FREEZE_SCENE_MILLIS, focusRoom = FROZEN_ROOM,
+            run, 3, FREEZE_SCENE_MILLIS, focusRoom = FROZEN_ROOM,
             scene = AbilityScene(MythicAbility.TEMPS_FIGE, mine = true, room = FROZEN_ROOM, roomCount = ROOM_COUNT),
         ),
     )

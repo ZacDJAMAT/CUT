@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tutoriel CinéClap : répliques du dictaphone (vouvoiement). Ce que chaque réplique doit affirmer est décrit dans domain/tutorial/TutorialLine.kt. -->
+<!-- PluralsCandidate ignoré : les nombres viennent des réglages fixes de la partie du tutoriel (toujours 2 ou plus), et PV et énergie sont invariables. -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="tuto_counter">SCÈNE %1$d · %2$s</string>
+    <string name="tuto_counter_short">SCÈNE %1$d</string>
+    <string name="tuto_rec">REC</string>
+    <string name="tuto_next">Suite</string>
+    <string name="tuto_do_for_me">Faites-le pour moi</string>
+    <string name="tuto_skip">Passer</string>
+    <string name="tuto_skip_title">Passer le tutoriel\u00A0?</string>
+    <string name="tuto_skip_text">Vous pourrez le revoir à tout moment avec le bouton «\u00A0?\u00A0» de la page Bataille de salles, ou depuis votre profil.</string>
+    <string name="tuto_skip_confirm">Passer</string>
+    <string name="tuto_skip_cancel">Continuer</string>
+    <string name="tuto_replay">Revoir le tutoriel</string>
+    <string name="tuto_dictaphone">Dictaphone du metteur en scène</string>
+    <string name="tuto_scene_rolling">Moteur, ça tourne</string>
+    <string name="tuto_scene_rooms">Les salles</string>
+    <string name="tuto_scene_acts">Les trois actes</string>
+    <string name="tuto_scene_energy">L\'énergie</string>
+    <string name="tuto_scene_first_take">Première prise</string>
+    <string name="tuto_scene_reveal">Révélation</string>
+    <string name="tuto_scene_mythic">La mythique</string>
+    <string name="tuto_scene_projection">Projection</string>
+    <string name="tuto_scene_act_two">Acte II</string>
+    <string name="tuto_scene_saga">La saga</string>
+    <string name="tuto_scene_casting">Le casting</string>
+    <string name="tuto_scene_combat">Le combat</string>
+    <string name="tuto_scene_day_four">Jour 4</string>
+    <string name="tuto_scene_day_five">Jour 5</string>
+    <string name="tuto_scene_last_day">Dernier jour</string>
+    <string name="tuto_scene_cut">Coupez\u00A0!</string>
+    <string name="tuto_scene_scouting_deck">Repérages</string>
+    <string name="tuto_scene_deck_casting">Casting du deck</string>
+    <string name="tuto_scene_wrap">Clap de fin</string>
+    <string name="tuto_welcome">Moteur… ça tourne\u00A0! Bienvenue sur le plateau de CinéClap. Je suis votre metteur en scène\u00A0: suivez mes indications, nous tournons cette première partie ensemble.</string>
+    <string name="tuto_goal">Deux camps, trois salles de cinéma, six jours de tournage, un par tour. À la fin, chaque salle revient à un camp\u00A0: celui qui en capture le plus remporte la partie.</string>
+    <string name="tuto_rooms_seats" tools:ignore="PluralsCandidate">Dans chaque salle, vous avez %1$d sièges, votre adversaire aussi. Les salles se dévoilent une par jour\u00A0: la première au jour 1, la deuxième au jour 2, la troisième au jour 3.</string>
+    <string name="tuto_room_imax">Voici la première salle. %1$s Chaque salle a son effet, toujours écrit au centre de la salle.</string>
+    <string name="tuto_act_one">La partie se joue en trois actes. Acte I, jours 1 et 2\u00A0: l\'installation. Vous posez vos cartes, personne ne se bat encore.</string>
+    <string name="tuto_act_two">Acte II, jours 3 à 5\u00A0: chaque soir, après la révélation, les salles se battent.</string>
+    <string name="tuto_act_three">Acte III, le dernier jour\u00A0: vos acteurs et réalisateurs donnent tout. Nous y reviendrons.</string>
+    <string name="tuto_energy">Voici votre énergie. Chaque jour, vous en recevez autant que le numéro du jour\u00A0: %1$d au jour 1, jusqu\'à %2$d au dernier jour. L\'énergie non dépensée est perdue.</string>
+    <string name="tuto_hand_cost_draw" tools:ignore="PluralsCandidate">Votre main. Le chiffre d\'une carte est son coût en énergie. Vous commencez avec %1$d cartes, puis vous en piochez une chaque jour, dès le premier.</string>
+    <string name="tuto_place_batman_robin">Glissez Batman &amp; Robin dans la première salle, ou touchez la carte puis la salle.</string>
+    <string name="tuto_end_turn_secret">Les deux camps posent en secret, puis tout se révèle en même temps. Quand tout est en place, touchez ACTION\u00A0!</string>
+    <string name="tuto_reveal_no_combat">Les cartes des deux camps sont révélées. Nous sommes en Acte I\u00A0: pas de combat ce soir.</string>
+    <string name="tuto_room_retrospective">La deuxième salle vient d\'ouvrir. %1$s</string>
+    <string name="tuto_mythic_rarity">Dans votre main, la carte rouge, La Sortie de l\'usine Lumière, est une mythique\u00A0: c\'est la seule rareté qui possède une capacité.</string>
+    <string name="tuto_place_lumiere">Posez La Sortie de l\'usine Lumière dans la troisième salle. Elle est encore cachée, mais vous pouvez déjà vous y installer.</string>
+    <string name="tuto_end_turn_day_two">Parfait. Touchez ACTION\u00A0! pour clore le jour 2.</string>
+    <string name="tuto_mythic_touch">Votre mythique entre en scène\u00A0! Touchez l\'écran pour lancer la projection.</string>
+    <string name="tuto_recette_du_jour" tools:ignore="PluralsCandidate">Sa capacité\u00A0: à sa révélation, vous gagnez +%1$d énergie au jour suivant et vos autres films gagnent +%2$d PV.</string>
+    <string name="tuto_energy_bonus" tools:ignore="PluralsCandidate">Acte II, jour 3. Vous recevez %1$d énergie, plus %2$d grâce à votre mythique\u00A0: %3$d au total.</string>
+    <string name="tuto_room_big_screen">La troisième salle est dévoilée. %1$s Et ce soir, on se bat.</string>
+    <string name="tuto_place_batman_forever">Glissez Batman Forever dans la première salle, à côté de Batman &amp; Robin.</string>
+    <string name="tuto_saga_bonus" tools:ignore="PluralsCandidate">Deux films de la même saga, dans la même salle et du même camp\u00A0: le pop-corn apparaît, c\'est le bonus de saga. Un film profite d\'au plus %1$d partenaires de saga.</string>
+    <string name="tuto_place_schumacher">Place au casting. Joel Schumacher a réalisé ces deux Batman\u00A0: posez-le dans la première salle.</string>
+    <string name="tuto_casting_bonus">Un réalisateur donne des PV, un acteur de l\'ATK, à tous vos films de sa salle. Les personnes ne se battent pas, ne sont jamais visées et ne tombent jamais.</string>
+    <string name="tuto_casting_link">Quand une personne a vraiment travaillé sur un film de sa salle, son bonus est doublé sur ce film\u00A0: un mégaphone pour un réalisateur, une étoile pour un acteur.</string>
+    <string name="tuto_place_independence_day">Il vous reste de l\'énergie\u00A0: posez Independence Day dans la deuxième salle.</string>
+    <string name="tuto_end_turn_fight">Tout est en place. Touchez ACTION\u00A0! Ce soir, les salles se battent.</string>
+    <string name="tuto_combat_room_by_room">Le combat se joue salle par salle. Dans chaque salle, l\'adversaire frappe d\'abord, puis vous. Les deux attaques comptent ensemble\u00A0: un film abattu par l\'adversaire frappe quand même.</string>
+    <string name="tuto_combat_damage_split">À vous\u00A0! L\'ATK totale de vos films dans la salle est répartie entre les films adverses.</string>
+    <string name="tuto_flop_keeps_seat">Regardez la troisième salle\u00A0: votre mythique est tombée à 0 PV. C\'est un flop\u00A0: elle garde son siège, mais ne compte plus. Les dégâts restent d\'un jour à l\'autre.</string>
+    <string name="tuto_place_clooney">Jour 4. George Clooney a joué Batman dans Batman &amp; Robin\u00A0: posez-le dans la première salle.</string>
+    <string name="tuto_actor_full_room" tools:ignore="PluralsCandidate">À la révélation, une étoile apparaîtra sur Batman &amp; Robin\u00A0: le bonus d\'ATK de Clooney y sera doublé. Avec %1$d cartes, votre côté de la salle est plein.</string>
+    <string name="tuto_end_turn_day_four">Touchez ACTION\u00A0! pour clore le jour 4.</string>
+    <string name="tuto_place_emmerich">Jour 5. Roland Emmerich a réalisé les deux Independence Day\u00A0: posez-le dans la deuxième salle.</string>
+    <string name="tuto_place_resurgence">Ajoutez Independence Day\u00A0: Resurgence dans la même salle.</string>
+    <string name="tuto_retrospective_saga">Saga et casting réunis\u00A0: Emmerich renforce ses deux films, et la Rétrospective double leur bonus de saga.</string>
+    <string name="tuto_end_turn_day_five">Touchez ACTION\u00A0! pour clore le jour 5.</string>
+    <string name="tuto_last_day">Dernier jour\u00A0! Vos acteurs et réalisateurs donnent tout\u00A0: +1 à leur multiplicateur, jusqu\'à ×%1$d.</string>
+    <string name="tuto_place_casino">Posez Casino dans la troisième salle pour la disputer à l\'adversaire.</string>
+    <string name="tuto_end_turn_last">Dernière prise. Touchez ACTION\u00A0!</string>
+    <string name="tuto_capture">Chaque salle revient au camp qui y garde le plus de PV\u00A0; à égalité, elle ne revient à personne. Le camp qui capture le plus de salles gagne.</string>
+    <string name="tuto_tiebreak">Autant de salles de chaque côté\u00A0? Le total des PV restants départage. Cette partie est dans la boîte\u00A0!</string>
+    <string name="tuto_tour_open_deck">Passons aux repérages. Touchez DECK.</string>
+    <string name="tuto_deck_slots" tools:ignore="PluralsCandidate">Votre deck compte %1$d cases\u00A0: %2$d pour des films ou des séries, %3$d pour des acteurs et des réalisateurs.</string>
+    <string name="tuto_deck_cost_cap">Le chiffre d\'une case indique le coût maximum de la carte qu\'elle accepte.</string>
+    <string name="tuto_deck_one_mythic">Une seule mythique par deck.</string>
+    <string name="tuto_deck_auto">À vous de distribuer les rôles. Touchez DECK AUTO\u00A0: les cases libres se remplissent avec des cartes de votre collection, dans le respect de ces règles.</string>
+    <string name="tuto_deck_auto_told">DECK AUTO remplit les cases libres avec des cartes de votre collection, dans le respect de ces règles. Votre deck, lui, reste tel quel.</string>
+    <string name="tuto_deck_edit">Rien n\'est figé\u00A0: pour changer une carte, touchez-la dans le deck, puis touchez dans votre collection celle qui prendra sa place. Un appui long ouvre la fiche d\'une carte.</string>
+    <string name="tuto_deck_missing_cards" tools:ignore="PluralsCandidate">Il vous manque encore des cartes pour remplir un deck. Ouvrez des boosters dans l\'onglet Boosters, %1$d cartes chacun, puis revenez ici\u00A0: DECK AUTO complétera votre deck.</string>
+    <string name="tuto_out_of_sight">Ce que je veux vous montrer est hors champ sur cet écran\u00A0: touchez «\u00A0Faites-le pour moi\u00A0», je m\'en charge.</string>
+    <string name="tuto_finale">Votre deck est prêt. Rendez-vous sur la Bataille de salles. Coupez\u00A0!</string>
+    <string name="tuto_finale_replay">Vous connaissez maintenant le plateau. Dès que votre deck sera prêt, rendez-vous sur la Bataille de salles. Coupez\u00A0!</string>
+    <string name="profile_tutorial_title">Tutoriel</string>
+</resources>

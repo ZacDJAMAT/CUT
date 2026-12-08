@@ -2,8 +2,10 @@ package com.saturne.cut.domain.battle.catalog
 
 import com.saturne.cut.domain.battle.model.BattleConfig
 import com.saturne.cut.domain.battle.engine.RoomRules
-import com.saturne.cut.domain.battle.catalog.*
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.CardDef
+import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.PersonDef
+import com.saturne.cut.domain.battle.model.RoomEffect
 import com.saturne.cut.domain.deck.DeckCard
 import com.saturne.cut.domain.deck.DeckRules
 import com.saturne.cut.domain.deck.DeckStructure

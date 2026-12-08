@@ -1,6 +1,9 @@
 package com.saturne.cut.domain.battle.ai
 
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.CardDef
+import com.saturne.cut.domain.battle.model.CardInstance
+import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.PersonDef
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity

@@ -1,6 +1,13 @@
 package com.saturne.cut.domain.battle.engine
 
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.BattleConfig
+import com.saturne.cut.domain.battle.model.DamageDealt
+import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.MythicAbility
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.RoomState
+import com.saturne.cut.domain.battle.model.SeatedCard
+import com.saturne.cut.domain.battle.model.Side
 
 /** Combat d'une salle. CineClap/02-regles/regles-combat.md section 6 (simultané, sauf « Chaque seconde compte »). */
 internal object CombatResolver {

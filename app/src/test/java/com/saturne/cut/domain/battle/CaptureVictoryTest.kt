@@ -4,7 +4,10 @@ import com.saturne.cut.domain.battle.Kit.film
 import com.saturne.cut.domain.battle.Kit.room
 import com.saturne.cut.domain.battle.Kit.seat
 import com.saturne.cut.domain.battle.engine.CaptureResolver
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.GameOutcome
+import com.saturne.cut.domain.battle.model.RoomCaptures
+import com.saturne.cut.domain.battle.model.Side
+import com.saturne.cut.domain.battle.model.TurnPhase
 import org.junit.Assert.*
 import org.junit.Test
 

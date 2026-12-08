@@ -10,7 +10,15 @@ import com.saturne.cut.domain.battle.ai.StrategistAi
 import com.saturne.cut.domain.battle.ai.hypotheticalState
 import com.saturne.cut.domain.battle.ai.takeRushes
 import com.saturne.cut.domain.battle.engine.MoveValidator
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.CardDef
+import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.MythicAbility
+import com.saturne.cut.domain.battle.model.PlaceCard
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.Side
+import com.saturne.cut.domain.battle.model.StatChoice
+import com.saturne.cut.domain.battle.model.TurnPlan
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import org.junit.Assert.*

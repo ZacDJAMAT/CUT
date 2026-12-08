@@ -1,7 +1,6 @@
 package com.saturne.cut.domain.battle.catalog
 
-import com.saturne.cut.domain.battle.catalog.*
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.PersonDef
 import com.saturne.cut.domain.model.CardRarity
 import org.junit.Assert.*
 import org.junit.Test

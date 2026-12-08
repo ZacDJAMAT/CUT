@@ -7,7 +7,8 @@ import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.CaptureResolver
 import com.saturne.cut.domain.battle.engine.PlanError
 import com.saturne.cut.domain.battle.engine.TurnResolution
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.Side
+import com.saturne.cut.domain.battle.model.TurnPlan
 import org.junit.Assert.*
 import org.junit.Test
 

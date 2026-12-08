@@ -8,7 +8,18 @@ import com.saturne.cut.domain.battle.Kit.room
 import com.saturne.cut.domain.battle.Kit.seat
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.ListSink
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.BattleEvent
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.CardFlopped
+import com.saturne.cut.domain.battle.model.CardMoved
+import com.saturne.cut.domain.battle.model.DamageDealt
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.RoomState
+import com.saturne.cut.domain.battle.model.RoomTriggered
+import com.saturne.cut.domain.battle.model.SeatedCard
+import com.saturne.cut.domain.battle.model.Side
+import com.saturne.cut.domain.battle.model.TokenDefs
+import com.saturne.cut.domain.battle.model.TurnPhase
 import org.junit.Assert.*
 import org.junit.Test
 

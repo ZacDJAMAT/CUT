@@ -1,6 +1,14 @@
 package com.saturne.cut.domain.battle.engine
 
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.BattleConfig
+import com.saturne.cut.domain.battle.model.CardDef
+import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.MoveCard
+import com.saturne.cut.domain.battle.model.PersonDef
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.RoomState
+import com.saturne.cut.domain.battle.model.SeatedCard
+import com.saturne.cut.domain.battle.model.Side
 
 /**
  * Règles de pose propres aux salles : nombre de sièges, coût et interdictions. CineClap/02-regles/salles.md.

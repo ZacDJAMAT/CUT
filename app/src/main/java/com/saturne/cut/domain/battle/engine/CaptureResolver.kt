@@ -1,6 +1,12 @@
 package com.saturne.cut.domain.battle.engine
 
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.BattleConfig
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.GameOutcome
+import com.saturne.cut.domain.battle.model.RoomCaptured
+import com.saturne.cut.domain.battle.model.RoomCaptures
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.Side
 
 /**
  * Capture des salles et victoire. CineClap/02-regles/regles-combat.md section 7.

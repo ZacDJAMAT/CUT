@@ -99,7 +99,7 @@ private fun movableCards(state: BattleState, config: BattleConfig, plan: TurnPla
     if (state.phase != TurnPhase.PLANNING) return emptySet()
     return state.rooms.flatMapIndexedTo(HashSet()) { from, room ->
         room.seats(Side.A)
-            .filter { s -> MoveValidator.canLeave(state, Side.A, from, s, config) && plan.moves.none { it.instanceId == s.card.instanceId } }
+            .filter { s -> MoveValidator.canLeave(state, from, s, config) && plan.moves.none { it.instanceId == s.card.instanceId } }
             .map { it.card.instanceId.toString() }
     }
 }

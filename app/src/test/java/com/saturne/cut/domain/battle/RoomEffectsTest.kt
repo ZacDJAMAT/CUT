@@ -8,7 +8,11 @@ import com.saturne.cut.domain.battle.Kit.seat
 import com.saturne.cut.domain.battle.engine.AuraCalculator
 import com.saturne.cut.domain.battle.engine.BattleEngine
 import com.saturne.cut.domain.battle.engine.ListSink
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.CombatSkipReason
+import com.saturne.cut.domain.battle.model.CombatSkipped
+import com.saturne.cut.domain.battle.model.DamageDealt
+import com.saturne.cut.domain.battle.model.RoomEffect
+import com.saturne.cut.domain.battle.model.SeatedCard
 import com.saturne.cut.domain.model.CardRarity
 import org.junit.Assert.*
 import org.junit.Test

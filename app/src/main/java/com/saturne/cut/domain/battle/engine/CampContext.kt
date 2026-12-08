@@ -1,6 +1,9 @@
 package com.saturne.cut.domain.battle.engine
 
-import com.saturne.cut.domain.battle.model.*
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.FilmDef
+import com.saturne.cut.domain.battle.model.RoomState
+import com.saturne.cut.domain.battle.model.Side
 import com.saturne.cut.domain.model.CardKind
 
 /** Données d'un camp sur tout le plateau, calculées une fois par résolution (capacités « toutes salles »). */

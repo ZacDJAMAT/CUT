@@ -2,19 +2,14 @@ package com.saturne.cut.ui.components.battle.card
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -38,7 +33,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.EffectBox
 import com.saturne.cut.ui.components.battle.ElectricFlame
@@ -46,16 +40,9 @@ import com.saturne.cut.ui.components.battle.HexBadge
 import com.saturne.cut.ui.components.battle.HexagonShape
 import com.saturne.cut.ui.components.battle.StatBadge
 import com.saturne.cut.ui.components.battle.StatKind
-import com.saturne.cut.ui.components.battle.board.IMPACT_DELAY_MILLIS
 import com.saturne.cut.ui.components.battle.cardDescription
-import com.saturne.cut.ui.components.battle.effects.EliminationShatter
-import com.saturne.cut.ui.components.battle.effects.FROST_APPEAR_MS
-import com.saturne.cut.ui.components.battle.effects.FROST_TOTAL_MS
 import com.saturne.cut.ui.components.battle.effects.ForceField
-import com.saturne.cut.ui.components.battle.effects.FrostShield
 import com.saturne.cut.ui.components.battle.effects.SHATTER_DONE_MS
-import com.saturne.cut.ui.components.battle.effects.TIME_FREEZE_CARD_MILLIS
-import com.saturne.cut.ui.components.battle.effects.deadlyTotalMs
 import com.saturne.cut.ui.components.battle.effects.desaturate
 import com.saturne.cut.ui.components.battle.fixedSp
 import com.saturne.cut.ui.components.battle.mythic.IGNITE_MILLIS
@@ -104,50 +91,6 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.theme.toPalette
-
-private val ScrimBrush = Brush.verticalGradient(
-    listOf(
-        Color.Transparent,
-        Color.Black.copy(alpha = 0.5f),
-        Color.Black.copy(alpha = 0.88f),
-    )
-)
-
-/** Dimensions internes par taille de carte adaptées au style Marvel Snap. */
-private class CardMetrics(
-    val corner: Dp,
-    val border: Dp,
-    val costBadge: Dp,
-    val atkBadge: Dp,
-    val pvBadge: Dp,
-    val popoutOffset: Dp,
-    val titleSp: Float,
-    val smallSp: Float,
-    val stampSp: Float,
-    val inset: Dp,
-    /** Autocollants de bonus : taille de chacun et hauteur au-dessus du bas de la carte (au-dessus du bandeau de titre). */
-    val stickerSize: Dp,
-    val stickerBottom: Dp,
-)
-
-private fun metricsFor(size: CardSize) = when (size) {
-    CardSize.HAND -> CardMetrics(
-        corner = 8.dp, border = 2.dp, costBadge = 24.dp, atkBadge = 24.dp, pvBadge = 24.dp,
-        popoutOffset = 4.dp, titleSp = 9.5f, smallSp = 8f, stampSp = 17f, inset = 3.dp,
-        stickerSize = 30.dp, stickerBottom = 31.dp,
-    )
-    CardSize.BOARD -> CardMetrics(
-        corner = 5.dp, border = 1.5.dp, costBadge = 16.dp, atkBadge = 16.dp, pvBadge = 16.dp,
-        popoutOffset = 2.5.dp, titleSp = 7f, smallSp = 6f, stampSp = 11f, inset = 2.dp,
-        stickerSize = 22.dp, stickerBottom = 20.dp,
-    )
-    CardSize.DETAIL -> CardMetrics(
-        corner = 12.dp, border = 3.dp, costBadge = 38.dp, atkBadge = 38.dp, pvBadge = 38.dp,
-        popoutOffset = 6.dp, titleSp = 15f, smallSp = 11f, stampSp = 30f, inset = 6.dp,
-        stickerSize = 46.dp, stickerBottom = 46.dp,
-    )
-}
-
 enum class PopoutBadgeType { COST, ATK, PV, DIRECTOR_BONUS }
 
 /** Pastille 3D débordante (Pop-out) pour le Coût (haut-gauche), l'Attaque / Bonus (haut-droite) ou la Vie (bas-centre). */
@@ -649,154 +592,6 @@ private fun Modifier.stampBorder(color: Color): Modifier =
         val r = CornerRadius(3.dp.toPx())
         onDrawBehind { drawRoundRect(color, style = stroke, cornerRadius = r) }
     })
-
-/**
- * Bulle de dégâts : pastille ronde rouge au contour blanc, centrée sur la carte touchée. Elle jaillit avec un petit rebond
- * quand l'onde de choc arrive ([IMPACT_DELAY_MILLIS]) et reste affichée tant que dure l'attaque.
- */
-@Composable
-private fun BoxScope.HitNumber(amount: Int, motion: Boolean, sp: Float) {
-    val pop = remember(amount) { Animatable(if (motion) 0f else 1f) }
-    LaunchedEffect(amount) {
-        if (motion) {
-            delay(IMPACT_DELAY_MILLIS)
-            pop.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
-        }
-    }
-    Box(
-        Modifier.align(Alignment.Center)
-            .graphicsLayer {
-                val s = pop.value
-                scaleX = s
-                scaleY = s
-                alpha = (s * 4f).coerceIn(0f, 1f)
-            }
-            .size((sp * 2.4f).dp)
-            .shadow(4.dp, CircleShape)
-            .clip(CircleShape)
-            .background(Brush.radialGradient(listOf(Color(0xFFFF6B5E), BattleColors.PvCritical, Color(0xFF8E1B16))))
-            .border(1.5.dp, Color.White, CircleShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("−$amount", color = Color.White, fontSize = (sp * 1.1f).sp, fontWeight = FontWeight.Black, maxLines = 1, softWrap = false)
-    }
-}
-
-/** Distance (dp) dont une carte déplacée glisse par salle franchie. */
-private const val ENTRY_SLIDE_DP_PER_ROOM = 110
-
-/** Éclair rouge sur une carte qui encaisse des dégâts, juste avant son chiffre « −n ». */
-@Composable
-private fun HitFlash(amount: Int, motion: Boolean) {
-    val flash = remember(amount) { Animatable(0f) }
-    LaunchedEffect(amount) {
-        if (motion) {
-            delay(IMPACT_DELAY_MILLIS)
-            flash.snapTo(0.6f)
-            flash.animateTo(0f, tween(450))
-        }
-    }
-    Box(Modifier.fillMaxSize().drawBehind { drawRect(BattleColors.Mythic.copy(alpha = flash.value)) })
-}
-
-/**
- * Temps figé : le bouclier de givre ([FrostShield]) apparaît quand l'onde de gel atteint la carte ([TIME_FREEZE_CARD_MILLIS]),
- * tient, puis se brise en éclats quand le temps reprend. Sans animations : le verre reste intact.
- */
-@Composable
-private fun FrostOverlay(motion: Boolean, corner: Dp, seed: Int) {
-    val elapsed = remember { Animatable(if (motion) 0f else FROST_APPEAR_MS) }
-    LaunchedEffect(Unit) {
-        if (motion) {
-            delay(TIME_FREEZE_CARD_MILLIS.toLong())
-            elapsed.animateTo(FROST_TOTAL_MS, tween(FROST_TOTAL_MS.toInt(), easing = LinearEasing))
-        }
-    }
-    FrostShield({ elapsed.value }, corner, seed)
-}
-
-/** Jeu mortel : la carte éclate en pixels au tir du laser ([EliminationShatter]), à l'instant [shootMs] de la scène. */
-@Composable
-private fun EliminationOverlay(shootMs: Int, seed: Int, modifier: Modifier) {
-    val elapsed = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        elapsed.animateTo(deadlyTotalMs(shootMs).toFloat(), tween(deadlyTotalMs(shootMs), easing = LinearEasing))
-    }
-    EliminationShatter({ elapsed.value }, shootMs, seed, modifier)
-}
-
-/** Capacité mythique qui s'active sur cette carte : double cadre rouge qui pulse, pour que l'œil sache où regarder. */
-@Composable
-private fun SpotlightHalo(motion: Boolean, corner: Dp, border: Dp) {
-    val pulse = if (motion) {
-        rememberInfiniteTransition(label = "spotlight").animateFloat(
-            initialValue = 0.35f, targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse), label = "spotlightPulse",
-        ).value
-    } else 1f
-    Box(
-        Modifier.fillMaxSize().drawBehind {
-            val outer = border.toPx() * 3f
-            drawRoundRect(
-                color = BattleColors.MythicGlow.copy(alpha = 0.35f * pulse), style = Stroke(outer * 2f),
-                cornerRadius = CornerRadius(corner.toPx()),
-            )
-            drawRoundRect(
-                color = BattleColors.Mythic.copy(alpha = pulse), style = Stroke(outer),
-                topLeft = Offset(outer / 2f, outer / 2f), size = Size(size.width - outer, size.height - outer),
-                cornerRadius = CornerRadius((corner.toPx() - outer / 2f).coerceAtLeast(0f)),
-            )
-        },
-    )
-}
-
-/** Bonus donnés par une capacité : pastilles « +n ATK » / « +n PV » qui jaillissent puis montent en s'effaçant. */
-@Composable
-private fun BoxScope.BoostNumbers(atk: Int, pv: Int, delayMillis: Int, motion: Boolean, sp: Float) {
-    val rise = remember(atk, pv) { Animatable(if (motion) 0f else 1f) }
-    LaunchedEffect(atk, pv) {
-        if (motion) {
-            if (delayMillis > 0) delay(delayMillis.toLong())
-            rise.animateTo(1f, tween(BOOST_RISE_MILLIS, easing = LinearEasing))
-        }
-    }
-    Column(
-        Modifier.align(Alignment.Center).graphicsLayer {
-            val t = rise.value
-            // Jaillit en rebondissant sur le premier quart, puis monte et s'efface sur la fin
-            val pop = (t / 0.25f).coerceIn(0f, 1f)
-            scaleX = 0.6f + 0.4f * pop; scaleY = scaleX
-            translationY = -t * 18.dp.toPx()
-            alpha = if (t < 0.7f) pop else (1f - (t - 0.7f) / 0.3f).coerceIn(0f, 1f)
-        },
-        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        // Mêmes octogones que les stats de la carte (orange ATK, vert PV) : on lit un gain de stat, pas des dégâts
-        if (atk != 0) BoostBadge(StatKind.ATK, atk, sp)
-        if (pv != 0) BoostBadge(StatKind.PV, pv, sp)
-    }
-}
-
-private const val BOOST_RISE_MILLIS = 1100
-
-/** Bonus ou malus d'une stat : le [StatBadge] de la carte, « +3 » (chiffre blanc) ou « -3 » (chiffre rouge clair). */
-@Composable
-private fun BoostBadge(kind: StatKind, amount: Int, sp: Float) {
-    StatBadge(kind, amount, size = (sp * 2.2f).dp, plus = amount > 0, textColor = if (amount > 0) Color.White else Color(0xFFFF8A80))
-}
-
-// --- Aperçus ------------------------------------------------------------------------------------
-
-internal fun previewFace(
-    id: String = "p", title: String = "Inception", kind: CardKind = CardKind.MOVIE, rarity: CardRarity = CardRarity.RARE,
-    cost: Int = 3, atk: Int = 4, pv: Int = 5, pvMax: Int = 5, status: CardStatus = CardStatus.ALIVE, bonus: PersonBonusUi? = null,
-    atkBase: Int = atk, costBase: Int = cost, pvBase: Int = pvMax, stickers: List<StickerKind> = emptyList(),
-) = CardFaceUi(id, title, null, cost, kind, rarity, atk, pv, pvMax, status, bonus, atkBase = atkBase, costBase = costBase, pvBase = pvBase, stickers = stickers)
-
-@Composable
-internal fun BattlePreviewSurface(content: @Composable () -> Unit) {
-    Box(Modifier.background(BattleColors.Ink).padding(14.dp)) { content() }
-}
 
 @Composable
 private fun CardStates(size: CardSize) {

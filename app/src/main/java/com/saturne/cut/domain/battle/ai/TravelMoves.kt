@@ -21,7 +21,7 @@ object TravelMoves {
         var result = plan
         for ((from, room) in state.rooms.withIndex()) {
             for (seat in room.seats(side)) {
-                if (!MoveValidator.canLeave(state, side, from, seat, config)) continue
+                if (!MoveValidator.canLeave(state, from, seat, config)) continue
                 val value = pv(listOf(seat))
                 if (value == 0 || (mine[from] > theirs[from] && mine[from] - value <= theirs[from])) continue
                 for (to in state.rooms.indices) {

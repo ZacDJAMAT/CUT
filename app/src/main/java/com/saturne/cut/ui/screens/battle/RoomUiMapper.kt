@@ -86,8 +86,9 @@ internal fun roomsUi(
     return state.rooms.map {
         roomUi(
             it, state.turn, config, pending.filter { p -> p.second == it.index }.map { p -> p.first }, hits, fx, hand, camps,
-            locked = MoveValidator.isRoomLocked(state, Side.A, it.index),
-            chained = MoveValidator.isRoomLocked(state, Side.A, it.index) || MoveValidator.isRoomLocked(state, Side.B, it.index),
+            // Porte fermée : le verrou vaut pour les deux camps, les chaînes restent tant qu'il tient
+            locked = MoveValidator.isRoomLocked(state, it.index),
+            chained = MoveValidator.isRoomLocked(state, it.index),
             replaces = replaces,
             finished = state.outcome != null,
             shifted = shifted.rooms[it.index],

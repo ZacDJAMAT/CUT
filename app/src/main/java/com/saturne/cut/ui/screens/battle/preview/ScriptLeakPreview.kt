@@ -13,7 +13,7 @@ import com.saturne.cut.domain.battle.catalog.RealCardCatalog
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.toUiState
 import kotlinx.coroutines.delay
 
@@ -29,7 +29,7 @@ private val OpponentCards = listOf("spectre", "halle-berry", "green-lantern", "j
 private fun card(instanceId: Int, id: String) = CardInstance(instanceId, RealCardCatalog.card(id))
 
 /** [opponent] : nombre de cartes en main adverse ; [revealed] : la Fuite de Scénario agit. */
-private fun leakScreen(opponent: Int, revealed: Boolean, run: Int = 0): BattleTestUiState {
+private fun leakScreen(opponent: Int, revealed: Boolean, run: Int = 0): BattleUiState {
     val rooms = listOf(
         RoomState(0, RoomEffect.IMAX, true, listOf(SeatedCard(card(0, "hulk"))), listOf(SeatedCard(card(30, "green-lantern")))),
         RoomState(1, RoomEffect.SCRIPT_LEAK, revealed, emptyList(), emptyList()),

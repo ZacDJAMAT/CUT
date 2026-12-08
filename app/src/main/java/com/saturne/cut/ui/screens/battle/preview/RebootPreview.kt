@@ -14,7 +14,7 @@ import com.saturne.cut.domain.battle.catalog.RealCardCatalog
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.handFace
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
@@ -35,7 +35,7 @@ private val previewConfig = BattleConfig()
 private fun cards(vararg ids: Pair<Int, String>) = ids.map { (i, id) -> CardInstance(i, RealCardCatalog.card(id)) }
 
 /** Tour 2, la salle du milieu se révèle : le plateau et les images viennent du moteur et du déroulé réels. */
-private fun rebootScreens(): List<Pair<BattleTestUiState, Long>> {
+private fun rebootScreens(): List<Pair<BattleUiState, Long>> {
     val rooms = listOf(
         RoomState(0, RoomEffect.IMAX, true, emptyList(), emptyList()),
         RoomState(1, RoomEffect.REBOOT, false, emptyList(), emptyList()),

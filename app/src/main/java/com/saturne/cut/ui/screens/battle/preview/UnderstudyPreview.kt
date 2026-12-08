@@ -15,7 +15,7 @@ import com.saturne.cut.domain.battle.catalog.RealCardCatalog
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
 import com.saturne.cut.ui.screens.battle.toUiState
@@ -58,7 +58,7 @@ private fun understudyState(): BattleState {
 }
 
 /** Révélation du tour : le plateau et l'image viennent du moteur et du déroulé réels. */
-private fun understudyFrame(run: Int, frozenAtMs: Int? = null): BattleTestUiState {
+private fun understudyFrame(run: Int, frozenAtMs: Int? = null): BattleUiState {
     val before = understudyState()
     val sink = ListSink()
     BattleEngine.resolveTurn(

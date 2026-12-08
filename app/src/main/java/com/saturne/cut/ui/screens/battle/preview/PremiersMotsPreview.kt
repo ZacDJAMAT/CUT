@@ -16,7 +16,7 @@ import com.saturne.cut.ui.components.battle.card.previewFace
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import kotlinx.coroutines.delay
 
@@ -35,7 +35,7 @@ private val seenFace = previewFace(id = "seen", title = "Avengers: Endgame", cos
  * [mine] : notre capacité (la carte sort de la main adverse, 4e sur 5) ; sinon, notre carte sort de notre main : c'est une vraie carte de notre
  * main (2e), pour que l'écran la cache dans l'éventail et la fasse sortir de sa place.
  */
-private fun firstWordsFrame(run: Int, mine: Boolean = true): BattleTestUiState {
+private fun firstWordsFrame(run: Int, mine: Boolean = true): BattleUiState {
     val base = previewCombat()
     val ours = base.hand.getOrNull(1)
     return base.copy(

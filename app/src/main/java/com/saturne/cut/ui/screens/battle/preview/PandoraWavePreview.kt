@@ -22,7 +22,7 @@ import com.saturne.cut.ui.components.battle.effects.pandoraArrivalMillis
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
 import kotlinx.coroutines.delay
@@ -39,7 +39,7 @@ private const val PV = MythicValues.VAGUE_3D_PV
 private const val LOOP_MILLIS = PANDORA_WAVE_MILLIS + 1500L
 
 /** Plateau de combat où toutes les cartes du camp concerné gagnent leur bonus d'ATK et de PV, chacune à l'instant où la vague atteint sa salle. */
-private fun waveFrame(mine: Boolean, run: Int): BattleTestUiState {
+private fun waveFrame(mine: Boolean, run: Int): BattleUiState {
     val base = previewCombat()
     val roomCount = base.rooms.size
     fun boost(slots: List<CardFaceUi?>, room: Int) =

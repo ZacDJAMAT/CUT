@@ -21,7 +21,7 @@ import com.saturne.cut.ui.components.battle.effects.SummerHeatOverlay
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
 import kotlinx.coroutines.delay
@@ -36,7 +36,7 @@ private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 private const val LOOP_MILLIS = SUMMER_HEAT_MILLIS + 1200L
 
 /** Plateau de combat où chaque carte du camp ciblé encaisse sa part des dégâts, comme après Sortie estivale. */
-private fun summerFrame(mine: Boolean, run: Int): BattleTestUiState {
+private fun summerFrame(mine: Boolean, run: Int): BattleUiState {
     val base = previewCombat()
     // Les dégâts de la salle sont répartis entre ses cartes, le reste allant aux premières
     fun share(k: Int, n: Int) = MythicValues.SORTIE_ESTIVALE_DAMAGE / n + if (k < MythicValues.SORTIE_ESTIVALE_DAMAGE % n) 1 else 0

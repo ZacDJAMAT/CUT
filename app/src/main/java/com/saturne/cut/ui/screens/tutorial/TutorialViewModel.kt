@@ -16,7 +16,7 @@ import com.saturne.cut.domain.tutorial.TutorialProgress
 import com.saturne.cut.domain.tutorial.TutorialStage
 import com.saturne.cut.domain.tutorial.TutorialStageStore
 import com.saturne.cut.domain.tutorial.TutorialStep
-import com.saturne.cut.ui.screens.battle.BattleTestViewModel
+import com.saturne.cut.ui.screens.battle.BattleViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +31,7 @@ import kotlinx.coroutines.flow.update
 class TutorialViewModel(
     private val store: TutorialStageStore,
     private val machine: TutorialMachine = TutorialMachine(),
-    private val newBattle: () -> BattleTestViewModel = ::tutorialBattle,
+    private val newBattle: () -> BattleViewModel = ::tutorialBattle,
 ) : ViewModel() {
     private var progress: TutorialProgress? = null
     private var run = 0
@@ -46,8 +46,8 @@ class TutorialViewModel(
      * recomposition tardive ne peut donc pas en ressusciter un. Il survit à la recréation de l'activité.
      */
     private val battleStore = ViewModelStore()
-    private val _battle = MutableStateFlow<BattleTestViewModel?>(null)
-    val battle: StateFlow<BattleTestViewModel?> = _battle.asStateFlow()
+    private val _battle = MutableStateFlow<BattleViewModel?>(null)
+    val battle: StateFlow<BattleViewModel?> = _battle.asStateFlow()
     /** Réglage « réduire les animations » transmis par l'écran ; appliqué aussi au combat créé plus tard. */
     private var motion = true
 
@@ -114,7 +114,7 @@ class TutorialViewModel(
             @Suppress("UNCHECKED_CAST")
             override fun <T : ViewModel> create(modelClass: Class<T>): T = newBattle() as T
         }
-        val created = ViewModelProvider(battleStore, factory)[BATTLE_KEY, BattleTestViewModel::class.java]
+        val created = ViewModelProvider(battleStore, factory)[BATTLE_KEY, BattleViewModel::class.java]
         // Le réglage des animations avant le départ, comme l'écran de combat ; la graine fixe le reste
         created.setMotionEnabled(motion)
         created.onNewGame(TutorialMatch.TUTORIAL_SEED)
@@ -171,4 +171,4 @@ class TutorialViewModel(
 
 /** Le combat du tutoriel : decks, salles et graine fixes, IA par défaut (aucun niveau, aucune source de decks). */
 private fun tutorialBattle() =
-    BattleTestViewModel(TutorialMatch.config, listOf(TutorialMatch.playerDeck, TutorialMatch.opponentDeck))
+    BattleViewModel(TutorialMatch.config, listOf(TutorialMatch.playerDeck, TutorialMatch.opponentDeck))

@@ -20,7 +20,7 @@ import com.saturne.cut.ui.components.battle.card.previewFace
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import kotlinx.coroutines.delay
 
@@ -40,7 +40,7 @@ private val PLAN = deadlyPlan(candidates = listOf(0, 1, 2), target = 2, seed = 5
 private val LOOP_MILLIS = deadlyTotalMs(PLAN.shootMs) + 1500L
 
 /** Plateau de combat dont la salle du milieu a trois cartes adverses : la dernière est visée, le point laser les visite. */
-private fun deadlyFrame(run: Int, showLaser: Boolean = true, room: Int = TARGET_ROOM): BattleTestUiState {
+private fun deadlyFrame(run: Int, showLaser: Boolean = true, room: Int = TARGET_ROOM): BattleUiState {
     val base = previewCombat()
     val rooms = base.rooms.map { r ->
         if (r.index != room) r else r.copy(

@@ -23,7 +23,7 @@ import com.saturne.cut.ui.components.battle.board.EnergyOrb
  */
 @Composable
 internal fun BottomBar(
-    state: BattleTestUiState,
+    state: BattleUiState,
     /** Tour affiché dans le bouton ACTION : celui dont l'annonce est passée. */
     shownTurn: Int,
     compact: Boolean,

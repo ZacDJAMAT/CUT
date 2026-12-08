@@ -37,7 +37,7 @@ import com.saturne.cut.ui.components.battle.roomsVerticalMarginDp
  */
 @Composable
 internal fun RoomsRow(
-    state: BattleTestUiState,
+    state: BattleUiState,
     dropState: BattleDropState,
     density: BattleDensity,
     interactive: Boolean,

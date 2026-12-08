@@ -22,7 +22,7 @@ import com.saturne.cut.ui.components.battle.effects.donutArrivalMillis
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import kotlinx.coroutines.delay
 
@@ -46,7 +46,7 @@ private fun hitMillis(room: Int, column: Int, roomCount: Int): Int =
  * Plateau de combat où chaque carte du camp visé perd de l'ATK, au passage du donut ; le total de chaque salle suit sa dernière carte touchée.
  * [mine] : la capacité est de votre camp, le donut roule sur les cartes adverses (en haut) ; sinon sur les vôtres (en bas).
  */
-private fun satireFrame(run: Int, mine: Boolean = true): BattleTestUiState {
+private fun satireFrame(run: Int, mine: Boolean = true): BattleUiState {
     val base = previewCombat()
     val roomCount = base.rooms.size
     val rooms = base.rooms.mapIndexed { room, r ->

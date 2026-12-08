@@ -117,7 +117,7 @@ import kotlin.time.Duration.Companion.milliseconds
 @Composable
 fun BattleScreen(
     onExit: () -> Unit = {},
-    viewModel: BattleTestViewModel = viewModel(),
+    viewModel: BattleViewModel = viewModel(),
     // Outils de debug : par défaut selon la build ; l'app les accorde aussi aux testeurs et admins (AccessPolicy)
     debugTools: Boolean = (LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
 ) {
@@ -177,7 +177,7 @@ private const val ERROR_VISIBLE_MILLIS = 4000L
 /** Écran de partie : orchestre les zones (barre, salles, main, barre du bas) et les superpositions. */
 @Composable
 fun BattleContent(
-    state: BattleTestUiState,
+    state: BattleUiState,
     actions: BattleActions,
     modifier: Modifier = Modifier,
     /** Outils de test (graine, choix des decks, journal complet) : build de débogage seulement. */
@@ -542,7 +542,7 @@ fun BattleContent(
 
 /** Zone des bandeaux : seul le message d'erreur y apparaît, il disparaît seul. */
 @Composable
-private fun StatusBanners(state: BattleTestUiState) {
+private fun StatusBanners(state: BattleUiState) {
     val error = state.errorText
     val seen = state.seenOpponentCard
     Box(Modifier.fillMaxWidth().heightIn(max = BattleLayout.bannerHeight).fillMaxHeight(), contentAlignment = Alignment.Center) {

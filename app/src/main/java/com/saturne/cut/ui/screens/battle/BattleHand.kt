@@ -31,7 +31,7 @@ import com.saturne.cut.ui.components.battle.board.handAreaHeight
  */
 @Composable
 internal fun HandArea(
-    state: BattleTestUiState, dropState: BattleDropState, density: BattleDensity, actions: BattleActions, showEndMessage: Boolean,
+    state: BattleUiState, dropState: BattleDropState, density: BattleDensity, actions: BattleActions, showEndMessage: Boolean,
     spots: HandCardSpots? = null, hiddenCardId: String? = null,
 ) {
     val areaHeight = handAreaHeight(density)

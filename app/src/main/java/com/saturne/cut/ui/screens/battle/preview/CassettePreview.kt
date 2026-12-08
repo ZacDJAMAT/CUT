@@ -28,7 +28,7 @@ import com.saturne.cut.domain.battle.model.TurnPhase
 import com.saturne.cut.domain.battle.model.TurnPlan
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.sequence.BattleTurnPresenter
 import com.saturne.cut.ui.screens.battle.sequence.BattleTurnRunner
@@ -83,11 +83,11 @@ private fun resolveTurn(before: BattleState, opponent: TurnPlan): PreparedTurn {
 }
 
 /** Plateau au repos (tour de préparation). */
-private fun planning(state: BattleState): BattleTestUiState =
+private fun planning(state: BattleState): BattleUiState =
     toUiState(state, TurnPlan.EMPTY, config, emptyList()).copy(playerName = "Vous", opponentName = "Adversaire")
 
 /** Image [index] du déroulé, composée comme dans le ViewModel : l'état résolu, mais mains et énergie d'avant la pioche du tour suivant. */
-private fun playing(turn: PreparedTurn, index: Int): BattleTestUiState {
+private fun playing(turn: PreparedTurn, index: Int): BattleUiState {
     val frame = turn.frames[index]
     val held = turn.outcome.beforeTurnStart
     val base = planning(turn.outcome.state.copy(playerA = held.playerA, playerB = held.playerB))

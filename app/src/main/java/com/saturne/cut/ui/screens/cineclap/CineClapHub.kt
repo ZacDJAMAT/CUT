@@ -44,7 +44,7 @@ import com.saturne.cut.ui.components.battle.board.BattleSmoke
 import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
 import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
 import com.saturne.cut.ui.screens.battle.BattleScreen
-import com.saturne.cut.ui.screens.battle.BattleTestViewModel
+import com.saturne.cut.ui.screens.battle.BattleViewModel
 import com.saturne.cut.ui.screens.battle.menu.CombatMenuScreen
 import com.saturne.cut.ui.screens.battle.devtools.RoomTestDialog
 import com.saturne.cut.ui.screens.battle.devtools.DeckPickerDialog
@@ -90,7 +90,7 @@ fun CineClapHub(
     onPageRequestHandled: (CineClapPage) -> Unit = {},
 ) {
     // Le même ViewModel sert au menu (choix du deck) et à la partie : le deck choisi y reste
-    val battleViewModel: BattleTestViewModel = viewModel()
+    val battleViewModel: BattleViewModel = viewModel()
     val deckViewModel: DeckViewModel = viewModel()
     val playable by deckViewModel.playable.collectAsState()
     LaunchedEffect(playable) { playable?.let { battleViewModel.setPlayerDecks(it.decks, it.activeId) } }

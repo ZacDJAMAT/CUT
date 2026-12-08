@@ -19,7 +19,7 @@ import com.saturne.cut.ui.components.battle.card.previewFace
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
 import kotlinx.coroutines.delay
@@ -68,7 +68,7 @@ private fun theirMove(rooms: List<RoomUi>) = TrickMove(SOURCE_ROOM, STRONG_SEAT,
 /** Salle 1 pleine : notre film reste en place, la corde glisse. */
 private fun fullMove(rooms: List<RoomUi>) = TrickMove(SOURCE_ROOM, STRONG_SEAT, toRoom = null, toSeat = STRONG_SEAT, inTopGrid = false, face = rooms[SOURCE_ROOM].mySlots[STRONG_SEAT]!!)
 
-private fun cordFrame(run: Int, mine: Boolean, fullRoom: Boolean, moveOf: (List<RoomUi>) -> TrickMove): BattleTestUiState {
+private fun cordFrame(run: Int, mine: Boolean, fullRoom: Boolean, moveOf: (List<RoomUi>) -> TrickMove): BattleUiState {
     val rooms = cordRooms(fullRoom)
     val move = moveOf(rooms)
     val millis = if (move.toRoom != null) RACCORD_MILLIS else RACCORD_FIZZLE_MILLIS

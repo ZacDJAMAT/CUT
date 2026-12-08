@@ -18,7 +18,7 @@ import com.saturne.cut.ui.components.battle.effects.TimeFreezeOverlay
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
 import kotlinx.coroutines.delay
@@ -35,7 +35,7 @@ private const val FROZEN_ROOM = 1
 private const val ROOM_COUNT = 3
 
 /** Plateau de combat dont la salle du milieu est figée : toutes ses cartes portent le verre vert. */
-private fun freezeFrame(run: Int): BattleTestUiState {
+private fun freezeFrame(run: Int): BattleUiState {
     val base = previewCombat()
     val rooms = base.rooms.map { r ->
         if (r.index == FROZEN_ROOM) r.copy(theirSlots = r.theirSlots.map { it?.copy(frozen = true) }, mySlots = r.mySlots.map { it?.copy(frozen = true) }) else r

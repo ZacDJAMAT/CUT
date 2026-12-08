@@ -23,7 +23,7 @@ import com.saturne.cut.ui.components.battle.card.previewFace
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import kotlinx.coroutines.delay
 
@@ -61,7 +61,7 @@ private fun dallasRooms(mine: Boolean, dallas: CardFaceUi): List<RoomUi> = previ
     }
 }
 
-private fun dallasFrame(run: Int, mine: Boolean, resume: Boolean, atk: Int, animated: Boolean = true): BattleTestUiState =
+private fun dallasFrame(run: Int, mine: Boolean, resume: Boolean, atk: Int, animated: Boolean = true): BattleUiState =
     previewCombat().copy(
         rooms = dallasRooms(mine, dallas(atk, animated, resume)), isResolving = true, selectedCardId = null, selectedTitle = null,
         combat = CombatUi(

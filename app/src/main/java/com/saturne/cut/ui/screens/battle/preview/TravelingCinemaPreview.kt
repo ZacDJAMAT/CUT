@@ -16,7 +16,7 @@ import com.saturne.cut.domain.battle.catalog.RealCardCatalog
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
 import com.saturne.cut.ui.screens.battle.toUiState
@@ -51,7 +51,7 @@ private val TheirMoves = listOf(MoveCard(13, 2))
 private fun planning(moves: List<MoveCard>) = toUiState(travelState(), TurnPlan(emptyList(), moves = moves), previewConfig, emptyList())
 
 /** Les deux préparations, la révélation avec ses vols, puis le plateau d'après, avec leur durée. */
-private fun travelScreens(): List<Pair<BattleTestUiState, Long>> {
+private fun travelScreens(): List<Pair<BattleUiState, Long>> {
     val before = travelState()
     val sink = ListSink()
     BattleEngine.resolveTurn(before, TurnPlan(emptyList(), moves = MyMoves), TurnPlan(emptyList(), moves = TheirMoves), previewConfig, sink)

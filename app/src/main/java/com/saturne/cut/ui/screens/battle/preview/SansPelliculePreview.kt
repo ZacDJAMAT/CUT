@@ -19,7 +19,7 @@ import com.saturne.cut.ui.components.battle.card.previewFace
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import kotlinx.coroutines.delay
 
@@ -46,7 +46,7 @@ private fun cloneRooms(mine: Boolean, shielded: Boolean = true): List<RoomUi> = 
     )
 }
 
-private fun cloneFrame(run: Int, mine: Boolean, shielded: Boolean = true, deploying: Boolean = true): BattleTestUiState =
+private fun cloneFrame(run: Int, mine: Boolean, shielded: Boolean = true, deploying: Boolean = true): BattleUiState =
     previewCombat().copy(
         rooms = cloneRooms(mine, shielded).map { r ->
             if (!deploying) r else r.copy(

@@ -18,22 +18,22 @@ import org.junit.Test
 import kotlin.random.Random
 
 /** Logique pure du ViewModel (sans coroutines : la résolution asynchrone annulable n'est pas couverte ici). */
-class BattleTestViewModelTest {
+class BattleViewModelTest {
     private val config = RealBattleConfig.WITH_ROOMS
 
     /** Passe l'annonce du tour, puis les salles qui agissent à l'ouverture : la main redevient jouable. */
-    private fun BattleTestViewModel.announce() {
+    private fun BattleViewModel.announce() {
         onTurnAnnounced()
         while (uiState.value.combat?.roomEffect == true) onCombatAdvance()
         // Rushes : le choix bloque la pose tant qu'il n'est pas fait
         uiState.value.rushes.firstOrNull()?.let { onChooseRushes(it.id) }
     }
 
-    private fun BattleTestViewModel.affordable() = uiState.value.hand.first { it.cost <= uiState.value.energyLeft }
+    private fun BattleViewModel.affordable() = uiState.value.hand.first { it.cost <= uiState.value.energyLeft }
 
     @Test
     fun creation_ouvreLeTour1_avecDesDecksReels_unePartieUnique() {
-        val ui = BattleTestViewModel(decks = RealDecks.all).uiState.value
+        val ui = BattleViewModel(decks = RealDecks.all).uiState.value
         assertEquals(1, ui.turn)
         assertEquals(3, ui.rooms.size)
         assertTrue(ui.hand.isNotEmpty())
@@ -45,7 +45,7 @@ class BattleTestViewModelTest {
     /** Le sélecteur de deck montre pour chaque deck sa description, ses totaux et ses 12 cartes. */
     @Test
     fun lesDecksProposesDecriventLeurStyleEtLeursDouzeCartes() {
-        val ui = BattleTestViewModel(decks = RealDecks.all).uiState.value
+        val ui = BattleViewModel(decks = RealDecks.all).uiState.value
         assertEquals(5, ui.decks.size)
         for (deck in ui.decks) {
             assertTrue(deck.name, deck.description.isNotBlank())
@@ -57,7 +57,7 @@ class BattleTestViewModelTest {
     /** L'IA ne joue jamais le deck du joueur, quel que soit le deck choisi, et elle les tire tous les autres au hasard. */
     @Test
     fun l_adversaireEstUnDeckAuHasardJamaisCeluiDuJoueur() {
-        val vm = BattleTestViewModel(decks = RealDecks.all)
+        val vm = BattleViewModel(decks = RealDecks.all)
         val all = RealDecks.all.map { it.id }
         for (player in all) {
             vm.onSelectPlayerDeck(player)
@@ -77,7 +77,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun imposerLeMemeDeckALIaEstRefuse() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         val player = vm.uiState.value.playerDeckId
         val opponent = vm.uiState.value.opponentDeckId
         vm.onSelectOpponentDeck(player)
@@ -86,7 +86,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun journalDuTour1_montreLesNomsReels_pasCarte12() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         vm.onNewGame(5)
         val log = vm.uiState.value.log
         val handTitles = vm.uiState.value.hand.map { it.title }
@@ -96,7 +96,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun poseSansSelection_neFaitRienEtNAfficheAucunMessage() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         vm.onPlaceInRoom(0)
         assertNull(vm.uiState.value.errorText)
         assertEquals(0, vm.uiState.value.pendingCount)
@@ -104,7 +104,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun selectionPuisPose_creeUnePoseEnAttenteEtAnnulerLaRetire() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         vm.onNewGame(7)
         vm.announce()
         val card = vm.affordable()
@@ -122,7 +122,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun glisserDeposer_poseDirectement_etCanPlaceRefuseLEnergieInsuffisante() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         vm.onNewGame(7)
         vm.announce()
         val ui = vm.uiState.value
@@ -141,7 +141,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun nouvellePartie_memeGraine_memeMainEtEffaceLesPoses() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         vm.onNewGame(7)
         vm.announce()
         val first = vm.uiState.value.hand.map { it.title }
@@ -155,7 +155,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun choisirLeDeckDejaActif_neRelancePasLaPartie() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         vm.onNewGame(11)
         vm.announce()
         vm.onDropCard(vm.affordable().id, 0)
@@ -168,7 +168,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun detailDUneCarte_ouvreEtFerme() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         val card = vm.uiState.value.hand.first()
         vm.onShowDetail(card.id)
         assertEquals(card.title, vm.uiState.value.detail?.face?.title)
@@ -177,7 +177,7 @@ class BattleTestViewModelTest {
     }
 
     /** Ce que fait onEndTurn, sans coroutine : joue des tours jusqu'au premier qui a un déroulé à montrer, puis l'applique. */
-    private fun resolveOnce(vm: BattleTestViewModel, motion: Boolean): PreparedTurn {
+    private fun resolveOnce(vm: BattleViewModel, motion: Boolean): PreparedTurn {
         val ai = GreedyAi()
         val rnd = Random(1)
         var state = BattleTurnRunner.start(RealDecks.PALIER_1, RealDecks.FULL_CURVE, config, 3).state
@@ -192,7 +192,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun avecAnimations_lesImagesDefilentUneParUne_puisLeTourSuivantEstJouable() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         val p = resolveOnce(vm, motion = true)
         assertTrue(p.frames.isNotEmpty())
         var ui = vm.uiState.value
@@ -214,7 +214,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun avecAnimations_piocheEtEnergieNeSontDonneesQuApresLAnnonceDuTour() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         val p = resolveOnce(vm, motion = true)
         val held = p.outcome.beforeTurnStart.playerA
         val next = p.outcome.state.playerA
@@ -229,7 +229,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun sansAnimations_pasDeDeroule_etLEtatFinalEstDirect() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         val p = resolveOnce(vm, motion = false)
         assertTrue(p.frames.isEmpty())
         val ui = vm.uiState.value
@@ -240,7 +240,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun reglageAnimationsReduites_pendantLeDeroule_afficheLEtatFinalSansAttendre() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         resolveOnce(vm, motion = true)
         vm.setMotionEnabled(false)
         assertNull(vm.uiState.value.combat)
@@ -266,7 +266,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun partieComplete_finitSurUnEcranDeFinCoherent() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         vm.onNewGame(21)
         var state = BattleTurnRunner.start(RealDecks.PALIER_1, RealDecks.FULL_CURVE, config, 21).state
         val ai = GreedyAi()
@@ -291,7 +291,7 @@ class BattleTestViewModelTest {
     // P1 : le cache de légalité ne doit jamais servir une réponse périmée
     @Test
     fun canPlace_cacheInvalideApresUnePose() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         vm.onNewGame(7)
         vm.announce()
         val cheap = vm.affordable()
@@ -309,7 +309,7 @@ class BattleTestViewModelTest {
     /** Le deck choisi par le joueur devient le deck joué ; l'IA garde un des decks d'équilibrage. */
     @Test
     fun leDeckChoisiDuJoueurEstJoue_contreUnDeckDeLIA() {
-        val vm = BattleTestViewModel(decks = RealDecks.all)
+        val vm = BattleViewModel(decks = RealDecks.all)
         val mine = RealDecks.all[0].copy(id = "player-1", name = "Mon deck")
         val other = RealDecks.all[1].copy(id = "player-2", name = "Autre deck")
         vm.setPlayerDecks(listOf(mine, other), "player-2")
@@ -324,7 +324,7 @@ class BattleTestViewModelTest {
     /** Revenir au menu avec les mêmes decks ne relance pas la partie ; un deck supprimé est remplacé. */
     @Test
     fun memesDecks_memePartie_etDeckSupprimeRemplace() {
-        val vm = BattleTestViewModel(decks = RealDecks.all)
+        val vm = BattleViewModel(decks = RealDecks.all)
         val mine = RealDecks.all[0].copy(id = "player-1", name = "Mon deck")
         vm.setPlayerDecks(listOf(mine), "player-1")
         val seed = vm.uiState.value.seed
@@ -336,7 +336,7 @@ class BattleTestViewModelTest {
 
     @Test
     fun affichesDesDeuxDecks_pourLePrechargement() {
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         val paths = vm.uiState.value.posterPaths
         assertTrue(paths.isNotEmpty())
         assertEquals(paths.distinct(), paths)

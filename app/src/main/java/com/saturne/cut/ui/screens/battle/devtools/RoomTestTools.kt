@@ -36,7 +36,7 @@ import com.saturne.cut.domain.battle.model.RoomEffect
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattleLayout
 import com.saturne.cut.ui.screens.battle.BattleActions
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 
 /*
  * Outils de développement « Salles de test » : pratiques avant d'être jolis.
@@ -103,7 +103,7 @@ private fun RoomRow(effect: RoomEffect, chosen: List<RoomEffect?>, onPick: (Int)
 
 /** Barre de test en partie, à la place des bandeaux : salle observée (toucher : quoi vérifier), précédente, suivante, relance. */
 @Composable
-internal fun RoomTestBar(state: BattleTestUiState, actions: BattleActions) {
+internal fun RoomTestBar(state: BattleUiState, actions: BattleActions) {
     val setup = state.roomTest ?: return
     var help by remember { mutableStateOf(false) }
     val watched = setup.rooms.filterNotNull()

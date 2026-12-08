@@ -22,7 +22,7 @@ import com.saturne.cut.ui.components.battle.card.previewFace
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import kotlinx.coroutines.delay
 
@@ -57,7 +57,7 @@ private fun storyRooms(mine: Boolean, card: CardFaceUi): List<RoomUi> = previewC
     )
 }
 
-private fun storyFrame(run: Int, mine: Boolean, keep: StatChoice, animated: Boolean = true, landed: Boolean = true): BattleTestUiState =
+private fun storyFrame(run: Int, mine: Boolean, keep: StatChoice, animated: Boolean = true, landed: Boolean = true): BattleUiState =
     previewCombat().copy(
         rooms = storyRooms(mine, bandersnatch(keep, animated, landed)), isResolving = true, selectedCardId = null, selectedTitle = null,
         combat = CombatUi(

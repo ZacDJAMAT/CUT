@@ -38,7 +38,7 @@ private val BANNER_TIGHT_HEIGHT = 32.dp
 /** Barre du haut : bannière du joueur, clap au centre exact de l'écran et bannière adverse. */
 @Composable
 internal fun BattleTopBar(
-    state: BattleTestUiState,
+    state: BattleUiState,
     tight: Boolean,
     onClapPositioned: (Offset) -> Unit,
     onClapClick: () -> Unit,

@@ -99,7 +99,7 @@ internal fun SeedDialog(seed: Long, onReplay: () -> Unit, onClose: () -> Unit) {
 
 /** Outils de test : choix des decks (changer relance la partie). */
 @Composable
-internal fun DecksDialog(state: BattleTestUiState, actions: BattleActions, onClose: () -> Unit) {
+internal fun DecksDialog(state: BattleUiState, actions: BattleActions, onClose: () -> Unit) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("Choix des decks") },

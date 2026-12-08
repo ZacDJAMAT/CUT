@@ -21,7 +21,7 @@ import com.saturne.cut.ui.components.battle.card.previewFace
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import kotlinx.coroutines.delay
 
@@ -63,7 +63,7 @@ private fun parasiteRooms(mine: Boolean): List<RoomUi> = previewCombat().rooms.m
     }
 }
 
-private fun parasiteFrame(run: Int, mine: Boolean): BattleTestUiState {
+private fun parasiteFrame(run: Int, mine: Boolean): BattleUiState {
     val anchorRoom = if (mine) 0 else 2
     val spawns = (1..MythicValues.NAVETS).map { FigurineSpawn(it, navet("n$it")) }
     return previewCombat().copy(

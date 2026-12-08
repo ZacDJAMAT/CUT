@@ -10,7 +10,7 @@ import com.saturne.cut.domain.battle.model.RoomEffect
 import com.saturne.cut.domain.battle.model.Side
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.tutorial.TutorialMatch as M
-import com.saturne.cut.ui.screens.battle.BattleTestViewModel
+import com.saturne.cut.ui.screens.battle.BattleViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -19,7 +19,7 @@ import org.junit.Test
 
 /**
  * La partie scriptée du tutoriel, jouée hors écran avec la graine figée : le joueur suit le script, l'IA gloutonne joue
- * comme dans l'écran (mêmes graines que `BattleTestViewModel`). CineClap/02-regles/regles-combat.md sections 4 à 7.
+ * comme dans l'écran (mêmes graines que `BattleViewModel`). CineClap/02-regles/regles-combat.md sections 4 à 7.
  */
 class TutorialMatchScriptTest {
     private val run = ScriptedRun.play(M.TUTORIAL_SEED)
@@ -103,12 +103,12 @@ class TutorialMatchScriptTest {
     }
 
     /**
-     * L'écran rejoue la même partie : `BattleTestViewModel(config, decks)` puis `onNewGame(graine)` donne la même main et
+     * L'écran rejoue la même partie : `BattleViewModel(config, decks)` puis `onNewGame(graine)` donne la même main et
      * le même adversaire que [ScriptedRun]. La suite de la partie passe par une coroutine sur le thread principal, absente
      * des tests JVM : l'égalité du reste repose sur les mêmes graines (moteur = graine, IA = graine * 31 + 2) et la même IA.
      */
     @Test fun laMainDOuvertureDeLEcran_egaleCelleDuMoteur() {
-        val vm = BattleTestViewModel(M.config, listOf(M.playerDeck, M.opponentDeck))
+        val vm = BattleViewModel(M.config, listOf(M.playerDeck, M.opponentDeck))
         vm.onNewGame(M.TUTORIAL_SEED)
         vm.onTurnAnnounced()
         val ui = vm.uiState.value

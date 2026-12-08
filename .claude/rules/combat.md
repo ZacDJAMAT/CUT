@@ -23,4 +23,4 @@ Règle à ne JAMAIS transgresser, pour tous les agents (game-*, gambling-*). Dé
 
 ## Vérification
 
-Tout changement de code partagé se termine par une compilation complète et les tests de combat (`BattleTestViewModelTest`, `CombatSequenceBuilderTest`, `BattleUiMapperTest`, `domain/battle/**`) dans le même état que la référence.
+Tout changement de code partagé se termine par une compilation complète et les tests de combat (`BattleViewModelTest`, `CombatSequenceBuilderTest`, `BattleUiMapperTest`, `domain/battle/**`) dans le même état que la référence.

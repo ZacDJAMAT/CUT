@@ -14,7 +14,7 @@ import com.saturne.cut.ui.components.battle.mythic.MythicIntroUi
 import com.saturne.cut.ui.components.battle.card.previewFace
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 
 /*
@@ -27,7 +27,7 @@ private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 private const val ROOM = 1
 private const val SEAT = 1
 
-private fun introFrame(run: Int, mine: Boolean, title: String, ability: MythicAbility): BattleTestUiState {
+private fun introFrame(run: Int, mine: Boolean, title: String, ability: MythicAbility): BattleUiState {
     val face = previewFace(id = "myth", title = "Black Mirror: Bandersnatch", atk = 12, pv = 20, pvMax = 20).copy(rarity = CardRarity.MYTHIC)
     val base = previewCombat()
     val rooms = base.rooms.map { r ->

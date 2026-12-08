@@ -20,7 +20,7 @@ import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
 import com.saturne.cut.ui.components.battle.board.RoomAttack
 import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 
 /**
  * Partie scriptée du tutoriel, en plein écran sur l'onglet Combat. Elle a son propre combat (decks, salles et graine du
@@ -82,7 +82,7 @@ fun TutorialBattleStage(tutorial: TutorialViewModel, onFullScreenChange: (Boolea
 }
 
 /** L'état du combat réduit à ce que le script regarde. */
-private fun battleSignal(state: BattleTestUiState, announced: Boolean): BattleSignal {
+private fun battleSignal(state: BattleUiState, announced: Boolean): BattleSignal {
     val combat = state.combat
     return BattleSignal(
         turn = state.turn,

@@ -15,7 +15,7 @@ import com.saturne.cut.domain.battle.catalog.RealCardCatalog
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
 import com.saturne.cut.ui.screens.battle.toUiState
@@ -39,7 +39,7 @@ private fun seat(instanceId: Int, id: String, floppedTurn: Int = 0): SeatedCard 
 }
 
 /** Ouverture du tour 5 avec un flop par camp dans la salle du milieu : le plateau et l'image viennent du moteur et du déroulé réels. */
-private fun remakeFrame(run: Int, frozenAtMs: Int? = null): BattleTestUiState {
+private fun remakeFrame(run: Int, frozenAtMs: Int? = null): BattleUiState {
     val rooms = listOf(
         RoomState(0, RoomEffect.IMAX, true, listOf(seat(0, "hulk")), listOf(seat(12, "green-lantern"))),
         RoomState(

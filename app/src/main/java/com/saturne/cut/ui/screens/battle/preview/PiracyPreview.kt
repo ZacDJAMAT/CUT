@@ -15,7 +15,7 @@ import com.saturne.cut.domain.battle.catalog.RealCardCatalog
 import com.saturne.cut.domain.battle.model.*
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.handFace
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
@@ -36,7 +36,7 @@ private val previewConfig = BattleConfig()
 private fun cards(vararg ids: Pair<Int, String>) = ids.map { (i, id) -> CardInstance(i, RealCardCatalog.card(id)) }
 
 /** Avant l'échange, l'image de l'échange puis l'état d'après, avec leur durée. */
-private fun piracyScreens(run: Int): List<Pair<BattleTestUiState, Long>> {
+private fun piracyScreens(run: Int): List<Pair<BattleUiState, Long>> {
     val rooms = listOf(
         RoomState(0, RoomEffect.IMAX, true, emptyList(), emptyList()),
         RoomState(1, RoomEffect.PIRACY, false, emptyList(), emptyList()),

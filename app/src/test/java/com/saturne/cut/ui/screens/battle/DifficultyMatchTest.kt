@@ -27,7 +27,7 @@ class DifficultyMatchTest {
     }
 
     private fun viewModel(source: OpponentDeckSource) =
-        BattleTestViewModel(RealBattleConfig.WITH_ROOMS, RealDecks.all, Dispatchers.Unconfined).apply { setOpponentSource(source) }
+        BattleViewModel(RealBattleConfig.WITH_ROOMS, RealDecks.all, Dispatchers.Unconfined).apply { setOpponentSource(source) }
 
     @Test fun prepareMatch_playsAgainstTheDrawnDeck() = runBlocking {
         val source = Source()

@@ -20,7 +20,7 @@ import com.saturne.cut.ui.components.battle.card.previewFace
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import kotlinx.coroutines.delay
 
@@ -67,7 +67,7 @@ private fun starRooms(mine: Boolean, fullRoom: Boolean): List<RoomUi> = previewC
     }
 }
 
-private fun starFrame(run: Int, mine: Boolean, fizzle: Boolean): BattleTestUiState {
+private fun starFrame(run: Int, mine: Boolean, fizzle: Boolean): BattleUiState {
     val anchorRoom = if (mine) 0 else 2
     val spawns = if (fizzle) emptyList() else listOf(FigurineSpawn(1, figurine("f1")), FigurineSpawn(2, figurine("f2")))
     val millis = if (fizzle) PRODUITS_FIZZLE_MILLIS else PRODUITS_MILLIS

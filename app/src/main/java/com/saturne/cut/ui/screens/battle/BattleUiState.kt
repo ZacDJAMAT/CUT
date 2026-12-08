@@ -161,7 +161,7 @@ data class EndGameUi(
 }
 
 @Immutable
-data class BattleTestUiState(
+data class BattleUiState(
     val turn: Int = 0,
     val maxTurns: Int = 6,
     val act: TurnAct = TurnAct.PREPARATION,

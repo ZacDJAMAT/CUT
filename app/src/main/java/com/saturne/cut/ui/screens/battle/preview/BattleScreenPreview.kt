@@ -18,7 +18,7 @@ import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleAnnouncement
 import com.saturne.cut.ui.screens.battle.BattleAnnouncementOverlay
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CinemaTicketTurn
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.DeckOption
@@ -39,7 +39,7 @@ private fun film(id: String, i: Int, damage: Int = 0, flopped: Boolean = false) 
 private fun hand(vararg ids: Pair<Int, String>) = ids.map { (i, id) -> CardInstance(i, RealCardCatalog.card(id)) }
 private fun room(i: Int, e: RoomEffect, a: List<SeatedCard> = emptyList(), b: List<SeatedCard> = emptyList(), revealed: Boolean = true) = RoomState(i, e, revealed, a, b)
 
-private fun decorate(ui: BattleTestUiState) = ui.copy(
+private fun decorate(ui: BattleUiState) = ui.copy(
     seed = 42, decks = RealDecks.all.map { DeckOption(it.id, it.name) },
     playerDeckId = "muraille", opponentDeckId = "blockbusters", playerName = "Muraille", opponentName = "Blockbusters",
 )
@@ -47,7 +47,7 @@ private fun decorate(ui: BattleTestUiState) = ui.copy(
 private fun battle(
     turn: Int, rooms: List<RoomState>, hand: List<CardInstance>, energy: Int = turn,
     plan: TurnPlan = TurnPlan.EMPTY, selected: Int? = null, outcome: GameOutcome? = null,
-): BattleTestUiState {
+): BattleUiState {
     val state = BattleState(
         turn, if (outcome == null) TurnPhase.PLANNING else TurnPhase.FINISHED,
         PlayerState(emptyList(), hand, energy), PlayerState(emptyList(), emptyList(), energy), rooms, outcome,
@@ -56,14 +56,14 @@ private fun battle(
 }
 
 /** Début de partie, Acte I : vraie pioche de départ (graine 4), une pose en attente. */
-internal fun previewAct1(): BattleTestUiState {
+internal fun previewAct1(): BattleUiState {
     val started = BattleTurnRunner.start(RealDecks.PALIER_1, RealDecks.FULL_CURVE, cfg, 4)
     val first = started.state.playerA.hand.first { it.def.cost <= started.state.playerA.energy }
     return decorate(toUiState(started.state, TurnPlan(listOf(PlaceCard(first.instanceId, 0))), cfg, started.log))
 }
 
 /** Tour 4 : une blessée, un flop de chaque côté, Drive-in, une personne avec lien de casting. Une carte est sélectionnée. */
-internal fun previewCombat(): BattleTestUiState = battle(
+internal fun previewCombat(): BattleUiState = battle(
     turn = 4,
     rooms = listOf(
         room(0, RoomEffect.IMAX, a = listOf(film("hulk", 0, damage = 3), film("catwoman", 1, flopped = true, damage = 4), film("ang-lee", 2)),
@@ -76,7 +76,7 @@ internal fun previewCombat(): BattleTestUiState = battle(
 )
 
 /** Dernier jour : bonus des personnes doublés (×2 lien de casting, ×3 avec le lien et le dernier jour). */
-internal fun previewLastDay(): BattleTestUiState = battle(
+internal fun previewLastDay(): BattleUiState = battle(
     turn = 6,
     rooms = listOf(
         room(0, RoomEffect.OPEN_CASTING, a = listOf(film("catwoman", 0), film("halle-berry", 1)), b = listOf(film("hulk", 12, damage = 1))),
@@ -86,7 +86,7 @@ internal fun previewLastDay(): BattleTestUiState = battle(
     hand = hand(7 to "green-lantern", 8 to "batman-forever"), energy = 6,
 )
 
-internal fun previewEnd(): BattleTestUiState {
+internal fun previewEnd(): BattleUiState {
     val caps = RoomCaptures(listOf(Side.A, Side.B, Side.A), 21, 17)
     val ui = battle(
         turn = 6,
@@ -101,7 +101,7 @@ internal fun previewEnd(): BattleTestUiState {
 }
 
 @Composable
-private fun Screen(ui: BattleTestUiState, debugTools: Boolean = false) =
+private fun Screen(ui: BattleUiState, debugTools: Boolean = false) =
     BattleContent(ui, BattleActions(), debugTools = debugTools)
 
 private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
@@ -264,7 +264,7 @@ private fun synergyState(): BattleState = BattleState(
     null,
 )
 
-private fun previewSynergy(plan: TurnPlan = TurnPlan.EMPTY, selected: Int? = null): BattleTestUiState =
+private fun previewSynergy(plan: TurnPlan = TurnPlan.EMPTY, selected: Int? = null): BattleUiState =
     decorate(toUiState(synergyState(), plan, cfg, listOf("Tour 4"), selected))
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Synergies : écran (saga active, inactive, lien de casting)")

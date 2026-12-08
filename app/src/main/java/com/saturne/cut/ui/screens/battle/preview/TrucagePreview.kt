@@ -19,7 +19,7 @@ import com.saturne.cut.ui.components.battle.card.previewFace
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
 import kotlinx.coroutines.delay
@@ -64,7 +64,7 @@ private fun theirTrick(rooms: List<RoomUi>) = TrickMove(SOURCE_ROOM, STRONG_SEAT
 /** Aucun siège libre ailleurs : la carte visée reste en place. */
 private fun stuckTrick(rooms: List<RoomUi>) = TrickMove(SOURCE_ROOM, STRONG_SEAT, toRoom = null, toSeat = STRONG_SEAT, inTopGrid = true, face = rooms[SOURCE_ROOM].theirSlots[STRONG_SEAT]!!)
 
-private fun trickFrame(run: Int, mine: Boolean, trickOf: (List<RoomUi>) -> TrickMove): BattleTestUiState {
+private fun trickFrame(run: Int, mine: Boolean, trickOf: (List<RoomUi>) -> TrickMove): BattleUiState {
     val rooms = trickRooms()
     val trick = trickOf(rooms)
     val millis = if (trick.toRoom != null) TRUCAGE_MILLIS else TRUCAGE_FIZZLE_MILLIS

@@ -670,7 +670,7 @@ class MythicUiTest {
         val reduced = BattleTurnPresenter.prepare(done, config, motion = false).frames
         assertNotNull(reduced.single().intro)
         // Animations coupées en plein déroulé : seules les présentations restantes sont gardées, puis un toucher termine le tour
-        val vm = BattleTestViewModel()
+        val vm = BattleViewModel()
         vm.applyPrepared(BattleTurnPresenter.prepare(done, config, motion = true))
         vm.setMotionEnabled(false)
         assertEquals(1, vm.uiState.value.combat!!.count)
@@ -859,7 +859,7 @@ class MythicUiTest {
 
     @Test fun placingBandersnatch_opensTheChoice_thatBlocksOtherActionsUntilAnswered() {
         // Salles sans effet : une salle tirée au hasard peut refuser la pose ou changer la main
-        val vm = BattleTestViewModel(baseConfig = com.saturne.cut.domain.battle.model.BattleConfig(), decks = listOf(bandersnatchDeck(), RealDecks.all.first()))
+        val vm = BattleViewModel(baseConfig = com.saturne.cut.domain.battle.model.BattleConfig(), decks = listOf(bandersnatchDeck(), RealDecks.all.first()))
         vm.onTurnAnnounced()
         while (vm.uiState.value.combat?.roomEffect == true) vm.onCombatAdvance()
         val first = vm.uiState.value.hand.first().id

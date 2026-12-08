@@ -197,7 +197,7 @@ internal fun rememberClapShake(clapBurst: Int, motion: Boolean): Animatable<Floa
  * [onDone] est appelé quand le tour est annoncé (aussi en mode animations réduites, où il n'y a rien à montrer).
  */
 @Composable
-internal fun rememberTurnAnnouncement(state: BattleTestUiState, motion: Boolean, onDone: () -> Unit): BattleAnnouncement? {
+internal fun rememberTurnAnnouncement(state: BattleUiState, motion: Boolean, onDone: () -> Unit): BattleAnnouncement? {
     var announcedTurn by rememberSaveable { mutableIntStateOf(-1) }
     var announcedGame by rememberSaveable { mutableIntStateOf(0) }
     var announcement by remember { mutableStateOf<BattleAnnouncement?>(null) }

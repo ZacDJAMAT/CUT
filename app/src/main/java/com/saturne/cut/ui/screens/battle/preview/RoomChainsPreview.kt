@@ -18,7 +18,7 @@ import com.saturne.cut.ui.components.battle.effects.PsychoseOverlay
 import com.saturne.cut.ui.screens.battle.AbilityScene
 import com.saturne.cut.ui.screens.battle.BattleActions
 import com.saturne.cut.ui.screens.battle.BattleContent
-import com.saturne.cut.ui.screens.battle.BattleTestUiState
+import com.saturne.cut.ui.screens.battle.BattleUiState
 import com.saturne.cut.ui.screens.battle.CombatUi
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
 import kotlinx.coroutines.delay
@@ -36,7 +36,7 @@ private const val CLOSED_ROOM = 1
 private const val ROOM_COUNT = 3
 
 /** Plateau de combat dont la salle du milieu est fermée ; [closing] : le cadenas se ferme à cet instant, sinon c'est l'état permanent. */
-private fun chainsFrame(run: Int, closing: Boolean): BattleTestUiState {
+private fun chainsFrame(run: Int, closing: Boolean): BattleUiState {
     val base = previewCombat()
     val rooms = base.rooms.map { if (it.index == CLOSED_ROOM) it.copy(chained = true, chainsClosing = closing) else it }
     return base.copy(

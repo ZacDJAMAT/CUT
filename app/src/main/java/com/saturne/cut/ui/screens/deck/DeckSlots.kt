@@ -53,6 +53,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp
+import com.saturne.cut.domain.tutorial.TutorialTarget
+import com.saturne.cut.ui.screens.tutorial.tutorialTarget
 import com.saturne.cut.domain.deck.DeckSlot
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.model.CardKind
@@ -102,7 +104,7 @@ internal fun DeckSlotsPanel(
         if (compact) 1f else 0f, if (motion) tween(FOLD_MILLIS, easing = FastOutSlowInEasing) else snap(), label = "deckSlotsFold",
     )
     // Pas de cadre ni de `clip` : les places sont creusées à même la scène, et les pastilles débordent des cartes
-    Box(modifier.fillMaxWidth()) {
+    Box(modifier.fillMaxWidth().tutorialTarget(TutorialTarget.DECK_SLOTS)) {
         FoldingSlots(view, fold)
     }
 }

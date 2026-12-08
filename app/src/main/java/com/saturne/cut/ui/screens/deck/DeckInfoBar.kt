@@ -33,6 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.domain.tutorial.TutorialTarget
+import com.saturne.cut.ui.screens.tutorial.tutorialTarget
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattlePreviewSurface
 import com.saturne.cut.ui.components.battle.EnergyOrb
@@ -89,7 +91,7 @@ internal fun DeckInfoBar(
             else -> {
                 AverageCost(deck.averageCost)
                 Box(Modifier.weight(1f))
-                PillButton("DECK AUTO", PillStyle.NEUTRAL, onAutoBuild, enabled = canAutoBuild, loading = isAutoBuilding)
+                PillButton("DECK AUTO", PillStyle.NEUTRAL, onAutoBuild, Modifier.tutorialTarget(TutorialTarget.DECK_AUTO), enabled = canAutoBuild, loading = isAutoBuilding)
                 CollapseButton(compact, onToggleCompact)
             }
         }

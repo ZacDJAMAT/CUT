@@ -1,0 +1,222 @@
+package com.saturne.cut.ui.screens.tutorial
+
+import com.saturne.cut.domain.tutorial.AppSignal
+import com.saturne.cut.domain.tutorial.CineClapPage
+import com.saturne.cut.domain.tutorial.TutorialAction
+import com.saturne.cut.domain.tutorial.TutorialCondition
+import com.saturne.cut.domain.tutorial.TutorialFocus
+import com.saturne.cut.domain.tutorial.TutorialLine
+import com.saturne.cut.domain.tutorial.TutorialMachine
+import com.saturne.cut.domain.tutorial.TutorialMode
+import com.saturne.cut.domain.tutorial.TutorialPart
+import com.saturne.cut.domain.tutorial.TutorialScene
+import com.saturne.cut.domain.tutorial.TutorialSceneTitle
+import com.saturne.cut.domain.tutorial.TutorialStage
+import com.saturne.cut.domain.tutorial.TutorialStageStore
+import com.saturne.cut.domain.tutorial.TutorialStep
+import com.saturne.cut.domain.tutorial.TutorialTarget
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.isActive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TutorialViewModelTest {
+    private class MemoryStore(override var stage: TutorialStage = TutorialStage.NOT_STARTED) : TutorialStageStore
+
+    /** Script minuscule : une scène de partie (une explication, une action), une scène de partie 2 (une explication). */
+    private val scenes = listOf(
+        TutorialScene(
+            1, TutorialSceneTitle.ROLLING, TutorialPart.MATCH,
+            listOf(
+                TutorialStep.Narrate(TutorialLine.WELCOME, TutorialFocus.None),
+                TutorialStep.Do(TutorialLine.END_TURN_SECRET, TutorialFocus.EndTurn, TutorialAction.EndTurn),
+            ),
+        ),
+        TutorialScene(2, TutorialSceneTitle.WRAP, TutorialPart.TOUR, listOf(TutorialStep.Narrate(TutorialLine.FINALE, TutorialFocus.None))),
+    )
+
+    private fun viewModel(store: TutorialStageStore) = TutorialViewModel(store, TutorialMachine(scenes))
+
+    @Test fun premierLancement_obligatoire_puisAvancementEnregistre() {
+        val store = MemoryStore()
+        val vm = viewModel(store)
+        vm.onCombatTabOpened()
+        var ui = vm.uiState.value
+        assertTrue(ui.inMatch)
+        assertEquals(TutorialMode.FIRST_RUN, ui.mode)
+        assertFalse(ui.canSkip)
+        assertTrue(ui.freezeBoard && ui.awaitsNarration)
+        vm.onSkip()
+        assertEquals(TutorialLine.WELCOME, vm.uiState.value.line)
+
+        vm.onNarrationDone()
+        ui = vm.uiState.value
+        assertEquals(TutorialAction.EndTurn, ui.expected)
+        assertFalse(ui.freezeBoard)
+        assertFalse(vm.allows(TutorialAction.Place(0, 0)))
+        assertTrue(vm.allows(TutorialAction.EndTurn))
+
+        vm.onPerformed(TutorialAction.EndTurn)
+        assertEquals(TutorialPart.TOUR, vm.uiState.value.part)
+        assertFalse(vm.uiState.value.inMatch)
+        assertEquals(TutorialStage.MATCH_DONE, store.stage)
+
+        vm.onNarrationDone()
+        assertFalse(vm.uiState.value.active)
+        assertEquals(TutorialStage.DONE, store.stage)
+    }
+
+    @Test fun ongletRouvert_pendantUnTutoriel_neRecommencePas() {
+        val vm = viewModel(MemoryStore())
+        vm.onCombatTabOpened()
+        val run = vm.uiState.value.run
+        vm.onNarrationDone()
+        vm.onCombatTabOpened()
+        assertEquals(run, vm.uiState.value.run)
+        assertEquals(TutorialLine.END_TURN_SECRET, vm.uiState.value.line)
+    }
+
+    @Test fun tutorielFini_neSeRelancePasSeul() {
+        val vm = viewModel(MemoryStore(TutorialStage.DONE))
+        vm.onCombatTabOpened()
+        assertFalse(vm.uiState.value.active)
+        assertFalse(vm.allows(TutorialAction.EndTurn))
+    }
+
+    @Test fun relance_avecPasser_neReculeNiNAvanceLEnregistrement() {
+        val store = MemoryStore(TutorialStage.DONE)
+        val vm = viewModel(store)
+        vm.onReplayRequested()
+        val ui = vm.uiState.value
+        assertTrue(ui.inMatch)
+        assertTrue(ui.canSkip)
+        assertEquals(1, ui.run)
+        vm.onSkip()
+        assertFalse(vm.uiState.value.active)
+        assertEquals(TutorialStage.DONE, store.stage)
+        // Une nouvelle relance repart d'un combat neuf
+        vm.onReplayRequested()
+        assertEquals(2, vm.uiState.value.run)
+    }
+
+    /** « Revoir » avant la fin du premier tutoriel : c'est lui qui reprend, obligatoire, sans « Passer ». */
+    @Test fun relanceAvantLaFinDuPremier_reprendLePremierSansPasser() {
+        val fresh = viewModel(MemoryStore(TutorialStage.NOT_STARTED))
+        fresh.onReplayRequested()
+        assertEquals(TutorialMode.FIRST_RUN, fresh.uiState.value.mode)
+        assertTrue(fresh.uiState.value.inMatch)
+        assertFalse(fresh.uiState.value.canSkip)
+
+        val store = MemoryStore(TutorialStage.MATCH_DONE)
+        val afterMatch = viewModel(store)
+        afterMatch.onReplayRequested()
+        var ui = afterMatch.uiState.value
+        assertEquals(TutorialMode.FIRST_RUN, ui.mode)
+        assertTrue(ui.inTour)
+        assertFalse(ui.canSkip)
+        afterMatch.onSkip()
+        assertTrue(afterMatch.uiState.value.active)
+        // Pendant ce premier tutoriel, un nouvel appui ne recommence rien
+        val run = ui.run
+        afterMatch.onReplayRequested()
+        ui = afterMatch.uiState.value
+        assertEquals(run, ui.run)
+        afterMatch.onNarrationDone()
+        assertEquals(TutorialStage.DONE, store.stage)
+    }
+
+    /**
+     * Le combat de la partie scriptée appartient au tutoriel : créé à l'entrée dans la partie, vidé et retiré dès qu'elle
+     * est finie ou relancée. Après le retrait, rien ne peut en recréer un (l'écran ne le crée jamais).
+     */
+    @Test fun combatDuTutoriel_creeALEntree_videARelanceEtEnFinDePartie() {
+        val vm = viewModel(MemoryStore())
+        assertNull(vm.battle.value)
+        vm.onCombatTabOpened()
+        val first = checkNotNull(vm.battle.value)
+        vm.onNarrationDone()
+        assertTrue(first === vm.battle.value)
+        assertTrue(first.viewModelScope.isActive)
+        vm.onPerformed(TutorialAction.EndTurn)
+        // Partie finie : partie 2, plus aucun combat
+        assertNull(vm.battle.value)
+        assertFalse(first.viewModelScope.isActive)
+        vm.onNarrationDone()
+        assertNull(vm.battle.value)
+
+        val replay = viewModel(MemoryStore(TutorialStage.DONE))
+        replay.onReplayRequested()
+        val a = checkNotNull(replay.battle.value)
+        replay.onReplayRequested()
+        val b = checkNotNull(replay.battle.value)
+        assertTrue(a !== b)
+        assertFalse(a.viewModelScope.isActive)
+        assertTrue(b.viewModelScope.isActive)
+        replay.onSkip()
+        assertNull(replay.battle.value)
+        assertFalse(b.viewModelScope.isActive)
+    }
+
+    @Test fun repriseApresLaPartie_commenceALaPartie2() {
+        val vm = viewModel(MemoryStore(TutorialStage.MATCH_DONE))
+        vm.onCombatTabOpened()
+        assertEquals(TutorialPart.TOUR, vm.uiState.value.part)
+        assertNull(vm.uiState.value.expected)
+    }
+
+    @Test fun partie2_premierLancement_raccourcisPuisFinEnregistrée() {
+        val store = MemoryStore(TutorialStage.MATCH_DONE)
+        val vm = TutorialViewModel(store)
+        vm.onCombatTabOpened()
+        var ui = vm.uiState.value
+        assertTrue(ui.inTour)
+        assertFalse(ui.canSkip)
+        assertEquals(TutorialCondition.PageOpened(CineClapPage.DECK), ui.tourGoal)
+        vm.onAppSignal(app(page = CineClapPage.DECK, canAutoBuild = true))
+        ui = vm.uiState.value
+        // Explication sur les cases : rien à faire à la place du joueur
+        assertTrue(ui.awaitsNarration)
+        assertNull(ui.tourGoal)
+        repeat(3) { vm.onNarrationDone() }
+        assertEquals(TutorialCondition.DeckReady, vm.uiState.value.tourGoal)
+        assertEquals(TutorialLine.DECK_AUTO, vm.uiState.value.line)
+        vm.onAppSignal(app(page = CineClapPage.DECK, ready = true))
+        assertEquals(TutorialLine.DECK_EDIT, vm.uiState.value.line)
+        vm.onNarrationDone()
+        assertEquals(TutorialLine.FINALE, vm.uiState.value.line)
+        assertEquals(TutorialStage.MATCH_DONE, store.stage)
+        vm.onNarrationDone()
+        assertFalse(vm.uiState.value.active)
+        assertEquals(TutorialStage.DONE, store.stage)
+    }
+
+    @Test fun partie2_relance_deckAutoRaconte_sansRaccourciSurLeDeck() {
+        val deckScene = TutorialScene(
+            18, TutorialSceneTitle.DECK_CASTING, TutorialPart.TOUR,
+            steps = listOf(
+                TutorialStep.Await(TutorialLine.DECK_AUTO, TutorialFocus.Target(TutorialTarget.DECK_AUTO), TutorialCondition.DeckReady),
+            ),
+            replaySteps = listOf(TutorialStep.Narrate(TutorialLine.DECK_AUTO_TOLD, TutorialFocus.Target(TutorialTarget.DECK_AUTO))),
+        )
+        val machine = TutorialMachine(listOf(deckScene))
+        val first = TutorialViewModel(MemoryStore(), machine)
+        first.onCombatTabOpened()
+        assertEquals(TutorialCondition.DeckReady, first.uiState.value.tourGoal)
+
+        val store = MemoryStore(TutorialStage.DONE)
+        val replay = TutorialViewModel(store, machine)
+        replay.onReplayRequested()
+        val ui = replay.uiState.value
+        assertTrue(ui.inTour && ui.canSkip && ui.awaitsNarration)
+        assertNull(ui.tourGoal)
+        replay.onSkip()
+        assertFalse(replay.uiState.value.active)
+        assertEquals(TutorialStage.DONE, store.stage)
+    }
+
+    private fun app(page: CineClapPage? = null, ready: Boolean = false, canAutoBuild: Boolean = false) =
+        AppSignal(cineClapPage = page, deckReady = ready, canAutoBuild = canAutoBuild)
+}

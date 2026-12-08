@@ -41,9 +41,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.domain.tutorial.TutorialTarget
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.HexBadge
 import com.saturne.cut.ui.components.battle.OctagonShape
+import com.saturne.cut.ui.screens.tutorial.tutorialTarget
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -84,7 +86,7 @@ internal fun CineClapNavBar(
         tabs.forEachIndexed { index, tab ->
             NavTabItem(
                 tab, selected = index == current, focus = { focusOf(index, position()) },
-                Modifier.weight(1f),
+                Modifier.weight(1f).tutorialTarget(if (index == 0) TutorialTarget.CINECLAP_DECK_TAB else TutorialTarget.CINECLAP_BATTLE_TAB),
             ) { onSelect(index) }
         }
     }

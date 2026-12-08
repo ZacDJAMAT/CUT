@@ -112,8 +112,8 @@ internal fun previewEnd(): BattleUiState {
 }
 
 @Composable
-private fun Screen(ui: BattleUiState, debugTools: Boolean = false) =
-    BattleContent(ui, BattleActions(), debugTools = debugTools)
+private fun Screen(ui: BattleUiState) =
+    BattleContent(ui, BattleActions())
 
 private const val NIGHT = Configuration.UI_MODE_NIGHT_YES
 

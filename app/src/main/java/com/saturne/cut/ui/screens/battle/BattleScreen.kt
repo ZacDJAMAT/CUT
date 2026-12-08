@@ -1,6 +1,5 @@
 package com.saturne.cut.ui.screens.battle
 
-import android.content.pm.ApplicationInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -97,8 +96,6 @@ import kotlinx.coroutines.delay
 fun BattleScreen(
     onExit: () -> Unit = {},
     viewModel: BattleViewModel = viewModel(),
-    // Outils de debug : par défaut selon la build ; l'app les accorde aussi aux testeurs et admins (AccessPolicy)
-    debugTools: Boolean = (LocalContext.current.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
 ) {
     val state by viewModel.uiState.collectAsState()
     // UN seul observateur du réglage « réduire les animations » pour tout l'écran
@@ -114,13 +111,13 @@ fun BattleScreen(
             onEndTurn = viewModel::onEndTurn, onCombatAdvance = viewModel::onCombatAdvance, onTurnAnnounced = viewModel::onTurnAnnounced,
             onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
-            onNewGame = { viewModel.onNewGame() }, onReplaySameSeed = viewModel::onReplaySameSeed,
-            onSelectPlayerDeck = viewModel::onSelectPlayerDeck, onSelectOpponentDeck = viewModel::onSelectOpponentDeck, onChooseStat = viewModel::onChooseStat, onChooseRushes = viewModel::onChooseRushes, onExit = exit, onRoomTestStep = viewModel::onRoomTestStep,
+            onNewGame = { viewModel.onNewGame() },
+            onChooseStat = viewModel::onChooseStat, onChooseRushes = viewModel::onChooseRushes, onExit = exit, onRoomTestStep = viewModel::onRoomTestStep,
         )
     }
     PreloadPosters(state.posterPaths)
     ProvideMotionEnabled(motion) {
-        BattleContent(state = state, actions = actions, debugTools = debugTools)
+        BattleContent(state = state, actions = actions)
     }
 }
 
@@ -202,8 +199,6 @@ fun BattleContent(
     state: BattleUiState,
     actions: BattleActions,
     modifier: Modifier = Modifier,
-    /** Outils de test (graine, choix des decks, journal complet) : build de débogage seulement. */
-    debugTools: Boolean = false,
     /** Aperçus seulement : fige l'animation de la capacité à cet instant (0 à 1), sur le vrai plateau mesuré. */
     scenePreviewProgress: Float? = null,
 ) {
@@ -211,10 +206,6 @@ fun BattleContent(
     // Ondes de choc enflammées des mythiques révélées : les cartes les déclenchent, l'overlay les dessine, le plateau se déforme à leur passage
     val blastState = remember { IgniteBlastState() }
     var confirmAbandon by rememberSaveable { mutableStateOf(false) }
-    var confirmNewGame by rememberSaveable { mutableStateOf(false) }
-    var decksOpen by rememberSaveable { mutableStateOf(false) }
-    var logOpen by rememberSaveable { mutableStateOf(false) }
-    var seedOpen by rememberSaveable { mutableStateOf(false) }
     var roomInfo by rememberSaveable { mutableIntStateOf(-1) }
     val motion = rememberMotionEnabled()
     // Explosion d'étoiles au clic sur le clap : le compteur la relance, le centre du clap est son point de départ
@@ -443,9 +434,5 @@ fun BattleContent(
     CardDetailSheet(state.detail, onDismiss = actions.onDismissDetail)
 
     if (confirmAbandon) AbandonDialog(onConfirm = { confirmAbandon = false; actions.onExit() }, onDismiss = { confirmAbandon = false })
-    if (confirmNewGame) NewGameDialog(onConfirm = { confirmNewGame = false; actions.onNewGame() }, onDismiss = { confirmNewGame = false })
-    if (debugTools && decksOpen) DecksDialog(state, actions, onClose = { decksOpen = false })
-    if (debugTools && logOpen) GameLogDialog(state.log, onClose = { logOpen = false })
-    if (debugTools && seedOpen) SeedDialog(state.seed, onReplay = { seedOpen = false; actions.onReplaySameSeed() }, onClose = { seedOpen = false })
     state.rooms.getOrNull(roomInfo)?.let { room -> RoomInfoDialog(room, onClose = { roomInfo = -1 }) }
 }

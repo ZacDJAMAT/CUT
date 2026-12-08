@@ -153,7 +153,7 @@ fun CineClapHub(
                 label = "hubStage",
             ) { shown ->
                 when (shown) {
-                    HubStage.BATTLE -> BattleScreen(onExit = { inBattle = false }, viewModel = battleViewModel, debugTools = debugTools)
+                    HubStage.BATTLE -> BattleScreen(onExit = { inBattle = false }, viewModel = battleViewModel)
                     HubStage.VERSUS -> {
                         BackHandler(enabled = inVersus) { inVersus = false }
                         VersusScreen(

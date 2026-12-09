@@ -22,7 +22,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.R
+import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.ui.components.TouchBlocker
 import com.saturne.cut.ui.screens.packopening.components.CardStackRevealView
@@ -38,12 +41,16 @@ import com.saturne.cut.ui.screens.packopening.components.reveal.rememberRevealBa
  * dès l'approche du sachet pour la découpe, pendant la révélation des cartes et jusqu'à l'envoi dans la collection, qui
  * la fait revenir pour que les cartes y volent.
  * @param collectionTabCenter centre de l'onglet Collection dans la racine, cible de l'envoi des cartes (null s'il n'est pas mesuré).
+ * @param starterPacks vrai quand le tutoriel demande les packs de départ (cartes imposées) à la place des packs ordinaires.
+ * @param onStarterPacksDone appelé quand les cartes du dernier pack de départ (premier lancement) sont parties dans la collection.
  */
 @Composable
 fun PackOpeningScreen(
     onCatalogTransferStateChange: (Boolean) -> Unit = {},
     onFullScreenChange: (Boolean) -> Unit = {},
     collectionTabCenter: Offset? = null,
+    starterPacks: Boolean = false,
+    onStarterPacksDone: () -> Unit = {},
     viewModel: PackOpeningViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -71,6 +78,7 @@ fun PackOpeningScreen(
             onCatalogTransferStateChange(false)
         }
     }
+    LaunchedEffect(starterPacks) { if (starterPacks) viewModel.onStarterPacksRequested() }
     // Chrome des cartes cachées décodé dès l'ouverture de l'écran, bien avant l'arrivée de la première carte
     LaunchedEffect(Unit) {
         preloadHiddenRarityArt(context)
@@ -156,6 +164,7 @@ fun PackOpeningScreen(
                     onSendToCollection = startSendToCollection,
                     onTransferFinished = {
                         onCatalogTransferStateChange(false)
+                        if (state.starterPackNumber == StarterPacks.COUNT) onStarterPacksDone()
                         viewModel.prepareNextPack()
                     },
                 )
@@ -180,6 +189,8 @@ fun PackOpeningScreen(
         }
 
         Overlays(
+            title = state.starterPackNumber?.let { stringResource(R.string.pack_starter_title, it, StarterPacks.COUNT) }
+                ?: stringResource(R.string.tab_boosters),
             // Pendant la découpe et la révélation, l'écran appartient au booster puis aux cartes : ni titre ni barre
             showHud = state.phase != PackPhase.CARD_REVEAL && !isPackFocused,
             // Pas de « PASSER » tant que le sachet sort : il resterait dessiné par-dessus le récapitulatif

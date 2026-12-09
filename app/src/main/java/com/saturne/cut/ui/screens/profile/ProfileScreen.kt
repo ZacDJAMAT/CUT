@@ -1,7 +1,6 @@
 package com.saturne.cut.ui.screens.profile
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,7 +16,6 @@ import com.saturne.cut.ui.components.AppTopBar
 import com.saturne.cut.ui.components.AppTopBarNavigation
 import com.saturne.cut.ui.components.CutLoadingState
 import com.saturne.cut.ui.components.CutTabScaffold
-import com.saturne.cut.ui.components.sheet.SheetSpacing
 import com.saturne.cut.ui.screens.admin.RoleAdminScreen
 import com.saturne.cut.ui.screens.auth.SignInScreen
 import com.saturne.cut.ui.screens.profile.components.AccountDialogActions
@@ -25,7 +23,6 @@ import com.saturne.cut.ui.screens.profile.components.AccountDialogs
 import com.saturne.cut.ui.screens.profile.components.AccountsUnavailableContent
 import com.saturne.cut.ui.screens.profile.components.ProfileActions
 import com.saturne.cut.ui.screens.profile.components.ProfileContent
-import com.saturne.cut.ui.screens.profile.components.ReplayTutorialRow
 import com.saturne.cut.ui.screens.profile.showcase.ShowcaseEditorScreen
 import com.saturne.cut.ui.screens.simulator.GachaSimulatorScreen
 
@@ -50,13 +47,11 @@ internal fun resolveProfilePage(page: ProfilePage, canOpenTestTools: Boolean, ca
 /**
  * Onglet Profil : aiguillage selon la session (indisponible, invité → connexion, connecté → profil),
  * puis entre le profil et ses sous-écrans. « Retour » ramène d'un sous-écran au profil.
- * [onReplayTutorial] : « Revoir le tutoriel CinéClap » (l'app ouvre l'onglet CinéClap et relance le tutoriel).
  */
 @Composable
 fun ProfileScreen(
     modifier: Modifier = Modifier,
     viewModel: ProfileViewModel = viewModel(),
-    onReplayTutorial: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     var page by rememberSaveable { mutableStateOf(ProfilePage.HOME) }
@@ -74,11 +69,8 @@ fun ProfileScreen(
         ProfilePhase.LOADING -> CutTabScaffold(modifier, topBar = { AppTopBar(stringResource(R.string.tab_profile)) }) {
             CutLoadingState()
         }
-        ProfilePhase.UNAVAILABLE -> AccountsUnavailableContent(modifier, onReplayTutorial)
-        // En invité aussi, le tutoriel se revoit depuis le Profil
-        ProfilePhase.GUEST -> SignInScreen(modifier, footer = {
-            ReplayTutorialRow(onReplayTutorial, Modifier.padding(vertical = SheetSpacing.Section))
-        })
+        ProfilePhase.UNAVAILABLE -> AccountsUnavailableContent(modifier)
+        ProfilePhase.GUEST -> SignInScreen(modifier)
         ProfilePhase.SIGNED_IN -> when (resolveProfilePage(page, state.canOpenTestTools, state.canManageRoles)) {
             ProfilePage.HOME -> SignedInProfile(
                 state = state,
@@ -88,7 +80,6 @@ fun ProfileScreen(
                     onManageRoles = { page = ProfilePage.ROLE_ADMIN },
                     onOpenTestTools = { page = ProfilePage.TEST_TOOLS },
                     onSignOut = viewModel::onSignOutClick,
-                    onReplayTutorial = onReplayTutorial,
                 ),
                 dialogActions = AccountDialogActions(
                     onNameDraftChange = viewModel::onNameDraftChange,

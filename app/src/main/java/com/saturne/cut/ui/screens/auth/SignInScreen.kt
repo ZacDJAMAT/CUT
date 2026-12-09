@@ -46,15 +46,10 @@ private val SEPARATOR_TEXT_SIZE = 14.sp
 
 /**
  * Connexion au compte CUT, création d'un compte, ou connexion avec Google (onglet « Connexion » en invité).
- * Le bouton Google n'apparaît que si la build est configurée pour Google. [footer] : rubriques de l'onglet Profil utiles
- * aussi en invité, posées sous le formulaire.
+ * Le bouton Google n'apparaît que si la build est configurée pour Google.
  */
 @Composable
-fun SignInScreen(
-    modifier: Modifier = Modifier,
-    viewModel: SignInViewModel = viewModel(),
-    footer: (@Composable () -> Unit)? = null,
-) {
+fun SignInScreen(modifier: Modifier = Modifier, viewModel: SignInViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
     val onGoogle = rememberGoogleSignInLauncher(
         onStarted = viewModel::onGoogleRequestStarted,
@@ -70,7 +65,6 @@ fun SignInScreen(
         onForgotPassword = viewModel::onForgotPassword,
         onGoogle = onGoogle,
         modifier = modifier,
-        footer = footer,
     )
 }
 
@@ -85,7 +79,6 @@ private fun SignInContent(
     onForgotPassword: () -> Unit,
     onGoogle: (() -> Unit)?,
     modifier: Modifier = Modifier,
-    footer: (@Composable () -> Unit)? = null,
 ) {
     val signUp = state.mode == SignInMode.SIGN_UP
     // L'invité reste dans l'onglet Profil : même barre que la page du profil connecté
@@ -127,10 +120,6 @@ private fun SignInContent(
                 )
                 // Google crée le compte s'il n'existe pas : le bouton sert en connexion comme en création
                 onGoogle?.let { GoogleSection(onClick = it, busy = state.busy) }
-                footer?.let {
-                    Spacer(Modifier.height(SheetSpacing.Section))
-                    it()
-                }
             }
         }
     }

@@ -126,12 +126,7 @@ fun CutAppScaffold(
                             )
                         }
                         AppTab.PROFILE -> tabStates.SaveableStateProvider(tab.name) {
-                            ProfileScreen(
-                                onReplayTutorial = {
-                                    nav.selectTab(AppTab.COMBAT)
-                                    tutorial.onReplayRequested()
-                                },
-                            )
+                            ProfileScreen()
                         }
                     }
                 }

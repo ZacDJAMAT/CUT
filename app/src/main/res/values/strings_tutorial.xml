@@ -9,7 +9,9 @@
     <string name="tuto_do_for_me">Faites-le pour moi</string>
     <string name="tuto_skip">Passer</string>
     <string name="tuto_skip_title">Passer le tutoriel\u00A0?</string>
-    <string name="tuto_skip_text">Vous pourrez le revoir à tout moment avec le bouton «\u00A0?\u00A0» de la page Bataille de salles, ou depuis votre profil.</string>
+    <string name="tuto_skip_text">Vous pourrez le revoir à tout moment avec le bouton «\u00A0?\u00A0» de la page Bataille de salles.</string>
+    <string name="tuto_skip_match_title">Passer la partie guidée\u00A0?</string>
+    <string name="tuto_skip_match_text">Vous passerez directement à la création de votre deck. La partie pourra être revue ensuite avec le bouton «\u00A0?\u00A0» de la page Bataille de salles.</string>
     <string name="tuto_skip_confirm">Passer</string>
     <string name="tuto_skip_cancel">Continuer</string>
     <string name="tuto_replay">Revoir le tutoriel</string>
@@ -86,5 +88,4 @@
     <string name="tuto_out_of_sight">Ce que je veux vous montrer est hors champ sur cet écran\u00A0: touchez «\u00A0Faites-le pour moi\u00A0», je m\'en charge.</string>
     <string name="tuto_finale">Votre deck est prêt. Rendez-vous sur la Bataille de salles. Coupez\u00A0!</string>
     <string name="tuto_finale_replay">Vous connaissez maintenant le plateau. Dès que votre deck sera prêt, rendez-vous sur la Bataille de salles. Coupez\u00A0!</string>
-    <string name="profile_tutorial_title">Tutoriel</string>
 </resources>

@@ -1,6 +1,9 @@
 package com.saturne.cut.domain.tutorial
 
-/** Premier lancement (obligatoire, sans « Passer ») ou relance volontaire (avec « Passer »). */
+/**
+ * Premier lancement (« Passer » ne saute que la partie scriptée, la partie 2 est obligatoire) ou relance volontaire
+ * (« Passer » quitte tout).
+ */
 enum class TutorialMode { FIRST_RUN, REPLAY }
 
 /** Partie 1 : la partie scriptée. Partie 2 : la page DECK de CinéClap et la création du deck par DECK AUTO. */

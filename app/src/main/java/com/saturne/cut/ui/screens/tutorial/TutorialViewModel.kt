@@ -59,7 +59,7 @@ class TutorialViewModel(
 
     /**
      * « Revoir le tutoriel » : tout est rejoué depuis la scène 1, avec « Passer ». Tant que le premier tutoriel n'est pas
-     * fini, c'est lui qui reprend (là où l'avancement enregistré le permet, sans « Passer ») : il reste obligatoire.
+     * fini, c'est lui qui reprend, là où l'avancement enregistré le permet.
      */
     fun onReplayRequested() {
         if (savedStage != TutorialStage.DONE) onCombatTabOpened() else start(TutorialMode.REPLAY)
@@ -73,7 +73,7 @@ class TutorialViewModel(
 
     fun onNarrationDone() = send(TutorialEvent.NarrationDone)
 
-    /** « Passer » : sans effet au premier lancement (la machine le refuse). */
+    /** « Passer » : au premier lancement, mène de la partie scriptée à la partie 2, et reste sans effet ensuite. */
     fun onSkip() = send(TutorialEvent.Skip)
 
     /** Action jouée sur le plateau (déjà filtrée par [allows]). */
@@ -155,7 +155,7 @@ class TutorialViewModel(
             // Une pause sur image dite après coup (animations réduites) fige aussi le plateau ; pendant le déroulé, l'état
             // « en résolution » qu'elle impose est déjà celui du combat
             freezeBoard = step is TutorialStep.Narrate || step is TutorialStep.HoldFrame && p.held,
-            canSkip = machine.canSkip(p.mode),
+            canSkip = machine.canSkip(p),
             expected = (step as? TutorialStep.Do)?.expected,
             advanceAllowed = machine.allows(p, TutorialAction.AdvanceFrame),
             tourGoal = (step as? TutorialStep.Await)?.condition,

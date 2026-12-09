@@ -85,11 +85,16 @@ class TutorialMachineTest {
         autoBuilding: Boolean = false,
     ) = AppSignal(page, ready, canAutoBuild, autoBuilding)
 
-    @Test fun premierLancement_sansPasser_etRelance_avecPasser() {
-        assertFalse(machine.canSkip(TutorialMode.FIRST_RUN))
-        assertTrue(machine.canSkip(TutorialMode.REPLAY))
+    @Test fun premierLancement_passeLaPartieSeulement_etRelance_passeTout() {
         val first = machine.start(TutorialMode.FIRST_RUN, TutorialStage.NOT_STARTED)!!
-        assertEquals(first, machine.reduce(first, TutorialEvent.Skip))
+        assertTrue(machine.canSkip(first))
+        val tour = machine.reduce(first, TutorialEvent.Skip)
+        assertFalse(tour.finished)
+        assertEquals(17, machine.sceneOf(tour)!!.number)
+        assertEquals(TutorialStage.MATCH_DONE, machine.stageOf(tour))
+        // La partie 2 est obligatoire
+        assertFalse(machine.canSkip(tour))
+        assertEquals(tour, machine.reduce(tour, TutorialEvent.Skip))
         val replay = machine.start(TutorialMode.REPLAY, TutorialStage.DONE)!!
         assertTrue(machine.reduce(replay, TutorialEvent.Skip).finished)
     }

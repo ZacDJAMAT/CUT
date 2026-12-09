@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.saturne.cut.domain.tutorial.BattleSignal
 import com.saturne.cut.domain.tutorial.FrameAttack
 import com.saturne.cut.domain.tutorial.FrameSignal
+import com.saturne.cut.domain.tutorial.TutorialMode
 import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
 import com.saturne.cut.ui.components.battle.board.RoomAttack
 import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
@@ -78,7 +79,9 @@ fun TutorialBattleStage(tutorial: TutorialViewModel, onFullScreenChange: (Boolea
         }
     }
     // Composé après l'écran de combat : ce retour passe avant le sien
-    TutorialSkipGate(skipRequest, canSkip = ui.canSkip, onSkip = tutorial::onSkip)
+    TutorialSkipGate(
+        skipRequest, canSkip = ui.canSkip, onSkip = tutorial::onSkip, toDeck = ui.mode == TutorialMode.FIRST_RUN,
+    )
 }
 
 /** L'état du combat réduit à ce que le script regarde. */

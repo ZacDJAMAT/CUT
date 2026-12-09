@@ -7,7 +7,7 @@ sealed interface TutorialEvent {
     data class Performed(val action: TutorialAction) : TutorialEvent
     data class Battle(val signal: BattleSignal) : TutorialEvent
     data class App(val signal: AppSignal) : TutorialEvent
-    /** « Passer » (relance seulement). */
+    /** « Passer » : voir [TutorialMachine.canSkip]. */
     data object Skip : TutorialEvent
 }
 
@@ -78,8 +78,9 @@ class TutorialMachine(private val scenes: List<TutorialScene> = TutorialScript.s
         else -> false
     }
 
-    /** « Passer » n'existe qu'en relance : le premier lancement est obligatoire. */
-    fun canSkip(mode: TutorialMode): Boolean = mode == TutorialMode.REPLAY
+    /** « Passer » : toujours en relance ; au premier lancement, seulement sur la partie scriptée (le deck est obligatoire). */
+    fun canSkip(progress: TutorialProgress): Boolean =
+        progress.mode == TutorialMode.REPLAY || partOf(progress) == TutorialPart.MATCH
 
     /** « Faites-le pour moi » : seulement quand une action précise est attendue. */
     fun canDoForMe(progress: TutorialProgress): Boolean = stepOf(progress) is TutorialStep.Do
@@ -105,7 +106,7 @@ class TutorialMachine(private val scenes: List<TutorialScene> = TutorialScript.s
         if (progress.finished) return progress
         val step = stepOf(progress) ?: return progress
         return when (event) {
-            TutorialEvent.Skip -> if (canSkip(progress.mode)) progress.copy(finished = true) else progress
+            TutorialEvent.Skip -> if (canSkip(progress)) skip(progress) else progress
             TutorialEvent.NarrationDone -> if (awaitsNarration(progress)) advance(progress) else progress
             is TutorialEvent.Performed -> when {
                 step is TutorialStep.Do && step.expected == event.action -> advance(progress)
@@ -115,6 +116,13 @@ class TutorialMachine(private val scenes: List<TutorialScene> = TutorialScript.s
             is TutorialEvent.Battle -> settle(progress.copy(battle = event.signal))
             is TutorialEvent.App -> settle(progress.copy(app = event.signal))
         }
+    }
+
+    /** Relance : tout est passé. Premier lancement : la partie scriptée seule, la partie 2 commence. */
+    private fun skip(progress: TutorialProgress): TutorialProgress {
+        val tour = scenes.indexOfFirst { it.part == TutorialPart.TOUR }
+        if (progress.mode == TutorialMode.REPLAY || tour < 0) return progress.copy(finished = true)
+        return settle(progress.copy(scene = tour, step = 0, held = false, battle = null))
     }
 
     /** Étape suivante (ou scène suivante), puis jugement immédiat de la nouvelle étape. */

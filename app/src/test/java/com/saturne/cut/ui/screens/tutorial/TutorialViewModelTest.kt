@@ -40,17 +40,28 @@ class TutorialViewModelTest {
 
     private fun viewModel(store: TutorialStageStore) = TutorialViewModel(store, TutorialMachine(scenes))
 
-    @Test fun premierLancement_obligatoire_puisAvancementEnregistre() {
+    @Test fun premierLancement_passer_meneALaPartie2_obligatoire() {
+        val store = MemoryStore()
+        val vm = viewModel(store)
+        vm.onCombatTabOpened()
+        vm.onSkip()
+        assertTrue(vm.uiState.value.inTour)
+        assertNull(vm.battle.value)
+        assertEquals(TutorialStage.MATCH_DONE, store.stage)
+        assertFalse(vm.uiState.value.canSkip)
+        vm.onSkip()
+        assertTrue(vm.uiState.value.active)
+    }
+
+    @Test fun premierLancement_jouéEnEntier_puisAvancementEnregistre() {
         val store = MemoryStore()
         val vm = viewModel(store)
         vm.onCombatTabOpened()
         var ui = vm.uiState.value
         assertTrue(ui.inMatch)
         assertEquals(TutorialMode.FIRST_RUN, ui.mode)
-        assertFalse(ui.canSkip)
+        assertTrue(ui.canSkip)
         assertTrue(ui.freezeBoard && ui.awaitsNarration)
-        vm.onSkip()
-        assertEquals(TutorialLine.WELCOME, vm.uiState.value.line)
 
         vm.onNarrationDone()
         ui = vm.uiState.value
@@ -102,13 +113,12 @@ class TutorialViewModelTest {
         assertEquals(2, vm.uiState.value.run)
     }
 
-    /** « Revoir » avant la fin du premier tutoriel : c'est lui qui reprend, obligatoire, sans « Passer ». */
-    @Test fun relanceAvantLaFinDuPremier_reprendLePremierSansPasser() {
+    /** « Revoir » avant la fin du premier tutoriel : c'est lui qui reprend là où il en était. */
+    @Test fun relanceAvantLaFinDuPremier_reprendLePremier() {
         val fresh = viewModel(MemoryStore(TutorialStage.NOT_STARTED))
         fresh.onReplayRequested()
         assertEquals(TutorialMode.FIRST_RUN, fresh.uiState.value.mode)
         assertTrue(fresh.uiState.value.inMatch)
-        assertFalse(fresh.uiState.value.canSkip)
 
         val store = MemoryStore(TutorialStage.MATCH_DONE)
         val afterMatch = viewModel(store)

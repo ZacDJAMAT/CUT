@@ -22,8 +22,9 @@ internal fun rememberSkipRequest(): MutableState<Boolean> = rememberSaveable { m
 
 /**
  * « Retour » et confirmation de « Passer », communs à la partie scriptée et à la visite. À composer APRÈS le contenu : ce
- * retour passe avant ceux des écrans. Premier lancement ([canSkip] faux) : le retour est avalé ; relance : il demande
- * « Passer ? ». [backKey] : le retour se réinscrit quand elle change, pour repasser devant ceux des écrans qui viennent
+ * retour passe avant ceux des écrans. Sans « Passer » ([canSkip] faux) : le retour est avalé ; sinon il demande
+ * « Passer ? ». [toDeck] : seule la partie scriptée est passée, la création du deck suit (premier lancement).
+ * [backKey] : le retour se réinscrit quand elle change, pour repasser devant ceux des écrans qui viennent
  * d'apparaître.
  */
 @Composable
@@ -32,12 +33,14 @@ internal fun TutorialSkipGate(
     canSkip: Boolean,
     onSkip: () -> Unit,
     backKey: Any? = null,
+    toDeck: Boolean = false,
 ) {
     key(backKey) {
         BackHandler { if (canSkip) request.value = true }
     }
     if (request.value) {
         SkipDialog(
+            toDeck = toDeck,
             onConfirm = {
                 request.value = false
                 onSkip()
@@ -49,12 +52,12 @@ internal fun TutorialSkipGate(
 
 /** Même habillage que les boîtes du profil (fond de fiche, confirmation dorée, annulation discrète). */
 @Composable
-private fun SkipDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+private fun SkipDialog(toDeck: Boolean, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SheetColors.Background,
-        title = { Text(stringResource(R.string.tuto_skip_title), style = SheetText.HeaderName) },
-        text = { Text(stringResource(R.string.tuto_skip_text), color = BattleColors.OnDark) },
+        title = { Text(stringResource(if (toDeck) R.string.tuto_skip_match_title else R.string.tuto_skip_title), style = SheetText.HeaderName) },
+        text = { Text(stringResource(if (toDeck) R.string.tuto_skip_match_text else R.string.tuto_skip_text), color = BattleColors.OnDark) },
         confirmButton = {
             TextButton(onClick = onConfirm) { Text(stringResource(R.string.tuto_skip_confirm), color = BattleColors.Gold) }
         },

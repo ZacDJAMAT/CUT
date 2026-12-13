@@ -18,5 +18,7 @@ data class PackOpeningUiState(
     val currentPack: BoosterPackResult? = null,
     val currentCardIndex: Int = 0,
     val isAutoSkipping: Boolean = false,
-    val newCardIdsInCurrentPack: Set<String> = emptySet()
+    val newCardIdsInCurrentPack: Set<String> = emptySet(),
+    /** Rang (à partir de 1) du pack de départ du premier lancement affiché ; null pour un pack ordinaire. */
+    val starterPackNumber: Int? = null,
 )

@@ -46,8 +46,8 @@ private val SKIP_FONT_SIZE_SP = 12.sp
 
 /** Barre du haut et bouton « PASSER », affichés par-dessus le contenu principal. */
 @Composable
-internal fun BoxScope.Overlays(showHud: Boolean, showSkip: Boolean, onSkip: () -> Unit) {
-    FadingHud(visible = showHud, modifier = Modifier.align(Alignment.TopCenter))
+internal fun BoxScope.Overlays(title: String, showHud: Boolean, showSkip: Boolean, onSkip: () -> Unit) {
+    FadingHud(title, visible = showHud, modifier = Modifier.align(Alignment.TopCenter))
     SkipToSummaryButton(
         visible = showSkip,
         onClick = onSkip,
@@ -63,10 +63,10 @@ internal fun BoxScope.Overlays(showHud: Boolean, showSkip: Boolean, onSkip: () -
  * la racine (barre de navigation latérale) sont retirés par windowInsetsPadding.
  */
 @Composable
-private fun FadingHud(visible: Boolean, modifier: Modifier = Modifier) {
+private fun FadingHud(title: String, visible: Boolean, modifier: Modifier = Modifier) {
     AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
         AppTopBar(
-            stringResource(R.string.tab_boosters),
+            title,
             windowInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
         )
     }

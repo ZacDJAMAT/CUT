@@ -3,10 +3,13 @@ package com.saturne.cut.ui.screens.packopening
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.saturne.cut.data.local.TutorialPrefs
 import com.saturne.cut.data.repository.CollectionRepository
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.gacha.BoosterGachaEngine
+import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
+import com.saturne.cut.domain.gacha.model.PlayerGachaState
 import com.saturne.cut.domain.model.CardRarity
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,11 +23,15 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
     private val localRepository = LocalCardRepository(application)
     private val collectionRepository = CollectionRepository(application)
     private val engine = BoosterGachaEngine()
+    private val tutorialPrefs = TutorialPrefs(application)
 
     private val _uiState = MutableStateFlow(PackOpeningUiState())
     val uiState: StateFlow<PackOpeningUiState> = _uiState.asStateFlow()
 
     private var idPoolByRarity: Map<CardRarity, List<Int>> = emptyMap()
+
+    /** Le tutoriel a demandé les packs de départ : tant qu'il ne l'a pas fait, les packs restent ordinaires. */
+    private var starterRequested = false
 
     /** Écriture en cours des cartes du dernier pack déchiré. */
     private var persistJob: Job? = null
@@ -58,13 +65,41 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
             // Le pack précédent doit être entièrement écrit avant de savoir quelles cartes de celui-ci sont nouvelles
             persistJob?.join()
             val currentState = _uiState.value
-            val pack = engine.openBoosterFromSqlPool(
-                state = currentState.playerState,
-                idPoolByRarity = idPoolByRarity,
-                hydrateCards = localRepository::getCardsBySqlIds
-            )
-            _uiState.value = currentState.withNewPack(pack, previewOwnership(pack))
+            // Premier lancement : les packs de départ, toujours les mêmes cartes, passent avant le moteur de tirage
+            val opened = tutorialPrefs.starterPacksOpened
+            val starterIds = StarterPacks.PACKS.getOrNull(opened)?.takeIf { starterRequested && StarterPacks.isDue(tutorialPrefs.stage, opened) }
+            val pack = if (starterIds != null) {
+                starterPack(starterIds, currentState.playerState)
+            } else {
+                engine.openBoosterFromSqlPool(
+                    state = currentState.playerState,
+                    idPoolByRarity = idPoolByRarity,
+                    hydrateCards = localRepository::getCardsBySqlIds
+                )
+            }
+            _uiState.value = currentState.withNewPack(pack, previewOwnership(pack), starterPackNumber = starterIds?.let { opened + 1 })
         }
+    }
+
+    /**
+     * Le tutoriel veut les packs de départ. Le pack déjà préparé (ordinaire, pas encore coupé) leur cède la place ; un pack
+     * en cours d'ouverture, lui, va à son terme.
+     */
+    fun onStarterPacksRequested() {
+        starterRequested = true
+        val state = _uiState.value
+        if (state.phase == PackPhase.SEALED_PACK && state.starterPackNumber == null && persistedPack !== state.currentPack) prepareNextPack()
+    }
+
+    /** Pack de départ : cartes imposées, rangées par rareté croissante comme un pack ordinaire ; la pity n'avance pas. */
+    private suspend fun starterPack(ids: List<Int>, state: PlayerGachaState): BoosterPackResult {
+        val cards = localRepository.getCardsBySqlIds(ids).sortedBy { it.rarity }
+        return BoosterPackResult(
+            cards = cards,
+            packGlowRarity = cards.maxOfOrNull { it.rarity } ?: CardRarity.COMMON,
+            isGodPack = false,
+            updatedState = state,
+        )
     }
 
     /**
@@ -77,6 +112,8 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
         if (state.phase != PackPhase.SEALED_PACK || persistedPack === pack) return
         persistedPack = pack
         persistJob = viewModelScope.launch { collectionRepository.addCardsToCollection(pack.cards) }
+        // Compté à la découpe, comme l'entrée en collection : le pack suivant est le prochain de la liste
+        state.starterPackNumber?.let { tutorialPrefs.starterPacksOpened = it }
     }
 
     /** Appelé à la fin de l'ouverture du booster : place aux cartes (acquises au plus tard maintenant). */
@@ -122,12 +159,13 @@ class PackOpeningViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
-    private fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, newCardIds: Set<String>) = copy(
+    private fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, newCardIds: Set<String>, starterPackNumber: Int?) = copy(
         phase = PackPhase.SEALED_PACK,
         playerState = pack.updatedState,
         currentPack = pack,
         currentCardIndex = 0,
         isAutoSkipping = false,
-        newCardIdsInCurrentPack = newCardIds
+        newCardIdsInCurrentPack = newCardIds,
+        starterPackNumber = starterPackNumber,
     )
 }

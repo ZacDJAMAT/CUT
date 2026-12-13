@@ -16,8 +16,14 @@ class TutorialPrefs(context: Context) : TutorialStageStore {
             ?: TutorialStage.NOT_STARTED
         set(value) = prefs.edit { putString(KEY_STAGE, value.name) }
 
+    /** Packs de départ déjà coupés (voir `StarterPacks`) : les cartes sont alors dans la collection. */
+    var starterPacksOpened: Int
+        get() = prefs.getInt(KEY_STARTER_PACKS, 0)
+        set(value) = prefs.edit { putInt(KEY_STARTER_PACKS, value) }
+
     private companion object {
         const val NAME = "tutorial_settings"
         const val KEY_STAGE = "stage"
+        const val KEY_STARTER_PACKS = "starter_packs_opened"
     }
 }

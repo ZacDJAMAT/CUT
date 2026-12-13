@@ -14,14 +14,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.data.local.TutorialPrefs
+import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.ui.components.CardZoomHost
 import com.saturne.cut.ui.components.TouchBlocker
 import com.saturne.cut.ui.screens.cineclap.CineClapHub
@@ -52,8 +55,16 @@ fun CutAppScaffold(
     val tutorial: TutorialViewModel = viewModel { TutorialViewModel(TutorialPrefs(context.applicationContext)) }
     val tuto by tutorial.uiState.collectAsState()
     val cineClapPages = remember { CineClapPageLink() }
+    // Premier lancement : les packs de départ sont obligatoires, le joueur reste sur les boosters (barre de navigation
+    // inerte) jusqu'au dernier. Ils lui donnent de quoi composer son premier deck, ce que le tutoriel lui fait faire
+    // ensuite, à la première ouverture de l'onglet Combat.
+    var starterLocked by remember {
+        val prefs = TutorialPrefs(context.applicationContext)
+        mutableStateOf(StarterPacks.isDue(prefs.stage, prefs.starterPacksOpened))
+    }
+    LaunchedEffect(starterLocked) { if (starterLocked) nav.selectTab(AppTab.BOOSTERS) }
     // Aussi à la restauration (onglet Combat déjà ouvert) ; sans effet si un tutoriel est en cours ou terminé
-    LaunchedEffect(nav.currentTab) { if (nav.currentTab == AppTab.COMBAT) tutorial.onCombatTabOpened() }
+    LaunchedEffect(nav.currentTab, starterLocked) { if (nav.currentTab == AppTab.COMBAT && !starterLocked) tutorial.onCombatTabOpened() }
 
     // Composé avant les écrans : leurs propres « Retour » (sous-pages, aperçu, partie) passent en priorité
     BackHandler(enabled = rootBackEnabled(nav.currentTab, nav.inGame)) { nav.selectTab(ROOT_BACK_TARGET) }
@@ -78,7 +89,7 @@ fun CutAppScaffold(
                                 currentTab = nav.currentTab,
                                 // Garde aussi côté action : TalkBack active un onglet par la sémantique, sans passer par les gestes
                                 onTabSelected = { tab ->
-                                    if (!nav.packCardsInFlight) {
+                                    if (!nav.packCardsInFlight && !starterLocked) {
                                         nav.selectTab(tab)
                                         // Dès le toucher : le menu CinéClap ne s'affiche pas une image avant la partie du tutoriel
                                         if (tab == AppTab.COMBAT) tutorial.onCombatTabOpened()
@@ -88,7 +99,7 @@ fun CutAppScaffold(
                                 onCollectionTabPositioned = { nav.collectionTabCenter = it },
                             )
                             // Pendant l'envoi des cartes vers la collection, un onglet touché interromprait leur vol
-                            if (nav.packCardsInFlight) TouchBlocker()
+                            if (nav.packCardsInFlight || starterLocked) TouchBlocker()
                         }
                     }
                 }
@@ -108,6 +119,8 @@ fun CutAppScaffold(
                                 onCatalogTransferStateChange = { nav.packCardsInFlight = it },
                                 onFullScreenChange = { nav.packOpeningFullScreen = it },
                                 collectionTabCenter = nav.collectionTabCenter,
+                                starterPacks = starterLocked,
+                                onStarterPacksDone = { starterLocked = false },
                             )
                         }
                         AppTab.COLLECTION -> tabStates.SaveableStateProvider(tab.name) { CardGalleryScreen() }

@@ -19,6 +19,7 @@
 
     <!-- Boosters -->
     <string name="pack_skip">PASSER</string>
+    <string name="pack_starter_title">Pack de bienvenue %1$d/%2$d</string>
     <string name="pack_send_to_collection">ENVOYER DANS LA COLLECTION</string>
     <string name="pack_summary_new_card">Nouvelle carte</string>
 

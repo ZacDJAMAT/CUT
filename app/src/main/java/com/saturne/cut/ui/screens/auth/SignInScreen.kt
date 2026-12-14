@@ -4,11 +4,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -45,11 +47,16 @@ private val SEPARATOR_TEXT_PADDING = 12.dp
 private val SEPARATOR_TEXT_SIZE = 14.sp
 
 /**
- * Connexion au compte CUT, création d'un compte, ou connexion avec Google (onglet « Connexion » en invité).
- * Le bouton Google n'apparaît que si la build est configurée pour Google.
+ * Connexion au compte CUT, création d'un compte, ou connexion avec Google : au démarrage (connexion obligatoire, [title]
+ * = nom de l'app, [bottomInsets] = barres système à éviter en plein écran) ou dans l'onglet Profil d'un invité. Le bouton Google n'apparaît que si la build est configurée pour Google.
  */
 @Composable
-fun SignInScreen(modifier: Modifier = Modifier, viewModel: SignInViewModel = viewModel()) {
+fun SignInScreen(
+    modifier: Modifier = Modifier,
+    title: String = stringResource(R.string.tab_profile),
+    bottomInsets: WindowInsets = WindowInsets(0),
+    viewModel: SignInViewModel = viewModel(),
+) {
     val state by viewModel.uiState.collectAsState()
     val onGoogle = rememberGoogleSignInLauncher(
         onStarted = viewModel::onGoogleRequestStarted,
@@ -64,6 +71,8 @@ fun SignInScreen(modifier: Modifier = Modifier, viewModel: SignInViewModel = vie
         onSubmit = viewModel::onSubmit,
         onForgotPassword = viewModel::onForgotPassword,
         onGoogle = onGoogle,
+        title = title,
+        bottomInsets = bottomInsets,
         modifier = modifier,
     )
 }
@@ -78,14 +87,18 @@ private fun SignInContent(
     onSubmit: () -> Unit,
     onForgotPassword: () -> Unit,
     onGoogle: (() -> Unit)?,
+    title: String,
+    bottomInsets: WindowInsets,
     modifier: Modifier = Modifier,
 ) {
     val signUp = state.mode == SignInMode.SIGN_UP
-    // L'invité reste dans l'onglet Profil : même barre que la page du profil connecté
-    CutTabScaffold(modifier, topBar = { AppTopBar(stringResource(R.string.tab_profile)) }) {
+    // Même barre que la page du profil connecté
+    CutTabScaffold(modifier, topBar = { AppTopBar(title) }) {
         Column(
             Modifier
                 .fillMaxSize()
+                // Avant le clavier : la marge des barres système déjà prise n'est pas comptée deux fois
+                .windowInsetsPadding(bottomInsets)
                 .imePadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = SheetSpacing.Horizontal, vertical = SheetSpacing.Section),
@@ -95,7 +108,7 @@ private fun SignInContent(
                 Spacer(Modifier.height(SheetSpacing.Section))
                 SheetTitle(if (signUp) "Créer un compte CUT" else "Compte CUT", SheetColors.Accent, fontSize = 23.sp)
                 SheetBody(
-                    if (signUp) "Vos cartes obtenues sans compte seront ajoutées à votre nouveau compte."
+                    if (signUp) stringResource(R.string.sign_up_intro)
                     else "Connectez-vous pour retrouver votre collection sur tous vos appareils.",
                     fontSize = 16.sp,
                 )

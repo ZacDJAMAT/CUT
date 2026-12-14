@@ -6,11 +6,20 @@ package com.saturne.cut.domain.tutorial
  */
 enum class TutorialMode { FIRST_RUN, REPLAY }
 
-/** Partie 1 : la partie scriptée. Partie 2 : la page DECK de CinéClap et la création du deck par DECK AUTO. */
-enum class TutorialPart { MATCH, TOUR }
+/**
+ * Partie 0 ([PACKS]) : les packs de bienvenue dans l'onglet Boosters, puis l'envoi vers l'onglet Combat. Partie 1 : la partie
+ * scriptée. Partie 2 : la page DECK de CinéClap et la création du deck par DECK AUTO.
+ */
+enum class TutorialPart { PACKS, MATCH, TOUR }
 
-/** Avancement enregistré : une partie 1 interrompue recommence, une partie 2 interrompue reprend à son début. */
-enum class TutorialStage { NOT_STARTED, MATCH_DONE, DONE }
+/**
+ * Avancement enregistré (par nom, et par rang sur le compte) : les packs finis donnent [PACKS_DONE] ; une partie 1
+ * interrompue recommence, une partie 2 interrompue reprend à son début.
+ */
+enum class TutorialStage { NOT_STARTED, PACKS_DONE, MATCH_DONE, DONE }
+
+/** Onglets de l'app vus du tutoriel (l'interface y fait correspondre les siens). */
+enum class ShellTab { BOOSTERS, COLLECTION, COMBAT, PROFILE }
 
 /** Pages de l'onglet CinéClap. */
 enum class CineClapPage { DECK, BATTLE }
@@ -21,6 +30,10 @@ enum class TutorialTarget {
     /** Les 12 cases du deck. */
     DECK_SLOTS,
     DECK_AUTO,
+    /** Onglets Boosters et Combat de la barre de navigation. */
+    BOOSTERS_TAB, COMBAT_TAB,
+    /** Le sachet scellé de l'onglet Boosters. */
+    SEALED_PACK,
 }
 
 /** Zone éclairée (trou du calque). Les index de salle vont de 0 à 2 ; [Placement.cardIndex] est l'index dans le deck du joueur. */
@@ -37,6 +50,8 @@ sealed interface TutorialFocus {
     data class Target(val target: TutorialTarget) : TutorialFocus
     /** Tout l'écran est ouvert (intro de mythique qui attend un toucher). */
     data object WholeScreen : TutorialFocus
+    /** Rien n'est voilé ni bloqué hors de la barre de navigation : le joueur ouvre ses packs librement, dictaphone muet. */
+    data object FreeContent : TutorialFocus
     data object None : TutorialFocus
 }
 
@@ -79,6 +94,12 @@ data class AppSignal(
     val autoBuilding: Boolean = false,
 )
 
+/**
+ * État de la coque de l'app vu du tutoriel : onglet affiché ([tab], null tant qu'il n'est pas connu) et packs de bienvenue
+ * ouverts, cartes envoyées dans la collection ([starterPacksOpened]).
+ */
+data class ShellSignal(val tab: ShellTab?, val starterPacksOpened: Int)
+
 /** Ce qu'une étape d'attente guette. */
 sealed interface TutorialCondition {
     /** Le jour [day] est ouvert : annonce passée, plus de déroulé en cours. */
@@ -91,6 +112,9 @@ sealed interface TutorialCondition {
      * attendre qu'il le soit enfermerait le joueur.
      */
     data object AutoBuildUnavailable : TutorialCondition
+    data class TabOpened(val tab: ShellTab) : TutorialCondition
+    /** Au moins [count] packs de bienvenue ouverts. */
+    data class StarterPacksOpened(val count: Int) : TutorialCondition
 }
 
 /** Image du déroulé à guetter ; un champ nul accepte toute valeur. */
@@ -136,13 +160,17 @@ sealed interface TutorialStep {
     ) : TutorialStep
 }
 
-/** Une scène : [number] s'affiche sur le dictaphone (« SCÈNE 3 · PRISE 1 »). [replaySteps] remplace [steps] en relance. */
+/**
+ * Une scène : [number] s'affiche sur le dictaphone (« SCÈNE 3 · PRISE 1 »). [replaySteps] remplace [steps] en relance.
+ * [skipWhen] : la scène est sautée en entier quand cette condition est vraie (packs déjà ouverts par un ancien joueur).
+ */
 data class TutorialScene(
     val number: Int,
     val title: TutorialSceneTitle,
     val part: TutorialPart,
     val steps: List<TutorialStep>,
     val replaySteps: List<TutorialStep>? = null,
+    val skipWhen: TutorialCondition? = null,
 ) {
     fun stepsFor(mode: TutorialMode): List<TutorialStep> = if (mode == TutorialMode.REPLAY) replaySteps ?: steps else steps
 }

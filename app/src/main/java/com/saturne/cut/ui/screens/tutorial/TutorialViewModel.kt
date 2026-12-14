@@ -3,8 +3,11 @@ package com.saturne.cut.ui.screens.tutorial
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
+import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.domain.tutorial.AppSignal
 import com.saturne.cut.domain.tutorial.BattleSignal
+import com.saturne.cut.domain.tutorial.ShellSignal
+import com.saturne.cut.domain.tutorial.ShellTab
 import com.saturne.cut.domain.tutorial.TutorialAction
 import com.saturne.cut.domain.tutorial.TutorialEvent
 import com.saturne.cut.domain.tutorial.TutorialFocus
@@ -23,7 +26,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 /**
- * Tutoriel CinéClap, à la portée de l'activité : la partie scriptée (onglet Combat) et la page DECK (partie 2) le partagent.
+ * Tutoriel de l'app, à la portée de la session : les packs de bienvenue (onglet Boosters), la partie scriptée (onglet
+ * Combat) et la page DECK (partie 2) le partagent.
  * Toute la logique est dans [TutorialMachine] ; ce ViewModel lui transmet les événements, garde l'avancement (premier
  * lancement seulement : une relance ne recule jamais l'avancement enregistré) et publie un état d'affichage.
  * Il ne touche jamais au combat ni au deck : il n'en reçoit que des signaux.
@@ -51,18 +55,33 @@ class TutorialViewModel(
     /** Réglage « réduire les animations » transmis par l'écran ; appliqué aussi au combat créé plus tard. */
     private var motion = true
 
-    /** Ouverture de l'onglet Combat : lance le premier tutoriel s'il n'est pas fini. Sans effet pendant un tutoriel. */
-    fun onCombatTabOpened() {
+    /** Onglet affiché et packs de bienvenue ouverts : gardés hors tutoriel, pour juger d'emblée celui qui démarre. */
+    private var shell = ShellSignal(tab = null, starterPacksOpened = 0)
+
+    /** L'app est prête (session ouverte) : lance le premier tutoriel s'il n'est pas fini. Sans effet pendant un tutoriel. */
+    fun onAppReady() {
         if (progress != null) return
         start(TutorialMode.FIRST_RUN)
     }
 
+    /** Onglet affiché par la coque. */
+    fun onTabOpened(tab: ShellTab) = onShell(shell.copy(tab = tab))
+
+    /** Les cartes du dernier pack de bienvenue sont parties dans la collection. */
+    fun onStarterPacksOpened() = onShell(shell.copy(starterPacksOpened = StarterPacks.COUNT))
+
+    private fun onShell(next: ShellSignal) {
+        if (next == shell) return
+        shell = next
+        send(TutorialEvent.Shell(next))
+    }
+
     /**
-     * « Revoir le tutoriel » : tout est rejoué depuis la scène 1, avec « Passer ». Tant que le premier tutoriel n'est pas
+     * « Revoir le tutoriel » : tout est rejoué depuis la partie scriptée (jamais les packs), avec « Passer ». Tant que le premier tutoriel n'est pas
      * fini, c'est lui qui reprend, là où l'avancement enregistré le permet.
      */
     fun onReplayRequested() {
-        if (savedStage != TutorialStage.DONE) onCombatTabOpened() else start(TutorialMode.REPLAY)
+        if (savedStage != TutorialStage.DONE) onAppReady() else start(TutorialMode.REPLAY)
     }
 
     /** Réglage système des animations : il ne change que la présentation du combat, jamais son tirage. */
@@ -90,7 +109,9 @@ class TutorialViewModel(
         val started = machine.start(mode, savedStage) ?: return
         run++
         dropBattle()
-        apply(started)
+        // Packs coupés lors d'un lancement précédent : leurs cartes sont déjà dans la collection
+        shell = shell.copy(starterPacksOpened = maxOf(shell.starterPacksOpened, store.starterPacksOpened))
+        apply(machine.reduce(started, TutorialEvent.Shell(shell)))
     }
 
     private fun send(event: TutorialEvent) {
@@ -146,7 +167,7 @@ class TutorialViewModel(
             mode = p.mode,
             part = scene.part,
             run = run,
-            sceneNumber = scene.number,
+            sceneNumber = machine.sceneNumberOf(p),
             sceneTitle = scene.title,
             line = machine.lineOf(p),
             lineKey = p.scene * LINE_KEY_STRIDE + p.step,

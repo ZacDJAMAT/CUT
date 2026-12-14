@@ -40,6 +40,7 @@ internal fun SealedPackLayer(
     onOpened: (skipped: Boolean) -> Unit,
     onExited: () -> Unit,
     onFocusChange: (Boolean) -> Unit,
+    restingPackModifier: Modifier = Modifier,
 ) {
     val spotlight = rememberPackSpotlight()
     key(pack) {
@@ -52,6 +53,7 @@ internal fun SealedPackLayer(
             onExited = onExited,
             onFocusChange = onFocusChange,
             modifier = Modifier.fillMaxSize(),
+            restingPackModifier = restingPackModifier,
         )
     }
 }

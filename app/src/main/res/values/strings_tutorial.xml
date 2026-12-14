@@ -16,6 +16,9 @@
     <string name="tuto_skip_cancel">Continuer</string>
     <string name="tuto_replay">Revoir le tutoriel</string>
     <string name="tuto_dictaphone">Dictaphone du metteur en scène</string>
+    <string name="tuto_scene_opening">Générique</string>
+    <string name="tuto_scene_first_packs">Premières bobines</string>
+    <string name="tuto_scene_to_the_set">Direction le plateau</string>
     <string name="tuto_scene_rolling">Moteur, ça tourne</string>
     <string name="tuto_scene_rooms">Les salles</string>
     <string name="tuto_scene_acts">Les trois actes</string>
@@ -35,7 +38,12 @@
     <string name="tuto_scene_scouting_deck">Repérages</string>
     <string name="tuto_scene_deck_casting">Casting du deck</string>
     <string name="tuto_scene_wrap">Clap de fin</string>
-    <string name="tuto_welcome">Moteur… ça tourne\u00A0! Bienvenue sur le plateau de CinéClap. Je suis votre metteur en scène\u00A0: suivez mes indications, nous tournons cette première partie ensemble.</string>
+    <string name="tuto_welcome_app" tools:ignore="PluralsCandidate">Bienvenue dans CUT\u00A0! Je suis votre metteur en scène. Avant de tourner, il vous faut des cartes\u00A0: je vous offre %1$d packs de bienvenue.</string>
+    <string name="tuto_go_to_boosters">Touchez l\'onglet Boosters.</string>
+    <string name="tuto_tap_the_pack">Touchez le sachet pour l\'approcher, puis tracez la ligne pour l\'ouvrir. Ouvrez tous vos packs, je vous retrouve ensuite.</string>
+    <string name="tuto_packs_done">Vos cartes sont dans votre collection\u00A0: de quoi composer un premier deck. Place au tournage\u00A0!</string>
+    <string name="tuto_go_to_combat">Touchez l\'onglet CinéClap pour rejoindre le plateau.</string>
+    <string name="tuto_welcome">Moteur… ça tourne\u00A0! Bienvenue sur le plateau de CinéClap. Suivez mes indications\u00A0: nous tournons cette première partie ensemble.</string>
     <string name="tuto_goal">Deux camps, trois salles de cinéma, six jours de tournage, un par tour. À la fin, chaque salle revient à un camp\u00A0: celui qui en capture le plus remporte la partie.</string>
     <string name="tuto_rooms_seats" tools:ignore="PluralsCandidate">Dans chaque salle, vous avez %1$d sièges, votre adversaire aussi. Les salles se dévoilent une par jour\u00A0: la première au jour 1, la deuxième au jour 2, la troisième au jour 3.</string>
     <string name="tuto_room_imax">Voici la première salle. %1$s Chaque salle a son effet, toujours écrit au centre de la salle.</string>

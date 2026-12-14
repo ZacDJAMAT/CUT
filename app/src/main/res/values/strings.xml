@@ -77,4 +77,11 @@
     <string name="showcase_editor_swap">Touche la carte à remplacer par «\u00A0%1$s\u00A0»</string>
     <string name="showcase_editor_no_match">Aucune de tes cartes ne correspond.</string>
     <string name="role_admin_title">Rôles</string>
+
+    <!-- Connexion obligatoire -->
+    <string name="session_loading">Ouverture de votre collection…</string>
+    <!-- Sachet fermé, lu par TalkBack seulement (rien n'est affiché sur l'ouverture de packs) -->
+    <string name="pack_sealed_description">Pack fermé</string>
+    <string name="pack_open_action">Ouvrir le pack</string>
+    <string name="sign_up_intro">Votre collection commence avec votre compte\u00A0: vos premiers packs vous attendent.</string>
 </resources>

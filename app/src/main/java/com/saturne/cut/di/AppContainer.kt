@@ -6,7 +6,10 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.saturne.cut.data.account.AccountPrefs
 import com.saturne.cut.data.account.InitialShowcaseSnapshot
+import com.saturne.cut.data.account.LocalAccountPurge
 import com.saturne.cut.data.account.SessionRepository
+import com.saturne.cut.data.account.TutorialProgressPublisher
+import com.saturne.cut.data.local.TutorialPrefs
 import com.saturne.cut.data.account.UnavailableAccountGateway
 import com.saturne.cut.data.remote.firebase.CredentialManagerStateCleaner
 import com.saturne.cut.data.remote.firebase.FirebaseAuthGateway
@@ -74,6 +77,15 @@ class AppContainer(application: Application) {
         ownership = AccountPrefs(application),
         scope = applicationScope,
         credentialState = if (googleServerClientId != null) CredentialManagerStateCleaner(application) else CredentialStateCleaner.NONE,
+        localData = LocalAccountPurge(application),
+    )
+
+    /** Avancement du tutoriel recopié sur le compte : un compte déjà formé ne reçoit jamais deux fois les packs de bienvenue. */
+    private val tutorialProgress = TutorialProgressPublisher(
+        sessions = sessionRepository.activeSession,
+        progress = TutorialPrefs(application).observeProgress(),
+        push = profileStore::updateTutorialProgress,
+        scope = applicationScope,
     )
 
     private val collectionSyncer = CollectionSyncer(
@@ -97,5 +109,6 @@ class AppContainer(application: Application) {
         sessionRepository.start()
         collectionSyncer.start()
         initialShowcase.start()
+        tutorialProgress.start()
     }
 }

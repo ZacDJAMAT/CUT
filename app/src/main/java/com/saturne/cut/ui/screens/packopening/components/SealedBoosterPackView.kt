@@ -13,8 +13,11 @@ import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -26,12 +29,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.R
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.screens.packopening.components.animations.drawCutFlash
 import com.saturne.cut.ui.screens.packopening.components.animations.drawCutScrim
@@ -48,6 +56,7 @@ import com.saturne.cut.ui.screens.packopening.components.sealed.detectPackGestur
 import com.saturne.cut.ui.screens.packopening.components.sealed.packGeometry
 import com.saturne.cut.ui.screens.packopening.components.sealed.rememberPackMotion
 import com.saturne.cut.ui.screens.packopening.components.sealed.spotlightUniforms
+import com.saturne.cut.ui.screens.packopening.components.sealed.watchTouch
 import kotlin.math.roundToInt
 
 /** Marge minimale de chaque côté du sachet approché, ajoutée à la zone du geste « retour » (au moins [MinGestureInset]). */
@@ -82,6 +91,7 @@ internal fun SealedBoosterPackView(
     onExited: () -> Unit,
     onFocusChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    restingPackModifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val callbacks = SealedPackCallbacks(onCutTick, onCut, onOpened, onExited, onFocusChange)
@@ -92,6 +102,9 @@ internal fun SealedBoosterPackView(
     val motion = rememberPackMotion()
     val density = LocalDensity.current
     val sideSafe = rememberSideSafe()
+    var touching by remember { mutableStateOf(false) }
+    val packDescription = stringResource(R.string.pack_sealed_description)
+    val openAction = stringResource(R.string.pack_open_action)
 
     BackHandler(enabled = state.stage == PackStage.FOCUSED, onBack = state::onBack)
     BoxWithConstraints(modifier.fillMaxSize()) {
@@ -112,6 +125,7 @@ internal fun SealedBoosterPackView(
         Box(
             Modifier
                 .fillMaxSize()
+                .pointerInput(Unit) { watchTouch { touching = it } }
                 .then(gestures)
                 // De bas en haut : voile, sachet (contenu), projecteur, éclair
                 .drawBehind { drawCutScrim(state.cutDim) }
@@ -144,17 +158,33 @@ internal fun SealedBoosterPackView(
                     .align(Alignment.TopCenter)
                     .offset { IntOffset(0, geometry.instructionY.roundToInt()) },
             )
+            // Place du sachet au repos, sans le flottement : un repère immobile pour l'appelant (cible du tutoriel) et
+            // pour TalkBack, dont l'action d'ouverture remplace le geste de découpe
+            Spacer(
+                restingPackModifier
+                    .align(Alignment.TopCenter)
+                    .offset { IntOffset(0, geometry.translationY(focus = 0f, bob = 0f).roundToInt()) }
+                    .size(PackWidth, PackHeight)
+                    .then(if (state.stage == PackStage.IDLE) Modifier.packSemantics(packDescription, openAction, state::openWithoutGesture) else Modifier)
+            )
             FloatingPack(
                 state = state,
                 geometry = geometry,
                 motion = motion,
                 bob = bob,
+                showTapHint = state.stage == PackStage.IDLE && !touching,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .size(PackWidth, PackHeight),
             )
         }
     }
+}
+
+/** Sachet fermé pour TalkBack : son nom et l'action qui l'ouvre (aucun texte affiché). */
+private fun Modifier.packSemantics(description: String, action: String, onOpen: () -> Unit): Modifier = semantics {
+    contentDescription = description
+    onClick(label = action) { onOpen(); true }
 }
 
 /** Marge latérale du sachet approché : hors des zones du geste système « retour », plus une respiration. */

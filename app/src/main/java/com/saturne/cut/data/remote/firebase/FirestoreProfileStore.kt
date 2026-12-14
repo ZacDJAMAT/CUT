@@ -3,7 +3,9 @@ package com.saturne.cut.data.remote.firebase
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
 import com.saturne.cut.domain.account.AccountException
+import com.saturne.cut.domain.account.AccountTutorialProgress
 import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.account.ProfileStore
 import com.saturne.cut.domain.account.Role
@@ -31,6 +33,10 @@ class FirestoreProfileStore(private val firestore: FirebaseFirestore) : ProfileS
         awaitClose { registration.remove() }
     }
 
+    override suspend fun fetchProfileFromServer(uid: String): Result<UserProfile?> = firebaseCall {
+        users.document(uid).get(Source.SERVER).await().toUserProfile()
+    }
+
     override suspend fun createProfileIfMissing(
         uid: String,
         email: String,
@@ -53,6 +59,11 @@ class FirestoreProfileStore(private val firestore: FirebaseFirestore) : ProfileS
     override suspend fun setRole(uid: String, role: Role): Result<Unit> = update(
         uid, UserFields.ROLE to role.storageKey,
     )
+
+    override suspend fun updateTutorialProgress(uid: String, progress: AccountTutorialProgress): Result<Unit> = firebaseCall {
+        users.document(uid).update(progress.toFields() + (UserFields.UPDATED_AT to FieldValue.serverTimestamp())).await()
+        Unit
+    }
 
     override suspend fun listUsers(afterCursor: UserCursor?): Result<UserPage> = firebaseCall {
         // L'identifiant du document départage deux e-mails égaux : la pagination ne saute ni ne répète personne

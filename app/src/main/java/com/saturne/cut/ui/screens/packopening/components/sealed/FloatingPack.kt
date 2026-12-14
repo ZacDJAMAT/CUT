@@ -2,10 +2,12 @@ package com.saturne.cut.ui.screens.packopening.components.sealed
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -34,6 +36,9 @@ private const val CAMERA_DISTANCE = 12f
 /** Le rabat tourne de cet angle en s'envolant vers la droite. */
 private const val FLAP_SPIN_DEGREES = 20f
 
+/** La main du geste à faire se pose sous le milieu du sachet, à l'écart de la ligne de découpe. */
+private val TapHintDrop = 80.dp
+
 /** Soulèvement de la lèvre coupée au bord de départ, découpe complète. */
 private val CurlLift = 10.dp
 
@@ -47,6 +52,8 @@ private const val TWO_PI_F = (2 * PI).toFloat()
  * descend. Le sachet est dessiné en deux morceaux séparés par la ligne de découpe, jointifs tant qu'il n'est pas coupé.
  * Dès que le sachet est approché, le rabat est une image capturée ([FlapSnapshot]) déformée par [FlapMesh] : il gondole
  * pendant la découpe puis se tord en s'envolant. Avant la capture (ou en lévitation), c'est un simple découpage.
+ *
+ * @param showTapHint sachet au repos et écran non touché : une main ([TapHint]) montre qu'il faut l'approcher d'un appui.
  */
 @Composable
 internal fun FloatingPack(
@@ -54,6 +61,7 @@ internal fun FloatingPack(
     geometry: PackGeometry,
     motion: PackMotion,
     bob: () -> Float,
+    showTapHint: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val screenDensity = LocalDensity.current
@@ -100,6 +108,14 @@ internal fun FloatingPack(
                         flicker = motion.marchPhase,
                     )
                 }
+        )
+        TapHint(
+            visible = showTapHint,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .offset(y = TapHintDrop)
+                // Le retour en lévitation repasse par IDLE pendant que le sachet recule : la main attend qu'il soit posé
+                .graphicsLayer { alpha = 1f - state.focus.value },
         )
     }
 }

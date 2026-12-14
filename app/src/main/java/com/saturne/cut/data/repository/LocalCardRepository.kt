@@ -9,6 +9,7 @@ import com.saturne.cut.data.local.MediaTypeCode
 import com.saturne.cut.data.local.PersonRoleCode
 import com.saturne.cut.data.remote.TmdbNetworkClient
 import com.saturne.cut.domain.collection.CardGroupCount
+import com.saturne.cut.domain.gacha.StarterSlot
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.model.CutCardModel
@@ -61,6 +62,17 @@ class LocalCardRepository(context: Context) {
             cachedRarityIds = pool
             pool
         }
+    }
+
+    /** Identifiants des cartes qui respectent une case de pack de départ (lecture seule). */
+    suspend fun starterCandidates(slot: StarterSlot): List<Int> = withContext(Dispatchers.IO) {
+        val (mediaType, personRole) = when (slot.kind) {
+            CardKind.MOVIE -> MediaTypeCode.MOVIE to null
+            CardKind.SERIES -> MediaTypeCode.TV to null
+            CardKind.ACTOR -> MediaTypeCode.PERSON to PersonRoleCode.ACTOR
+            CardKind.DIRECTOR -> MediaTypeCode.PERSON to PersonRoleCode.DIRECTOR
+        }
+        db.cardDao().idsForStarterSlot(slot.rarity.ordinal + 1, mediaType, personRole, slot.maxCost)
     }
 
     suspend fun getCardKinds(): Result<Map<Int, CardKind>> = withContext(Dispatchers.IO) {

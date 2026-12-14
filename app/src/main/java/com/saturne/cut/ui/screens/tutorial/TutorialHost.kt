@@ -24,9 +24,9 @@ import com.saturne.cut.domain.tutorial.TutorialTarget
 import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
 
 /**
- * Hôte de la partie 2 du tutoriel (page DECK de CinéClap), posé autour de toute l'app, barre de navigation comprise : le
- * joueur ne peut pas quitter CinéClap en cours de route. Il fournit toujours le registre des cibles ([LocalTutorialTargets]) ;
- * pendant la partie 2 ([TutorialUiState.inTour]), il pose par-dessus le voile percé sur la cible, les zones qui bloquent le
+ * Hôte des parties du tutoriel hors combat (packs de bienvenue, page DECK de CinéClap), posé autour de toute l'app, barre de
+ * navigation comprise : le joueur ne peut pas quitter l'endroit montré en cours de route. Il fournit toujours le registre des
+ * cibles ([LocalTutorialTargets]) ; quand le calque couvre l'app ([TutorialUiState.coversApp]), il pose par-dessus le voile percé sur la cible, les zones qui bloquent le
  * reste et le dictaphone. Le contenu est alors caché à TalkBack : les blocages ne retiennent que le doigt, et TalkBack
  * ouvrirait n'importe quel bouton. Seul le dictaphone reste lisible, et son « Faites-le pour moi » fait l'action attendue.
  *
@@ -46,7 +46,8 @@ fun TutorialHost(
 ) {
     val registry = remember { TutorialTargetRegistry() }
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val tour = ui.inTour
+    // Ouverture libre des packs : rien par-dessus, la barre de navigation est bloquée par la coque
+    val tour = ui.coversApp
     val skipRequest = rememberSkipRequest()
     val density = LocalDensity.current.density
     val target = (ui.focus as? TutorialFocus.Target)?.target?.takeIf { tour }
@@ -86,7 +87,11 @@ private fun TourOverlay(
         val holes = listOfNotNull(hole)
         val screen = HoleRect(0f, 0f, maxWidth.value, maxHeight.value)
         // Cible pas encore affichée : pas de voile, le joueur n'est pas enfermé (voir TourHoles.blockers)
-        SpotlightOverlay(holes, shown = ui.line != null && (target == null || hole != null), motion = motion)
+        // Le sachet se suffit à lui-même : trou sans cadre doré autour
+        SpotlightOverlay(
+            holes, shown = ui.line != null && (target == null || hole != null), motion = motion,
+            outlined = target != TutorialTarget.SEALED_PACK,
+        )
         TouchBlockers(TourHoles.blockers(screen, hole, targetWanted = target != null, explaining = ui.awaitsNarration))
         val line = ui.line ?: return@BoxWithConstraints
         val top = with(density) { WindowInsets.safeDrawing.getTop(this).toDp().value }

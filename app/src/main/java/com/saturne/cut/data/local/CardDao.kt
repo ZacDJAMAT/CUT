@@ -40,6 +40,15 @@ interface CardDao {
     @Query("SELECT id FROM cards WHERE rarity_id = :rarityId AND media_type = :mediaType")
     suspend fun idsByRarityAndType(rarityId: Int, mediaType: Int): List<Int>
 
+    /** Cartes d'une case de pack de départ : [personRole] null hors personnes, [maxCost] null sans plafond ; jamais de carte sans coût (hors deck). */
+    @Query("""
+        SELECT id FROM cards
+        WHERE rarity_id = :rarityId AND media_type = :mediaType AND cost IS NOT NULL
+          AND (:personRole IS NULL OR person_role = :personRole)
+          AND (:maxCost IS NULL OR cost <= :maxCost)
+    """)
+    suspend fun idsForStarterSlot(rarityId: Int, mediaType: Int, personRole: Int?, maxCost: Int?): List<Int>
+
     @Query("SELECT id FROM cards WHERE release_year BETWEEN :fromYear AND :toYear AND rarity_id = :rarityId")
     suspend fun idsByYearRangeAndRarity(fromYear: Int, toYear: Int, rarityId: Int): List<Int>
 

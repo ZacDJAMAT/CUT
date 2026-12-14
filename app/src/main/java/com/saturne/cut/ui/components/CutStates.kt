@@ -11,6 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
@@ -33,11 +36,21 @@ private val STATE_ACTION_MIN_HEIGHT = 48.dp
 
 private val STATE_MESSAGE_SIZE = 15.sp
 
-/** Chargement : indicateur centré dans l'espace disponible. */
+/**
+ * Chargement : indicateur centré dans l'espace disponible et, si [message] est fourni, ce qui se prépare dessous
+ * (annoncé poliment par TalkBack).
+ */
 @Composable
-fun CutLoadingState(modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+fun CutLoadingState(modifier: Modifier = Modifier, message: String? = null) {
+    if (message == null) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = SheetColors.Gold)
+        }
+        return
+    }
+    StateColumn(modifier) {
         CircularProgressIndicator(color = SheetColors.Gold)
+        SheetBody(message, fontSize = STATE_MESSAGE_SIZE, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
     }
 }
 

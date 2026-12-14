@@ -99,8 +99,8 @@ object BattleHoles {
             TutorialFocus.Energy -> listOf(zones.energy)
             TutorialFocus.TopBar -> listOf(zones.topBar)
             TutorialFocus.WholeScreen -> return listOf(zones.screen)
-            // Les cibles hors combat sont posées par la partie 2 (page DECK), pas par l'écran de combat
-            is TutorialFocus.Target, TutorialFocus.None -> emptyList()
+            // Les cibles hors combat sont posées par les parties hors combat (packs, page DECK), pas par l'écran de combat
+            is TutorialFocus.Target, TutorialFocus.FreeContent, TutorialFocus.None -> emptyList()
         }
         return HoleGeometry.clip(zones.screen, raw.map { it.inflate(HOLE_MARGIN_DP) })
     }

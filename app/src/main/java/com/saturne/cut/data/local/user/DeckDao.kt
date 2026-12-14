@@ -32,4 +32,8 @@ interface DeckDao {
 
     @Query("UPDATE decks SET is_active = (id = :id)")
     suspend fun setActive(id: Long)
+
+    /** Changement de compte : les decks du compte précédent disparaissent (ils sont recréés vides à l'ouverture). */
+    @Query("DELETE FROM decks")
+    suspend fun deleteAll()
 }

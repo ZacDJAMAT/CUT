@@ -2,11 +2,13 @@ package com.saturne.cut.data.account
 
 import com.saturne.cut.domain.account.AccountErrorKind
 import com.saturne.cut.domain.account.AccountException
+import com.saturne.cut.domain.account.AccountTutorialProgress
 import com.saturne.cut.domain.account.AuthGateway
 import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.account.AuthUser
 import com.saturne.cut.domain.account.CollectionOwnershipStore
 import com.saturne.cut.domain.account.CredentialStateCleaner
+import com.saturne.cut.domain.account.LocalAccountData
 import com.saturne.cut.domain.account.LocalCollectionStore
 import com.saturne.cut.domain.account.ProfileStore
 import com.saturne.cut.domain.account.ReauthProof
@@ -21,6 +23,7 @@ import com.saturne.cut.domain.collection.RemoteCard
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
@@ -77,7 +80,20 @@ internal class FakeAuth(private val password: String = "secret") : AuthGateway {
 internal class FakeProfiles : ProfileStore {
     val created = mutableMapOf<String, String>()
     val methods = mutableMapOf<String, AuthMethod>()
-    override fun observeProfile(uid: String): Flow<UserProfile?> = flowOf(null)
+
+    /** Avancement du tutoriel enregistré par compte ; un compte présent ici a un profil lisible. */
+    val tutorial = mutableMapOf<String, AccountTutorialProgress>()
+    override fun observeProfile(uid: String): Flow<UserProfile?> = flowOf(
+        tutorial[uid]?.let { UserProfile(uid, "Joe", "$uid@cut.fr", Role.PLAYER, null, null, tutorial = it) },
+    )
+    /** Serveur injoignable ou profil illisible : la lecture au rattachement échoue. */
+    var serverReadFails = false
+    override suspend fun fetchProfileFromServer(uid: String): Result<UserProfile?> =
+        if (serverReadFails) Result.failure(AccountException(AccountErrorKind.PERMISSION_DENIED)) else Result.success(observeProfile(uid).first())
+    override suspend fun updateTutorialProgress(uid: String, progress: AccountTutorialProgress): Result<Unit> {
+        tutorial[uid] = progress
+        return Result.success(Unit)
+    }
     override suspend fun createProfileIfMissing(
         uid: String,
         email: String,
@@ -151,6 +167,21 @@ internal class FakeLocal : LocalCollectionStore {
         cards.value = cards.value.map { if (it.id in sentIds) it.copy(dirty = false) else it }
     }
     override fun observeDirtyCount(): Flow<Int> = cards.map { list -> list.count { it.dirty } }
+}
+
+/** Decks et tutoriel de l'appareil : effacements comptés, avancement gardé comme les préférences (jamais à reculons). */
+internal class FakeLocalData : LocalAccountData {
+    var purges = 0
+    var progress = AccountTutorialProgress.NONE
+    var decks = 0
+    override suspend fun purge() {
+        purges++
+        decks = 0
+        progress = AccountTutorialProgress.NONE
+    }
+    override suspend fun adoptTutorialProgress(remote: AccountTutorialProgress) {
+        progress = progress.max(remote)
+    }
 }
 
 /** Compte les oublis du sélecteur de comptes Google. */

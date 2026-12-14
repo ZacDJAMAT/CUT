@@ -80,7 +80,7 @@ class BoosterGachaEngine(private val random: Random = Random.Default) {
     }
 
     /** Fallback intelligent : on évite de prendre une Commune si on demande une Épique+. */
-    private fun fallbackId(rarity: CardRarity, pool: Map<CardRarity, List<Int>>): Int {
+    internal fun fallbackId(rarity: CardRarity, pool: Map<CardRarity, List<Int>>): Int {
         val highTier = if (rarity >= CardRarity.EPIC) {
             pool.filterKeys { it >= CardRarity.EPIC }.values.flatten().randomOrNull(random)
         } else null

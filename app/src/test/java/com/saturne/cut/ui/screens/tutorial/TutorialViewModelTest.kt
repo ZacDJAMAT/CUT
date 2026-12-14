@@ -15,6 +15,8 @@ import com.saturne.cut.domain.tutorial.TutorialStage
 import com.saturne.cut.domain.tutorial.TutorialStageStore
 import com.saturne.cut.domain.tutorial.TutorialStep
 import com.saturne.cut.domain.tutorial.TutorialTarget
+import com.saturne.cut.domain.tutorial.ShellTab
+import com.saturne.cut.domain.gacha.StarterPacks
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.isActive
 import org.junit.Assert.assertEquals
@@ -24,7 +26,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TutorialViewModelTest {
-    private class MemoryStore(override var stage: TutorialStage = TutorialStage.NOT_STARTED) : TutorialStageStore
+    private class MemoryStore(
+        override var stage: TutorialStage = TutorialStage.NOT_STARTED,
+        override val starterPacksOpened: Int = 0,
+    ) : TutorialStageStore
 
     /** Script minuscule : une scène de partie (une explication, une action), une scène de partie 2 (une explication). */
     private val scenes = listOf(
@@ -43,7 +48,7 @@ class TutorialViewModelTest {
     @Test fun premierLancement_passer_meneALaPartie2_obligatoire() {
         val store = MemoryStore()
         val vm = viewModel(store)
-        vm.onCombatTabOpened()
+        vm.onAppReady()
         vm.onSkip()
         assertTrue(vm.uiState.value.inTour)
         assertNull(vm.battle.value)
@@ -56,7 +61,7 @@ class TutorialViewModelTest {
     @Test fun premierLancement_jouéEnEntier_puisAvancementEnregistre() {
         val store = MemoryStore()
         val vm = viewModel(store)
-        vm.onCombatTabOpened()
+        vm.onAppReady()
         var ui = vm.uiState.value
         assertTrue(ui.inMatch)
         assertEquals(TutorialMode.FIRST_RUN, ui.mode)
@@ -82,17 +87,17 @@ class TutorialViewModelTest {
 
     @Test fun ongletRouvert_pendantUnTutoriel_neRecommencePas() {
         val vm = viewModel(MemoryStore())
-        vm.onCombatTabOpened()
+        vm.onAppReady()
         val run = vm.uiState.value.run
         vm.onNarrationDone()
-        vm.onCombatTabOpened()
+        vm.onAppReady()
         assertEquals(run, vm.uiState.value.run)
         assertEquals(TutorialLine.END_TURN_SECRET, vm.uiState.value.line)
     }
 
     @Test fun tutorielFini_neSeRelancePasSeul() {
         val vm = viewModel(MemoryStore(TutorialStage.DONE))
-        vm.onCombatTabOpened()
+        vm.onAppReady()
         assertFalse(vm.uiState.value.active)
         assertFalse(vm.allows(TutorialAction.EndTurn))
     }
@@ -145,7 +150,7 @@ class TutorialViewModelTest {
     @Test fun combatDuTutoriel_creeALEntree_videARelanceEtEnFinDePartie() {
         val vm = viewModel(MemoryStore())
         assertNull(vm.battle.value)
-        vm.onCombatTabOpened()
+        vm.onAppReady()
         val first = checkNotNull(vm.battle.value)
         vm.onNarrationDone()
         assertTrue(first === vm.battle.value)
@@ -172,7 +177,7 @@ class TutorialViewModelTest {
 
     @Test fun repriseApresLaPartie_commenceALaPartie2() {
         val vm = viewModel(MemoryStore(TutorialStage.MATCH_DONE))
-        vm.onCombatTabOpened()
+        vm.onAppReady()
         assertEquals(TutorialPart.TOUR, vm.uiState.value.part)
         assertNull(vm.uiState.value.expected)
     }
@@ -180,7 +185,7 @@ class TutorialViewModelTest {
     @Test fun partie2_premierLancement_raccourcisPuisFinEnregistrée() {
         val store = MemoryStore(TutorialStage.MATCH_DONE)
         val vm = TutorialViewModel(store)
-        vm.onCombatTabOpened()
+        vm.onAppReady()
         var ui = vm.uiState.value
         assertTrue(ui.inTour)
         assertFalse(ui.canSkip)
@@ -213,7 +218,7 @@ class TutorialViewModelTest {
         )
         val machine = TutorialMachine(listOf(deckScene))
         val first = TutorialViewModel(MemoryStore(), machine)
-        first.onCombatTabOpened()
+        first.onAppReady()
         assertEquals(TutorialCondition.DeckReady, first.uiState.value.tourGoal)
 
         val store = MemoryStore(TutorialStage.DONE)
@@ -225,6 +230,66 @@ class TutorialViewModelTest {
         replay.onSkip()
         assertFalse(replay.uiState.value.active)
         assertEquals(TutorialStage.DONE, store.stage)
+    }
+
+    /** Script réduit des packs : ouverture libre, puis envoi vers l'onglet Combat, puis une scène de partie. */
+    private val packScenes = listOf(
+        TutorialScene(
+            1, TutorialSceneTitle.FIRST_PACKS, TutorialPart.PACKS,
+            listOf(TutorialStep.Await(null, TutorialFocus.FreeContent, TutorialCondition.StarterPacksOpened(StarterPacks.COUNT))),
+        ),
+        TutorialScene(
+            2, TutorialSceneTitle.TO_THE_SET, TutorialPart.PACKS,
+            listOf(
+                TutorialStep.Await(
+                    TutorialLine.GO_TO_COMBAT, TutorialFocus.Target(TutorialTarget.COMBAT_TAB), TutorialCondition.TabOpened(ShellTab.COMBAT),
+                ),
+            ),
+        ),
+    ) + scenes
+
+    @Test fun packs_barreVerrouillee_ouvertureLibre_puisCombatSeulAccepte() {
+        val store = MemoryStore()
+        val vm = TutorialViewModel(store, TutorialMachine(packScenes))
+        vm.onTabOpened(ShellTab.BOOSTERS)
+        vm.onAppReady()
+        var ui = vm.uiState.value
+        assertTrue(ui.inPacks && ui.wantsStarterPacks && ui.freeContent)
+        // Ouverture libre : pas de calque sur l'app, dictaphone muet, barre réservée aux boosters
+        assertFalse(ui.coversApp)
+        assertNull(ui.line)
+        assertEquals(ShellTab.BOOSTERS, ui.lockedTab)
+        assertFalse(ui.canSkip)
+        assertNull(vm.battle.value)
+
+        vm.onStarterPacksOpened()
+        ui = vm.uiState.value
+        assertEquals(TutorialLine.GO_TO_COMBAT, ui.line)
+        assertTrue(ui.coversApp)
+        assertEquals(ShellTab.COMBAT, ui.lockedTab)
+        assertEquals(TutorialStage.NOT_STARTED, store.stage)
+
+        vm.onTabOpened(ShellTab.COMBAT)
+        ui = vm.uiState.value
+        assertTrue(ui.inMatch)
+        assertNull(ui.lockedTab)
+        assertFalse(ui.wantsStarterPacks)
+        assertTrue(vm.battle.value != null)
+        assertEquals(TutorialStage.PACKS_DONE, store.stage)
+    }
+
+    @Test fun packs_dejaCoupesAuLancementPrecedent_neSontPasRedemandes() {
+        val vm = TutorialViewModel(MemoryStore(starterPacksOpened = StarterPacks.COUNT), TutorialMachine(packScenes))
+        vm.onAppReady()
+        assertEquals(TutorialLine.GO_TO_COMBAT, vm.uiState.value.line)
+    }
+
+    @Test fun relance_neRedonneJamaisLesPacks() {
+        val vm = TutorialViewModel(MemoryStore(TutorialStage.DONE), TutorialMachine(packScenes))
+        vm.onReplayRequested()
+        val ui = vm.uiState.value
+        assertTrue(ui.inMatch)
+        assertFalse(ui.wantsStarterPacks)
     }
 
     private fun app(page: CineClapPage? = null, ready: Boolean = false, canAutoBuild: Boolean = false) =

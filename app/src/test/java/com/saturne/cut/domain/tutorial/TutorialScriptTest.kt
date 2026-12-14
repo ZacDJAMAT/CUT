@@ -1,6 +1,7 @@
 package com.saturne.cut.domain.tutorial
 
 import com.saturne.cut.domain.battle.model.PlaceCard
+import com.saturne.cut.domain.gacha.StarterPacks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -9,11 +10,21 @@ import org.junit.Test
 class TutorialScriptTest {
     private val scenes = TutorialScript.scenes
 
-    @Test fun dixNeufScenes_numeroteesDansLOrdre_partie1PuisPartie2() {
-        assertEquals((1..19).toList(), scenes.map { it.number })
-        assertEquals(16, scenes.count { it.part == TutorialPart.MATCH })
-        assertTrue(scenes.takeWhile { it.part == TutorialPart.MATCH }.size == 16)
+    @Test fun vingtDeuxScenes_numeroteesDansLOrdre_packsPuisPartie1PuisPartie2() {
+        assertEquals((1..22).toList(), scenes.map { it.number })
+        assertEquals(List(3) { TutorialPart.PACKS } + List(16) { TutorialPart.MATCH } + List(3) { TutorialPart.TOUR }, scenes.map { it.part })
         assertEquals(TutorialSceneTitle.entries.size, scenes.map { it.title }.toSet().size)
+    }
+
+    @Test fun lesPacks_resteMuetsPendantLOuverture_etEnvoientAuCombat() {
+        val packs = scenes.filter { it.part == TutorialPart.PACKS }.flatMap { it.steps }
+        // Aucune réplique pendant l'ouverture libre des packs
+        val free = packs.single { it.focus == TutorialFocus.FreeContent }
+        assertEquals(null, free.line)
+        assertEquals(TutorialCondition.StarterPacksOpened(StarterPacks.COUNT), (free as TutorialStep.Await).condition)
+        // La dernière étape envoie à l'onglet Combat : c'est là que la partie 1 commence
+        assertEquals(TutorialCondition.TabOpened(ShellTab.COMBAT), (packs.last() as TutorialStep.Await).condition)
+        assertTrue(packs.none { it is TutorialStep.Do || it is TutorialStep.HoldFrame })
     }
 
     @Test fun lesPosesDuScript_sontCellesDeLaPartie_jourParJour() {
@@ -40,7 +51,7 @@ class TutorialScriptTest {
 
     @Test fun chaqueReplique_nEstDiteQuUneFois() {
         val lines = scenes.flatMap { s -> s.steps + s.replaySteps.orEmpty() }.mapNotNull { it.line }
-        // L'explication de l'échange de cartes (scène 18) est partagée entre premier lancement et relance
+        // L'explication de l'échange de cartes (scène 21) est partagée entre premier lancement et relance
         val shared = setOf(TutorialLine.DECK_EDIT)
         assertEquals(lines.filterNot { it in shared }.size, lines.filterNot { it in shared }.toSet().size)
         // Ces deux répliques ne sont dans aucune scène : la machine les substitue selon l'état du deck

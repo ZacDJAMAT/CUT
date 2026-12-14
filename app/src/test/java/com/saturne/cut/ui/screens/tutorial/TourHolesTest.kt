@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.tutorial
 
 import com.saturne.cut.domain.tutorial.CineClapPage
+import com.saturne.cut.domain.tutorial.ShellTab
 import com.saturne.cut.domain.tutorial.TutorialCondition
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -52,6 +53,21 @@ class TourHolesTest {
         assertNull(TourHoles.shortcut(TutorialCondition.DeckReady, canAutoBuild = false))
         assertNull(TourHoles.shortcut(TutorialCondition.AutoBuildUnavailable, canAutoBuild = true))
         assertNull(TourHoles.shortcut(null, canAutoBuild = true))
+    }
+
+    @Test fun raccourcis_ongletsDesPacks() {
+        // « Faites-le pour moi » ouvre l'onglet montré (Boosters, puis Combat)
+        assertEquals(TourShortcut.OpenTab(ShellTab.COMBAT), TourHoles.shortcut(TutorialCondition.TabOpened(ShellTab.COMBAT), false))
+        assertEquals(TourShortcut.OpenTab(ShellTab.BOOSTERS), TourHoles.shortcut(TutorialCondition.TabOpened(ShellTab.BOOSTERS), false))
+        // Les packs de bienvenue s'ouvrent toujours à la main
+        assertNull(TourHoles.shortcut(TutorialCondition.StarterPacksOpened(3), canAutoBuild = true))
+    }
+
+    @Test fun ongletDeLaBarre_trouSurLOnglet_restePercé() {
+        // Onglet Combat en bas d'un écran de 360 x 640 dp (densité 2) : le trou laisse l'onglet seul touchable
+        val hole = checkNotNull(TourHoles.hole(360f, 1160f, 540f, 1280f, originX = 0f, originY = 0f, density = 2f))
+        val blockers = TourHoles.blockers(screen, hole, targetWanted = true, explaining = false)
+        assertTrue(blockers.none { it.intersect(hole).area > 0f })
     }
 
     @Test fun cibleHorsChamp_avecRaccourci_repliSurLeRaccourci() {

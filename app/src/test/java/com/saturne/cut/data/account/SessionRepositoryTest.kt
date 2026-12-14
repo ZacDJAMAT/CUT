@@ -1,6 +1,7 @@
 package com.saturne.cut.data.account
 
 import com.saturne.cut.domain.account.AccountErrorKind
+import com.saturne.cut.domain.account.AccountTutorialProgress
 import com.saturne.cut.domain.account.ActiveSession
 import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.account.AuthUser
@@ -29,6 +30,7 @@ class SessionRepositoryTest {
     private val remote = FakeRemote()
     private val local = FakeLocal()
     private val ownership = FakeOwnership()
+    private val localData = FakeLocalData()
     private var nextSession = 0
 
     private val repository = SessionRepository(
@@ -37,6 +39,7 @@ class SessionRepositoryTest {
         localCollection = local, ownership = ownership, scope = scope,
         newSessionId = { "S${++nextSession}" },
         flushTimeout = 50.milliseconds,
+        localData = localData,
     )
 
     @After
@@ -53,15 +56,20 @@ class SessionRepositoryTest {
     )
 
     @Test
-    fun `la premiere connexion fusionne la collection invitee dans le compte`() = runBlocking {
-        local.cards.value = listOf(card("a", 2))
+    fun `la premiere connexion remplace la collection invitee par celle du compte`() = runBlocking {
+        local.cards.value = listOf(card("a", 2), card("invite", 1))
+        localData.decks = 3
         remote.cards["uid-joe@cut.fr"] = mutableListOf(remoteCard("a", mapOf("X" to 3)), remoteCard("b", mapOf("X" to 1)))
 
         assertTrue(repository.signIn("joe@cut.fr", "secret").isSuccess)
 
+        // Les cartes invitées ne sont jamais versées dans un compte, ses decks et son tutoriel disparaissent aussi
         val byId = local.cards.value.associateBy { it.id }
-        assertEquals(5, byId.getValue("a").count)
+        assertEquals(setOf("a", "b"), byId.keys)
+        assertEquals(3, byId.getValue("a").count)
         assertEquals(1, byId.getValue("b").count)
+        assertEquals(1, localData.purges)
+        assertEquals(0, localData.decks)
         assertEquals(ActiveSession("uid-joe@cut.fr", "S1"), repository.activeSession.value)
         assertEquals("uid-joe@cut.fr", ownership.owner)
         assertEquals("joe", profiles.created["uid-joe@cut.fr"])
@@ -178,6 +186,82 @@ class SessionRepositoryTest {
 
         assertEquals(ActiveSession("uid-joe@cut.fr", "S0"), repository.activeSession.value)
         assertTrue(repository.state.value is SessionState.SignedIn)
+    }
+
+    @Test
+    fun `un compte puis un autre apres deconnexion ne garde rien du premier`() = runBlocking {
+        remote.cards["uid-a@cut.fr"] = mutableListOf(remoteCard("rare", mapOf("X" to 9)))
+        remote.cards["uid-b@cut.fr"] = mutableListOf(remoteCard("b", mapOf("Y" to 1)))
+        repository.signIn("a@cut.fr", "secret")
+        local.cards.value = local.cards.value.map { it.copy(dirty = false) }
+        localData.decks = 3
+        localData.adoptTutorialProgress(AccountTutorialProgress(stage = 3, starterPacksOpened = 3))
+
+        assertEquals(SignOutResult.Done, repository.signOut())
+        assertTrue(local.cards.value.isEmpty())
+        assertEquals(0, localData.decks)
+        assertEquals(AccountTutorialProgress.NONE, localData.progress)
+
+        assertTrue(repository.signIn("b@cut.fr", "secret").isSuccess)
+        assertEquals(listOf("b"), local.cards.value.map { it.id })
+        assertEquals(AccountTutorialProgress.NONE, localData.progress)
+        assertEquals("uid-b@cut.fr", ownership.owner)
+    }
+
+    @Test
+    fun `le meme compte rouvert au lancement ne purge rien`() = runBlocking {
+        ownership.attach("uid-joe@cut.fr", "S0")
+        local.cards.value = listOf(card("a", 4, dirty = false))
+        localData.decks = 3
+        auth.user.value = AuthUser("uid-joe@cut.fr", "joe@cut.fr")
+
+        repository.start()
+
+        assertEquals(0, localData.purges)
+        assertEquals(3, localData.decks)
+        assertEquals(1, local.cards.value.size)
+    }
+
+    @Test
+    fun `l'avancement du tutoriel du compte est repris avant l'ouverture de la session`() = runBlocking {
+        profiles.tutorial["uid-joe@cut.fr"] = AccountTutorialProgress(stage = 3, starterPacksOpened = 3)
+
+        assertTrue(repository.signIn("joe@cut.fr", "secret").isSuccess)
+
+        assertEquals(AccountTutorialProgress(stage = 3, starterPacksOpened = 3), localData.progress)
+        assertEquals("uid-joe@cut.fr", repository.activeSession.value?.uid)
+    }
+
+    @Test
+    fun `profil illisible au rattachement - connexion refusee sans rien purger ni redonner les packs`() = runBlocking {
+        profiles.tutorial["uid-joe@cut.fr"] = AccountTutorialProgress(stage = 3, starterPacksOpened = 3)
+        profiles.serverReadFails = true
+        local.cards.value = listOf(card("invite", 1, dirty = false))
+        localData.decks = 3
+
+        val result = repository.signIn("joe@cut.fr", "secret")
+
+        assertEquals(AccountErrorKind.NETWORK, result.exceptionOrNull()?.accountErrorKind)
+        // Rien n'a été effacé ni rattaché : aucune session, donc aucun tutoriel (ni pack de bienvenue) lancé
+        assertEquals(0, localData.purges)
+        assertEquals(3, localData.decks)
+        assertNull(ownership.owner)
+        assertNull(repository.activeSession.value)
+        assertNull(auth.user.value)
+    }
+
+    @Test
+    fun `des cartes non envoyees d'un autre compte bloquent toujours sans rien purger`() = runBlocking {
+        ownership.attach("uid-autre", "S0")
+        local.cards.value = listOf(card("a", 1, dirty = true))
+        localData.decks = 3
+
+        val result = repository.signIn("joe@cut.fr", "secret")
+
+        assertEquals(AccountErrorKind.PREVIOUS_ACCOUNT_UNSAVED, result.exceptionOrNull()?.accountErrorKind)
+        assertEquals(0, localData.purges)
+        assertEquals(3, localData.decks)
+        assertEquals("uid-autre", ownership.owner)
     }
 
     @Test

@@ -50,20 +50,20 @@ class SessionRobustnessTest {
         rarityId = 1, notorietyScore = 0.0, title = id, releaseYear = null,
     )
 
-    // --- B1 : fusion et ouverture de pack simultanées ---
+    // --- B1 : remplacement relu après la lecture réseau ---
 
     @Test
-    fun `une carte obtenue pendant la lecture du compte survit a la fusion`() = runBlocking {
+    fun `une carte invitee obtenue pendant la lecture du compte n'entre pas dans le compte`() = runBlocking {
         local.cards.value = listOf(card("a", 2))
         remote.cards["uid-joe@cut.fr"] = mutableListOf(remoteCard("a", mapOf("X" to 1)))
         remote.duringFetch = { local.cards.value = local.cards.value + card("pack", 1) }
 
         assertTrue(repository.signIn("joe@cut.fr", "secret").isSuccess)
 
+        // Le remplacement se fait dans sa propre transaction, après la lecture : rien d'invité ne passe dans le compte
         val byId = local.cards.value.associateBy { it.id }
-        assertEquals(3, byId.getValue("a").count)
-        assertEquals(1, byId.getValue("pack").count)
-        assertTrue(byId.getValue("pack").dirty)
+        assertEquals(setOf("a"), byId.keys)
+        assertEquals(1, byId.getValue("a").count)
     }
 
     // --- A1 : inscription et notification Firebase ---

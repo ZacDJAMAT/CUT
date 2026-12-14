@@ -5,6 +5,8 @@ import com.saturne.cut.domain.tutorial.TutorialAction
 import com.saturne.cut.domain.tutorial.TutorialMatch
 import com.saturne.cut.domain.tutorial.TutorialStage
 import com.saturne.cut.domain.tutorial.TutorialStageStore
+import com.saturne.cut.domain.tutorial.ShellTab
+import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.ui.screens.battle.BattleViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -18,7 +20,11 @@ import org.junit.Test
  * n'est pas attendue (seul son départ, synchrone, compte).
  */
 class TutorialBattleActionsTest {
-    private class MemoryStore(override var stage: TutorialStage = TutorialStage.NOT_STARTED) : TutorialStageStore
+    /** Packs de bienvenue déjà ouverts : le tutoriel reprend à l'onglet Combat. */
+    private class MemoryStore(
+        override var stage: TutorialStage = TutorialStage.PACKS_DONE,
+        override val starterPacksOpened: Int = StarterPacks.COUNT,
+    ) : TutorialStageStore
 
     private fun battle(motion: Boolean) =
         BattleViewModel(TutorialMatch.config, listOf(TutorialMatch.playerDeck, TutorialMatch.opponentDeck)).apply {
@@ -29,7 +35,8 @@ class TutorialBattleActionsTest {
     /** Tutoriel amené à la première pose (Batman & Robin dans la salle 1), jour 1 ouvert. */
     private fun tutorialAtFirstPlacement(): TutorialViewModel {
         val tutorial = TutorialViewModel(MemoryStore())
-        tutorial.onCombatTabOpened()
+        tutorial.onAppReady()
+        tutorial.onTabOpened(ShellTab.COMBAT)
         tutorial.onBattleSignal(BattleSignal(turn = 1, announced = true, resolving = false))
         var guard = 0
         while (tutorial.uiState.value.expected == null) {
@@ -98,7 +105,8 @@ class TutorialBattleActionsTest {
 
     @Test fun imageRetenuePendantUneExplication_puisRelachee() {
         val tutorial = TutorialViewModel(MemoryStore())
-        tutorial.onCombatTabOpened()
+        tutorial.onAppReady()
+        tutorial.onTabOpened(ShellTab.COMBAT)
         tutorial.onBattleSignal(BattleSignal(turn = 1, announced = true, resolving = false))
         var held = 0
         val bridge = TutorialBattleActions(battle(motion = false), tutorial, {}, { held++ })

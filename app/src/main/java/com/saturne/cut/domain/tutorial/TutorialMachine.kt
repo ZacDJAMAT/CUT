@@ -7,13 +7,15 @@ sealed interface TutorialEvent {
     data class Performed(val action: TutorialAction) : TutorialEvent
     data class Battle(val signal: BattleSignal) : TutorialEvent
     data class App(val signal: AppSignal) : TutorialEvent
+    data class Shell(val signal: ShellSignal) : TutorialEvent
     /** « Passer » : voir [TutorialMachine.canSkip]. */
     data object Skip : TutorialEvent
 }
 
 /**
  * Où en est le tutoriel : scène [scene], étape [step] (index dans le script). [held] : la pause sur image de l'étape
- * [TutorialStep.HoldFrame] est atteinte. [battle] et [app] : derniers états reçus, pour juger une étape dès qu'on y entre.
+ * [TutorialStep.HoldFrame] est atteinte. [battle], [app] et [shell] : derniers états reçus, pour juger une étape dès qu'on y
+ * entre.
  */
 data class TutorialProgress(
     val mode: TutorialMode,
@@ -23,6 +25,7 @@ data class TutorialProgress(
     val finished: Boolean = false,
     val battle: BattleSignal? = null,
     val app: AppSignal? = null,
+    val shell: ShellSignal? = null,
 )
 
 /**
@@ -30,16 +33,43 @@ data class TutorialProgress(
  */
 class TutorialMachine(private val scenes: List<TutorialScene> = TutorialScript.scenes) {
 
-    /** Début d'un tutoriel : null si rien n'est à jouer (premier lancement déjà terminé). */
+    /**
+     * Début d'un tutoriel : null si rien n'est à jouer (premier lancement déjà terminé). La relance commence à la partie
+     * scriptée (jamais de packs). Packs finis : le joueur est renvoyé vers l'onglet Combat (dernière étape des packs), où la
+     * partie scriptée recommence.
+     */
     fun start(mode: TutorialMode, stage: TutorialStage): TutorialProgress? {
-        val first = when {
-            mode == TutorialMode.REPLAY || stage == TutorialStage.NOT_STARTED -> 0
-            stage == TutorialStage.MATCH_DONE -> scenes.indexOfFirst { it.part == TutorialPart.TOUR }
-            else -> return null
+        val firstMatch = firstSceneOf(TutorialMode.REPLAY)
+        if (mode == TutorialMode.REPLAY) return begin(mode, firstMatch)
+        return when (stage) {
+            TutorialStage.NOT_STARTED -> begin(mode, 0)
+            TutorialStage.PACKS_DONE -> {
+                val last = scenes.indexOfLast { it.part == TutorialPart.PACKS }
+                if (last < 0) begin(mode, firstMatch) else begin(mode, last, scenes[last].steps.lastIndex)
+            }
+            TutorialStage.MATCH_DONE -> begin(mode, scenes.indexOfFirst { it.part == TutorialPart.TOUR })
+            TutorialStage.DONE -> null
         }
-        if (first < 0) return null
-        return settle(TutorialProgress(mode, first, 0))
     }
+
+    /** Première scène jouée dans [mode] : la relance commence après les packs (partie scriptée, ou ce qui suit). */
+    private fun firstSceneOf(mode: TutorialMode): Int = when (mode) {
+        TutorialMode.FIRST_RUN -> 0
+        TutorialMode.REPLAY -> scenes.indexOfFirst { it.part != TutorialPart.PACKS }
+    }
+
+    /**
+     * Numéro affiché sur le dictaphone : compté depuis la première scène du mode, pour qu'une relance (sans packs)
+     * commence à la scène 1 et non au numéro du script. 0 hors d'un tutoriel.
+     */
+    fun sceneNumberOf(progress: TutorialProgress): Int {
+        val scene = sceneOf(progress) ?: return 0
+        val first = scenes.getOrNull(firstSceneOf(progress.mode)) ?: return scene.number
+        return scene.number - first.number + 1
+    }
+
+    private fun begin(mode: TutorialMode, scene: Int, step: Int = 0): TutorialProgress? =
+        if (scene < 0) null else settle(TutorialProgress(mode, scene, step))
 
     fun sceneOf(progress: TutorialProgress): TutorialScene? = if (progress.finished) null else scenes.getOrNull(progress.scene)
 
@@ -47,11 +77,11 @@ class TutorialMachine(private val scenes: List<TutorialScene> = TutorialScript.s
 
     fun partOf(progress: TutorialProgress): TutorialPart = sceneOf(progress)?.part ?: TutorialPart.TOUR
 
-    /** Avancement à enregistrer : la partie 1 finie donne MATCH_DONE, le tutoriel fini DONE. */
-    fun stageOf(progress: TutorialProgress): TutorialStage = when {
-        progress.finished -> TutorialStage.DONE
-        partOf(progress) == TutorialPart.TOUR -> TutorialStage.MATCH_DONE
-        else -> TutorialStage.NOT_STARTED
+    /** Avancement à enregistrer : les packs finis donnent PACKS_DONE, la partie 1 finie MATCH_DONE, le tutoriel fini DONE. */
+    fun stageOf(progress: TutorialProgress): TutorialStage = if (progress.finished) TutorialStage.DONE else when (partOf(progress)) {
+        TutorialPart.PACKS -> TutorialStage.NOT_STARTED
+        TutorialPart.MATCH -> TutorialStage.PACKS_DONE
+        TutorialPart.TOUR -> TutorialStage.MATCH_DONE
     }
 
     /**
@@ -64,7 +94,7 @@ class TutorialMachine(private val scenes: List<TutorialScene> = TutorialScript.s
         null -> null
         else -> when {
             // DECK AUTO ne peut rien faute de cartes : au lieu de « modifiez votre deck », comment en obtenir
-            step.line == TutorialLine.DECK_EDIT && isMet(TutorialCondition.AutoBuildUnavailable, progress) -> TutorialLine.DECK_MISSING_CARDS
+            step.line == TutorialLine.DECK_EDIT && TutorialCondition.AutoBuildUnavailable.isMet(progress) -> TutorialLine.DECK_MISSING_CARDS
             // Deck pas prêt (cartes manquantes, ou relance qui ne touche pas au deck) : la fin n'affirme pas qu'il l'est
             step.line == TutorialLine.FINALE && progress.app?.deckReady == false -> TutorialLine.FINALE_REPLAY
             else -> step.line
@@ -78,7 +108,7 @@ class TutorialMachine(private val scenes: List<TutorialScene> = TutorialScript.s
         else -> false
     }
 
-    /** « Passer » : toujours en relance ; au premier lancement, seulement sur la partie scriptée (le deck est obligatoire). */
+    /** « Passer » : toujours en relance ; au premier lancement, seulement sur la partie scriptée (packs et deck obligatoires). */
     fun canSkip(progress: TutorialProgress): Boolean =
         progress.mode == TutorialMode.REPLAY || partOf(progress) == TutorialPart.MATCH
 
@@ -115,6 +145,7 @@ class TutorialMachine(private val scenes: List<TutorialScene> = TutorialScript.s
             }
             is TutorialEvent.Battle -> settle(progress.copy(battle = event.signal))
             is TutorialEvent.App -> settle(progress.copy(app = event.signal))
+            is TutorialEvent.Shell -> settle(progress.copy(shell = event.signal))
         }
     }
 
@@ -140,39 +171,21 @@ class TutorialMachine(private val scenes: List<TutorialScene> = TutorialScript.s
         return settle(next.copy(held = false))
     }
 
-    /** Fait avancer tant que l'étape courante est déjà satisfaite par les derniers états connus. */
+    /**
+     * Fait avancer tant que l'étape courante est déjà satisfaite par les derniers états connus. Une scène dont la condition
+     * de saut est vraie est passée en entier (packs déjà ouverts par un ancien joueur).
+     */
     private fun settle(progress: TutorialProgress): TutorialProgress {
         if (progress.finished) return progress
+        val scene = sceneOf(progress) ?: return progress
+        if (scene.skipWhen?.isMet(progress) == true) return advance(progress.copy(step = scene.stepsFor(progress.mode).lastIndex))
         return when (val step = stepOf(progress) ?: return progress) {
             is TutorialStep.Await -> {
-                val skip = step.skipWhen?.let { isMet(it, progress) } == true
-                if (skip || isMet(step.condition, progress)) advance(progress) else progress
+                val skip = step.skipWhen?.isMet(progress) == true
+                if (skip || step.condition.isMet(progress)) advance(progress) else progress
             }
-            is TutorialStep.HoldFrame -> {
-                val battle = progress.battle
-                when {
-                    progress.held -> progress
-                    battle?.frame != null && battle.resolving && step.match.matches(battle.frame) -> progress.copy(held = true)
-                    // Image jamais vue (animations réduites) : l'explication est dite après coup, sur le plateau figé ; une
-                    // pause qui attend un toucher sur l'image (intro de mythique) n'a plus rien à toucher et est sautée
-                    battle != null && !battle.resolving && (battle.turn > step.day || battle.endGame) ->
-                        if (step.byTouch) advance(progress) else progress.copy(held = true)
-                    else -> progress
-                }
-            }
+            is TutorialStep.HoldFrame -> step.settle(progress) ?: advance(progress)
             else -> progress
-        }
-    }
-
-    private fun isMet(condition: TutorialCondition, progress: TutorialProgress): Boolean {
-        val battle = progress.battle
-        val app = progress.app
-        return when (condition) {
-            is TutorialCondition.DayOpen -> battle != null && battle.turn >= condition.day && battle.announced && !battle.resolving && !battle.endGame
-            TutorialCondition.EndGame -> battle?.endGame == true
-            is TutorialCondition.PageOpened -> app?.cineClapPage == condition.page
-            TutorialCondition.DeckReady -> app?.deckReady == true
-            TutorialCondition.AutoBuildUnavailable -> app != null && !app.deckReady && !app.canAutoBuild && !app.autoBuilding
         }
     }
 }

@@ -99,6 +99,18 @@ internal class SealedPackState(private val scope: CoroutineScope, var callbacks:
         }
     }
 
+    /**
+     * Ouverture sans geste (action d'accessibilité, TalkBack) : le même chemin que le doigt, approche puis découpe
+     * finie d'elle-même, d'un bord à l'autre. Sans effet hors de la lévitation.
+     */
+    fun openWithoutGesture() {
+        if (stage != PackStage.IDLE) return
+        focusIn()
+        scope.launch { cutAlpha.snapTo(1f) }
+        fadeGuide(visible = false)
+        finishCut()
+    }
+
     /** Retour système pendant l'approche : le sachet repart en lévitation au lieu de quitter l'écran. */
     fun onBack() {
         if (stage == PackStage.FOCUSED && !isFinishingCut) focusOut()

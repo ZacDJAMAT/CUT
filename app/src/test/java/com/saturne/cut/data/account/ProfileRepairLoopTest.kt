@@ -2,6 +2,7 @@ package com.saturne.cut.data.account
 
 import com.saturne.cut.domain.account.AccountErrorKind
 import com.saturne.cut.domain.account.AccountException
+import com.saturne.cut.domain.account.AccountTutorialProgress
 import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.account.Role
 import com.saturne.cut.domain.account.SessionState
@@ -29,6 +30,7 @@ private class RefusingProfiles : ProfileStore {
     val profile = MutableSharedFlow<UserProfile?>(replay = 1, extraBufferCapacity = 64)
     var createCalls = 0
     override fun observeProfile(uid: String): Flow<UserProfile?> = profile
+    override suspend fun fetchProfileFromServer(uid: String): Result<UserProfile?> = Result.success(null)
     override suspend fun createProfileIfMissing(
         uid: String,
         email: String,
@@ -43,6 +45,7 @@ private class RefusingProfiles : ProfileStore {
     override suspend fun updateDisplayName(uid: String, displayName: String) = Result.success(Unit)
     override suspend fun updateShowcase(uid: String, cardIds: List<String>) = Result.success(Unit)
     override suspend fun setRole(uid: String, role: Role) = Result.success(Unit)
+    override suspend fun updateTutorialProgress(uid: String, progress: AccountTutorialProgress) = Result.success(Unit)
     override suspend fun listUsers(afterCursor: UserCursor?) = Result.success(UserPage(emptyList(), null))
     override suspend fun deleteProfile(uid: String) = Result.success(Unit)
 }

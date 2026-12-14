@@ -2,6 +2,7 @@ package com.saturne.cut.data.remote.firebase
 
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
+import com.saturne.cut.domain.account.AccountTutorialProgress
 import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.account.Role
 import com.saturne.cut.domain.account.UserProfile
@@ -25,7 +26,12 @@ internal object UserFields {
     const val UPDATED_AT = "updatedAt"
     const val SHOWCASE = "showcase"
     const val AUTH_METHOD = "authMethod"
+    const val TUTORIAL_STAGE = "tutorialStage"
+    const val STARTER_PACKS_OPENED = "starterPacksOpened"
 }
+
+/** Bornes des champs d'avancement du tutoriel (mêmes que `firestore.rules`) : rang de l'étape et packs ouverts. */
+internal const val TUTORIAL_PROGRESS_MAX = 3
 
 internal object CardFields {
     const val COUNTS = "counts"
@@ -49,8 +55,19 @@ internal fun DocumentSnapshot.toUserProfile(): UserProfile? {
         createdAtMillis = getTimestamp(UserFields.CREATED_AT)?.toDate()?.time,
         showcase = (get(UserFields.SHOWCASE) as? List<*>)?.filterIsInstance<String>(),
         authMethod = AuthMethod.fromStorage(getString(UserFields.AUTH_METHOD)),
+        tutorial = AccountTutorialProgress(progressField(UserFields.TUTORIAL_STAGE), progressField(UserFields.STARTER_PACKS_OPENED)),
     )
 }
+
+/** Champ d'avancement absent ou hors bornes : ramené entre 0 et [TUTORIAL_PROGRESS_MAX] plutôt que de faire échouer la lecture. */
+private fun DocumentSnapshot.progressField(field: String): Int =
+    (getLong(field) ?: 0L).coerceIn(0L, TUTORIAL_PROGRESS_MAX.toLong()).toInt()
+
+/** Avancement du tutoriel à écrire, borné comme l'exigent les règles. */
+internal fun AccountTutorialProgress.toFields(): Map<String, Any> = mapOf(
+    UserFields.TUTORIAL_STAGE to stage.coerceIn(0, TUTORIAL_PROGRESS_MAX),
+    UserFields.STARTER_PACKS_OPENED to starterPacksOpened.coerceIn(0, TUTORIAL_PROGRESS_MAX),
+)
 
 /**
  * Nouveau profil : toujours joueur, seul rôle accepté par les règles à la création. La méthode de connexion

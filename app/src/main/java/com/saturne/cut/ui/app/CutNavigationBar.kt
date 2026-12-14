@@ -27,6 +27,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
+import com.saturne.cut.domain.tutorial.TutorialTarget
+import com.saturne.cut.ui.screens.tutorial.tutorialTarget
 
 /** Onglets de l'app, dans l'ordre de la barre (fixe : les outils de test sont dans le Profil). */
 enum class AppTab { BOOSTERS, COLLECTION, COMBAT, PROFILE }
@@ -62,6 +64,8 @@ fun CutNavigationBar(
         NavigationBarItem(
             selected = currentTab == AppTab.BOOSTERS,
             onClick = { onTabSelected(AppTab.BOOSTERS) },
+            // Montré par le tutoriel (packs de bienvenue)
+            modifier = Modifier.tutorialTarget(TutorialTarget.BOOSTERS_TAB),
             icon = { Icon(Icons.Default.LocalActivity, contentDescription = null) },
             label = { Text(stringResource(R.string.tab_boosters)) },
         )
@@ -75,6 +79,7 @@ fun CutNavigationBar(
         NavigationBarItem(
             selected = currentTab == AppTab.COMBAT,
             onClick = { onTabSelected(AppTab.COMBAT) },
+            modifier = Modifier.tutorialTarget(TutorialTarget.COMBAT_TAB),
             icon = { Icon(Icons.Default.MovieFilter, contentDescription = null) },
             label = { Text(stringResource(R.string.tab_combat)) },
         )

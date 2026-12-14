@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.tutorial
 
 import com.saturne.cut.domain.tutorial.CineClapPage
+import com.saturne.cut.domain.tutorial.ShellTab
 import com.saturne.cut.domain.tutorial.TutorialCondition
 
 /** Marge autour d'une cible : le contour doré ne mord pas sur l'élément. */
@@ -12,15 +13,18 @@ private const val TOUR_HOLE_MARGIN_DP = 4f
  */
 private const val MIN_VISIBLE_TARGET_DP = 24f
 
-/** Ce que « Faites-le pour moi » fait pendant la partie 2. */
+/** Ce que « Faites-le pour moi » fait hors combat (packs de bienvenue, partie 2). */
 sealed interface TourShortcut {
+    /** Ouvre l'onglet, comme un toucher sur la barre de navigation. */
+    data class OpenTab(val tab: ShellTab) : TourShortcut
+
     /** Ouvre la page de CinéClap (l'onglet CinéClap reste celui affiché, ou y revient). */
     data class OpenPage(val page: CineClapPage) : TourShortcut
     /** Le bouton DECK AUTO, tel quel. */
     data object AutoBuild : TourShortcut
 }
 
-/** Trous et blocage de la partie 2 (hors combat). Pur : testé par TourHolesTest. */
+/** Trous et blocage des parties hors combat (onglets, sachet, page DECK). Pur : testé par TourHolesTest. */
 object TourHoles {
 
     /**
@@ -57,7 +61,10 @@ object TourHoles {
     /** Raccourci de l'étape d'attente [goal] ; null : pas de « Faites-le pour moi ». */
     fun shortcut(goal: TutorialCondition?, canAutoBuild: Boolean): TourShortcut? = when (goal) {
         is TutorialCondition.PageOpened -> TourShortcut.OpenPage(goal.page)
+        is TutorialCondition.TabOpened -> TourShortcut.OpenTab(goal.tab)
         TutorialCondition.DeckReady -> if (canAutoBuild) TourShortcut.AutoBuild else null
-        TutorialCondition.AutoBuildUnavailable, TutorialCondition.EndGame, is TutorialCondition.DayOpen, null -> null
+        // Les packs de bienvenue s'ouvrent à la main : rien n'est fait à la place du joueur
+        is TutorialCondition.StarterPacksOpened, TutorialCondition.AutoBuildUnavailable, TutorialCondition.EndGame,
+        is TutorialCondition.DayOpen, null -> null
     }
 }

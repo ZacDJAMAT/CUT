@@ -11,28 +11,39 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.data.local.TutorialPrefs
-import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.ui.components.CardZoomHost
 import com.saturne.cut.ui.components.TouchBlocker
 import com.saturne.cut.ui.screens.cineclap.CineClapHub
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.packopening.PackOpeningScreen
 import com.saturne.cut.ui.screens.profile.ProfileScreen
+import com.saturne.cut.ui.screens.tutorial.ShellSignals
 import com.saturne.cut.ui.screens.tutorial.TutorialBattleStage
 import com.saturne.cut.ui.screens.tutorial.TutorialViewModel
+
+/**
+ * Racine de l'app : connexion obligatoire ([SessionGate]), puis la coque de la session ouverte. Tout l'état de la coque et
+ * des écrans appartient à la session : un autre compte repart d'écrans neufs.
+ */
+@Composable
+fun CutAppScaffold(
+    modifier: Modifier = Modifier,
+    appSessionViewModel: AppSessionViewModel = viewModel(),
+) {
+    // Droits selon le rôle du compte (AccessPolicy), et aiguillage de connexion
+    val chrome by appSessionViewModel.uiState.collectAsState()
+    SessionGate(chrome.gate, chrome.sessionKey) { CutAppShell(chrome, modifier) }
+}
 
 /**
  * Coque de l'app : barre de navigation à quatre onglets et contenu de l'onglet courant.
@@ -41,30 +52,18 @@ import com.saturne.cut.ui.screens.tutorial.TutorialViewModel
  * le rôle est rechargé et, faute de droit au premier affichage, le Profil revient à son accueil.
  */
 @Composable
-fun CutAppScaffold(
-    modifier: Modifier = Modifier,
-    appSessionViewModel: AppSessionViewModel = viewModel(),
-) {
-    // Droits selon le rôle du compte (AccessPolicy)
-    val chrome by appSessionViewModel.uiState.collectAsState()
+private fun CutAppShell(chrome: AppChromeState, modifier: Modifier = Modifier) {
     val access = chrome.access
     val nav = rememberAppNavigationState()
     val tabStates = rememberSaveableStateHolder()
-    // Tutoriel CinéClap : à la portée de l'activité, lancé à la première ouverture de l'onglet Combat
+    // Tutoriel de l'app : à la portée de la session, lancé dès qu'elle est prête (packs de bienvenue, partie, deck)
     val context = LocalContext.current
     val tutorial: TutorialViewModel = viewModel { TutorialViewModel(TutorialPrefs(context.applicationContext)) }
     val tuto by tutorial.uiState.collectAsState()
     val cineClapPages = remember { CineClapPageLink() }
-    // Premier lancement : les packs de départ sont obligatoires, le joueur reste sur les boosters (barre de navigation
-    // inerte) jusqu'au dernier. Ils lui donnent de quoi composer son premier deck, ce que le tutoriel lui fait faire
-    // ensuite, à la première ouverture de l'onglet Combat.
-    var starterLocked by remember {
-        val prefs = TutorialPrefs(context.applicationContext)
-        mutableStateOf(StarterPacks.isDue(prefs.stage, prefs.starterPacksOpened))
-    }
-    LaunchedEffect(starterLocked) { if (starterLocked) nav.selectTab(AppTab.BOOSTERS) }
-    // Aussi à la restauration (onglet Combat déjà ouvert) ; sans effet si un tutoriel est en cours ou terminé
-    LaunchedEffect(nav.currentTab, starterLocked) { if (nav.currentTab == AppTab.COMBAT && !starterLocked) tutorial.onCombatTabOpened() }
+    ShellSignals(tutorial, nav.currentTab.toShellTab())
+    // Tutoriel en cours : la barre de navigation n'accepte que l'onglet qu'il montre (Boosters, puis Combat)
+    val lockedTab = tuto.lockedTab?.toAppTab()
 
     // Composé avant les écrans : leurs propres « Retour » (sous-pages, aperçu, partie) passent en priorité
     BackHandler(enabled = rootBackEnabled(nav.currentTab, nav.inGame)) { nav.selectTab(ROOT_BACK_TARGET) }
@@ -89,17 +88,18 @@ fun CutAppScaffold(
                                 currentTab = nav.currentTab,
                                 // Garde aussi côté action : TalkBack active un onglet par la sémantique, sans passer par les gestes
                                 onTabSelected = { tab ->
-                                    if (!nav.packCardsInFlight && !starterLocked) {
+                                    if (!nav.packCardsInFlight && (lockedTab == null || tab == lockedTab)) {
                                         nav.selectTab(tab)
                                         // Dès le toucher : le menu CinéClap ne s'affiche pas une image avant la partie du tutoriel
-                                        if (tab == AppTab.COMBAT) tutorial.onCombatTabOpened()
+                                        tutorial.onTabOpened(tab.toShellTab())
                                     }
                                 },
                                 chrome = chrome,
                                 onCollectionTabPositioned = { nav.collectionTabCenter = it },
                             )
                             // Pendant l'envoi des cartes vers la collection, un onglet touché interromprait leur vol
-                            if (nav.packCardsInFlight || starterLocked) TouchBlocker()
+                            // Packs de bienvenue ouverts librement : la barre reste inerte jusqu'au dernier
+                            if (nav.packCardsInFlight || tuto.freeContent) TouchBlocker()
                         }
                     }
                 }
@@ -119,8 +119,8 @@ fun CutAppScaffold(
                                 onCatalogTransferStateChange = { nav.packCardsInFlight = it },
                                 onFullScreenChange = { nav.packOpeningFullScreen = it },
                                 collectionTabCenter = nav.collectionTabCenter,
-                                starterPacks = starterLocked,
-                                onStarterPacksDone = { starterLocked = false },
+                                starterPacks = tuto.wantsStarterPacks,
+                                onStarterPacksDone = tutorial::onStarterPacksOpened,
                             )
                         }
                         AppTab.COLLECTION -> tabStates.SaveableStateProvider(tab.name) { CardGalleryScreen() }

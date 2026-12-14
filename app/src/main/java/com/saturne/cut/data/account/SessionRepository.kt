@@ -2,12 +2,14 @@ package com.saturne.cut.data.account
 
 import com.saturne.cut.domain.account.AccountErrorKind
 import com.saturne.cut.domain.account.AccountException
+import com.saturne.cut.domain.account.AccountTutorialProgress
 import com.saturne.cut.domain.account.ActiveSession
 import com.saturne.cut.domain.account.AuthGateway
 import com.saturne.cut.domain.account.AuthUser
 import com.saturne.cut.domain.account.CollectionOwnershipStore
 import com.saturne.cut.domain.account.CredentialStateCleaner
 import com.saturne.cut.domain.account.DisplayNameRules
+import com.saturne.cut.domain.account.LocalAccountData
 import com.saturne.cut.domain.account.LocalCollectionStore
 import com.saturne.cut.domain.account.ProfileStore
 import com.saturne.cut.domain.account.ReauthProof
@@ -20,6 +22,7 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +38,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** Issue d'une demande de déconnexion. */
@@ -54,6 +58,8 @@ sealed interface SignOutResult {
  * Compte CUT et compte Google suivent le même chemin une fois authentifiés.
  *
  * @param credentialState mémoire du sélecteur de comptes Google, vidée à chaque sortie du compte
+ * @param localData decks et avancement du tutoriel : effacés à chaque changement de compte, l'avancement du compte est
+ *   repris avant l'ouverture de la session
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionRepository(
@@ -67,9 +73,11 @@ class SessionRepository(
     private val credentialState: CredentialStateCleaner = CredentialStateCleaner.NONE,
     newSessionId: () -> String = { UUID.randomUUID().toString() },
     private val flushTimeout: Duration = FLUSH_TIMEOUT,
+    private val localData: LocalAccountData = LocalAccountData.NONE,
+    private val profileReadTimeout: Duration = PROFILE_READ_TIMEOUT,
 ) {
     private val mutex = Mutex()
-    private val attachment = CollectionAttachment(remoteCollection, localCollection, ownership, newSessionId)
+    private val attachment = CollectionAttachment(remoteCollection, localCollection, ownership, newSessionId, localData)
     private val _activeSession = MutableStateFlow<ActiveSession?>(null)
 
     /**
@@ -157,10 +165,14 @@ class SessionRepository(
             val flushed = withTimeoutOrNull(flushTimeout) { localCollection.observeDirtyCount().first { it == 0 } }
             if (flushed == null) return@withLock SignOutResult.PendingCards(localCollection.observeDirtyCount().first())
         }
-        _activeSession.value = null
-        auth.signOut()
-        attachment.becomeGuest()
-        credentialState.clear()
+        // Jusqu'au bout même si l'écran qui l'a demandée disparaît : la session fermée renvoie à la connexion et vide
+        // les écrans de la session, une collection à moitié effacée resterait à l'ancien compte
+        withContext(NonCancellable) {
+            _activeSession.value = null
+            auth.signOut()
+            attachment.becomeGuest()
+            credentialState.clear()
+        }
         SignOutResult.Done
     }
 
@@ -172,11 +184,17 @@ class SessionRepository(
     suspend fun deleteAccount(proof: ReauthProof): Result<Unit> = mutex.withLock {
         val user = auth.currentUserNow() ?: return@withLock failure(AccountErrorKind.INVALID_CREDENTIALS)
         auth.reauthenticate(proof).getOrElse { return@withLock Result.failure(it) }
+        // Jusqu'au bout, comme la déconnexion : la session fermée vide les écrans qui l'ont demandée
+        withContext(NonCancellable) { eraseAccount(user) }
+    }
+
+    /** Efface les cartes, le profil puis le compte ; repasse en invité, ou rouvre la session si une étape échoue. */
+    private suspend fun eraseAccount(user: AuthUser): Result<Unit> {
         // Synchronisation arrêtée : elle ne doit pas réécrire les cartes qu'on efface
         val session = _activeSession.value
         _activeSession.value = null
         var remoteCardsErased = false
-        remoteCollection.deleteAllCards(user.uid)
+        return remoteCollection.deleteAllCards(user.uid)
             .onSuccess { remoteCardsErased = true }
             .mapCatching { profiles.deleteProfile(user.uid).getOrThrow() }
             .mapCatching { auth.deleteCurrentUser().getOrThrow() }
@@ -225,13 +243,26 @@ class SessionRepository(
      */
     private suspend fun attachOrSignOut(user: AuthUser): Result<Unit> {
         if (_activeSession.value?.uid == user.uid) return Result.success(Unit)
-        val sessionId = attachment.attach(user.uid).getOrElse { error ->
+        val attached = attachment.attach(user.uid) { fetchTutorialProgress(user.uid) }.getOrElse { error ->
             auth.signOut()
             return Result.failure(error)
         }
-        _activeSession.value = ActiveSession(user.uid, sessionId)
+        // Avant l'ouverture de la session : l'app ne démarre pas le tutoriel d'un compte déjà formé
+        attached.tutorial?.let { localData.adoptTutorialProgress(it) }
+        _activeSession.value = ActiveSession(user.uid, attached.sessionId)
         repairProfile(user)
         return Result.success(Unit)
+    }
+
+    /**
+     * Avancement du tutoriel enregistré sur le compte, lu sur le serveur (packs de bienvenue jamais redonnés) : null si le
+     * compte n'a pas de profil (nouveau compte). Profil illisible ou trop lent : échec réseau, le rattachement est refusé
+     * plutôt que de repartir de zéro sur un compte déjà formé.
+     */
+    private suspend fun fetchTutorialProgress(uid: String): Result<AccountTutorialProgress?> {
+        val read = withTimeoutOrNull(profileReadTimeout) { profiles.fetchProfileFromServer(uid) }
+        if (read == null || read.isFailure) return failure(AccountErrorKind.NETWORK)
+        return Result.success(read.getOrNull()?.tutorial)
     }
 
     /**
@@ -251,5 +282,8 @@ class SessionRepository(
     private companion object {
         /** Attente maximale de l'envoi des cartes avant de proposer une déconnexion forcée. */
         val FLUSH_TIMEOUT = 10.seconds
+
+        /** Attente maximale du profil au rattachement d'un compte, pour en reprendre l'avancement du tutoriel. */
+        val PROFILE_READ_TIMEOUT = 5.seconds
     }
 }

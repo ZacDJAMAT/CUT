@@ -8,6 +8,7 @@ import com.saturne.cut.domain.tutorial.TutorialLine
 import com.saturne.cut.domain.tutorial.TutorialMode
 import com.saturne.cut.domain.tutorial.TutorialPart
 import com.saturne.cut.domain.tutorial.TutorialSceneTitle
+import com.saturne.cut.domain.tutorial.ShellTab
 
 /**
  * État du tutoriel pour l'interface. [run] change à chaque lancement : la partie scriptée repart d'un combat neuf.
@@ -34,9 +35,32 @@ data class TutorialUiState(
     val expected: TutorialAction? = null,
     /** Le passage à l'image suivante du déroulé est libre (sinon il est retenu jusqu'à « Suite »). */
     val advanceAllowed: Boolean = true,
-    /** Partie 2 : ce que l'étape attend du joueur (page, deck), pour « Faites-le pour moi ». Null hors d'une attente. */
+    /** Packs et partie 2 : ce que l'étape attend du joueur (onglet, page, deck), pour « Faites-le pour moi ». Null hors d'une attente. */
     val tourGoal: TutorialCondition? = null,
 ) {
+    /** Les packs de bienvenue (premier lancement) : onglets Boosters puis Combat. */
+    val inPacks: Boolean get() = active && part == TutorialPart.PACKS
+
+    /**
+     * Seul onglet que la barre de navigation accepte, null si elle est libre : Boosters pendant les packs de bienvenue,
+     * Combat quand le tutoriel y envoie le joueur.
+     */
+    val lockedTab: ShellTab?
+        get() = when {
+            !inPacks -> null
+            tourGoal == TutorialCondition.TabOpened(ShellTab.COMBAT) -> ShellTab.COMBAT
+            else -> ShellTab.BOOSTERS
+        }
+
+    /** Les packs de bienvenue sont demandés à l'onglet Boosters. */
+    val wantsStarterPacks: Boolean get() = inPacks && mode == TutorialMode.FIRST_RUN
+
+    /** Ouverture libre des packs : rien n'est voilé, le dictaphone se tait, seule la barre de navigation est bloquée. */
+    val freeContent: Boolean get() = active && focus == TutorialFocus.FreeContent
+
+    /** Le calque du tutoriel couvre toute l'app, barre de navigation comprise (hors partie scriptée et ouverture libre). */
+    val coversApp: Boolean get() = active && part != TutorialPart.MATCH && !freeContent
+
     /** La partie scriptée occupe l'onglet Combat. */
     val inMatch: Boolean get() = active && part == TutorialPart.MATCH
 

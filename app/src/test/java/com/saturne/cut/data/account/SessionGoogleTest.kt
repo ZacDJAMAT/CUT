@@ -57,14 +57,15 @@ class SessionGoogleTest {
     )
 
     @Test
-    fun `la connexion Google fusionne la collection invitee et nomme le profil d'apres Google`() = runBlocking {
+    fun `la connexion Google reprend la collection du compte et nomme le profil d'apres Google`() = runBlocking {
         val token = auth.googleToken("ana@gmail.com", name = "Ana  de Armas")
         local.cards.value = listOf(card("a", 2))
         remote.cards[uid] = mutableListOf(remoteCard("a", mapOf("X" to 3)))
 
         assertTrue(repository.signInWithGoogle(token).isSuccess)
 
-        assertEquals(5, local.cards.value.single().count)
+        // La collection invitée n'est pas versée dans le compte
+        assertEquals(3, local.cards.value.single().count)
         assertEquals(ActiveSession(uid, "S1"), repository.activeSession.value)
         assertEquals(uid, ownership.owner)
         assertEquals("Ana de Armas", profiles.created[uid])

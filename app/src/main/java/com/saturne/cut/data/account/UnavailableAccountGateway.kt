@@ -2,6 +2,7 @@ package com.saturne.cut.data.account
 
 import com.saturne.cut.domain.account.AccountErrorKind
 import com.saturne.cut.domain.account.AccountException
+import com.saturne.cut.domain.account.AccountTutorialProgress
 import com.saturne.cut.domain.account.AuthGateway
 import com.saturne.cut.domain.account.AuthMethod
 import com.saturne.cut.domain.account.AuthUser
@@ -39,6 +40,7 @@ object UnavailableAccountGateway : AuthGateway, ProfileStore, RemoteCollectionSt
 
     // --- Profils ---
     override fun observeProfile(uid: String): Flow<UserProfile?> = flowOf(null)
+    override suspend fun fetchProfileFromServer(uid: String): Result<UserProfile?> = unavailable()
     override suspend fun createProfileIfMissing(
         uid: String,
         email: String,
@@ -48,6 +50,7 @@ object UnavailableAccountGateway : AuthGateway, ProfileStore, RemoteCollectionSt
     override suspend fun updateDisplayName(uid: String, displayName: String): Result<Unit> = unavailable()
     override suspend fun updateShowcase(uid: String, cardIds: List<String>): Result<Unit> = unavailable()
     override suspend fun setRole(uid: String, role: Role): Result<Unit> = unavailable()
+    override suspend fun updateTutorialProgress(uid: String, progress: AccountTutorialProgress): Result<Unit> = unavailable()
     override suspend fun listUsers(afterCursor: UserCursor?): Result<UserPage> = unavailable()
     override suspend fun deleteProfile(uid: String): Result<Unit> = unavailable()
 

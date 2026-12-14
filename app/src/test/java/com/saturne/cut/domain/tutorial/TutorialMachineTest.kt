@@ -1,5 +1,6 @@
 package com.saturne.cut.domain.tutorial
 
+import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.domain.tutorial.TutorialMatch as M
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -80,17 +81,23 @@ class TutorialMachineTest {
         }
     }
 
+    private fun shell(tab: ShellTab?, packs: Int = StarterPacks.COUNT) = TutorialEvent.Shell(ShellSignal(tab, packs))
+
+    /** Premier lancement repris après les packs : le joueur ouvre l'onglet Combat, la partie scriptée commence. */
+    private fun matchStart(): TutorialProgress =
+        machine.reduce(machine.start(TutorialMode.FIRST_RUN, TutorialStage.PACKS_DONE)!!, shell(ShellTab.COMBAT))
+
     private fun app(
         page: CineClapPage? = CineClapPage.BATTLE, ready: Boolean = false, canAutoBuild: Boolean = false,
         autoBuilding: Boolean = false,
     ) = AppSignal(page, ready, canAutoBuild, autoBuilding)
 
     @Test fun premierLancement_passeLaPartieSeulement_etRelance_passeTout() {
-        val first = machine.start(TutorialMode.FIRST_RUN, TutorialStage.NOT_STARTED)!!
+        val first = matchStart()
         assertTrue(machine.canSkip(first))
         val tour = machine.reduce(first, TutorialEvent.Skip)
         assertFalse(tour.finished)
-        assertEquals(17, machine.sceneOf(tour)!!.number)
+        assertEquals(20, machine.sceneOf(tour)!!.number)
         assertEquals(TutorialStage.MATCH_DONE, machine.stageOf(tour))
         // La partie 2 est obligatoire
         assertFalse(machine.canSkip(tour))
@@ -101,15 +108,33 @@ class TutorialMachineTest {
 
     @Test fun reprise_selonLAvancementEnregistre() {
         assertEquals(0, machine.start(TutorialMode.FIRST_RUN, TutorialStage.NOT_STARTED)!!.scene)
+        // Packs finis, partie pas finie : retour à « allez au combat », la partie recommence à l'entrée dans l'onglet
+        val packsDone = machine.start(TutorialMode.FIRST_RUN, TutorialStage.PACKS_DONE)!!
+        assertEquals(TutorialLine.GO_TO_COMBAT, machine.lineOf(packsDone))
+        assertEquals(4, machine.sceneOf(matchStart())!!.number)
         val tour = machine.start(TutorialMode.FIRST_RUN, TutorialStage.MATCH_DONE)!!
-        assertEquals(17, machine.sceneOf(tour)!!.number)
+        assertEquals(20, machine.sceneOf(tour)!!.number)
         assertEquals(TutorialStage.MATCH_DONE, machine.stageOf(tour))
         assertNull(machine.start(TutorialMode.FIRST_RUN, TutorialStage.DONE))
-        assertEquals(0, machine.start(TutorialMode.REPLAY, TutorialStage.DONE)!!.scene)
+        // La relance commence à la partie scriptée : jamais de packs de bienvenue
+        assertEquals(4, machine.sceneOf(machine.start(TutorialMode.REPLAY, TutorialStage.DONE)!!)!!.number)
+    }
+
+    @Test fun numeroAffiche_compteDepuisLaPremiereSceneDuMode() {
+        // Premier lancement : le numéro du script
+        assertEquals(1, machine.sceneNumberOf(machine.start(TutorialMode.FIRST_RUN, TutorialStage.NOT_STARTED)!!))
+        assertEquals(4, machine.sceneNumberOf(matchStart()))
+        // Relance (sans packs) : la partie scriptée est la scène 1, la page DECK suit d'autant
+        val replay = machine.start(TutorialMode.REPLAY, TutorialStage.DONE)!!
+        assertEquals(1, machine.sceneNumberOf(replay))
+        val deck = replay.copy(scene = TutorialScript.scenes.indexOfFirst { it.number == 20 })
+        assertEquals(17, machine.sceneNumberOf(deck))
+        // Hors tutoriel : rien à afficher
+        assertEquals(0, machine.sceneNumberOf(replay.copy(finished = true)))
     }
 
     @Test fun avantLAnnonceDuJour1_leDictaphoneSeTait_puisLaScene1Commence() {
-        var p = machine.start(TutorialMode.FIRST_RUN, TutorialStage.NOT_STARTED)!!
+        var p = matchStart()
         assertNull(machine.lineOf(p))
         p = machine.reduce(p, TutorialEvent.Battle(BattleSignal(1, announced = false, resolving = false)))
         assertNull(machine.lineOf(p))
@@ -120,7 +145,7 @@ class TutorialMachineTest {
     }
 
     @Test fun uneSeuleActionValide_surUnePose() {
-        var p = machine.start(TutorialMode.FIRST_RUN, TutorialStage.NOT_STARTED)!!
+        var p = matchStart()
         p = machine.reduce(p, TutorialEvent.Battle(BattleSignal(1, announced = true, resolving = false)))
         while (machine.stepOf(p) !is TutorialStep.Do) p = machine.reduce(p, TutorialEvent.NarrationDone)
         assertTrue(machine.canDoForMe(p))
@@ -137,7 +162,7 @@ class TutorialMachineTest {
     }
 
     @Test fun partieComplete_avecAnimations_toutesLesPausesSontDites() {
-        val d = Driver(machine.start(TutorialMode.FIRST_RUN, TutorialStage.NOT_STARTED)!!, motion = true)
+        val d = Driver(matchStart(), motion = true)
         val actions = d.playMatch()
         assertEquals(M.placements.flatten().size + M.config.turns, actions.size)
         assertEquals(
@@ -145,12 +170,12 @@ class TutorialMachineTest {
             d.heldLines,
         )
         assertEquals(TutorialStage.MATCH_DONE, machine.stageOf(d.p))
-        assertEquals(17, machine.sceneOf(d.p)!!.number)
+        assertEquals(20, machine.sceneOf(d.p)!!.number)
         assertNull("le combat fini ne valide plus rien", d.p.battle)
     }
 
     @Test fun partieComplete_sansAnimations_lesPausesDuCombatSontDitesApresCoup() {
-        val d = Driver(machine.start(TutorialMode.FIRST_RUN, TutorialStage.NOT_STARTED)!!, motion = false)
+        val d = Driver(matchStart(), motion = false)
         d.playMatch()
         // L'intro de mythique attend un toucher même sans animation ; les pauses du combat, sans image, sont dites après coup
         assertEquals(
@@ -161,7 +186,7 @@ class TutorialMachineTest {
     }
 
     @Test fun pauseSurImage_retientLeDeroule_jusquASuite() {
-        val d = Driver(machine.start(TutorialMode.FIRST_RUN, TutorialStage.NOT_STARTED)!!, motion = true)
+        val d = Driver(matchStart(), motion = true)
         // Avance jusqu'à la pause du combat du jour 3
         while (machine.stepOf(d.p).let { it !is TutorialStep.HoldFrame || it.day != 3 }) {
             when (val step = machine.stepOf(d.p)) {
@@ -202,7 +227,7 @@ class TutorialMachineTest {
         var p = tourUpToDeckAuto(app(page = CineClapPage.DECK, canAutoBuild = true))
         assertEquals(TutorialLine.DECK_AUTO, machine.lineOf(p))
         assertEquals(TutorialFocus.Target(TutorialTarget.DECK_AUTO), machine.stepOf(p)!!.focus)
-        assertEquals(18, machine.sceneOf(p)!!.number)
+        assertEquals(21, machine.sceneOf(p)!!.number)
         // Construction en cours : DECK AUTO est grisé le temps de remplir, l'étape n'est pas sautée
         p = machine.reduce(p, TutorialEvent.App(app(page = CineClapPage.DECK, autoBuilding = true)))
         assertEquals(TutorialLine.DECK_AUTO, machine.lineOf(p))
@@ -210,7 +235,7 @@ class TutorialMachineTest {
         assertEquals(TutorialLine.DECK_EDIT, machine.lineOf(p))
         assertTrue(machine.awaitsNarration(p))
         p = machine.reduce(p, TutorialEvent.NarrationDone)
-        assertEquals(19, machine.sceneOf(p)!!.number)
+        assertEquals(22, machine.sceneOf(p)!!.number)
         assertEquals(TutorialLine.FINALE, machine.lineOf(p))
         p = machine.reduce(p, TutorialEvent.NarrationDone)
         assertTrue(p.finished)
@@ -246,7 +271,7 @@ class TutorialMachineTest {
 
     @Test fun partie2_relance_deckAutoEstSeulementRaconte() {
         var p = machine.start(TutorialMode.REPLAY, TutorialStage.DONE)!!
-        p = p.copy(scene = TutorialScript.scenes.indexOfFirst { it.number == 18 }, step = 0)
+        p = p.copy(scene = TutorialScript.scenes.indexOfFirst { it.number == 21 }, step = 0)
         p = machine.reduce(p, TutorialEvent.App(app(page = CineClapPage.DECK, ready = true, canAutoBuild = false)))
         assertEquals(TutorialLine.DECK_AUTO_TOLD, machine.lineOf(p))
         assertTrue(machine.awaitsNarration(p))
@@ -262,10 +287,50 @@ class TutorialMachineTest {
 
     @Test fun relance_deckPasPret_laFinNAffirmePasQuIlEstPret() {
         var p = machine.start(TutorialMode.REPLAY, TutorialStage.DONE)!!
-        p = p.copy(scene = TutorialScript.scenes.indexOfFirst { it.number == 19 }, step = 0)
+        p = p.copy(scene = TutorialScript.scenes.indexOfFirst { it.number == 22 }, step = 0)
         p = machine.reduce(p, TutorialEvent.App(app(page = CineClapPage.DECK, canAutoBuild = true)))
         assertEquals(TutorialLine.FINALE_REPLAY, machine.lineOf(p))
         p = machine.reduce(p, TutorialEvent.App(app(page = CineClapPage.DECK, ready = true)))
         assertEquals(TutorialLine.FINALE, machine.lineOf(p))
+    }
+
+    @Test fun packs_premierLancement_ongletBoosters_ouvertureMuette_puisCombat() {
+        var p = machine.start(TutorialMode.FIRST_RUN, TutorialStage.NOT_STARTED)!!
+        assertEquals(TutorialPart.PACKS, machine.partOf(p))
+        assertEquals(TutorialLine.WELCOME_APP, machine.lineOf(p))
+        assertFalse("packs obligatoires", machine.canSkip(p))
+        p = machine.reduce(p, shell(ShellTab.PROFILE, packs = 0))
+        p = machine.reduce(p, TutorialEvent.NarrationDone)
+        assertEquals(TutorialLine.GO_TO_BOOSTERS, machine.lineOf(p))
+        assertEquals(TutorialFocus.Target(TutorialTarget.BOOSTERS_TAB), machine.stepOf(p)!!.focus)
+        p = machine.reduce(p, shell(ShellTab.BOOSTERS, packs = 0))
+        assertEquals(TutorialLine.TAP_THE_PACK, machine.lineOf(p))
+        assertEquals(TutorialFocus.Target(TutorialTarget.SEALED_PACK), machine.stepOf(p)!!.focus)
+        p = machine.reduce(p, TutorialEvent.NarrationDone)
+        // Ouverture libre : dictaphone muet, aucune explication attendue, rien à faire à la place du joueur
+        assertEquals(TutorialFocus.FreeContent, machine.stepOf(p)!!.focus)
+        assertNull(machine.lineOf(p))
+        assertFalse(machine.awaitsNarration(p))
+        p = machine.reduce(p, shell(ShellTab.BOOSTERS, packs = StarterPacks.COUNT - 1))
+        assertEquals(TutorialFocus.FreeContent, machine.stepOf(p)!!.focus)
+        p = machine.reduce(p, shell(ShellTab.BOOSTERS))
+        assertEquals(TutorialLine.PACKS_DONE, machine.lineOf(p))
+        p = machine.reduce(p, TutorialEvent.NarrationDone)
+        assertEquals(TutorialLine.GO_TO_COMBAT, machine.lineOf(p))
+        assertEquals(TutorialFocus.Target(TutorialTarget.COMBAT_TAB), machine.stepOf(p)!!.focus)
+        assertEquals(TutorialStage.NOT_STARTED, machine.stageOf(p))
+        p = machine.reduce(p, shell(ShellTab.COMBAT))
+        assertEquals(TutorialPart.MATCH, machine.partOf(p))
+        assertEquals(TutorialStage.PACKS_DONE, machine.stageOf(p))
+        assertTrue(machine.canSkip(p))
+    }
+
+    @Test fun packs_ancienJoueurAvecSesPacks_passeDirectementAuCombat() {
+        var p = machine.start(TutorialMode.FIRST_RUN, TutorialStage.NOT_STARTED)!!
+        p = machine.reduce(p, shell(ShellTab.BOOSTERS))
+        assertEquals(3, machine.sceneOf(p)!!.number)
+        assertEquals(TutorialLine.PACKS_DONE, machine.lineOf(p))
+        p = machine.reduce(p, TutorialEvent.NarrationDone)
+        assertEquals(TutorialLine.GO_TO_COMBAT, machine.lineOf(p))
     }
 }

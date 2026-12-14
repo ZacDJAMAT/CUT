@@ -27,12 +27,14 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.R
 import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
+import com.saturne.cut.domain.tutorial.TutorialTarget
 import com.saturne.cut.ui.components.TouchBlocker
 import com.saturne.cut.ui.screens.packopening.components.CardStackRevealView
 import com.saturne.cut.ui.screens.packopening.components.animations.SymbolBackdrop
 import com.saturne.cut.ui.screens.packopening.components.animations.preloadHiddenRarityArt
 import com.saturne.cut.ui.screens.packopening.components.animations.preloadRevealSymbols
 import com.saturne.cut.ui.screens.packopening.components.reveal.rememberRevealBackground
+import com.saturne.cut.ui.screens.tutorial.tutorialTarget
 
 /**
  * Écran d'ouverture de pack. Orchestrateur : aucune logique complexe ici, juste l'aiguillage entre les phases.
@@ -185,6 +187,8 @@ fun PackOpeningScreen(
                 },
                 onExited = { isPackExiting = false },
                 onFocusChange = { focused -> focusedPack = sealedPack.takeIf { focused } },
+                // Le sachet montré par le tutoriel (packs de bienvenue)
+                restingPackModifier = Modifier.tutorialTarget(TutorialTarget.SEALED_PACK),
             )
         }
 

@@ -89,6 +89,12 @@ interface ProfileStore {
     /** Profil observé en temps réel ; null tant que le document n'existe pas. */
     fun observeProfile(uid: String): Flow<UserProfile?>
 
+    /**
+     * Profil lu sur le serveur, jamais dans le cache : null seulement si le document n'existe pas sur le serveur ;
+     * un échec (réseau, droits) n'est jamais confondu avec un profil absent.
+     */
+    suspend fun fetchProfileFromServer(uid: String): Result<UserProfile?>
+
     /** Crée le profil (rôle joueur, méthode de connexion) s'il n'existe pas encore ; ne touche pas à un profil existant. */
     suspend fun createProfileIfMissing(uid: String, email: String, displayName: String, authMethod: AuthMethod): Result<Unit>
     suspend fun updateDisplayName(uid: String, displayName: String): Result<Unit>
@@ -96,6 +102,9 @@ interface ProfileStore {
     /** @param cardIds vitrine choisie, dans l'ordre ; une liste vide est enregistrée telle quelle */
     suspend fun updateShowcase(uid: String, cardIds: List<String>): Result<Unit>
     suspend fun setRole(uid: String, role: Role): Result<Unit>
+
+    /** Enregistre l'avancement du tutoriel ; les règles refusent tout recul. */
+    suspend fun updateTutorialProgress(uid: String, progress: AccountTutorialProgress): Result<Unit>
 
     /** Comptes triés par e-mail, par pages ; [afterCursor] vient de [UserPage.nextCursor]. */
     suspend fun listUsers(afterCursor: UserCursor?): Result<UserPage>

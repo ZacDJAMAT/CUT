@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.domain.tutorial.AppSignal
 import com.saturne.cut.domain.tutorial.CineClapPage
+import com.saturne.cut.domain.tutorial.ShellTab
 import com.saturne.cut.ui.screens.deck.DeckViewModel
 import com.saturne.cut.ui.screens.tutorial.TourHoles
 import com.saturne.cut.ui.screens.tutorial.TourShortcut
@@ -45,9 +46,25 @@ class CineClapPageLink {
     }
 }
 
+/** Onglet de l'app vu du tutoriel, et inversement. */
+internal fun AppTab.toShellTab(): ShellTab = when (this) {
+    AppTab.BOOSTERS -> ShellTab.BOOSTERS
+    AppTab.COLLECTION -> ShellTab.COLLECTION
+    AppTab.COMBAT -> ShellTab.COMBAT
+    AppTab.PROFILE -> ShellTab.PROFILE
+}
+
+internal fun ShellTab.toAppTab(): AppTab = when (this) {
+    ShellTab.BOOSTERS -> AppTab.BOOSTERS
+    ShellTab.COLLECTION -> AppTab.COLLECTION
+    ShellTab.COMBAT -> AppTab.COMBAT
+    ShellTab.PROFILE -> AppTab.PROFILE
+}
+
 /**
- * La partie 2 du tutoriel autour de l'app : envoie au tutoriel la page CinéClap et l'état du deck (observé, jamais modifié,
- * sauf par le bouton DECK AUTO via « Faites-le pour moi »), joue les raccourcis et ramène à la page Bataille à la fin.
+ * Les parties du tutoriel hors combat autour de l'app (packs de bienvenue, partie 2) : envoie au tutoriel la page CinéClap
+ * et l'état du deck (observé, jamais modifié, sauf par le bouton DECK AUTO via « Faites-le pour moi »), joue les raccourcis
+ * et ramène à la page Bataille à la fin.
  */
 @Composable
 internal fun AppTutorialHost(
@@ -59,12 +76,12 @@ internal fun AppTutorialHost(
     val ui by tutorial.uiState.collectAsState()
     // Le deck n'est lu que pendant la partie 2 : hors tutoriel, rien ne le garde en mémoire de plus
     val autoBuild = if (ui.inTour) tourSignals(tutorial, nav, pages) else null
-    val shortcut = if (ui.inTour) TourHoles.shortcut(ui.tourGoal, canAutoBuild = autoBuild != null) else null
+    val shortcut = if (ui.coversApp) TourHoles.shortcut(ui.tourGoal, canAutoBuild = autoBuild != null) else null
     BattlePageAfterTour(ui, nav, pages)
     TutorialHost(
         ui = ui,
         onNext = tutorial::onNarrationDone,
-        onDoForMe = shortcut?.let { { perform(it, nav, pages, autoBuild) } },
+        onDoForMe = shortcut?.let { { perform(it, tutorial, nav, pages, autoBuild) } },
         onSkip = tutorial::onSkip,
         screenKey = nav.currentTab to pages.current,
         content = content,
@@ -90,8 +107,19 @@ private fun tourSignals(tutorial: TutorialViewModel, nav: AppNavigationState, pa
     return if (deck.canAutoBuild) deckViewModel::onAutoBuild else null
 }
 
-private fun perform(shortcut: TourShortcut, nav: AppNavigationState, pages: CineClapPageLink, autoBuild: (() -> Unit)?) {
+private fun perform(
+    shortcut: TourShortcut,
+    tutorial: TutorialViewModel,
+    nav: AppNavigationState,
+    pages: CineClapPageLink,
+    autoBuild: (() -> Unit)?,
+) {
     when (shortcut) {
+        is TourShortcut.OpenTab -> {
+            nav.selectTab(shortcut.tab.toAppTab())
+            // Comme un toucher sur l'onglet : le menu CinéClap ne s'affiche pas une image avant la partie du tutoriel
+            tutorial.onTabOpened(shortcut.tab)
+        }
         is TourShortcut.OpenPage -> {
             // La partie 2 se joue dans CinéClap : ce raccourci n'en sort jamais, il y ramène au besoin
             nav.selectTab(AppTab.COMBAT)

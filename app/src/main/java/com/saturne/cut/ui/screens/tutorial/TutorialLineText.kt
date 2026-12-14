@@ -7,6 +7,7 @@ import com.saturne.cut.R
 import com.saturne.cut.domain.battle.model.MythicValues
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.gacha.BoosterGachaEngine
+import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.domain.tutorial.TutorialLine
 import com.saturne.cut.domain.tutorial.TutorialLine as L
 import com.saturne.cut.domain.tutorial.TutorialMatch
@@ -38,6 +39,11 @@ fun tutorialLineText(line: TutorialLine, roomEffects: List<String>): String {
         L.SAGA_BONUS -> stringResource(R.string.tuto_saga_bonus, config.sagaValues.maxPartners)
         L.ACTOR_FULL_ROOM -> stringResource(R.string.tuto_actor_full_room, config.seatsPerSide)
         L.LAST_DAY -> stringResource(R.string.tuto_last_day, config.maxPersonMultiplier)
+        L.WELCOME_APP -> stringResource(R.string.tuto_welcome_app, StarterPacks.COUNT)
+        L.GO_TO_BOOSTERS -> stringResource(R.string.tuto_go_to_boosters)
+        L.TAP_THE_PACK -> stringResource(R.string.tuto_tap_the_pack)
+        L.PACKS_DONE -> stringResource(R.string.tuto_packs_done)
+        L.GO_TO_COMBAT -> stringResource(R.string.tuto_go_to_combat)
         L.WELCOME -> stringResource(R.string.tuto_welcome)
         L.GOAL -> stringResource(R.string.tuto_goal)
         L.ACT_ONE -> stringResource(R.string.tuto_act_one)
@@ -86,6 +92,9 @@ fun tutorialLineText(line: TutorialLine, roomEffects: List<String>): String {
 
 @StringRes
 fun sceneTitleRes(title: TutorialSceneTitle): Int = when (title) {
+    T.OPENING -> R.string.tuto_scene_opening
+    T.FIRST_PACKS -> R.string.tuto_scene_first_packs
+    T.TO_THE_SET -> R.string.tuto_scene_to_the_set
     T.ROLLING -> R.string.tuto_scene_rolling
     T.ROOMS -> R.string.tuto_scene_rooms
     T.ACTS -> R.string.tuto_scene_acts

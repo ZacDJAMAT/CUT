@@ -44,7 +44,13 @@ private const val OUTLINE_MIN_ALPHA = 0.35f
  * [shown] : le voile n'apparaît que pendant qu'une réplique est dite.
  */
 @Composable
-internal fun SpotlightOverlay(holes: List<HoleRect>, shown: Boolean, motion: Boolean, modifier: Modifier = Modifier) {
+internal fun SpotlightOverlay(
+    holes: List<HoleRect>,
+    shown: Boolean,
+    motion: Boolean,
+    modifier: Modifier = Modifier,
+    outlined: Boolean = true,
+) {
     val target = when {
         !shown -> 0f
         holes.isEmpty() -> VEIL_LIGHT_ALPHA
@@ -52,7 +58,7 @@ internal fun SpotlightOverlay(holes: List<HoleRect>, shown: Boolean, motion: Boo
     }
     val veil by animateFloatAsState(target, tween(if (motion) VEIL_FADE_MS else 0), label = "veil")
     // Pas de voile, pas de pulsation : aucune image à redessiner pendant que le calque est éteint
-    val pulse = if (motion && veil > 0f) {
+    val pulse = if (motion && outlined && veil > 0f) {
         rememberInfiniteTransition(label = "outline").animateFloat(
             OUTLINE_MIN_ALPHA, 1f, infiniteRepeatable(tween(OUTLINE_PULSE_MS, easing = FastOutSlowInEasing), RepeatMode.Reverse),
             label = "outlineAlpha",
@@ -70,6 +76,7 @@ internal fun SpotlightOverlay(holes: List<HoleRect>, shown: Boolean, motion: Boo
             rounded.forEach { addRoundRect(it) }
         }
         drawPath(path, Color.Black.copy(alpha = veil))
+        if (!outlined) return@Canvas
         // Lu ici, à la phase de dessin : la pulsation ne recompose rien
         val outline = (pulse?.value ?: 1f) * (veil / VEIL_ALPHA).coerceAtMost(1f)
         rounded.forEach { r ->

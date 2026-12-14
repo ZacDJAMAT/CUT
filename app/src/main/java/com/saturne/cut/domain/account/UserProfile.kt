@@ -18,6 +18,7 @@ data class AuthUser(
  * @property showcase vitrine enregistrée, dans l'ordre ; null = jamais configurée (une liste vide est une vitrine vide)
  * @property authMethod méthode de connexion du compte ; null pour un profil créé avant ce champ.
  *   Elle distingue deux comptes de même e-mail dans l'administration des rôles.
+ * @property tutorial avancement du tutoriel enregistré sur le compte (zéro pour un profil créé avant ce champ)
  */
 data class UserProfile(
     val uid: String,
@@ -27,6 +28,7 @@ data class UserProfile(
     val createdAtMillis: Long?,
     val showcase: List<String>?,
     val authMethod: AuthMethod? = null,
+    val tutorial: AccountTutorialProgress = AccountTutorialProgress.NONE,
 )
 
 /** État de la session sur l'appareil. */

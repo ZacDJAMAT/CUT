@@ -14,9 +14,17 @@ service cloud.firestore {
         && showcaseSlotOk(items, 0) && showcaseSlotOk(items, 1) && showcaseSlotOk(items, 2)
         && showcaseSlotOk(items, 3) && showcaseSlotOk(items, 4);
     }
+    // Avancement du tutoriel : rang de l'étape et packs de bienvenue ouverts, entiers de 0 à 3, facultatifs
+    function progressFieldOk(d, f) { return !(f in d) || (d[f] is int && d[f] >= 0 && d[f] <= 3); }
     function validProfile(d) {
       return d.displayName is string && d.displayName.size() >= 3 && d.displayName.size() <= 20
-        && (!('showcase' in d) || validShowcase(d.showcase));
+        && (!('showcase' in d) || validShowcase(d.showcase))
+        && progressFieldOk(d, 'tutorialStage') && progressFieldOk(d, 'starterPacksOpened');
+    }
+    // L'avancement ne recule jamais : les packs de bienvenue ne sont pas redonnés à un compte déjà formé
+    function progressFieldKept(d, old, f) { return !(f in old) || (f in d && d[f] >= old[f]); }
+    function progressKept(d, old) {
+      return progressFieldKept(d, old, 'tutorialStage') && progressFieldKept(d, old, 'starterPacksOpened');
     }
     // Méthode de connexion du profil : absente (profil ancien) ou celle du jeton qui le crée.
     // Un compte par fournisseur : un même e-mail peut avoir un compte CUT et un compte Google.
@@ -41,7 +49,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && validAuthMethod(request.resource.data)
         && validProfile(request.resource.data);
-      allow update: if (isSelf(uid) && validProfile(request.resource.data)
+      allow update: if (isSelf(uid) && validProfile(request.resource.data) && progressKept(request.resource.data, resource.data)
                          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'createdAt', 'email', 'authMethod']))
                     || (isAdmin() && request.auth.uid != uid
                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt'])

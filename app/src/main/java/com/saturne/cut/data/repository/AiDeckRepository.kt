@@ -37,7 +37,11 @@ class AiDeckRepository(context: Context) : OpponentDeckSource {
         // Un deck qui ne vient pas de la base (deck de test) n'a pas de note : l'adversaire vise alors le niveau moyen
         val own = playerDeck.mapNotNull { def -> def.id.takeIf { it.startsWith("c") }?.drop(1)?.toIntOrNull()?.let(pool::find) }
         val base = if (own.size == playerDeck.size && own.isNotEmpty()) DeckRating.of(own) else 0.0
-        val chosen = DeckGenerator.generateNear(pool, base + setting.offset, TOLERANCE, random)
+        val chosen = DeckGenerator.generateNear(
+            pool, base + setting.offset, TOLERANCE, random,
+            // Pas de mythique contre un deck qui n'en a pas
+            allowMythic = playerDeck.any { it.rarity == CardRarity.MYTHIC },
+        )
         val ids = chosen.map { it.id }
         val byId = dao.byIds(ids).associateBy { it.id }
         val entities = ids.mapNotNull { byId[it] }

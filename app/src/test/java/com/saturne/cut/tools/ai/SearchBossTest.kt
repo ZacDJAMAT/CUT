@@ -104,8 +104,8 @@ class SearchBossTest {
         val decks = AiBenchDecks.load()
         val equalDecks = { r: Random ->
             val target = r.nextDouble(-100.0, 100.0)
-            val a = DeckGenerator.generateNear(decks.pool, target, 10.0, r)
-            val b = DeckGenerator.generateNear(decks.pool, target, 10.0, r)
+            val a = DeckGenerator.generateNear(decks.pool, target, 10.0, r, allowMythic = true)
+            val b = DeckGenerator.generateNear(decks.pool, target, 10.0, r, allowMythic = true)
             decks.battleOf(a.map { it.id }) to decks.battleOf(b.map { it.id })
         }
         val variants = (System.getenv("CINECLAP_AI_VARIANTS") ?: "base").split(",").map { it.trim() }

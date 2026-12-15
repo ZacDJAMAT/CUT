@@ -45,7 +45,7 @@ class DeckRatingTest {
         val gaps = ArrayList<Double>()
         repeat(10_000) { seed ->
             val target = -150.0 + (seed % 7) * 50.0
-            val deck = DeckGenerator.generateNear(decks.pool, target, 15.0, Random(seed))
+            val deck = DeckGenerator.generateNear(decks.pool, target, 15.0, Random(seed), allowMythic = true)
             assertTrue("graine $seed : $deck", DeckRules.layout(deck).isComplete)
             assertEquals(12, deck.map { it.id }.toSet().size)
             if (seed % 7 in 1..5) gaps += abs(DeckRating.of(deck, decks.pool) - target)
@@ -54,9 +54,28 @@ class DeckRatingTest {
         println("écart médian à la cible : $median")
         assertTrue("écart médian $median", median <= 15.0)
         assertEquals(
-            DeckGenerator.generateNear(decks.pool, 0.0, 15.0, Random(3)),
-            DeckGenerator.generateNear(decks.pool, 0.0, 15.0, Random(3)),
+            DeckGenerator.generateNear(decks.pool, 0.0, 15.0, Random(3), allowMythic = true),
+            DeckGenerator.generateNear(decks.pool, 0.0, 15.0, Random(3), allowMythic = true),
         )
+    }
+
+    /** Un joueur sans mythique n'affronte jamais de mythique, à aucune note visée (régression constatée en jeu). */
+    @Test fun noMythicAgainstADeckWithoutOne() {
+        val decks = AiBenchDecks.load()
+        var withMythic = 0
+        val gaps = ArrayList<Double>()
+        repeat(3_000) { seed ->
+            val target = -100.0 + (seed % 5) * 50.0
+            val deck = DeckGenerator.generateNear(decks.pool, target, 15.0, Random(seed), allowMythic = false)
+            assertTrue("sans mythique, graine $seed", deck.none { it.isMythic })
+            gaps += abs(DeckRating.of(deck, decks.pool) - target)
+            if (DeckGenerator.generateNear(decks.pool, target, 15.0, Random(seed), allowMythic = true).any { it.isMythic }) withMythic++
+        }
+        val median = gaps.sorted()[gaps.size / 2]
+        println("sans mythique : écart médian à la cible $median, 90e centile ${gaps.sorted()[gaps.size * 9 / 10]}")
+        assertTrue("écart médian sans mythique : $median", median <= 20.0)
+        // Le réglage autorisé peut en tirer : le test ne vérifie pas un faux positif
+        assertTrue("aucune mythique même autorisée", withMythic > 0)
     }
 
     /** « La note prédit les victoires » : un deck mieux noté bat l'autre, et d'autant plus que l'écart est grand. */
@@ -69,8 +88,8 @@ class DeckRatingTest {
             (0 until pairs).map { p ->
                 threads.submit<Result> {
                     val r = Random(31_000 + p)
-                    val a = DeckGenerator.generateNear(decks.pool, r.nextDouble(-150.0, 100.0), 15.0, r)
-                    val b = DeckGenerator.generateNear(decks.pool, r.nextDouble(-150.0, 100.0), 15.0, r)
+                    val a = DeckGenerator.generateNear(decks.pool, r.nextDouble(-150.0, 100.0), 15.0, r, allowMythic = true)
+                    val b = DeckGenerator.generateNear(decks.pool, r.nextDouble(-150.0, 100.0), 15.0, r, allowMythic = true)
                     val da = decks.battleOf(a.map { it.id })
                     val db = decks.battleOf(b.map { it.id })
                     var score = 0.0

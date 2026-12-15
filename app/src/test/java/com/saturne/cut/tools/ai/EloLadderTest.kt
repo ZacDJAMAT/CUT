@@ -27,8 +27,8 @@ class EloLadderTest {
         val levels = DifficultyLevel.entries.take(System.getenv("CINECLAP_AI_MAXLEVEL")?.toInt() ?: DifficultyLevel.entries.size)
         val equalDecks = { r: Random ->
             val target = r.nextDouble(-100.0, 100.0)
-            val a = DeckGenerator.generateNear(decks.pool, target, 10.0, r)
-            val b = DeckGenerator.generateNear(decks.pool, target, 10.0, r)
+            val a = DeckGenerator.generateNear(decks.pool, target, 10.0, r, allowMythic = true)
+            val b = DeckGenerator.generateNear(decks.pool, target, 10.0, r, allowMythic = true)
             decks.battleOf(a.map { it.id }) to decks.battleOf(b.map { it.id })
         }
         fun pct(x: Double) = String.format(Locale.ROOT, "%.1f %%", x * 100)

@@ -131,7 +131,7 @@ class SearchBossTest {
         for (variant in variants) for (level in versus) for (budget in budgets) {
             val t0 = System.nanoTime()
             val r = OracleBench.duel(
-                decks, { search(variant, budget) }, { level.legacyAi() }, RealBattleConfig.WITH_ROOMS, pairs, 40_000L, equalDecks,
+                decks, { search(variant, budget) }, { level.ai(0.0, 1) }, RealBattleConfig.WITH_ROOMS, pairs, 40_000L, equalDecks,
             )
             val perGame = (System.nanoTime() - t0) / 1e9 * Runtime.getRuntime().availableProcessors() / r.games
             val line = "| $variant, niveau ${level.number} | $budget | ${pct(r.score)} ± ${pct(r.margin)} | ${String.format(Locale.ROOT, "%+.0f", OracleBench.elo(r.score))} | ${String.format(Locale.ROOT, "%.1f", perGame)} s |"

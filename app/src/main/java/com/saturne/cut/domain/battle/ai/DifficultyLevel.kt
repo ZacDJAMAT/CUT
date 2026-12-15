@@ -15,12 +15,12 @@ enum class DifficultyLevel(val number: Int, val thinking: ThinkingTime) {
      * Une IA neuve du niveau. [thinkingScale] règle son temps de calcul (1 : celui de [thinking]) ; les tests le mettent à 0
      * pour ne pas attendre.
      */
-    fun ai(thinkingScale: Double = 1.0): BattleAi = when (this) {
+    fun ai(thinkingScale: Double = 1.0, searchThreads: Int = SEARCH_THREADS): BattleAi = when (this) {
         ONE -> GreedyAi()
         TWO -> MixedAi(SmartAi(), GreedyAi(), 0.5)
-        THREE -> StrategistAi(StrategistAiConfig(opponentSamples = 0, errorRate = 0.2))
-        FOUR -> StrategistAi(StrategistAiConfig(opponentSamples = 0))
-        FIVE -> SearchAi(SearchConfig(maxMillis = (thinking.searchMillis * thinkingScale).toLong(), parallelism = SEARCH_THREADS))
+        THREE -> StrategistAi(StrategistAiConfig(opponentSamples = 0, errorRate = 0.12))
+        FOUR -> StrategistAi(StrategistAiConfig(opponentSamples = 24))
+        FIVE -> SearchAi(SearchConfig(maxMillis = (thinking.searchMillis * thinkingScale).toLong(), parallelism = searchThreads))
     }
 
     companion object {

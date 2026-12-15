@@ -88,14 +88,15 @@ object OracleBench {
      */
     fun duel(
         decks: AiBenchDecks, mine: (Side) -> BattleAi, theirs: (Side) -> BattleAi, config: BattleConfig, pairs: Int, baseSeed: Long,
+        /** Les deux decks d'une paire ; par défaut deux decks de banc tirés au hasard. */
+        deckPair: (Random) -> Pair<List<CardDef>, List<CardDef>> = { r -> decks.drawBattle(r).let { it to decks.drawBattle(r) } },
     ): DuelResult {
         val pool = Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors())
         try {
             val jobs = (0 until pairs).map { p ->
                 pool.submit<DoubleArray> {
                     val random = Random(baseSeed + p)
-                    val x = decks.drawBattle(random)
-                    val y = decks.drawBattle(random)
+                    val (x, y) = deckPair(random)
                     val scores = ArrayList<Double>()
                     for ((a, b) in listOf(x to y, y to x)) for (side in Side.entries) {
                         val seed = baseSeed + p * 1_000L

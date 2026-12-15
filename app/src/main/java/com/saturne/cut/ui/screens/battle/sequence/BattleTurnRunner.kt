@@ -63,9 +63,11 @@ internal object BattleTurnRunner {
         before: BattleState, planA: TurnPlan, ai: BattleAi, aiRandom: Random, config: BattleConfig,
         /** Outil de test : énergie que l'IA s'autorise quand le joueur a une énergie illimitée. */
         aiEnergyCap: Int = Int.MAX_VALUE,
+        /** Coup que l'IA a déjà préparé à l'ouverture du tour ; null : elle le calcule ici. */
+        prepared: TurnPlan? = null,
     ): TurnOutcome {
         val view = PlayerView.of(before, Side.B, config)
-        val chosen = ai.plan(view.copy(energy = minOf(view.energy, aiEnergyCap)), aiRandom)
+        val chosen = prepared ?: ai.plan(view.copy(energy = minOf(view.energy, aiEnergyCap)), aiRandom)
         val planB = if (ai.handlesMoves) chosen else TravelMoves.addTo(chosen, before, Side.B, config)
         val sink = ListSink()
         return when (val r = BattleEngine.resolveTurn(before, planA, planB, config, sink)) {

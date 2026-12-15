@@ -47,7 +47,7 @@ class AiLevelsTest {
             val random = Random(game)
             AiBench.play(
                 decks.ofRecipe(level.recipe, random), decks.ofRecipe(level.recipe, random),
-                level.ai(), level.ai(), RealBattleConfig.WITH_ROOMS, game.toLong(),
+                level.ai(thinkingScale = 0.01), level.ai(thinkingScale = 0.01), RealBattleConfig.WITH_ROOMS, game.toLong(),
             )
         }
     }
@@ -72,9 +72,9 @@ class AiLevelsTest {
             val own = Pair<(Random) -> List<com.saturne.cut.domain.battle.model.CardDef>, (Random) -> List<com.saturne.cut.domain.battle.model.CardDef>>(
                 { decks.ofRecipe(high.recipe, it) }, { decks.ofRecipe(low.recipe, it) },
             )
-            val full = AiBench.duel(decks, high.ai(), low.ai(), config, pairs, baseSeed = seed, ownDecks = own)
+            val full = AiBench.duel(decks, high.legacyAi(), low.legacyAi(), config, pairs, baseSeed = seed, ownDecks = own)
             val deckOnly = AiBench.duel(decks, same, same, config, pairs, baseSeed = seed, ownDecks = own)
-            val brainOnly = AiBench.duel(decks, high.ai(), low.ai(), config, pairs / 2, baseSeed = seed)
+            val brainOnly = AiBench.duel(decks, high.legacyAi(), low.legacyAi(), config, pairs / 2, baseSeed = seed)
             out.appendLine("| ${high.number} contre ${low.number} | ${pct(full.score)} ± ${pct(full.margin)} | ${pct(deckOnly.score)} | ${pct(brainOnly.score)} |")
         }
         File(BalancePool.reportsDir(), "cineclap-ai-levels.md").writeText(out.toString())

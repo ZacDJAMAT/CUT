@@ -30,6 +30,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -390,6 +391,8 @@ fun BattleContent(
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
             })
         }
+        // Le joueur a fini son tour, l'adversaire réfléchit encore : une pastille le dit, le plateau reste figé dessous
+        if (state.opponentThinking) OpponentThinkingBadge(Modifier.align(Alignment.Center))
         // Choisis ton histoire : le panneau noir du choix monte du bas, par-dessus le plateau et la main
         state.choicePrompt?.let { title -> StoryChoiceLayer(title, onChoose = actions.onChooseStat) }
         // Cinéma Ambulant : la carte glissée suit le doigt, puis les vols à la révélation

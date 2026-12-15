@@ -7,6 +7,8 @@ import com.saturne.cut.domain.battle.model.BattleState
 import com.saturne.cut.domain.battle.model.GameOutcome
 import com.saturne.cut.domain.battle.model.Side
 import com.saturne.cut.domain.battle.model.TurnPlan
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import kotlin.random.Random
 
 /** Paramètres du boss 5 (CineClap/05-architecture/plan-ia-boss.md, lot 3). Valeurs [PROVISOIRE]. */
@@ -19,6 +21,13 @@ data class SearchConfig(
     val stages: Int = 4,
     val maxPlans: Int = 1_500,
     val maxPerSubset: Int = 81,
+    /**
+     * Temps de réflexion au plus, en millisecondes, tout compris : quand il est donné, [rollouts] ne compte plus, chaque étape
+     * dispose d'une part égale du temps et le meilleur coup du moment est rendu à l'échéance. Null : pas de limite de temps.
+     */
+    val maxMillis: Long? = null,
+    /** Mondes jugés en même temps (fils d'exécution) ; 1 : tout se fait sur le fil appelant, de façon reproductible. */
+    val parallelism: Int = 1,
 )
 
 /**
@@ -41,10 +50,16 @@ class SearchAi(
 
     override fun chooseRushes(view: PlayerView, random: Random): Int? = fallback.chooseRushes(view, random)
 
+    /**
+     * Interruptible : si le fil appelant est interrompu (`Thread.interrupt`), la recherche s'arrête et lève
+     * [InterruptedException] sans rien rendre.
+     */
     override fun plan(view: PlayerView, random: Random): TurnPlan {
+        val startNanos = System.nanoTime()
         val base = view.hypotheticalState()
         val space = PlanSpace(view, base, config.maxPlans, config.maxPerSubset)
         val all = space.moveSets().flatMap { moves -> space.plans(moves, random) }.distinct()
+        checkInterrupted()
         val ranked = all.map { it to quick(base, it, view) }.filter { it.second > Double.NEGATIVE_INFINITY }
             .sortedByDescending { it.second }.take(config.candidates).map { it.first }
         if (ranked.size <= 1) return ranked.firstOrNull() ?: TurnPlan.EMPTY
@@ -53,18 +68,41 @@ class SearchAi(
         val counts = IntArray(ranked.size)
         var alive = ranked.indices.toList()
         var done = 0
-        for (stage in 0 until config.stages) {
-            if (stage > 0) alive = alive.sortedByDescending { sums[it] / counts[it] }.take((alive.size / 2).coerceAtLeast(1))
-            if (alive.size == 1) break
-            val samples = (config.rollouts / config.stages / alive.size).coerceAtLeast(1)
-            for (j in done until done + samples) {
-                // Un monde par numéro d'essai : tous les coups restants y sont jugés
-                val world = world(view, base, model, Random(random.nextLong() xor (j * WORLD_MIX)))
-                for (k in alive) { sums[k] += rollout(world, ranked[k], view, j); counts[k]++ }
+        val pool = if (config.parallelism > 1) Executors.newFixedThreadPool(config.parallelism) else null
+        try {
+            for (stage in 0 until config.stages) {
+                if (stage > 0) alive = alive.sortedByDescending { sums[it] / counts[it].coerceAtLeast(1) }.take((alive.size / 2).coerceAtLeast(1))
+                if (alive.size == 1) break
+                val stageEnd = config.maxMillis?.let { startNanos + it * NANOS_PER_MILLI * (stage + 1) / config.stages }
+                val budget = if (stageEnd == null) (config.rollouts / config.stages / alive.size).coerceAtLeast(1) else Int.MAX_VALUE
+                val batch = pool?.let { config.parallelism } ?: 1
+                var stageWorlds = 0
+                while (stageWorlds < budget) {
+                    checkInterrupted()
+                    if (stageEnd != null && System.nanoTime() >= stageEnd) break
+                    val count = if (stageEnd == null) minOf(batch, budget - stageWorlds) else batch
+                    val worlds = (0 until count).map { k -> world(view, base, model, Random(random.nextLong() xor ((done + stageWorlds + k) * WORLD_MIX))) }
+                    val results = if (pool == null) worlds.mapIndexed { k, w -> score(w, ranked, alive, view, done + stageWorlds + k) }
+                    else pool.invokeAll(worlds.mapIndexed { k, w -> Callable { score(w, ranked, alive, view, done + stageWorlds + k) } }).map { it.get() }
+                    for (r in results) for ((i, k) in alive.withIndex()) { sums[k] += r[i]; counts[k]++ }
+                    stageWorlds += count
+                }
+                done += stageWorlds
             }
-            done += samples
+        } finally {
+            pool?.shutdownNow()
         }
-        return ranked[alive.maxByOrNull { sums[it] / counts[it] }!!]
+        // Sans aucun monde joué (temps nul) : le meilleur coup du premier tri, à un tour
+        if (alive.all { counts[it] == 0 }) return ranked[0]
+        return ranked[alive.filter { counts[it] > 0 }.maxByOrNull { sums[it] / counts[it] }!!]
+    }
+
+    /** Gain de chaque coup de [alive] dans [world], dans l'ordre de [alive]. */
+    private fun score(world: BattleState, ranked: List<TurnPlan>, alive: List<Int>, view: PlayerView, index: Int): DoubleArray =
+        DoubleArray(alive.size) { i -> rollout(world, ranked[alive[i]], view, index) }
+
+    private fun checkInterrupted() {
+        if (Thread.currentThread().isInterrupted) throw InterruptedException("recherche interrompue")
     }
 
     private fun world(view: PlayerView, base: BattleState, model: OpponentModel, random: Random): BattleState {
@@ -112,5 +150,8 @@ class SearchAi(
         return (BattleEngine.resolveTurn(state, a, b, config) as? TurnResolution.Resolved)?.state
     }
 
-    private companion object { const val WORLD_MIX = -7046029254386353131L }
+    private companion object {
+        const val NANOS_PER_MILLI = 1_000_000L
+        const val WORLD_MIX = -7046029254386353131L
+    }
 }

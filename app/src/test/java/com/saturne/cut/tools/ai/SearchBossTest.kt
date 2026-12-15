@@ -2,7 +2,6 @@ package com.saturne.cut.tools.ai
 
 import com.saturne.cut.domain.battle.ai.BattleAi
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
-import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.SmartAi
 import com.saturne.cut.domain.battle.ai.StrategistAi
 import com.saturne.cut.domain.battle.ai.StrategistAiConfig
@@ -11,7 +10,17 @@ import com.saturne.cut.domain.battle.ai.SearchConfig
 import com.saturne.cut.domain.battle.catalog.RealBattleConfig
 import com.saturne.cut.domain.deck.DeckGenerator
 import com.saturne.cut.tools.balance.BalancePool
+import com.saturne.cut.domain.battle.ai.GreedyAi
+import com.saturne.cut.domain.battle.ai.PlayerView
+import com.saturne.cut.domain.battle.engine.TurnResolution
+import com.saturne.cut.domain.battle.engine.BattleEngine
+import com.saturne.cut.domain.battle.engine.MoveValidator
+import com.saturne.cut.domain.battle.model.BattleState
+import com.saturne.cut.domain.battle.model.Side
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
@@ -38,6 +47,55 @@ class SearchBossTest {
         repeat(4) { assertEquals(game(it), game(it)) }
     }
 
+    private val config = RealBattleConfig.WITH_ROOMS
+
+    /** Début du tour 4 : de l'énergie et des cartes en main, une vraie décision (au tour 1, rien n'est jouable). */
+    private fun firstTurn(): BattleState {
+        val decks = AiBenchDecks.load()
+        val r = Random(5)
+        val ai = GreedyAi()
+        var state = BattleEngine.newGame(decks.drawBattle(r), decks.drawBattle(r), config, Random(5))
+        repeat(3) {
+            state = BattleEngine.beginTurn(state, config)
+            val a = ai.plan(PlayerView.of(state, Side.A, config), r)
+            val b = ai.plan(PlayerView.of(state, Side.B, config), r)
+            state = (BattleEngine.resolveTurn(state, a, b, config) as TurnResolution.Resolved).state
+        }
+        return BattleEngine.beginTurn(state, config)
+    }
+
+    /** Lot 4 : la recherche rend un coup légal à l'échéance (au tour 4), même avec plusieurs fils. */
+    @Test fun searchKeepsItsTimeBudget() {
+        val state = firstTurn()
+        val view = PlayerView.of(state, Side.B, config)
+        for (millis in listOf(0L, 1_500L)) {
+            val start = System.nanoTime()
+            val plan = SearchAi(SearchConfig(maxMillis = millis, parallelism = 3)).plan(view, Random(1))
+            val elapsed = (System.nanoTime() - start) / 1_000_000
+            println("budget $millis ms : $elapsed ms")
+            assertTrue("budget $millis ms, durée $elapsed ms", elapsed < millis + 2_500)
+            assertNull(MoveValidator.validate(state, Side.B, plan, config))
+        }
+    }
+
+    /** Lot 4 : interrompre le fil arrête la recherche, longtemps avant son échéance. */
+    @Test fun searchStopsWhenInterrupted() {
+        val view = PlayerView.of(firstTurn(), Side.B, config)
+        var stopped: Throwable? = null
+        val worker = Thread {
+            try { SearchAi(SearchConfig(maxMillis = 60_000, parallelism = 2)).plan(view, Random(1)) } catch (e: Throwable) { stopped = e }
+        }
+        worker.start()
+        Thread.sleep(700)
+        val start = System.nanoTime()
+        worker.interrupt()
+        worker.join(5_000)
+        val elapsed = (System.nanoTime() - start) / 1_000_000
+        assertFalse("la recherche tourne encore", worker.isAlive)
+        assertTrue("arrêt en $elapsed ms", elapsed < 3_000)
+        assertTrue("$stopped", stopped is InterruptedException)
+    }
+
     @Test fun search() {
         assumeTrue("désactivé (CINECLAP_AI_SEARCH)", System.getenv("CINECLAP_AI_SEARCH") == "1")
         val pairs = System.getenv("CINECLAP_AI_PAIRS")?.toInt() ?: 60
@@ -62,7 +120,8 @@ class SearchBossTest {
                 "bothStrong" -> SearchAi(SearchConfig(rollouts = budget), ownPolicy = strong(), responders = listOf(strong()))
                 "wide" -> SearchAi(SearchConfig(rollouts = budget, candidates = 80))
                 "oppLevel" -> SearchAi(SearchConfig(rollouts = budget), responders = listOf(weak(), SmartAi()))
-                else -> error(variant)
+                // « t3000 » : recherche limitée à 3 s par tour sur un seul fil (un téléphone lent, à peu près)
+                else -> if (variant.startsWith("t")) SearchAi(SearchConfig(maxMillis = variant.drop(1).toLong())) else error(variant)
             }
         }
         fun pct(x: Double) = String.format(Locale.ROOT, "%.1f %%", x * 100)
@@ -72,7 +131,7 @@ class SearchBossTest {
         for (variant in variants) for (level in versus) for (budget in budgets) {
             val t0 = System.nanoTime()
             val r = OracleBench.duel(
-                decks, { search(variant, budget) }, { level.ai() }, RealBattleConfig.WITH_ROOMS, pairs, 40_000L, equalDecks,
+                decks, { search(variant, budget) }, { level.legacyAi() }, RealBattleConfig.WITH_ROOMS, pairs, 40_000L, equalDecks,
             )
             val perGame = (System.nanoTime() - t0) / 1e9 * Runtime.getRuntime().availableProcessors() / r.games
             val line = "| $variant, niveau ${level.number} | $budget | ${pct(r.score)} ± ${pct(r.margin)} | ${String.format(Locale.ROOT, "%+.0f", OracleBench.elo(r.score))} | ${String.format(Locale.ROOT, "%.1f", perGame)} s |"

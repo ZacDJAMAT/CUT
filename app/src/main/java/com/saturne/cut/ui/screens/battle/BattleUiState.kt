@@ -186,6 +186,8 @@ data class BattleUiState(
     val errorText: String? = null,
     /** Vrai pendant le calcul et le déroulé du tour : la main reste visible mais les actions sont bloquées. */
     val isResolving: Boolean = false,
+    /** L'adversaire réfléchit encore à son coup : le joueur a fini son tour et attend. */
+    val opponentThinking: Boolean = false,
     /** Non nul pendant que les salles se battent une par une. */
     val combat: CombatUi? = null,
     val endGame: EndGameUi? = null,

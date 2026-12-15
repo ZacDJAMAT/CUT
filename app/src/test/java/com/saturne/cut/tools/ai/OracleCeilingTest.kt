@@ -27,13 +27,13 @@ class OracleCeilingTest {
         out.appendLine("| Duel | Score du premier | Écart Elo |")
         out.appendLine("|---|---|---|")
         for (i in 1 until levels.size) {
-            val r = OracleBench.duel(decks, { levels[i].ai() }, { levels[i - 1].ai() }, config, pairs, seed)
+            val r = OracleBench.duel(decks, { levels[i].legacyAi() }, { levels[i - 1].legacyAi() }, config, pairs, seed)
             out.appendLine(row("niveau ${i + 1} contre ${i} (référence)", r))
         }
         for (level in levels) {
-            val known = OracleBench.duel(decks, { OracleAi.create(it, null) }, { level.ai() }, config, pairs, seed)
+            val known = OracleBench.duel(decks, { OracleAi.create(it, null) }, { level.legacyAi() }, config, pairs, seed)
             out.appendLine(row("oracle, main connue, contre niveau ${level.number}", known))
-            val full = OracleBench.duel(decks, { s -> OracleAi.create(s, level.ai()) }, { level.ai() }, config, pairs, seed)
+            val full = OracleBench.duel(decks, { s -> OracleAi.create(s, level.legacyAi()) }, { level.legacyAi() }, config, pairs, seed)
             out.appendLine(row("oracle, main et IA connues, contre niveau ${level.number}", full))
         }
         File(BalancePool.reportsDir(), "cineclap-ai-oracle.md").writeText(out.toString())

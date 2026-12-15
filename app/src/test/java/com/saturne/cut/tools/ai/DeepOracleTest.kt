@@ -27,7 +27,7 @@ class DeepOracleTest {
         out.appendLine("|---|---|---|---|---|")
         for (level in versus) for (budget in budgets) {
             val t0 = System.nanoTime()
-            val r = OracleBench.duel(decks, { s -> DeepOracleAi(s, level.ai(), budget = budget) }, { level.ai() }, config, pairs, 40_000L)
+            val r = OracleBench.duel(decks, { s -> DeepOracleAi(s, level.legacyAi(), budget = budget) }, { level.legacyAi() }, config, pairs, 40_000L)
             val perGame = (System.nanoTime() - t0) / 1e9 * Runtime.getRuntime().availableProcessors() / r.games
             val line = "| niveau ${level.number} | $budget | ${pct(r.score)} ± ${pct(r.margin)} | ${String.format(Locale.ROOT, "%+.0f", OracleBench.elo(r.score))} | ${String.format(Locale.ROOT, "%.1f", perGame)} s (cœur) |"
             out.appendLine(line)

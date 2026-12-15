@@ -6,6 +6,10 @@ import com.saturne.cut.domain.battle.ai.BattleAi
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
 import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.OpponentDeckSource
+import com.saturne.cut.domain.battle.ai.PlayerView
+import com.saturne.cut.domain.battle.ai.StrategistAi
+import com.saturne.cut.domain.battle.ai.StrategistAiConfig
+import com.saturne.cut.domain.battle.ai.ThinkingTime
 import com.saturne.cut.domain.deck.OpponentDeckSetting
 import com.saturne.cut.domain.battle.catalog.CardVisuals
 import com.saturne.cut.domain.battle.catalog.MythicTestDecks
@@ -37,7 +41,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -55,6 +64,10 @@ class BattleViewModel(
     decks: List<NamedDeck> = RealDecks.all + MythicTestDecks.all,
     /** Contexte du tirage lancé par « Nouvelle partie » ; remplacé par les tests, qui n'ont pas de thread principal. */
     private val drawContext: CoroutineContext = EmptyCoroutineContext,
+    /** Où l'IA réfléchit à son coup pendant le tour du joueur ; les tests y mettent un contexte sans fil dédié. */
+    private val thinkContext: CoroutineContext = Dispatchers.Default,
+    /** Multiplie les temps de réflexion des niveaux (1 : ceux du jeu) ; les tests le mettent à 0 pour ne pas attendre. */
+    private val thinkingScale: Double = 1.0,
 ) : ViewModel() {
 
     /** Déroulé d'un tour à l'écran : une image du plateau après l'autre. */
@@ -78,6 +91,11 @@ class BattleViewModel(
     /** Deck tiré pour le niveau affronté. */
     private var levelDeck: NamedDeck? = null
     private var drawJob: Job? = null
+    /** Coup de l'IA en préparation pour le tour en cours (niveau choisi seulement). */
+    private var thinking: Deferred<TurnPlan>? = null
+    /** Instant où le tour est devenu jouable (le délai de l'IA court depuis), 0 tant qu'il ne l'est pas. */
+    private var playableNanos = 0L
+    private var waitingForOpponent = false
     /** Force du deck adverse, d'après le deck du joueur ; celle du dernier match préparé. */
     private var deckSetting: OpponentDeckSetting = OpponentDeckSetting.EQUAL
 
@@ -151,6 +169,46 @@ class BattleViewModel(
 
     /** Un deck de l'IA au hasard, sauf [playerId] (le seul deck disponible s'il n'y en a pas d'autre). */
     private fun pickOpponentDeck(playerId: String): String = (aiDecks.filter { it.id != playerId }.ifEmpty { aiDecks }).random().id
+
+    /**
+     * Lance la réflexion de l'IA pour le tour qui vient de s'ouvrir : elle calcule pendant que le joueur joue, sur ce qu'elle
+     * voit à cet instant, jamais sur le coup du joueur (les poses sont simultanées). Sans effet hors d'un niveau.
+     */
+    private fun startThinking() {
+        cancelThinking()
+        if (level == null || engineState.phase != TurnPhase.PLANNING) return
+        val view = PlayerView.of(engineState, Side.B, config)
+        val opponent = ai
+        val random = aiRandom
+        // Interruptible : annulée, la recherche s'arrête au prochain point de contrôle
+        thinking = viewModelScope.async(thinkContext) { runInterruptible { opponent.plan(view, random) } }
+    }
+
+    private fun cancelThinking() {
+        thinking?.cancel()
+        thinking = null
+        playableNanos = 0L
+        waitingForOpponent = false
+    }
+
+    /**
+     * Le coup de l'IA, une fois son délai de réflexion écoulé : pas avant [ThinkingTime.minMillis] après que le tour est
+     * devenu jouable, ni après [ThinkingTime.MAX_MILLIS] (alors un coup rapide remplace la recherche inachevée).
+     */
+    private suspend fun awaitOpponentPlan(job: Deferred<TurnPlan>, view: PlayerView, random: Random): TurnPlan {
+        val thinkingTime = level?.thinking ?: ThinkingTime(0)
+        // Depuis que le tour est jouable ; 0 si l'instant n'a pas été noté
+        fun elapsedMillis() = if (playableNanos == 0L) 0L else (System.nanoTime() - playableNanos) / NANOS_PER_MILLI
+        val cap = (ThinkingTime.MAX_MILLIS * thinkingScale).toLong()
+        val plan = withTimeoutOrNull((cap - elapsedMillis()).coerceAtLeast(0)) {
+            try { job.await() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
+        }
+        val wait = (thinkingTime.minMillis * thinkingScale).toLong() - elapsedMillis()
+        if (plan != null && wait > 0) delay(wait)
+        if (plan != null) return plan
+        job.cancel()
+        return withContext(Dispatchers.Default) { StrategistAi(StrategistAiConfig(opponentSamples = 0)).plan(view, random) }
+    }
 
     private fun startGame(): BattleTurnRunner.Started =
         BattleTurnRunner.start(deck(playerDeckId).cards, deck(opponentDeckId).cards, config, seed, ai, aiRandom)
@@ -295,10 +353,19 @@ class BattleViewModel(
         val rnd = aiRandom
         val opponent = ai
         val motion = motionEnabled
+        val preparing = thinking
+        thinking = null
         resolveJob = viewModelScope.launch {
+            var prepared: TurnPlan? = null
+            if (preparing != null) {
+                waitingForOpponent = true
+                publish()
+                prepared = awaitOpponentPlan(preparing, PlayerView.of(before, Side.B, config), rnd)
+                waitingForOpponent = false
+            }
             val result = withContext(Dispatchers.Default) {
                 val aiCap = if (roomTest?.unlimitedEnergy == true) baseConfig.energyAt(before.turn) else Int.MAX_VALUE
-                when (val r = BattleTurnRunner.resolve(before, planA, opponent, rnd, config, aiCap)) {
+                when (val r = BattleTurnRunner.resolve(before, planA, opponent, rnd, config, aiCap, prepared)) {
                     is BattleTurnRunner.TurnOutcome.Done -> BattleTurnPresenter.prepare(r, config, motion)
                     is BattleTurnRunner.TurnOutcome.Failed -> r
                 }
@@ -321,6 +388,7 @@ class BattleViewModel(
         opening = if (motionEnabled && engineState.phase == TurnPhase.PLANNING) TurnOpening(p.outcome.beforeTurnStart, p.opening) else null
         draft = TurnDraft()
         fullLog = fullLog + p.outcome.log
+        startThinking()
         if (p.frames.isNotEmpty()) {
             playback = Playback(p.frames)
             isResolving = true
@@ -429,12 +497,13 @@ class BattleViewModel(
     private fun startAgainst(chosen: DifficultyLevel, drawn: NamedDeck, newSeed: Long) {
         level = chosen
         levelDeck = drawn
-        ai = chosen.ai()
+        ai = chosen.ai(thinkingScale)
         opponentDeckId = drawn.id
         restart(newSeed)
     }
 
     private fun clearLevel() {
+        cancelThinking()
         drawJob?.cancel()
         level = null
         levelDeck = null
@@ -495,6 +564,7 @@ class BattleViewModel(
         engineState = started.state
         fullLog = started.log
         opening = if (motionEnabled) TurnOpening(started.opening, openingOf(started)) else null
+        startThinking()
         draft = TurnDraft()
         selectedId = null
         errorText = null
@@ -552,6 +622,7 @@ class BattleViewModel(
 
     private fun publish() {
         placementCache.clear()
+        if (canAct && playableNanos == 0L) playableNanos = System.nanoTime()
         val base = toUiState(displayedState(), draft.plan(), config, fullLog, selectedId)
         val shown = playback
         val frame = shown?.current
@@ -567,6 +638,7 @@ class BattleViewModel(
             returningIds = frame?.returning ?: emptySet(),
             errorText = errorText,
             isResolving = isResolving,
+            opponentThinking = waitingForOpponent,
             combat = if (shown == null || frame == null) null else CombatUi(
                 shown.index, shown.frames.size, frame.holdMillis, frame.focusRoom, frame.attack, frame.damage, frame.intro,
                 frame.ignite, frame.scene, frame.roomEffect, frame.piracy, frame.flights,
@@ -597,4 +669,6 @@ class BattleViewModel(
     }
 
     private fun newSeed(): Long = Random.nextLong(1, 1_000_000)
+
+    private companion object { const val NANOS_PER_MILLI = 1_000_000L }
 }

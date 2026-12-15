@@ -35,7 +35,7 @@ class EloLadderTest {
         out.appendLine("| Duel | Score du plus haut niveau | Écart Elo |")
         out.appendLine("|---|---|---|")
         for (hi in levels.indices) for (lo in 0 until hi) {
-            val r = OracleBench.duel(decks, { levels[hi].ai() }, { levels[lo].ai() }, RealBattleConfig.WITH_ROOMS, pairs, seed, equalDecks)
+            val r = OracleBench.duel(decks, { levels[hi].legacyAi() }, { levels[lo].legacyAi() }, RealBattleConfig.WITH_ROOMS, pairs, seed, equalDecks)
             results += Matchup(hi, lo, r.score, r.games)
             out.appendLine("| ${hi + 1} contre ${lo + 1} | ${pct(r.score)} ± ${pct(r.margin)} | ${String.format(Locale.ROOT, "%+.0f", OracleBench.elo(r.score))} |")
         }

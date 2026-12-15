@@ -98,6 +98,9 @@ class AiBenchDecks private constructor(
 
     fun drawBattle(random: Random): List<CardDef> = battle(draw(random))
 
+    /** Définitions de combat d'un deck donné par identifiants de la base. */
+    fun battleOf(ids: List<Int>): List<CardDef> = battle(ids.map { cards.getValue(it) })
+
     /** Les cartes de la base vues par le générateur de decks des niveaux. */
     val pool: DeckPool by lazy {
         DeckPool.fromNotoriety(cards.values.map { PoolEntry(it.toDeckCard()!!, it.notorietyScore ?: 0.0, it.sagaId, links[it.id].orEmpty()) })

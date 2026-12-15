@@ -12,7 +12,10 @@ import com.saturne.cut.domain.battle.catalog.CardVisuals
 import com.saturne.cut.domain.battle.catalog.NamedDeck
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.deck.DeckCard
+import com.saturne.cut.domain.battle.model.CardDef
 import com.saturne.cut.domain.deck.DeckGenerator
+import com.saturne.cut.domain.deck.DeckRating
+import com.saturne.cut.domain.deck.OpponentDeckSetting
 import com.saturne.cut.domain.deck.DeckPool
 import com.saturne.cut.domain.deck.PoolEntry
 import kotlinx.coroutines.Dispatchers
@@ -27,8 +30,14 @@ class AiDeckRepository(context: Context) : OpponentDeckSource {
     private val mutex = Mutex()
     private var pool: DeckPool? = null
 
-    override suspend fun draw(level: DifficultyLevel, random: Random): NamedDeck? = withContext(Dispatchers.IO) {
-        val chosen = DeckGenerator.generate(loadPool(), level.recipe, random)
+    override suspend fun draw(
+        level: DifficultyLevel, playerDeck: List<CardDef>, setting: OpponentDeckSetting, random: Random,
+    ): NamedDeck? = withContext(Dispatchers.IO) {
+        val pool = loadPool()
+        // Un deck qui ne vient pas de la base (deck de test) n'a pas de note : l'adversaire vise alors le niveau moyen
+        val own = playerDeck.mapNotNull { def -> def.id.takeIf { it.startsWith("c") }?.drop(1)?.toIntOrNull()?.let(pool::find) }
+        val base = if (own.size == playerDeck.size && own.isNotEmpty()) DeckRating.of(own) else 0.0
+        val chosen = DeckGenerator.generateNear(pool, base + setting.offset, TOLERANCE, random)
         val ids = chosen.map { it.id }
         val byId = dao.byIds(ids).associateBy { it.id }
         val entities = ids.mapNotNull { byId[it] }
@@ -37,6 +46,11 @@ class AiDeckRepository(context: Context) : OpponentDeckSource {
         val defs = entities.map { it.toBattleDef(castingWorkIds = links[it.id].orEmpty()) ?: return@withContext null }
         CardVisuals.register(entities.associate { battleId(it.id) to it.toVisual() })
         NamedDeck("ai-level-${level.number}", "IA niveau ${level.number}", tier = 0, cards = defs)
+    }
+
+    private companion object {
+        /** Écart de note toléré entre le deck visé et le deck tiré, en Elo. */
+        const val TOLERANCE = 15.0
     }
 
     private suspend fun loadPool(): DeckPool = mutex.withLock {

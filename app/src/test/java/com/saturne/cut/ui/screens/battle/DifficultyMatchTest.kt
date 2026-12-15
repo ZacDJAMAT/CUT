@@ -3,6 +3,8 @@ package com.saturne.cut.ui.screens.battle
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
 import com.saturne.cut.domain.battle.ai.OpponentDeckSource
 import com.saturne.cut.domain.battle.catalog.NamedDeck
+import com.saturne.cut.domain.battle.model.CardDef
+import com.saturne.cut.domain.deck.OpponentDeckSetting
 import com.saturne.cut.domain.battle.catalog.RealBattleConfig
 import com.saturne.cut.domain.battle.catalog.RealDecks
 import kotlinx.coroutines.Dispatchers
@@ -19,9 +21,11 @@ class DifficultyMatchTest {
     private class Source(private val failing: Boolean = false) : OpponentDeckSource {
         var draws = 0
         val levels = ArrayList<DifficultyLevel>()
-        override suspend fun draw(level: DifficultyLevel, random: kotlin.random.Random): NamedDeck? {
+        val settings = ArrayList<OpponentDeckSetting>()
+        override suspend fun draw(level: DifficultyLevel, playerDeck: List<CardDef>, setting: OpponentDeckSetting, random: kotlin.random.Random): NamedDeck? {
             if (failing) error("catalogue illisible")
             levels += level
+            settings += setting
             return NamedDeck("ai-level-${level.number}", "Tirage ${++draws}", tier = 0, cards = RealDecks.all.last().cards)
         }
     }
@@ -35,6 +39,15 @@ class DifficultyMatchTest {
         assertTrue(vm.prepareMatch(DifficultyLevel.FIVE))
         assertEquals("Tirage 1", vm.uiState.value.opponentName)
         assertEquals(listOf(DifficultyLevel.FIVE), source.levels)
+    }
+
+    /** Le réglage choisi accompagne le premier tirage et chaque nouvelle partie. */
+    @Test fun deckSetting_followsEveryDraw() = runBlocking {
+        val source = Source()
+        val vm = viewModel(source)
+        vm.prepareMatch(DifficultyLevel.FOUR, OpponentDeckSetting.STRONG)
+        vm.onNewGame()
+        assertEquals(listOf(OpponentDeckSetting.STRONG, OpponentDeckSetting.STRONG), source.settings)
     }
 
     @Test fun replayKeepsTheDeck_newGameDrawsAnother() = runBlocking {

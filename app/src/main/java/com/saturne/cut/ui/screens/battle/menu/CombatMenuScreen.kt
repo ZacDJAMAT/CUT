@@ -12,6 +12,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -44,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
+import com.saturne.cut.domain.deck.OpponentDeckSetting
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.ui.components.battle.board.BattleBackdrop
 import com.saturne.cut.ui.components.battle.BattleColors
@@ -78,6 +82,8 @@ fun CombatMenuScreen(
     onTestRooms: (() -> Unit)? = null,
     level: DifficultyLevel = DifficultyLevel.ONE,
     onLevelChange: (DifficultyLevel) -> Unit = {},
+    deckSetting: OpponentDeckSetting = OpponentDeckSetting.EQUAL,
+    onDeckSettingChange: (OpponentDeckSetting) -> Unit = {},
     /** Le deck de l'adversaire est en cours de tirage. */
     preparing: Boolean = false,
     /** Le dernier tirage a échoué. */
@@ -100,7 +106,7 @@ fun CombatMenuScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (testDeckName == null) DeckTile(deck, onEditDeck) else TestDeckTile(testDeckName, onClearTestDeck)
-                LevelTile(level, onLevelChange, enabled = !preparing)
+                LevelTile(level, onLevelChange, deckSetting, onDeckSettingChange, enabled = !preparing)
                 if (opponentFailed) {
                     Text("Impossible de préparer l'adversaire. Réessaie.", color = BattleColors.PvHurt, fontSize = 14.sp, textAlign = TextAlign.Center)
                 }
@@ -207,7 +213,10 @@ private fun Hero() {
 
 /** Choix de l'adversaire : un curseur à crans, du niveau Débutant au niveau Expert. */
 @Composable
-private fun LevelTile(level: DifficultyLevel, onLevelChange: (DifficultyLevel) -> Unit, enabled: Boolean) {
+private fun LevelTile(
+    level: DifficultyLevel, onLevelChange: (DifficultyLevel) -> Unit,
+    deckSetting: OpponentDeckSetting, onDeckSettingChange: (OpponentDeckSetting) -> Unit, enabled: Boolean,
+) {
     val shape = RoundedCornerShape(16.dp)
     val count = DifficultyLevel.entries.size
     Column(
@@ -243,6 +252,35 @@ private fun LevelTile(level: DifficultyLevel, onLevelChange: (DifficultyLevel) -
         Row(Modifier.fillMaxWidth()) {
             Text("Débutant", color = BattleColors.OnDarkMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text("Expert", color = BattleColors.OnDarkMuted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Text(
+            "DECK ADVERSE", color = BattleColors.OnDarkMuted, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp,
+            modifier = Modifier.padding(top = 10.dp, bottom = 6.dp),
+        )
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (option in OpponentDeckSetting.entries) {
+                val selected = option == deckSetting
+                val chip = RoundedCornerShape(10.dp)
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 44.dp)
+                        .clip(chip)
+                        .background(if (selected) BattleColors.Gold else BattleColors.Ink)
+                        .border(1.dp, BattleColors.Gold.copy(alpha = if (selected) 1f else 0.5f), chip)
+                        .selectable(selected = selected, enabled = enabled, role = Role.RadioButton) { onDeckSettingChange(option) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        when (option) {
+                            OpponentDeckSetting.WEAK -> "Plus faible"
+                            OpponentDeckSetting.EQUAL -> "Équivalent"
+                            OpponentDeckSetting.STRONG -> "Plus fort"
+                        },
+                        color = if (selected) Color(0xFF3A2A00) else BattleColors.Gold, fontSize = 13.sp, fontWeight = FontWeight.Black,
+                    )
+                }
+            }
         }
     }
 }

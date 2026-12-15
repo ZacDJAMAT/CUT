@@ -1,5 +1,6 @@
 package com.saturne.cut.domain.deck
 
+import kotlin.math.abs
 import kotlin.random.Random
 
 /**
@@ -121,5 +122,48 @@ object DeckGenerator {
         return films.mapNotNull { it?.card } + persons.map { it.card }
     }
 
+    /**
+     * Deck dont la note ([DeckRating]) est proche de [target], dans la structure imposée aux joueurs : des recettes tirées au
+     * sort d'abord, puis des remplacements carte par carte. S'arrête dès que l'écart tient dans [tolerance] ; sinon rend le
+     * plus proche trouvé (une cible hors de portée donne le deck le plus fort ou le plus faible). Déterministe pour un [Random].
+     */
+    fun generateNear(pool: DeckPool, target: Double, tolerance: Double, random: Random): List<DeckCard> {
+        fun rate(deck: List<DeckCard>) = DeckRating.of(deck, pool)
+        var best = generate(pool, randomRecipe(random), random)
+        var bestGap = abs(rate(best) - target)
+        for (attempt in 1 until RECIPE_ATTEMPTS) {
+            if (bestGap <= tolerance) return best
+            val deck = generate(pool, randomRecipe(random), random)
+            val gap = abs(rate(deck) - target)
+            if (gap < bestGap) { best = deck; bestGap = gap }
+        }
+        repeat(SWAP_ATTEMPTS) {
+            if (bestGap <= tolerance) return best
+            val i = random.nextInt(best.size)
+            val old = best[i]
+            if (old.isMythic) return@repeat
+            val cost = (old.cost + random.nextInt(-1, 2)).coerceAtLeast(1)
+            val used = best.mapTo(HashSet()) { it.id }
+            val replacement = pool.of(old.isPerson, cost).filter { it.card.id !in used }.randomOrNull(random) ?: return@repeat
+            val deck = best.toMutableList().also { it[i] = replacement.card }
+            if (!DeckRules.layout(deck).isComplete) return@repeat
+            val gap = abs(rate(deck) - target)
+            if (gap < bestGap) { best = deck; bestGap = gap }
+        }
+        return best
+    }
+
+    /** Recette tirée au sort, assez variée pour couvrir toutes les forces de deck. */
+    private fun randomRecipe(random: Random): DeckRecipe {
+        val low = random.nextDouble(0.0, 0.8)
+        return DeckRecipe(
+            costDrop = random.nextInt(0, 3), dropChance = random.nextDouble(),
+            ranks = low..(low + random.nextDouble(0.2, 1.2 - low)).coerceAtMost(1.0),
+            castingLinks = random.nextInt(0, 4), saga = random.nextBoolean(), mythicChance = random.nextDouble(),
+        )
+    }
+
+    private const val RECIPE_ATTEMPTS = 40
+    private const val SWAP_ATTEMPTS = 120
     private const val SAGA_ATTEMPTS = 40
 }

@@ -37,6 +37,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.data.local.BattlePrefs
 import com.saturne.cut.data.repository.AiDeckRepository
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
+import com.saturne.cut.domain.deck.OpponentDeckSetting
 import com.saturne.cut.domain.tutorial.CineClapPage
 import com.saturne.cut.ui.components.battle.board.BattleBackdrop
 import com.saturne.cut.ui.components.battle.BattleColors
@@ -105,6 +106,7 @@ fun CineClapHub(
     val context = LocalContext.current
     val battlePrefs = remember { BattlePrefs(context) }
     var levelNumber by rememberSaveable { mutableIntStateOf(battlePrefs.level) }
+    var deckSettingRank by rememberSaveable { mutableIntStateOf(battlePrefs.deckSetting) }
     var preparing by remember { mutableStateOf(false) }
     var opponentFailed by remember { mutableStateOf(false) }
     LaunchedEffect(battleViewModel) { battleViewModel.setOpponentSource(AiDeckRepository(context.applicationContext)) }
@@ -183,7 +185,7 @@ fun CineClapHub(
                                                     preparing = true
                                                     opponentFailed = false
                                                     scope.launch {
-                                                        val ready = battleViewModel.prepareMatch(DifficultyLevel.of(levelNumber))
+                                                        val ready = battleViewModel.prepareMatch(DifficultyLevel.of(levelNumber), OpponentDeckSetting.of(deckSettingRank))
                                                         preparing = false
                                                         opponentFailed = !ready
                                                         if (ready) inVersus = true
@@ -194,6 +196,12 @@ fun CineClapHub(
                                             onLevelChange = {
                                                 levelNumber = it.number
                                                 battlePrefs.level = it.number
+                                                opponentFailed = false
+                                            },
+                                            deckSetting = OpponentDeckSetting.of(deckSettingRank),
+                                            onDeckSettingChange = {
+                                                deckSettingRank = it.ordinal
+                                                battlePrefs.deckSetting = it.ordinal
                                                 opponentFailed = false
                                             },
                                             preparing = preparing,

@@ -12,8 +12,14 @@ class BattlePrefs(context: Context) {
         get() = prefs.getInt(KEY_LEVEL, 1)
         set(value) = prefs.edit { putInt(KEY_LEVEL, value) }
 
+    /** Force du deck adverse choisie : rang de [com.saturne.cut.domain.deck.OpponentDeckSetting] (équivalent au départ). */
+    var deckSetting: Int
+        get() = prefs.getInt(KEY_DECK_SETTING, 1)
+        set(value) = prefs.edit { putInt(KEY_DECK_SETTING, value) }
+
     private companion object {
         const val NAME = "battle_settings"
         const val KEY_LEVEL = "ai_level"
+        const val KEY_DECK_SETTING = "ai_deck_setting"
     }
 }

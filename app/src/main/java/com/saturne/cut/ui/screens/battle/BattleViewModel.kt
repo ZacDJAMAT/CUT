@@ -6,6 +6,7 @@ import com.saturne.cut.domain.battle.ai.BattleAi
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
 import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.OpponentDeckSource
+import com.saturne.cut.domain.deck.OpponentDeckSetting
 import com.saturne.cut.domain.battle.catalog.CardVisuals
 import com.saturne.cut.domain.battle.catalog.MythicTestDecks
 import com.saturne.cut.domain.battle.catalog.NamedDeck
@@ -77,6 +78,8 @@ class BattleViewModel(
     /** Deck tiré pour le niveau affronté. */
     private var levelDeck: NamedDeck? = null
     private var drawJob: Job? = null
+    /** Force du deck adverse, d'après le deck du joueur ; celle du dernier match préparé. */
+    private var deckSetting: OpponentDeckSetting = OpponentDeckSetting.EQUAL
 
     // --- Réglages et decks -----------------------------------------------------------------
     /** Réglages de la partie en cours : ceux de base, ou ceux d'une salle de test. */
@@ -406,15 +409,16 @@ class BattleViewModel(
      * Tire un adversaire du niveau [chosen] et lance une partie contre lui. Faux s'il n'a pas pu être composé : la partie
      * en attente ne change pas.
      */
-    suspend fun prepareMatch(chosen: DifficultyLevel): Boolean {
+    suspend fun prepareMatch(chosen: DifficultyLevel, setting: OpponentDeckSetting = deckSetting): Boolean {
         drawJob?.cancel()
+        deckSetting = setting
         val drawn = drawOpponent(chosen) ?: return false
         startAgainst(chosen, drawn, newSeed())
         return true
     }
 
     private suspend fun drawOpponent(chosen: DifficultyLevel): NamedDeck? = try {
-        opponentSource?.draw(chosen, Random(Random.nextLong()))
+        opponentSource?.draw(chosen, deck(playerDeckId).cards, deckSetting, Random(Random.nextLong()))
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {

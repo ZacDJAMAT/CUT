@@ -29,13 +29,19 @@ internal class OpponentModel(private val view: PlayerView) {
     }
 
     /** [count] mains possibles, de la taille de la main adverse, les cartes montrées comprises. */
-    fun sampleHands(count: Int, random: Random): List<List<CardInstance>> = List(count) {
+    fun sampleHands(count: Int, random: Random): List<List<CardInstance>> = List(count) { sampleWorld(random).first }
+
+    /**
+     * Un monde possible : une main adverse (les cartes montrées comprises) et une pioche, tirées parmi les cartes encore
+     * imaginables. La pioche a la taille de la pioche adverse, ou moins s'il ne reste pas assez de cartes imaginables.
+     */
+    fun sampleWorld(random: Random): Pair<List<CardInstance>, List<CardInstance>> {
         val hidden = (view.opponentHandSize - view.knownOpponentCards.size).coerceAtLeast(0)
-        val drawn = unseen.shuffled(random).take(hidden).mapIndexed { i, def ->
+        val drawn = unseen.shuffled(random).take(hidden + view.opponentDeckSize).mapIndexed { i, def ->
             val role = if (def is PersonDef && random.nextBoolean()) def.copy(kind = CardKind.DIRECTOR) else def
             CardInstance(FIRST_ID + i, role)
         }
-        view.knownOpponentCards + drawn
+        return (view.knownOpponentCards + drawn.take(hidden)) to drawn.drop(hidden)
     }
 
     private fun film(cost: Int): CardDef {

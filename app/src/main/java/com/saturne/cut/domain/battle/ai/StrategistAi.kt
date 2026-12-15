@@ -41,6 +41,9 @@ class StrategistAi(
      * une seule méthode.
      */
     private val responders: List<BattleAi> = defaultResponders(),
+    /** Mains adverses essayées, d'après la vue : par défaut imaginées ([OpponentModel]) ; le banc d'essai y met les vraies. */
+    private val handSource: (PlayerView, Int, Random) -> List<List<CardInstance>> =
+        { view, count, random -> OpponentModel(view).sampleHands(count, random) },
 ) : BattleAi {
     private val evaluator = RolloutEvaluator(config.rollout)
 
@@ -91,7 +94,7 @@ class StrategistAi(
      */
     private fun replies(base: BattleState, view: PlayerView, random: Random): List<Reply> {
         val other = view.side.opponent
-        return OpponentModel(view).sampleHands(config.opponentSamples, random).mapIndexed { i, hand ->
+        return handSource(view, config.opponentSamples, random).mapIndexed { i, hand ->
             val state = base.withPlayer(other, base.player(other).copy(hand = hand, energy = view.config.energyAt(view.turn)))
             Reply(state, responders[i % responders.size].plan(PlayerView.of(state, other, view.config), random))
         }

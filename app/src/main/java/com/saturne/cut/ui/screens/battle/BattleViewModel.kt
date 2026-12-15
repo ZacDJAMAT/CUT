@@ -91,6 +91,7 @@ class BattleViewModel(
     /** Dernier deck choisi par le joueur dans l'écran des decks. */
     private var activePlayerDeck: String? = null
     private var playerDeckId = decks.first().id
+    private var accountName: String? = null
     /** L'IA tire au hasard un des decks autres que celui du joueur à chaque nouvelle partie (voir [onNewGame]). */
     private var opponentDeckId = pickOpponentDeck(playerDeckId)
     private var deckOptions: List<DeckOption> = decks.map(::deckOptionOf)
@@ -530,6 +531,13 @@ class BattleViewModel(
         restart(newSeed())
     }
 
+    /** Pseudo du compte affiché comme nom du joueur ; null : le nom du deck. */
+    fun setPlayerName(name: String?) {
+        if (name == accountName) return
+        accountName = name
+        publish()
+    }
+
     /** Outil de test : impose le deck de l'IA (jamais le même que celui du joueur). */
     fun onSelectOpponentDeck(id: String) {
         if (id == opponentDeckId || id == playerDeckId || decks.none { it.id == id }) return
@@ -570,7 +578,7 @@ class BattleViewModel(
             decks = deckOptions,
             playerDeckId = playerDeckId,
             opponentDeckId = opponentDeckId,
-            playerName = deck(playerDeckId).name,
+            playerName = accountName ?: deck(playerDeckId).name,
             opponentName = deck(opponentDeckId).name,
             posterPaths = posterPaths,
         )

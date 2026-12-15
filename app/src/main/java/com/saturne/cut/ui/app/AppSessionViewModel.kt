@@ -21,12 +21,14 @@ import kotlinx.coroutines.launch
 /**
  * Ce que l'habillage de l'app (barre de navigation, outils, connexion obligatoire) doit savoir de la session.
  * @property avatarInitial initiale du pseudo affichée sur l'onglet Profil ; null hors connexion
+ * @property displayName pseudo du compte, affiché comme nom du joueur au combat ; null hors connexion
  * @property gate écran de connexion, attente du rattachement de la collection, ou l'app
  * @property sessionKey session affichée (voir [AccountGate.sessionKeyOf]) ; l'état des écrans lui appartient
  */
 data class AppChromeState(
     val access: Access = AccessPolicy.resolve(role = null, debuggableBuild = false),
     val avatarInitial: String? = null,
+    val displayName: String? = null,
     val gate: AppGate = AppGate.LOADING,
     val sessionKey: String? = null,
 )
@@ -62,6 +64,7 @@ class AppSessionViewModel(application: Application) : AndroidViewModel(applicati
             is SessionState.SignedIn -> AppChromeState(
                 access = AccessPolicy.resolve(session.profile?.role, debuggableBuild),
                 avatarInitial = DisplayNameRules.initialOf(session.shownDisplayName),
+                displayName = session.shownDisplayName,
                 gate = gate,
                 sessionKey = key,
             )

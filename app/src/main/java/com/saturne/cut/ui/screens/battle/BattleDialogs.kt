@@ -37,17 +37,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.board.HandBonusUi
+import com.saturne.cut.ui.components.sheet.SheetText
+import com.saturne.cut.ui.components.sheet.SheetSoft
+import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.battle.board.RoomUi
 
 /** Abandon : demande confirmation avant de perdre la partie en cours et de revenir au menu. */
 @Composable
 internal fun AbandonDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    // Même habillage que la confirmation « Passer le tutoriel » : fond de fiche, confirmation dorée, annulation discrète
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Abandonner la partie ?") },
-        text = { Text("La partie en cours sera perdue et vous reviendrez au menu.") },
-        confirmButton = { TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text("Abandonner") } },
-        dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Continuer à jouer") } },
+        containerColor = SheetColors.Background,
+        title = { Text("Abandonner la partie ?", style = SheetText.HeaderName) },
+        text = { Text("La partie en cours sera perdue et vous reviendrez au menu.", color = BattleColors.OnDark) },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text("Abandonner", color = BattleColors.Gold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("Continuer à jouer", color = SheetSoft) }
+        },
     )
 }
 

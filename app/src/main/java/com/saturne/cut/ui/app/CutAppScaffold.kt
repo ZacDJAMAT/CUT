@@ -132,6 +132,7 @@ private fun CutAppShell(chrome: AppChromeState, modifier: Modifier = Modifier) {
                         } else {
                             CineClapHub(
                                 access.battleDebugTools, onFullScreenChange = { nav.inBattle = it },
+                                accountName = chrome.displayName,
                                 onReplayTutorial = tutorial::onReplayRequested,
                                 pageRequest = cineClapPages.request,
                                 onPageChange = cineClapPages::onPageChange,

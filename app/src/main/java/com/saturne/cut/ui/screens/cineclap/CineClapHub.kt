@@ -80,6 +80,8 @@ fun CineClapHub(
     debugTools: Boolean,
     onFullScreenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** Pseudo du compte, nom du joueur au combat ; null : le nom du deck. */
+    accountName: String? = null,
     /** « Revoir le tutoriel » sur la page Bataille ; null : pas de bouton. */
     onReplayTutorial: (() -> Unit)? = null,
     /** Page à afficher, demandée par le tutoriel ; null : aucune demande. */
@@ -94,6 +96,7 @@ fun CineClapHub(
     val deckViewModel: DeckViewModel = viewModel()
     val playable by deckViewModel.playable.collectAsState()
     LaunchedEffect(playable) { playable?.let { battleViewModel.setPlayerDecks(it.decks, it.activeId) } }
+    LaunchedEffect(accountName) { battleViewModel.setPlayerName(accountName) }
     val battleState by battleViewModel.uiState.collectAsState()
 
     var inBattle by rememberSaveable { mutableStateOf(false) }
@@ -198,7 +201,7 @@ fun CineClapHub(
                                             onEditDeck = { goTo(DECK_PAGE) },
                                             onTestDecks = if (debugTools) ({ testPickerOpen = true }) else null,
                                             onTestRooms = if (debugTools) ({ roomPickerOpen = true }) else null,
-                                            testDeckName = testDeck?.let { battleState.playerName },
+                                            testDeckName = testDeck?.let { id -> battleState.decks.firstOrNull { it.id == id }?.name },
                                             onClearTestDeck = {
                                                 pickedTestDeck = null
                                                 playable?.activeId?.let(battleViewModel::onSelectPlayerDeck)

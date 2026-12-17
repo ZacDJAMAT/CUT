@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.appContainer
 import com.saturne.cut.data.local.TutorialPrefs
 import com.saturne.cut.ui.components.CardZoomHost
 import com.saturne.cut.ui.components.TouchBlocker
@@ -61,6 +62,8 @@ private fun CutAppShell(chrome: AppChromeState, modifier: Modifier = Modifier) {
     val tutorial: TutorialViewModel = viewModel { TutorialViewModel(TutorialPrefs(context.applicationContext)) }
     val tuto by tutorial.uiState.collectAsState()
     val cineClapPages = remember { CineClapPageLink() }
+    // Combat en ligne : seulement si la build a Firebase (sinon aucun bouton)
+    val onlineAvailable = remember(context) { context.appContainer.onlineMatches != null }
     ShellSignals(tutorial, nav.currentTab.toShellTab())
     // Tutoriel en cours : la barre de navigation n'accepte que l'onglet qu'il montre (Boosters, puis Combat)
     val lockedTab = tuto.lockedTab?.toAppTab()
@@ -137,6 +140,8 @@ private fun CutAppShell(chrome: AppChromeState, modifier: Modifier = Modifier) {
                                 pageRequest = cineClapPages.request,
                                 onPageChange = cineClapPages::onPageChange,
                                 onPageRequestHandled = cineClapPages::onRequestHandled,
+                                // Pendant le tutoriel, le menu Combat reste celui qu'il présente
+                                onlineEnabled = onlineAvailable && !tuto.active,
                             )
                         }
                         AppTab.PROFILE -> tabStates.SaveableStateProvider(tab.name) {

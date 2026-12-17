@@ -1,0 +1,51 @@
+package com.saturne.cut.domain.battle.online
+
+import kotlin.random.Random
+
+/** Constantes du protocole en ligne, partagées par les deux appareils et reprises par les règles Firestore. */
+object OnlineProtocol {
+    /**
+     * Version des règles du jeu : deux appareils ne jouent ensemble que s'ils ont la même. Gardée par
+     * EngineFingerprintTest : si l'empreinte de référence change, le résultat d'une partie a changé, incrémenter ici.
+     */
+    const val RULES_VERSION = 1
+
+    /** Délai sans coup adverse, en secondes, après lequel la victoire peut être réclamée (jugé par l'heure du serveur). */
+    const val CLAIM_DELAY_S = 120
+
+    /**
+     * Marge ajoutée au délai de réclamation avant d'ouvrir le bouton, en secondes : l'horloge de l'appareil part de la
+     * confirmation de mon coup, un peu après l'heure du serveur que jugent les règles.
+     */
+    const val CLAIM_MARGIN_S = 5
+
+    /**
+     * Borne d'une écriture ou d'une lecture ponctuelle (coup, reveal, fins), en secondes : au-delà, l'écran signale une
+     * erreur réseau et propose de réessayer. L'attente du coup adverse, elle, n'a pas de borne (voir la réclamation).
+     */
+    const val NETWORK_TIMEOUT_S = 20
+
+    /** Durée de vie d'un salon qui attend son invité, en minutes. */
+    const val LOBBY_TTL_MIN = 15
+
+    /**
+     * Durée de conservation d'un match et de ses coups, en heures : `expiresAt` (politique TTL de Firestore, suppression
+     * approximative) est posé à la création à maintenant + cette durée. Les règles acceptent jusqu'au double.
+     */
+    const val RETENTION_H = 24
+
+    /** Longueur du code d'invitation. */
+    const val CODE_LENGTH = 6
+
+    /** Lettres et chiffres du code, sans 0/O ni 1/I qui se confondent à la lecture. */
+    const val CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+    /** Un code d'invitation tiré au hasard. */
+    fun newCode(random: Random): String = String(CharArray(CODE_LENGTH) { CODE_ALPHABET[random.nextInt(CODE_ALPHABET.length)] })
+
+    /** Code saisi par l'utilisateur, remis en majuscules sans espaces ; null s'il ne peut pas être un code. */
+    fun normalizeCode(input: String): String? {
+        val code = input.filterNot { it.isWhitespace() }.uppercase()
+        return code.takeIf { it.length == CODE_LENGTH && it.all { c -> c in CODE_ALPHABET } }
+    }
+}

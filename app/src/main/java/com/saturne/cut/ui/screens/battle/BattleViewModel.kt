@@ -2,14 +2,8 @@ package com.saturne.cut.ui.screens.battle
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.saturne.cut.domain.battle.ai.BattleAi
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
-import com.saturne.cut.domain.battle.ai.GreedyAi
 import com.saturne.cut.domain.battle.ai.OpponentDeckSource
-import com.saturne.cut.domain.battle.ai.PlayerView
-import com.saturne.cut.domain.battle.ai.StrategistAi
-import com.saturne.cut.domain.battle.ai.StrategistAiConfig
-import com.saturne.cut.domain.battle.ai.ThinkingTime
 import com.saturne.cut.domain.deck.OpponentDeckSetting
 import com.saturne.cut.domain.battle.catalog.CardVisuals
 import com.saturne.cut.domain.battle.catalog.MythicTestDecks
@@ -28,12 +22,20 @@ import com.saturne.cut.domain.battle.model.PlaceCard
 import com.saturne.cut.domain.battle.model.Side
 import com.saturne.cut.domain.battle.model.StatChoice
 import com.saturne.cut.domain.battle.model.TurnPhase
-import com.saturne.cut.domain.battle.model.TurnPlan
 import com.saturne.cut.ui.components.battle.card.CardDetailUi
 import com.saturne.cut.ui.screens.battle.devtools.RoomTestSetup
+import com.saturne.cut.ui.screens.battle.online.OnlineBattleSession
+import com.saturne.cut.ui.screens.battle.online.OnlineBattleSetup
+import com.saturne.cut.ui.screens.battle.online.OnlineResume
+import com.saturne.cut.ui.screens.battle.online.RemoteOpponent
+import com.saturne.cut.ui.screens.battle.online.restore
+import com.saturne.cut.ui.screens.battle.sequence.AiOpponent
+import com.saturne.cut.ui.screens.battle.sequence.BattleOpponent
 import com.saturne.cut.ui.screens.battle.sequence.BattleTurnPresenter
 import com.saturne.cut.ui.screens.battle.sequence.BattleTurnRunner
+import com.saturne.cut.ui.screens.battle.sequence.BattleTurnRunner.seenBy
 import com.saturne.cut.ui.screens.battle.sequence.CombatSequenceBuilder
+import com.saturne.cut.ui.screens.battle.sequence.LocalTurn
 import com.saturne.cut.ui.screens.battle.sequence.PreparedTurn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -41,12 +43,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -68,6 +65,8 @@ class BattleViewModel(
     private val thinkContext: CoroutineContext = Dispatchers.Default,
     /** Multiplie les temps de réflexion des niveaux (1 : ceux du jeu) ; les tests le mettent à 0 pour ne pas attendre. */
     private val thinkingScale: Double = 1.0,
+    /** Où les tours sont calculés et préparés ; les tests du jeu en ligne y mettent leur répartiteur à temps virtuel. */
+    private val computeContext: CoroutineContext = Dispatchers.Default,
 ) : ViewModel() {
 
     /** Déroulé d'un tour à l'écran : une image du plateau après l'autre. */
@@ -84,18 +83,22 @@ class BattleViewModel(
     private class TurnOpening(val start: BattleState, val frames: List<CombatFrame>)
 
     // --- Adversaire ------------------------------------------------------------------------
-    private var ai: BattleAi = GreedyAi()
+    /** L'IA du camp B ; son niveau, null hors d'un niveau, vit dans [AiOpponent.level]. */
+    private val ai = AiOpponent(
+        scope = { viewModelScope },
+        thinkContext = thinkContext,
+        thinkingScale = thinkingScale,
+        energyCap = { before -> if (roomTest?.unlimitedEnergy == true) baseConfig.energyAt(before.turn) else Int.MAX_VALUE },
+        onWaiting = ::publish,
+    )
+    /** L'adversaire de la partie en cours : l'IA, ou un joueur distant pendant un match en ligne. */
+    private var opponent: BattleOpponent = ai
+    /** Match en ligne en cours ; null en solo. */
+    private var online: OnlineBattleSession? = null
     private var opponentSource: OpponentDeckSource? = null
-    /** Niveau affronté ; null hors d'un niveau. */
-    private var level: DifficultyLevel? = null
     /** Deck tiré pour le niveau affronté. */
     private var levelDeck: NamedDeck? = null
     private var drawJob: Job? = null
-    /** Coup de l'IA en préparation pour le tour en cours (niveau choisi seulement). */
-    private var thinking: Deferred<TurnPlan>? = null
-    /** Instant où le tour est devenu jouable (le délai de l'IA court depuis), 0 tant qu'il ne l'est pas. */
-    private var playableNanos = 0L
-    private var waitingForOpponent = false
     /** Force du deck adverse, d'après le deck du joueur ; celle du dernier match préparé. */
     private var deckSetting: OpponentDeckSetting = OpponentDeckSetting.EQUAL
 
@@ -121,7 +124,6 @@ class BattleViewModel(
     /** Numéro de la partie : change à chaque relance, même à graine identique. */
     private var gameId = 0
     private var seed: Long = Random.nextLong(1, 1_000_000)
-    private var aiRandom: Random = Random(seed * 31 + 2)
     private var engineState: BattleState
     private var fullLog: List<String>
     /** Résolution en cours : annulée si on relance une partie, pour ne jamais appliquer un tour périmé. */
@@ -129,6 +131,8 @@ class BattleViewModel(
 
     // --- Tour du joueur et présentation ----------------------------------------------------
     private var draft = TurnDraft()
+    /** Carte gardée parmi les Rushes de ce tour : en ligne, elle voyage dans le coup. */
+    private var rushesPick: Int? = null
     private var selectedId: Int? = null
     private var errorText: String? = null
     private var isResolving = false
@@ -147,7 +151,8 @@ class BattleViewModel(
     private var posterPaths: List<String> = emptyList()
         get() {
             if (field.isEmpty()) {
-                field = (deck(playerDeckId).cards + deck(opponentDeckId).cards)
+                val (mine, theirs) = playedDecks()
+                field = (mine.cards + theirs.cards)
                     .mapNotNull { CardVisuals.find(it.id)?.imagePath }.distinct()
             }
             return field
@@ -170,52 +175,18 @@ class BattleViewModel(
     /** Un deck de l'IA au hasard, sauf [playerId] (le seul deck disponible s'il n'y en a pas d'autre). */
     private fun pickOpponentDeck(playerId: String): String = (aiDecks.filter { it.id != playerId }.ifEmpty { aiDecks }).random().id
 
-    /**
-     * Lance la réflexion de l'IA pour le tour qui vient de s'ouvrir : elle calcule pendant que le joueur joue, sur ce qu'elle
-     * voit à cet instant, jamais sur le coup du joueur (les poses sont simultanées). Sans effet hors d'un niveau.
-     */
-    private fun startThinking() {
-        cancelThinking()
-        if (level == null || engineState.phase != TurnPhase.PLANNING) return
-        val view = PlayerView.of(engineState, Side.B, config)
-        val opponent = ai
-        val random = aiRandom
-        // Interruptible : annulée, la recherche s'arrête au prochain point de contrôle
-        thinking = viewModelScope.async(thinkContext) { runInterruptible { opponent.plan(view, random) } }
-    }
+    /** Decks joués (le mien, puis celui d'en face) : ceux du match en ligne, sinon ceux choisis. */
+    private fun playedDecks(): Pair<NamedDeck, NamedDeck> =
+        online?.setup?.let { it.myDeck to it.theirDeck } ?: (deck(playerDeckId) to deck(opponentDeckId))
 
-    private fun cancelThinking() {
-        thinking?.cancel()
-        thinking = null
-        playableNanos = 0L
-        waitingForOpponent = false
+    private fun startGame(): BattleTurnRunner.Started {
+        val (mine, theirs) = playedDecks()
+        return opponent.start(mine.cards, theirs.cards, config, seed)
     }
-
-    /**
-     * Le coup de l'IA, une fois son délai de réflexion écoulé : pas avant [ThinkingTime.minMillis] après que le tour est
-     * devenu jouable, ni après [ThinkingTime.MAX_MILLIS] (alors un coup rapide remplace la recherche inachevée).
-     */
-    private suspend fun awaitOpponentPlan(job: Deferred<TurnPlan>, view: PlayerView, random: Random): TurnPlan {
-        val thinkingTime = level?.thinking ?: ThinkingTime(0)
-        // Depuis que le tour est jouable ; 0 si l'instant n'a pas été noté
-        fun elapsedMillis() = if (playableNanos == 0L) 0L else (System.nanoTime() - playableNanos) / NANOS_PER_MILLI
-        val cap = (ThinkingTime.MAX_MILLIS * thinkingScale).toLong()
-        val plan = withTimeoutOrNull((cap - elapsedMillis()).coerceAtLeast(0)) {
-            try { job.await() } catch (e: CancellationException) { throw e } catch (e: Exception) { null }
-        }
-        val wait = (thinkingTime.minMillis * thinkingScale).toLong() - elapsedMillis()
-        if (plan != null && wait > 0) delay(wait)
-        if (plan != null) return plan
-        job.cancel()
-        return withContext(Dispatchers.Default) { StrategistAi(StrategistAiConfig(opponentSamples = 0)).plan(view, random) }
-    }
-
-    private fun startGame(): BattleTurnRunner.Started =
-        BattleTurnRunner.start(deck(playerDeckId).cards, deck(opponentDeckId).cards, config, seed, ai, aiRandom)
 
     private val canAct: Boolean
         get() = !isResolving && opening == null && engineState.phase == TurnPhase.PLANNING &&
-            draft.choiceFor == null && engineState.playerA.rushes.isEmpty()
+            draft.choiceFor == null && engineState.playerA.rushes.isEmpty() && online?.isOver != true
 
     private fun isLegal(candidate: TurnDraft): Boolean =
         MoveValidator.validate(engineState, Side.A, candidate.plan(), config) == null
@@ -284,6 +255,7 @@ class BattleViewModel(
         val next = BattleEngine.chooseRushes(engineState, Side.A, id, sink)
         if (next === engineState) return
         engineState = next
+        rushesPick = id
         fullLog = fullLog + BattleLogFormatter.format(sink.events, BattleTurnRunner.namesOf(next))
         publish()
     }
@@ -344,31 +316,22 @@ class BattleViewModel(
 
     fun onEndTurn() {
         if (!canAct) return
+        endTurn(LocalTurn(draft.toTurnPlan(), rushesPick))
+    }
+
+    /** Joue [mine] : coup de l'adversaire, résolution, puis présentation du tour. */
+    private fun endTurn(mine: LocalTurn) {
         isResolving = true
         errorText = null
         selectedId = null
         publish()
         val before = engineState
-        val planA: TurnPlan = draft.toTurnPlan()
-        val rnd = aiRandom
-        val opponent = ai
         val motion = motionEnabled
-        val preparing = thinking
-        thinking = null
+        val turnConfig = config
         resolveJob = viewModelScope.launch {
-            var prepared: TurnPlan? = null
-            if (preparing != null) {
-                waitingForOpponent = true
-                publish()
-                prepared = awaitOpponentPlan(preparing, PlayerView.of(before, Side.B, config), rnd)
-                waitingForOpponent = false
-            }
-            val result = withContext(Dispatchers.Default) {
-                val aiCap = if (roomTest?.unlimitedEnergy == true) baseConfig.energyAt(before.turn) else Int.MAX_VALUE
-                when (val r = BattleTurnRunner.resolve(before, planA, opponent, rnd, config, aiCap, prepared)) {
-                    is BattleTurnRunner.TurnOutcome.Done -> BattleTurnPresenter.prepare(r, config, motion)
-                    is BattleTurnRunner.TurnOutcome.Failed -> r
-                }
+            val result = when (val r = opponent.resolve(before, mine, turnConfig)) {
+                is BattleTurnRunner.TurnOutcome.Done -> withContext(computeContext) { BattleTurnPresenter.prepare(r, turnConfig, motion) }
+                is BattleTurnRunner.TurnOutcome.Failed -> r
             }
             when (result) {
                 is PreparedTurn -> applyPrepared(result)
@@ -387,8 +350,9 @@ class BattleViewModel(
         // La pioche et l'énergie du nouveau tour n'apparaissent qu'après son annonce (sans animation : tout de suite)
         opening = if (motionEnabled && engineState.phase == TurnPhase.PLANNING) TurnOpening(p.outcome.beforeTurnStart, p.opening) else null
         draft = TurnDraft()
+        rushesPick = null
         fullLog = fullLog + p.outcome.log
-        startThinking()
+        opponent.onTurnOpened(engineState, config)
         if (p.frames.isNotEmpty()) {
             playback = Playback(p.frames)
             isResolving = true
@@ -478,6 +442,7 @@ class BattleViewModel(
      * en attente ne change pas.
      */
     suspend fun prepareMatch(chosen: DifficultyLevel, setting: OpponentDeckSetting = deckSetting): Boolean {
+        if (!opponent.allowsRestart) return false
         drawJob?.cancel()
         deckSetting = setting
         val drawn = drawOpponent(chosen) ?: return false
@@ -495,19 +460,17 @@ class BattleViewModel(
     }
 
     private fun startAgainst(chosen: DifficultyLevel, drawn: NamedDeck, newSeed: Long) {
-        level = chosen
+        ai.setLevel(chosen)
         levelDeck = drawn
-        ai = chosen.ai(thinkingScale)
         opponentDeckId = drawn.id
         restart(newSeed)
     }
 
     private fun clearLevel() {
-        cancelThinking()
+        opponent.cancel()
         drawJob?.cancel()
-        level = null
+        ai.setLevel(null)
         levelDeck = null
-        ai = GreedyAi()
     }
 
     /** L'adversaire face à [playerId] : celui du niveau affronté, sinon un deck fourni au hasard. */
@@ -518,7 +481,9 @@ class BattleViewModel(
      * la partie repart de zéro.
      */
     fun onNewGame(newSeed: Long = newSeed()) {
-        val current = level
+        // En ligne, la partie est celle du match : ni nouvelle partie, ni rejouer, ni autre deck
+        if (!opponent.allowsRestart) return
+        val current = ai.level
         if (current == null) {
             opponentDeckId = pickOpponentDeck(playerDeckId)
             restart(newSeed)
@@ -534,6 +499,7 @@ class BattleViewModel(
 
     /** Outil de test : relance une partie avec les salles et les réglages de [setup]. */
     fun startRoomTest(setup: RoomTestSetup) {
+        if (!opponent.allowsRestart) return
         clearLevel()
         roomTest = setup
         config = setup.applyTo(baseConfig)
@@ -545,8 +511,14 @@ class BattleViewModel(
         roomTest?.let { startRoomTest(it.moved(step)) }
     }
 
-    /** Quitter le combat : fin du mode test, et une partie propre attend le prochain lancement. */
+    /** Quitter le combat : fin du mode test (ou abandon du match en ligne), et une partie propre attend le prochain lancement. */
     fun onLeaveBattle() {
+        online?.let { session ->
+            session.abandon()
+            session.detach()
+            online = null
+            opponent = ai
+        }
         clearLevel()
         roomTest = null
         config = baseConfig
@@ -554,33 +526,40 @@ class BattleViewModel(
     }
 
     private fun restart(newSeed: Long) {
+        resetGame(newSeed)
+        val started = startGame()
+        engineState = started.state
+        fullLog = started.log
+        opening = if (motionEnabled) TurnOpening(started.opening, openingOf(started)) else null
+        opponent.onTurnOpened(engineState, config)
+        publish()
+    }
+
+    /** Remet à zéro tout ce qui accompagne une partie, avant que la nouvelle (graine [newSeed]) ne soit créée. */
+    private fun resetGame(newSeed: Long) {
         resolveJob?.cancel()
         resolveJob = null
         posterPaths = emptyList()
         gameId++
         seed = newSeed
-        aiRandom = Random(newSeed * 31 + 2)
-        val started = startGame()
-        engineState = started.state
-        fullLog = started.log
-        opening = if (motionEnabled) TurnOpening(started.opening, openingOf(started)) else null
-        startThinking()
         draft = TurnDraft()
+        rushesPick = null
         selectedId = null
         errorText = null
         isResolving = false
         playback = null
         endGameVisible = false
         detail = null
-        publish()
     }
 
     /** « Rejouer » : même graine, donc mêmes salles, mêmes pioches et même IA. */
-    fun onReplaySameSeed() = restart(seed)
+    fun onReplaySameSeed() {
+        if (opponent.allowsRestart) restart(seed)
+    }
 
     /** Changer de deck relance la partie, avec un nouvel adversaire tiré au hasard ; choisir le deck déjà actif ne fait rien. */
     fun onSelectPlayerDeck(id: String) {
-        if (id == playerDeckId || decks.none { it.id == id }) return
+        if (!opponent.allowsRestart || id == playerDeckId || decks.none { it.id == id }) return
         playerDeckId = id
         opponentDeckId = opponentFor(playerDeckId)
         restart(newSeed())
@@ -597,7 +576,8 @@ class BattleViewModel(
         val chosen = activeId?.takeIf { it != activePlayerDeck && playerDecks.any { d -> d.id == it } }
         activePlayerDeck = activeId
         playerDeckId = chosen ?: playerDeckId.takeIf { id -> decks.any { it.id == id } } ?: decks.first().id
-        if (deck(playerDeckId) == before) {
+        // En ligne, le deck du match ne change pas : le choix vaudra pour la prochaine partie solo
+        if (deck(playerDeckId) == before || !opponent.allowsRestart) {
             publish()
             return
         }
@@ -614,15 +594,65 @@ class BattleViewModel(
 
     /** Outil de test : impose le deck de l'IA (jamais le même que celui du joueur). */
     fun onSelectOpponentDeck(id: String) {
-        if (id == opponentDeckId || id == playerDeckId || decks.none { it.id == id }) return
+        if (!opponent.allowsRestart || id == opponentDeckId || id == playerDeckId || decks.none { it.id == id }) return
         clearLevel()
         opponentDeckId = id
         restart(newSeed())
     }
 
+    // --- Partie en ligne -------------------------------------------------------------------
+
+    /** Lance le match en ligne [setup] (graine fixée par le salon) contre le joueur distant de [session]. */
+    fun startOnline(setup: OnlineBattleSetup, session: OnlineBattleSession) {
+        attachOnline(setup, session)
+        restart(setup.seed)
+    }
+
+    /**
+     * Reprend un match en ligne après la mort du processus : la partie est rejouée depuis la graine jusqu'au tour en cours
+     * (le journal des tours passés est perdu). Un coup déjà envoyé pour ce tour est attendu de nouveau ; une fin
+     * calculée au rejeu est écrite dans le match.
+     */
+    fun resumeOnline(resume: OnlineResume, session: OnlineBattleSession) {
+        attachOnline(resume.setup, session)
+        val restored = resume.restore(config)
+        resetGame(resume.setup.seed)
+        engineState = restored.state.seenBy(resume.setup.seat)
+        fullLog = emptyList()
+        opening = null
+        opponent.onTurnOpened(engineState, config)
+        restored.conclude?.let { (turn, end) -> session.conclude(turn, end) }
+        if (engineState.outcome != null) endGameVisible = true
+        publish()
+        val pending = restored.pending ?: return
+        // Mon coup est déjà parti : l'écran le rejoue tel quel, Rushes compris, puis attend celui de l'adversaire
+        pending.rushesPick?.let { pick -> engineState = BattleEngine.chooseRushes(engineState, Side.A, pick) }
+        endTurn(LocalTurn(pending.plan, pending.rushesPick))
+    }
+
+    private fun attachOnline(setup: OnlineBattleSetup, session: OnlineBattleSession) {
+        online?.detach()
+        clearLevel()
+        roomTest = null
+        config = baseConfig
+        online = session
+        opponent = RemoteOpponent(session, computeContext, onWaiting = ::publish)
+        session.attach(setup, viewModelScope, ::publish)
+    }
+
+    /** Réclamer la victoire : l'adversaire n'a pas joué dans le délai. */
+    fun onClaimVictory() {
+        online?.claim()
+    }
+
+    /** Réessayer l'échange réseau qui a échoué (coup, fin, écoute du match). */
+    fun onRetryOnline() {
+        online?.retry()
+    }
+
     private fun publish() {
         placementCache.clear()
-        if (canAct && playableNanos == 0L) playableNanos = System.nanoTime()
+        if (canAct) opponent.onTurnPlayable()
         val base = toUiState(displayedState(), draft.plan(), config, fullLog, selectedId)
         val shown = playback
         val frame = shown?.current
@@ -638,7 +668,9 @@ class BattleViewModel(
             returningIds = frame?.returning ?: emptySet(),
             errorText = errorText,
             isResolving = isResolving,
-            opponentThinking = waitingForOpponent,
+            // En ligne, le bandeau d'attente nomme l'adversaire (voir online)
+            opponentThinking = opponent.isWaiting && online == null,
+            online = online?.ui(waiting = opponent.isWaiting, scoreReached = engineState.outcome != null),
             combat = if (shown == null || frame == null) null else CombatUi(
                 shown.index, shown.frames.size, frame.holdMillis, frame.focusRoom, frame.attack, frame.damage, frame.intro,
                 frame.ignite, frame.scene, frame.roomEffect, frame.piracy, frame.flights,
@@ -654,8 +686,8 @@ class BattleViewModel(
             decks = deckOptions,
             playerDeckId = playerDeckId,
             opponentDeckId = opponentDeckId,
-            playerName = accountName ?: deck(playerDeckId).name,
-            opponentName = deck(opponentDeckId).name,
+            playerName = online?.setup?.myName ?: accountName ?: deck(playerDeckId).name,
+            opponentName = online?.setup?.opponentName ?: deck(opponentDeckId).name,
             posterPaths = posterPaths,
         )
     }
@@ -669,6 +701,4 @@ class BattleViewModel(
     }
 
     private fun newSeed(): Long = Random.nextLong(1, 1_000_000)
-
-    private companion object { const val NANOS_PER_MILLI = 1_000_000L }
 }

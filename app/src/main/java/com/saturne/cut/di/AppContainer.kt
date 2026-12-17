@@ -15,6 +15,7 @@ import com.saturne.cut.data.remote.firebase.CredentialManagerStateCleaner
 import com.saturne.cut.data.remote.firebase.FirebaseAuthGateway
 import com.saturne.cut.data.remote.firebase.FirebaseAvailability
 import com.saturne.cut.data.remote.firebase.FirestoreCollectionStore
+import com.saturne.cut.data.remote.firebase.FirestoreOnlineMatchStore
 import com.saturne.cut.data.remote.firebase.FirestoreProfileStore
 import com.saturne.cut.data.remote.firebase.GoogleSignInConfig
 import com.saturne.cut.data.repository.CollectionSyncRepository
@@ -24,6 +25,7 @@ import com.saturne.cut.domain.account.AuthGateway
 import com.saturne.cut.domain.account.CredentialStateCleaner
 import com.saturne.cut.domain.account.ProfileStore
 import com.saturne.cut.domain.account.RemoteCollectionStore
+import com.saturne.cut.domain.battle.online.OnlineMatchStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -58,6 +60,14 @@ class AppContainer(application: Application) {
 
     /** Profils distants : lecture et changement de rôle pour l'écran d'administration. */
     val profileStore: ProfileStore = firestore?.let(::FirestoreProfileStore) ?: UnavailableAccountGateway
+
+    /**
+     * Matchs du combat en ligne ; null sans configuration Firebase (le jeu en ligne est alors masqué). Le compte connecté
+     * est relu à chaque appel.
+     */
+    val onlineMatches: OnlineMatchStore? = firestore?.let { store ->
+        FirestoreOnlineMatchStore(store, currentUid = { FirebaseAuth.getInstance().currentUser?.uid })
+    }
 
     /**
      * Catalogue partagé par les écrans de compte : une seule ouverture de la base catalogue

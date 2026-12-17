@@ -267,6 +267,8 @@ internal fun MythicIntroOverlay(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
     frozenProgress: Float? = null,
+    /** Non nul (match en ligne) : la présentation se referme seule après ce délai, l'adversaire n'attend pas un toucher. */
+    autoDismissMillis: Long? = null,
 ) {
     val motion = rememberMotionEnabled() && frozenProgress == null
     val haptic = LocalHapticFeedback.current
@@ -327,6 +329,13 @@ internal fun MythicIntroOverlay(
         "${if (intro.mine) "Votre carte mythique" else "Carte mythique adverse"} : ${intro.card.title}. ${intro.mythTitle}. ${intro.effect}"
     }
     val currentDismiss = rememberUpdatedState(::dismiss)
+    if (autoDismissMillis != null && frozenProgress == null) {
+        LaunchedEffect(ready) {
+            if (!ready) return@LaunchedEffect
+            delay(autoDismissMillis.milliseconds)
+            currentDismiss.value()
+        }
+    }
 
     BoxWithConstraints(
         modifier

@@ -84,4 +84,78 @@
     <string name="pack_sealed_description">Pack fermé</string>
     <string name="pack_open_action">Ouvrir le pack</string>
     <string name="sign_up_intro">Votre collection commence avec votre compte\u00A0: vos premiers packs vous attendent.</string>
+
+    <!-- Combat en ligne -->
+    <string name="online_waiting_for">En attente de %1$s…</string>
+    <string name="online_claim_hint">%1$s n\'a pas joué depuis deux minutes.</string>
+    <string name="online_claim_victory">Réclamer la victoire</string>
+    <string name="online_claiming">Réclamation en cours…</string>
+    <string name="online_network_error">Connexion au match perdue.</string>
+    <string name="online_retry">Réessayer</string>
+    <string name="online_end_victory">Victoire</string>
+    <string name="online_end_defeat">Défaite</string>
+    <string name="online_end_cancelled">Partie annulée</string>
+    <string name="online_end_stopped">Partie arrêtée</string>
+    <string name="online_end_opponent_left">%1$s a quitté la partie.</string>
+    <string name="online_end_i_left">Vous avez quitté la partie.</string>
+    <string name="online_end_left_before_start">La partie s\'est arrêtée avant de commencer, sans vainqueur.</string>
+    <string name="online_end_claim_won">%1$s n\'a pas joué à temps.</string>
+    <string name="online_end_claim_lost">Vous n\'avez pas joué à temps\u00A0: %1$s a réclamé la victoire.</string>
+    <string name="online_end_invalid_won">%1$s a envoyé un coup invalide.</string>
+    <string name="online_end_invalid_lost">Votre coup a été refusé par le moteur du jeu.</string>
+    <string name="online_end_invalid_none">Un tour n\'a pas pu être résolu\u00A0: la partie s\'arrête sans vainqueur.</string>
+    <string name="online_end_desync">Les deux appareils ne voient plus la même partie\u00A0: elle s\'arrête sans vainqueur.</string>
+    <string name="online_end_view_board">Voir le plateau</string>
+    <string name="online_end_menu">Retour au menu</string>
+
+    <!-- Salon du combat en ligne -->
+    <string name="online_play">Jouer en ligne</string>
+    <string name="online_play_description">Jouer en ligne contre un ami</string>
+    <string name="online_lobby_title">Jouer en ligne</string>
+    <string name="online_lobby_back">Retour au menu</string>
+    <string name="online_lobby_intro">Affrontez un ami avec votre deck\u00A0: l\'un crée un salon, l\'autre saisit son code.</string>
+    <string name="online_lobby_checking">Vérification…</string>
+    <string name="online_lobby_create">Créer un salon</string>
+    <string name="online_lobby_join_title">Rejoindre un ami</string>
+    <string name="online_lobby_code_label">Code du salon</string>
+    <plurals name="online_lobby_code_supporting">
+        <item quantity="one">%1$d caractère, lettres et chiffres</item>
+        <item quantity="other">%1$d caractères, lettres et chiffres</item>
+    </plurals>
+    <string name="online_lobby_join">Rejoindre</string>
+    <string name="online_lobby_creating">Création du salon…</string>
+    <string name="online_lobby_joining">Connexion au salon…</string>
+    <string name="online_lobby_starting">Préparation de la partie…</string>
+    <string name="online_lobby_resuming">Reprise du match…</string>
+    <string name="online_lobby_waiting_guest">En attente de votre ami…</string>
+    <plurals name="online_lobby_expiry">
+        <item quantity="one">Sans invité, le salon se ferme au bout de %1$d minute.</item>
+        <item quantity="other">Sans invité, le salon se ferme au bout de %1$d minutes.</item>
+    </plurals>
+    <string name="online_lobby_cancel">Annuler le salon</string>
+    <string name="online_lobby_awaiting_host">Salon de %1$s rejoint. La partie va commencer…</string>
+    <string name="online_lobby_leave">Quitter le salon</string>
+    <string name="online_lobby_code_description">Code du salon\u00A0: %1$s</string>
+    <string name="online_lobby_share">Partager le code</string>
+    <string name="online_lobby_share_title">Partager le code du salon</string>
+    <string name="online_lobby_share_text">Rejoins-moi pour une Bataille de salles sur CUT. Code du salon\u00A0: %1$s</string>
+    <string name="online_lobby_resume_title">Match en cours</string>
+    <string name="online_lobby_resume_text">Le match %1$s n\'est pas terminé.</string>
+    <string name="online_lobby_resume">Reprendre</string>
+    <string name="online_lobby_discard">Abandonner ce match</string>
+    <string name="online_lobby_no_accounts">Le jeu en ligne n\'est pas disponible dans cette version de l\'app.</string>
+    <string name="online_lobby_not_signed_in">Le jeu en ligne est réservé aux comptes connectés. Connectez-vous pour affronter vos amis.</string>
+    <string name="online_lobby_deck_not_ready">Votre deck n\'est pas complet\u00A0: terminez-le pour jouer en ligne.</string>
+    <string name="online_lobby_edit_deck">Compléter mon deck</string>
+    <string name="online_lobby_dismiss">Fermer</string>
+    <string name="online_error_code_taken">Impossible de créer le salon pour le moment. Réessayez.</string>
+    <string name="online_error_code_unknown">Aucun salon ne correspond à ce code. Vérifiez-le auprès de votre ami.</string>
+    <string name="online_error_match_full">Ce salon est déjà complet.</string>
+    <string name="online_error_expired">Ce salon a expiré. Demandez un nouveau code à votre ami.</string>
+    <string name="online_error_version_mismatch">Votre app et celle de votre ami n\'ont pas la même version\u00A0: mettez l\'app à jour.</string>
+    <string name="online_error_invalid_deck">Un des decks n\'est pas valide pour cette version\u00A0: la partie ne peut pas commencer.</string>
+    <string name="online_error_host_silent">L\'hôte ne répond pas\u00A0: le salon a été fermé.</string>
+    <string name="online_error_network">Connexion impossible. Vérifiez votre réseau et réessayez.</string>
+    <string name="online_error_not_signed_in">Connectez-vous à votre compte pour jouer en ligne.</string>
+    <string name="online_error_match_closed">Ce salon a été fermé par l\'autre joueur, ou le match est déjà terminé.</string>
 </resources>

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.OutlinedTextField
@@ -21,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -117,6 +119,11 @@ fun SheetTextField(
     password: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Next,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
+    /** Action de la touche du clavier ([imeAction]) ; par défaut, celle du système. */
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    /** Aide affichée sous le champ ; null : aucune. */
+    supportingText: String? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -125,7 +132,13 @@ fun SheetTextField(
         enabled = enabled,
         singleLine = true,
         visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
-        keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType, imeAction = imeAction),
+        keyboardOptions = KeyboardOptions(
+            capitalization = capitalization,
+            keyboardType = if (password) KeyboardType.Password else keyboardType,
+            imeAction = imeAction,
+        ),
+        keyboardActions = keyboardActions,
+        supportingText = supportingText?.let { text -> { Text(text, color = SheetSoft) } },
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = BattleColors.OnDark,
             unfocusedTextColor = BattleColors.OnDark,

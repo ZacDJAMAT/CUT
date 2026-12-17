@@ -8,4 +8,6 @@
     <!-- Session de publication de la collection : propre à l'appareil (voir AccountPrefs). Une copie restaurée
          ferait écrire deux appareils sous la même session du compte. -->
     <exclude domain="sharedpref" path="account_device_session.xml" />
+    <!-- Match en ligne en cours (voir OnlinePrefs) : propre à cet appareil et à ce siège. -->
+    <exclude domain="sharedpref" path="online_battle.xml" />
 </full-backup-content>

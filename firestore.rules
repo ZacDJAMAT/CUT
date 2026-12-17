@@ -61,5 +61,113 @@ service cloud.firestore {
           && request.resource.data.firstAt is map && request.resource.data.rarityId is int;
       }
     }
+    // ---------- Combat en ligne entre amis (docs/COMBAT_EN_LIGNE.md) ----------
+    // Constantes reprises de OnlineProtocol (Kotlin) : alphabet et longueur du code, CLAIM_DELAY_S = 120,
+    // LOBBY_TTL_MIN = 15, RETENTION_H = 24 (expiresAt toléré jusqu'à 48 h), 6 tours, decks de 12 cartes, 12 actions par coup.
+    // Aucun serveur de jeu : les règles ne jugent que les transitions, les délais (request.time) et la présence des coups.
+    function matchPath(code) { return /databases/$(db)/documents/onlineMatches/$(code); }
+    function movePath(code, turn, seat) {
+      return /databases/$(db)/documents/onlineMatches/$(code)/turns/$(turn)/moves/$(seat);
+    }
+    function hasMove(code, turn, seat) { return exists(movePath(code, turn, seat)); }
+    function bothMoves(code, turn) { return hasMove(code, turn, 'A') && hasMove(code, turn, 'B'); }
+    function isParticipant(m) {
+      return signedIn() && (m.seatA == request.auth.uid || m.get('seatB', null) == request.auth.uid);
+    }
+    // Camp du joueur connecté : l'hôte joue A, l'invité B
+    function mySide(m) { return m.seatA == request.auth.uid ? 'A' : 'B'; }
+    function otherSide(m) { return m.seatA == request.auth.uid ? 'B' : 'A'; }
+    function validMatchName(n) { return n is string && n.size() >= 3 && n.size() <= 20; }
+    function validDeck(d) { return d is list && d.size() == 12; }
+    function validSecret(s) { return s is string && s.size() == 32; }
+    function validExpiry(t) { return t is timestamp && t > request.time && t < request.time + duration.value(48, 'h'); }
+    function validTurn(t) { return t is int && t >= 1 && t <= 6; }
+    function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    function newMatchOk(code, d) {
+      return code.matches('[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}')
+        && d.keys().hasOnly(['seatA', 'nameA', 'deckA', 'rulesVersion', 'catalogVersion', 'seedHash', 'status', 'createdAt', 'expiresAt'])
+        && d.seatA == request.auth.uid && validMatchName(d.nameA) && validDeck(d.deckA)
+        && d.rulesVersion is int && d.catalogVersion is int && d.seedHash is string && d.seedHash.size() == 64
+        && d.status == 'waiting' && d.createdAt == request.time && validExpiry(d.expiresAt);
+    }
+    // L'invité prend la place B d'un salon de moins de 15 minutes
+    function joinOk(m, n) {
+      return m.status == 'waiting' && request.auth.uid != m.seatA && request.time < m.createdAt + duration.value(15, 'm')
+        && changedOnly(['seatB', 'nameB', 'deckB', 'guestSecret', 'status'])
+        && n.seatB == request.auth.uid && validMatchName(n.nameB) && validDeck(n.deckB) && validSecret(n.guestSecret)
+        && n.status == 'joined';
+    }
+    // L'hôte révèle le secret engagé à la création : seedHash = SHA-256 hexadécimal de "code:secret"
+    function revealOk(code, m, n) {
+      return m.status == 'joined' && request.auth.uid == m.seatA
+        && changedOnly(['hostSecret', 'status', 'startedAt'])
+        && validSecret(n.hostSecret) && hashing.sha256(code + ':' + n.hostSecret).toHexString().lower() == m.seedHash
+        && n.status == 'playing' && n.startedAt == request.time;
+    }
+    function endingOk(n, keys, endedBy) {
+      return changedOnly(keys) && n.status == 'finished' && n.endedBy == endedBy && n.endedAt == request.time;
+    }
+    // Quitter en cours de partie : la victoire va à l'adversaire. Avant le reveal (salon seul, ou hôte qui ne révèle
+    // pas), la partie n'a pas commencé : elle ferme sans vainqueur, qui que ce soit qui parte.
+    function abandonOk(m, n) {
+      return m.status in ['waiting', 'joined', 'playing']
+        && endingOk(n, ['status', 'endedBy', 'result', 'endedAt'], 'abandon')
+        && n.result == (m.status == 'playing' ? otherSide(m) : 'none');
+    }
+    // Réclamer : mon coup du tour envoyé depuis au moins 120 s (heure du serveur), celui de l'adversaire absent
+    function claimOk(code, m, n) {
+      return m.status == 'playing'
+        && endingOk(n, ['status', 'endedBy', 'result', 'endedAt', 'endTurn'], 'claim')
+        && n.result == mySide(m) && validTurn(n.endTurn)
+        && hasMove(code, string(n.endTurn), mySide(m)) && !hasMove(code, string(n.endTurn), otherSide(m))
+        && request.time >= get(movePath(code, string(n.endTurn), mySide(m))).data.createdAt + duration.value(120, 's');
+    }
+    // Fins calculées par les deux appareils : les deux coups du tour sont là. Fin aux points au dernier tour seulement,
+    // désynchronisation seulement si les empreintes des deux coups diffèrent.
+    function resolvedEndOk(code, m, n) {
+      return m.status == 'playing' && validTurn(n.endTurn) && bothMoves(code, string(n.endTurn))
+        && (
+          (endingOk(n, ['status', 'endedBy', 'result', 'endedAt', 'endTurn'], 'score')
+            && n.endTurn == 6 && n.result in ['A', 'B', 'draw'])
+          || (endingOk(n, ['status', 'endedBy', 'result', 'endedAt', 'endTurn'], 'invalid') && n.result in ['A', 'B', 'none'])
+          || (endingOk(n, ['status', 'endedBy', 'result', 'endedAt', 'endTurn'], 'desync') && n.result == 'none'
+            && get(movePath(code, string(n.endTurn), 'A')).data.digest != get(movePath(code, string(n.endTurn), 'B')).data.digest)
+        );
+    }
+    // Un coup : le sien, pour un tour dont le précédent est complet ; immuable une fois écrit
+    function newMoveOk(code, turn, seat, m, d) {
+      return m.status == 'playing' && isParticipant(m) && seat == mySide(m)
+        && turn in ['1', '2', '3', '4', '5', '6'] && (turn == '1' || bothMoves(code, string(int(turn) - 1)))
+        && d.keys().hasOnly(['uid', 'placements', 'choices', 'moves', 'rushesPick', 'digest', 'createdAt', 'expiresAt'])
+        && d.uid == request.auth.uid
+        && d.placements is list && d.placements.size() <= 12 && d.moves is list && d.moves.size() <= 12
+        && d.choices is map && d.choices.size() <= 12
+        && (d.get('rushesPick', null) == null || d.rushesPick is int)
+        && d.digest is string && d.digest.size() == 16
+        && d.createdAt == request.time && validExpiry(d.expiresAt);
+    }
+    match /onlineMatches/{code} {
+      // Pas de liste : un match ne se trouve que par son code. Pas de suppression : la politique TTL s'en charge.
+      allow list, delete: if false;
+      // Code inconnu lisible (pour le dire au joueur), salon en attente lisible par tout compte, sinon les participants
+      allow get: if signedIn() && (resource == null || resource.data.status == 'waiting' || isParticipant(resource.data));
+      allow create: if signedIn() && newMatchOk(code, request.resource.data);
+      allow update: if signedIn() && (
+        joinOk(resource.data, request.resource.data)
+        || (isParticipant(resource.data) && (
+          revealOk(code, resource.data, request.resource.data)
+          || abandonOk(resource.data, request.resource.data)
+          || claimOk(code, resource.data, request.resource.data)
+          || resolvedEndOk(code, resource.data, request.resource.data)
+        ))
+      );
+      match /turns/{turn}/moves/{seat} {
+        allow list, update, delete: if false;
+        // Le coup adverse n'est lisible qu'une fois le sien envoyé pour ce tour
+        allow get: if signedIn() && isParticipant(get(matchPath(code)).data)
+          && (seat == mySide(get(matchPath(code)).data) || hasMove(code, turn, mySide(get(matchPath(code)).data)));
+        allow create: if signedIn() && newMoveOk(code, turn, seat, get(matchPath(code)).data, request.resource.data);
+      }
+    }
   }
 }

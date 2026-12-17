@@ -1,0 +1,48 @@
+package com.saturne.cut.domain.battle.online
+
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Port du stockage des matchs en ligne (Firestore dans `data/`, une version en mémoire dans les tests). Les échecs sont
+ * rendus par [Result] avec une [OnlineMatchException]. Les données lues sont déjà validées et converties ; un coup
+ * adverse illisible arrive en [IncomingTurn.Malformed].
+ */
+interface OnlineMatchStore {
+    /** L'hôte crée le match [code] ; [OnlineError.CODE_TAKEN] si le code existe déjà (l'appelant en tire un autre). */
+    suspend fun create(code: String, name: String, deck: List<String>, seedHash: String): Result<MatchInfo>
+
+    /** L'invité prend la seconde place et apporte son secret. */
+    suspend fun join(code: String, name: String, deck: List<String>, guestSecret: String): Result<MatchInfo>
+
+    /** L'hôte révèle son secret : la graine est alors calculable par les deux appareils, la partie commence. */
+    suspend fun reveal(code: String, hostSecret: String): Result<Unit>
+
+    /** Le match au fil de ses changements ; null s'il n'existe pas (ou plus). */
+    fun observe(code: String): Flow<MatchInfo?>
+
+    /** Envoie le coup de [seat] pour le tour [turn] ; réussi seulement une fois confirmé par le serveur. */
+    suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<Unit>
+
+    /** Le coup de [seat] pour le tour [turn], dès qu'il est lisible (après l'envoi du sien). */
+    suspend fun awaitTurn(code: String, turn: Int, seat: Seat): Result<IncomingTurn>
+
+    /**
+     * Le coup de [seat] pour le tour [turn] s'il est déjà enregistré, null sinon ; sans attendre (reprise d'une partie).
+     * Le coup adverse n'est lisible qu'après l'envoi du sien pour ce tour.
+     */
+    suspend fun fetchTurn(code: String, turn: Int, seat: Seat): Result<IncomingTurn?>
+
+    /** Réclame la victoire au tour [turn] : l'adversaire n'a pas joué dans le délai. */
+    suspend fun claim(code: String, turn: Int): Result<Unit>
+
+    suspend fun abandon(code: String): Result<Unit>
+
+    /**
+     * Enregistre une fin calculée pareil des deux côtés au tour [turn] : [EndReason.SCORE] (dernier tour) ou
+     * [EndReason.INVALID_MOVE] (les deux coups du tour sont arrivés). Le tour permet aux règles de vérifier que les coups existent.
+     */
+    suspend fun finish(code: String, turn: Int, end: MatchEnd): Result<Unit>
+
+    /** Signale une désynchronisation au tour [turn] : le match se termine sans vainqueur. */
+    suspend fun markDesync(code: String, turn: Int): Result<Unit>
+}

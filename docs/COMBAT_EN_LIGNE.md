@@ -1,0 +1,108 @@
+# Combat en ligne entre amis
+
+Plan validé par l'utilisateur le 2026-12-17. Gel du combat levé le même jour (`.claude/rules/combat.md`) : les règles du jeu et l'équilibrage ne changent pas, le combat solo contre l'IA et le tutoriel gardent le même comportement.
+
+## Décisions
+
+- Lockstep déterministe via Firestore, sans serveur de jeu. Chaque appareil calcule la partie à partir d'une graine commune, des deux decks et des coups échangés.
+- Matchs entre amis sur invitation (code de 6 caractères), sans classement ni récompense en v1. Réservé aux comptes connectés.
+- L'hôte joue toujours le camp A, l'invité le camp B ; l'invité voit la partie en miroir.
+- Délai de réclamation : 120 s sans coup adverse (bouton ouvert 5 s plus tard, `CLAIM_MARGIN_S`).
+- Quitter avant le reveal (salon seul, ou hôte qui ne révèle pas son secret) ferme le match sans vainqueur, qui que ce soit qui parte ; ensuite, quitter donne la victoire à l'adversaire.
+- Écritures et lectures ponctuelles bornées à `NETWORK_TIMEOUT_S` (20 s) : au-delà, erreur réseau et « Réessayer ». L'attente du coup adverse n'a pas de borne, la réclamation y répond.
+- Règles Firestore testées sur l'émulateur (`tools/firestore_rules_tests`). Leur déploiement et les politiques TTL se font dans la console Firebase, par l'utilisateur.
+- Risque accepté en v1 : un client modifié peut voir la main et la pioche adverses (inhérent au lockstep). Un serveur qui fait autorité réglera ce point plus tard.
+- Référence de build au départ : 18 tests déjà en échec (`RealCardStatsTest`, `StoredStatsTest`, `AiBenchTest`, `AiLevelsTest`, `DeckRatingTest`, `SearchBossTest`), hors de ce chantier.
+
+## Points d'attention
+
+1. Empreinte de désynchronisation écrite à la main (FNV-1a 64 bits sur `ordinal`/`name`), jamais `hashCode()` (celui des enums change d'un processus à l'autre).
+2. Les deux appareils reconstruisent les deux decks à partir des ids, avec le même chargeur que `toBattleDeck` (tri `personne, coût, id`, liens de casting du catalogue), y compris leur propre deck.
+3. `RULES_VERSION` gardée par un test d'empreinte de référence (partie scriptée sur une graine fixe, digest figé) ; si le test casse, incrémenter la constante. `CATALOG_VERSION` vérifiée aussi.
+4. Rushes : le choix voyage dans le coup du tour et s'applique à l'état canonique avant `resolveTurn` (A puis B, ordre sans effet). L'empreinte se calcule à l'ouverture du tour, avant les choix.
+5. Graine tirée à deux : `seedHash` (SHA-256 de l'id du match et du secret de l'hôte) à la création, `guestSecret` au join, `hostSecret` révélé ensuite ; graine = combinaison des deux secrets, vérifiée par les deux clients.
+6. Pas de présence dans Firestore : délais et victoire réclamable, jugés par `request.time` côté règles.
+7. Un coup n'est « envoyé » qu'une fois confirmé par le serveur (`hasPendingWrites == false`).
+8. TTL : `expiresAt` sur le match et sur chaque coup (le TTL ne supprime pas les sous-collections).
+9. Coup adverse non fiable : décodage strict à la frontière `data`, puis `resolveTurn` dans un try/catch. `Rejected(adverse)` ou une exception donne une fin « coup invalide », calculée pareil des deux côtés.
+10. Les profils `users/{uid}` ne sont lisibles que par soi : les pseudos sont recopiés dans le match.
+11. En ligne, l'intro mythique passe seule au bout de quelques secondes pour ne pas bloquer l'adversaire.
+
+## Miroir
+
+L'invité voit un état en miroir : camps A et B inversés, sans renuméroter les `instanceId` (rien ne déduit le camp de la plage d'ids). Fonctions pures et involutives : `BattleState.mirrored()`, `RoomState`, `GameOutcome`/`RoomCaptures`, et `BattleEvent.mirrored()` en `when` exhaustif sur l'interface scellée.
+
+Règle d'or : le moteur ne résout jamais un état en miroir (pose A puis B, `side.ordinal` du Reboot). Seules `MoveValidator.validate(local, Side.A, …)` et `chooseRushes(local, Side.A, …)` s'appliquent à l'état local en miroir, ce qui est vérifié par test. Le runner en ligne fait `canonique = local.mirrored()`, appelle le moteur, puis remet en miroir l'état, `beforeTurnStart` et les événements.
+
+## Lots
+
+### Lot 0 : refactor sans effet
+
+- `ui/screens/battle/sequence/BattleOpponent.kt` : interface interne `BattleOpponent` (`onTurnPlayable(state)`, `suspend resolve(before, mine: LocalTurn, config, motion)`, `cancel()`, `allowsRestart`) et `LocalTurn(plan, rushesPick)`.
+- `ui/screens/battle/sequence/AiOpponent.kt` : y déplacer tel quel `startThinking`, `cancelThinking`, `awaitOpponentPlan`, `thinking`, `playableNanos`, `ai`, `aiRandom` et le temps de réflexion du niveau ; `waitingForOpponent` remonté par un callback.
+- `BattleViewModel.onEndTurn` délègue à `opponent.resolve`.
+- Critère : `BattleViewModelTest`, `DifficultyMatchTest`, `TutorialMatchScriptTest`, `CombatSequenceBuilderTest`, `BattleUiMapperTest` et `domain/battle/**` verts, sans changer une ligne de test.
+
+### Lot 1 : cœur pur `domain/battle/online/`
+
+- `BattleMirror.kt` : miroir de l'état et des événements.
+- `StateDigest.kt` : FNV-1a 64 bits sur le canonique (tour, phase, joueurs, salles et sièges champ par champ, issue, `nextTokenId`, `reshuffleSeed`).
+- `OnlineTurn.kt` : `OnlineTurn(plan: TurnPlan, rushesPick: Int?, digest: String)`.
+- `LockstepResolver.kt` : `start` (`newGame` + `beginTurn`, sans `takeRushes`), `resolve` (Rushes A puis B, `resolveTurn`, `beginTurn` si la partie continue, `Resolved`/`Invalid(side)`, try/catch), `replay` pour la reprise.
+- `MatchSeed.kt` : `commit` (SHA-256 hex), `verify`, `combine`.
+- `OnlineProtocol.kt` : `RULES_VERSION`, `CLAIM_DELAY_S = 120`, `LOBBY_TTL_MIN = 15`, alphabet du code (6 caractères, sans 0/O/1/I).
+- `OnlineMatch.kt` : `Seat`, `MatchStatus`, `MatchInfo`, `MatchEnd(reason, winner)`.
+- `OnlineMatchStore.kt` : port `create`, `join`, `reveal`, `observe`, `submit`, `awaitTurn`, `fetchTurn` (lecture sans attente, pour la reprise), `claim`, `abandon`, `finish`, `markDesync`.
+
+### Lot 2 : données et sécurité
+
+- `data/remote/firebase/FirestoreOnlineMatchStore.kt` et `OnlineMatchCodec.kt` : décodage strict (placements et déplacements au plus 12, ids dans [0, 1000), salle dans [0, `roomCount`), choix `ATK`/`PV`) ; hors bornes = coup invalide.
+- `data/repository/OnlineDeckLoader.kt` : ids → `NamedDeck`, tous les ids présents avec stats, `DeckRules.layout(...).isComplete`, même tri que `toBattleDeck`, `CardVisuals.register`. Construction extraite de `DeckRepository` en fonction pure partagée.
+- `CutDatabase.CATALOG_VERSION = 5` (constante seulement, pas de migration).
+- `data/local/OnlinePrefs.kt` : match en cours, pour la reprise.
+- `di/AppContainer.kt` : `onlineMatches` nul sans Firebase.
+- Firestore : `onlineMatches/{code}` (`seatA`, `seatB`, `nameA`, `nameB`, `deckA`, `deckB`, `rulesVersion`, `catalogVersion`, `seedHash`, `guestSecret`, `hostSecret`, `status`, `endedBy`, `claimTurn`, `result`, `createdAt`, `startedAt`, `endedAt`, `expiresAt`) et `onlineMatches/{code}/turns/{turn}/moves/{seat}` (`uid`, `placements`, `choices`, `moves`, `rushesPick`, `digest`, `createdAt`, `expiresAt`).
+- Règles : `list` et `delete` refusés ; `get` du match si `waiting` ou participant ; transitions `create`, `join`, `reveal`, `abandon`, `claim` (120 s après mon coup du tour, coup adverse absent), `finish` (coups du tour 6 présents), `desync`, chacune avec `affectedKeys().hasOnly(...)`. Coups immuables, lisibles par l'adversaire seulement s'il a envoyé le sien pour ce tour ; tour `t` seulement si les deux coups de `t-1` existent.
+
+### Lot 3 : branchement dans le combat
+
+- `BattleTurnRunner.startOnline` et `resolveOnline` (miroir, `LockstepResolver`, miroir) qui rendent le même `TurnOutcome.Done` que le solo.
+- `ui/screens/battle/online/RemoteOpponent.kt` (empreinte, envoi, attente, comparaison, décodage) et `OnlineBattleSession.kt` (écoute du match, réclamation, fin, reprise).
+- `BattleViewModel` : `startOnline`, `resumeOnline`, Rushes mémorisés, redémarrage et changement de deck ignorés en ligne, quitter = abandonner.
+- `BattleUiState.online: OnlineBattleUi?` (null en solo) et `OnlineBattleOverlay.kt` : bandeau d'attente, « Réclamer la victoire », dialogue des fins spéciales.
+- `OnlineBattleSetup` (code, siège, graine, decks et pseudos des camps A et B) fourni par le salon ; `prepareResume` (relecture du match et des coups) puis `resumeOnline` pour la reprise.
+- Instance dédiée `viewModel(key = "online-battle")` dans le hub (lot 4, avec la navigation).
+- Tests à temps virtuel : `kotlinx-coroutines-test` en dépendance de test.
+
+### Lot 4 : salon et navigation
+
+- `ui/screens/online/OnlineLobbyViewModel.kt`, `OnlineLobbyScreen.kt`, `LobbyCodeCard.kt` : créer, partager (`ACTION_SEND`), saisir un code, reprendre ; erreurs `CODE_UNKNOWN`, `MATCH_FULL`, `EXPIRED`, `VERSION_MISMATCH`, `INVALID_DECK`, `HOST_SILENT`, `NETWORK`.
+- `CombatMenuScreen(onPlayOnline: (() -> Unit)? = null)`, `HubStage.ONLINE` extrait dans `ui/screens/cineclap/OnlineHubStage.kt`.
+- Textes dans `strings.xml`.
+
+Fait le 2026-12-17. Écarts et précisions :
+
+- `OnlineLobbyUiState.kt` en plus : `LobbyAccess` (`CHECKING`, `READY`, `NOT_SIGNED_IN`, `NO_ACCOUNTS`, `DECK_NOT_READY`), `LobbyStep` scellé, `LobbyError` (`Online(OnlineError)` ou `MatchClosed` : salon fermé par l'autre joueur, ou match déjà fini), `LobbyLaunch` (`Start(setup, session)` / `Resume(resume, session)`) émis une seule fois puis `onLaunchHandled`. La session est créée par le salon, `onClosed` oublie le match enregistré.
+- Decks vérifiés avant le reveal des deux côtés : l'hôte vérifie celui de l'invité à son arrivée, l'invité celui de l'hôte juste après le join. Un deck refusé ferme le match sans vainqueur (`INVALID_DECK`).
+- Hôte muet : l'invité attend le reveal au plus `HOST_REVEAL_MS` = 2 × `NETWORK_TIMEOUT_S` (40 s), puis ferme le match sans vainqueur.
+- Expiration du salon : horloge de l'appareil, depuis la création (ou `createdAt` du serveur à la reprise), `LOBBY_TTL_MIN`. Le salon se ferme alors sans vainqueur.
+- `CODE_TAKEN` : jusqu'à 5 codes tirés, puis message. Attention : `FirestoreOnlineMatchStore.create` range tout refus des règles en `CODE_TAKEN` (pseudo hors bornes par exemple) ; ce cas finit sur le même message après 5 essais.
+- Reprise depuis le salon : `WAITING` (hôte) revient à l'attente, `JOINED` (invité) à l'attente du reveal, `JOINED` (hôte) vérifie les decks puis révèle, `PLAYING` passe par `prepareResume`. Un échec de reprise autre que réseau abandonne le match (au mieux) et l'oublie.
+- « Abandonner ce match » sur la carte de reprise : abandon au mieux, puis oubli.
+- `OnlinePrefs` implémente `SavedMatchSlot` (interface pour les tests) ; `DECK_A_ID` / `DECK_B_ID` de `OnlineResume.kt` passent en `internal`, partagés avec le salon.
+- `SheetTextField` reçoit trois paramètres optionnels (`capitalization`, `keyboardActions`, `supportingText`), sans effet sur les appels existants.
+- `FakeMatchServer` (tests) implémente `create` et `join` avec les refus de `checkJoinable` (`takenCodes`, `lobbyExpired`, `createdAtMillis`).
+- Hub : `CineClapHub(onlineEnabled)`, vrai si `onlineMatches != null` et hors tutoriel (décidé dans `CutAppScaffold`). L'étape `ONLINE` est plein écran ; la partie s'affiche tant que le ViewModel `online-battle` porte un match, sinon le salon. Pas de fondu en quittant l'étape en ligne (sinon le salon réapparaîtrait pendant le fondu).
+- Pas de chemin vers la connexion depuis `NOT_SIGNED_IN` : avec Firebase, l'app entière est derrière l'écran de connexion, l'état ne s'atteint donc pas en pratique.
+
+### Plus tard
+
+Extraire `domain/battle/**` en module JVM `:battle-core` pour un serveur qui fait autorité (Cloud Run), garder le port `OnlineMatchStore` et le format `OnlineTurn`, envisager App Check.
+
+## Tests
+
+`LockstepParityTest` (deux clients, environ 200 graines, même empreinte à chaque tour), `BattleMirrorTest`, `StateDigestTest`, `EngineFingerprintTest`, `ReplayTest`, `MatchSeedTest`, `OnlineMatchCodecTest`, `OnlineDeckLoaderTest`, `OnlineLobbyViewModelTest`, `BattleViewModelOnlineTest`, et les tests de règles Firestore sur l'émulateur. `/verif-combat` à la fin de chaque lot.
+
+## À valider sur deux appareils
+
+Latence et ordre des écouteurs, écritures hors ligne, arrière-plan et écran éteint, mort du processus puis reprise, réclamation à 120 s avec horloges décalées, deux invités sur le même code, versions d'app différentes, déroulés de durées différentes, TTL effectif, même fin affichée des deux côtés.

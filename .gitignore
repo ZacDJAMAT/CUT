@@ -24,3 +24,10 @@ local.properties
 
 # Configuration Firebase propre à chaque projet : jamais versionnée (la build reste verte sans elle)
 app/google-services.json
+
+# Tests des règles Firestore : dépendances npm et journaux de l'émulateur
+tools/firestore_rules_tests/node_modules/
+tools/firestore_rules_tests/*-debug.log
+
+# Sessions du démon de compilation Kotlin
+.kotlin/

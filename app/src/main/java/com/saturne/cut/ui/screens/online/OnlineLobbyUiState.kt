@@ -1,0 +1,66 @@
+package com.saturne.cut.ui.screens.online
+
+import com.saturne.cut.domain.battle.online.OnlineError
+import com.saturne.cut.domain.battle.online.OnlineProtocol
+import com.saturne.cut.ui.screens.battle.online.OnlineBattleSession
+import com.saturne.cut.ui.screens.battle.online.OnlineBattleSetup
+import com.saturne.cut.ui.screens.battle.online.OnlineResume
+
+/** Ce que le joueur peut faire dans le salon. */
+enum class LobbyAccess {
+    /** Vérification en cours (compte, deck). */
+    CHECKING,
+    READY,
+    /** Aucun compte connecté. */
+    NOT_SIGNED_IN,
+    /** Build sans comptes : le jeu en ligne n'existe pas. */
+    NO_ACCOUNTS,
+    /** Le deck actif n'est pas complet : créer ou rejoindre est impossible (reprendre reste possible). */
+    DECK_NOT_READY,
+}
+
+/** Étapes exclusives du salon. */
+sealed interface LobbyStep {
+    /** Accueil : créer, rejoindre par code, reprendre. */
+    data object Home : LobbyStep
+    data object Creating : LobbyStep
+    /** L'hôte attend son invité ; [code] à partager. */
+    data class Hosting(val code: String) : LobbyStep
+    data object Joining : LobbyStep
+    /** L'invité a rejoint le salon de [hostName] et attend que la partie commence. */
+    data class AwaitingHost(val code: String, val hostName: String) : LobbyStep
+    /** Decks et graine en préparation. */
+    data object Starting : LobbyStep
+    data object Resuming : LobbyStep
+}
+
+/** Message d'échec du salon : une erreur du jeu en ligne, ou un salon fermé par l'autre joueur (ou déjà terminé). */
+sealed interface LobbyError {
+    data class Online(val error: OnlineError) : LobbyError
+    data object MatchClosed : LobbyError
+}
+
+/**
+ * Match prêt, à lancer une seule fois par le hub (puis [OnlineLobbyViewModel.onLaunchHandled]) ; [session] est déjà
+ * reliée au salon : à la fin du match, le match enregistré pour la reprise est oublié.
+ */
+sealed interface LobbyLaunch {
+    val session: OnlineBattleSession
+
+    class Start(val setup: OnlineBattleSetup, override val session: OnlineBattleSession) : LobbyLaunch
+    class Resume(val resume: OnlineResume, override val session: OnlineBattleSession) : LobbyLaunch
+}
+
+data class OnlineLobbyUiState(
+    val access: LobbyAccess = LobbyAccess.CHECKING,
+    val step: LobbyStep = LobbyStep.Home,
+    /** Saisie du code, déjà en majuscules, au plus [OnlineProtocol.CODE_LENGTH] caractères. */
+    val codeInput: String = "",
+    val error: LobbyError? = null,
+    /** Code du match en cours enregistré sur l'appareil, à reprendre ; null s'il n'y en a pas. */
+    val resumable: String? = null,
+    val launch: LobbyLaunch? = null,
+) {
+    /** Le code saisi a la forme d'un code d'invitation. */
+    val codeComplete: Boolean get() = OnlineProtocol.normalizeCode(codeInput) != null
+}

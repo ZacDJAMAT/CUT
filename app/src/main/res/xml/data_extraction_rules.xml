@@ -7,8 +7,12 @@
          ferait écrire deux appareils sous la même session du compte. -->
     <cloud-backup>
         <exclude domain="sharedpref" path="account_device_session.xml" />
+        <!-- Match en ligne en cours (voir OnlinePrefs) : propre à cet appareil et à ce siège. -->
+        <exclude domain="sharedpref" path="online_battle.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="account_device_session.xml" />
+        <!-- Match en ligne en cours (voir OnlinePrefs) : propre à cet appareil et à ce siège. -->
+        <exclude domain="sharedpref" path="online_battle.xml" />
     </device-transfer>
 </data-extraction-rules>

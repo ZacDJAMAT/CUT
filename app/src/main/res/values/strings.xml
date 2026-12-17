@@ -110,6 +110,7 @@
 
     <!-- Salon du combat en ligne -->
     <string name="online_play">Jouer en ligne</string>
+    <string name="online_play_short">En ligne</string>
     <string name="online_play_description">Jouer en ligne contre un ami</string>
     <string name="online_lobby_title">Jouer en ligne</string>
     <string name="online_lobby_back">Retour au menu</string>

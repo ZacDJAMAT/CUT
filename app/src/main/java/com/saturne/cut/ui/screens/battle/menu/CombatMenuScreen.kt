@@ -114,12 +114,15 @@ fun CombatMenuScreen(
                 if (opponentFailed) {
                     Text("Impossible de préparer l'adversaire. Réessaie.", color = BattleColors.PvHurt, fontSize = 14.sp, textAlign = TextAlign.Center)
                 }
-                SlantedButton(
-                    if (preparing) "PRÉPARATION…" else "JOUER", onClick = { if (canPlay) onPlay() else noDeckShown = true },
-                    variant = SlantedVariant.ACTION, leaning = false, modifier = Modifier.fillMaxWidth().height(76.dp),
-                    enabled = !preparing && (canPlay || deck != null), attention = canPlay && !preparing,
-                )
-                if (onPlayOnline != null) PlayOnlineButton(onPlayOnline, enabled = !preparing)
+                // Le bouton en ligne partage la ligne de « Jouer » : la colonne n'a pas de hauteur à lui céder
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SlantedButton(
+                        if (preparing) "PRÉPARATION…" else "JOUER", onClick = { if (canPlay) onPlay() else noDeckShown = true },
+                        variant = SlantedVariant.ACTION, leaning = false, modifier = Modifier.weight(1f).height(76.dp),
+                        enabled = !preparing && (canPlay || deck != null), attention = canPlay && !preparing,
+                    )
+                    if (onPlayOnline != null) PlayOnlineButton(onPlayOnline, enabled = !preparing, Modifier.height(76.dp))
+                }
                 if (onTestDecks != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                         TextButton(onClick = onTestDecks) {
@@ -197,13 +200,12 @@ private fun TestDeckTile(name: String, onClear: () -> Unit) {
 
 /** Accès au combat en ligne, sous « Jouer » : un bouton secondaire, cerné d'or, pour ne pas lui disputer l'attention. */
 @Composable
-private fun PlayOnlineButton(onClick: () -> Unit, enabled: Boolean) {
+private fun PlayOnlineButton(onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
     val description = stringResource(R.string.online_play_description)
     Box(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
+        modifier
+            .widthIn(min = 96.dp, max = 132.dp)
             .clip(shape)
             .background(BattleColors.Ink.copy(alpha = 0.6f))
             .border(1.5.dp, BattleColors.Gold.copy(alpha = if (enabled) 0.9f else 0.4f), shape)
@@ -212,7 +214,7 @@ private fun PlayOnlineButton(onClick: () -> Unit, enabled: Boolean) {
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            stringResource(R.string.online_play), color = BattleColors.Gold.copy(alpha = if (enabled) 1f else 0.5f),
+            stringResource(R.string.online_play_short), color = BattleColors.Gold.copy(alpha = if (enabled) 1f else 0.5f),
             fontSize = 17.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
         )
     }

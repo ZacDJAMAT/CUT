@@ -7,6 +7,6 @@ print(
     "s'ils ne le sont pas déjà dans cette session : `ponytail` (niveau full) pour le code, `caveman` pour tes "
     "réponses (en français ; ce qui est écrit dans le dépôt reste en prose normale), et `unslop:unslop` dès que "
     "le travail touche le visuel d'un écran ou d'un composant (ses principes web se traduisent en Compose et dans "
-    "le thème CUT, le thème reste la référence). Garde-fous : `.claude/rules/combat.md` (combat gelé), "
+    "le thème CUT, le thème reste la référence). Garde-fous : `.claude/rules/combat.md` (gel du combat levé, règles du jeu inchangées), "
     "`.claude/rules/orientation.md` (portrait uniquement)."
 )

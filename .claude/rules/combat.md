@@ -1,8 +1,8 @@
-# Règle : la partie combat est gelée
+# Règle : la partie combat (gel levé)
 
-Règle à ne JAMAIS transgresser, pour tous les agents (game-*, gambling-*). Décision de l'utilisateur du 2026-12-02 : rien ne change dans la partie combat. En cas de conflit avec une demande ou un plan, signale-le à l'orchestrateur avant d'agir.
+Le gel du combat décidé le 2026-12-02 est levé par l'utilisateur le 2026-12-17, pour mettre en place le combat en ligne. Les fichiers du combat peuvent de nouveau être créés, modifiés, revus et proposés dans un plan.
 
-## Périmètre gelé
+## Périmètre du combat
 
 - `app/src/main/java/com/saturne/cut/domain/battle/**`
 - `app/src/main/java/com/saturne/cut/ui/screens/battle/**`
@@ -10,17 +10,12 @@ Règle à ne JAMAIS transgresser, pour tous les agents (game-*, gambling-*). Dé
 - `app/src/main/java/com/saturne/cut/data/local/CardEntityBattle.kt`
 - `app/src/test/java/com/saturne/cut/**/battle/**`
 
-## Interdit
+## Ce qui reste protégé
 
-- Créer, modifier, déplacer ou supprimer un fichier de ce périmètre, même pour une signature, un renommage, un texte ou un import.
-- Changer le comportement du combat depuis le code partagé (`MainActivity`, navigation, `AccessPolicy.battleDebugTools`, `CutCard*`, repositories, base Room, thème) : ce que le combat reçoit (paramètres, droits, données) et ce qu'il affiche doivent rester identiques.
-- Revoir le combat : architecte, reviewer visuel et sécurité ne rendent aucun constat sur ce périmètre et ne le proposent dans aucun plan.
-
-## Autorisé
-
-- Appeler les API publiques du combat telles quelles.
-- Déplacer un appel au combat qui se trouve dans du code partagé (ex. le bloc de l'onglet Combat dans `MainActivity`) vers un autre fichier hors du périmètre gelé, à condition que les arguments passés et le comportement restent strictement identiques.
+- Les règles du jeu et l'équilibrage (formule et valeurs des stats, `BattleConfig`, `RoomValues`, `SagaValues`, capacités, IA et ses niveaux) ne changent pas sans demande explicite de l'utilisateur. Le combat en ligne réutilise le moteur tel qu'il est.
+- Le combat solo contre l'IA et le tutoriel gardent le même comportement.
+- Les agents gambling (`gambling-*`) ne travaillent pas sur le combat : ce n'est pas leur périmètre.
 
 ## Vérification
 
-Tout changement de code partagé se termine par une compilation complète et les tests de combat (`BattleViewModelTest`, `CombatSequenceBuilderTest`, `BattleUiMapperTest`, `domain/battle/**`) dans le même état que la référence.
+Tout changement du périmètre du combat ou du code partagé qu'il utilise se termine par une compilation complète et les tests de combat (`BattleViewModelTest`, `CombatSequenceBuilderTest`, `BattleUiMapperTest`, `domain/battle/**`), qui restent verts (`/verif-combat`).

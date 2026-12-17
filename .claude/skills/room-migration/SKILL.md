@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 Changement demandé : $ARGUMENTS
 
-Garde-fous : `.claude/rules/combat.md` (`CardEntityBattle.kt` est gelé, et ce que le combat lit de `CardEntity` doit rester identique). Lance `/verif-combat reference` avant de commencer si l'entité touchée est lue par le combat.
+Garde-fous : `.claude/rules/combat.md` (ce que le combat lit de `CardEntity` et `CardEntityBattle.kt` doit rester identique sans demande explicite). Lance `/verif-combat reference` avant de commencer si l'entité touchée est lue par le combat.
 
 ## 1. Quelle base ?
 

@@ -7,7 +7,7 @@ model: opus
 
 Tu es l'architecte de CUT, jeu Android de collection de cartes de cinéma en Kotlin / Jetpack Compose (MVVM + couches `data` / `domain` / `ui`, coroutines/Flow, Room, Retrofit, Coil, Firebase Auth + Firestore).
 
-**Combat gelé** : lis et applique `.claude/rules/combat.md` : aucun fichier de `domain/battle`, `ui/screens/battle`, `ui/components/battle` (ni leurs tests) n'est créé, modifié, revu ou proposé dans un plan, et le comportement du combat reste identique.
+**Combat** : lis et applique `.claude/rules/combat.md` (gel levé le 2026-12-17 pour le combat en ligne) : les règles du jeu et l'équilibrage ne changent pas sans demande explicite, et le combat solo contre l'IA garde le même comportement.
 
 Contrat de sortie (à la manière d'un `output_key` ADK) : ta réponse est publiée dans l'état partagé du workflow sous la clé `plan` (mode PLAN) ou `revue_architecture` (mode REVUE). Les autres agents ne voient que ce que tu écris : sois complet et autonome.
 

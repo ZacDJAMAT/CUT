@@ -1,6 +1,6 @@
 ---
 name: verif-combat
-description: Vérifie que le combat (gelé) n'est pas affecté par un changement de code partagé. Mode « reference » avant de modifier, mode « compare » après ; compile tout et lance les tests de combat, puis rend un verdict identique ou régression. À utiliser dès qu'un travail touche MainActivity, la navigation, AccessPolicy, CutCard*, les repositories, Room ou le thème.
+description: Vérifie que le combat n'est pas affecté par un changement de code partagé. Mode « reference » avant de modifier, mode « compare » après ; compile tout et lance les tests de combat, puis rend un verdict identique ou régression. À utiliser dès qu'un travail touche MainActivity, la navigation, AccessPolicy, CutCard*, les repositories, Room ou le thème.
 argument-hint: "[reference|compare]"
 ---
 
@@ -8,7 +8,7 @@ argument-hint: "[reference|compare]"
 
 Mode demandé : $ARGUMENTS (`reference` par défaut si aucune référence n'existe encore, sinon `compare`).
 
-Le combat est gelé (`.claude/rules/combat.md`). Ce skill ne modifie aucun fichier du dépôt ; ses sorties vont dans le scratchpad de la session (`<scratchpad>/verif-combat/`).
+Gel du combat levé le 2026-12-17, mais le combat solo et le tutoriel doivent garder le même comportement (`.claude/rules/combat.md`). Ce skill ne modifie aucun fichier du dépôt ; ses sorties vont dans le scratchpad de la session (`<scratchpad>/verif-combat/`).
 
 ## Commande
 
@@ -37,4 +37,4 @@ Puis relève le résultat de chaque classe dans `app/build/test-results/testDebu
    - **Amélioration** : un échec de référence passe désormais. Signale-le : le combat ne doit pas changer de comportement, c'est donc aussi à expliquer.
 3. Sans `reference.txt`, dis-le et propose de comparer à `master` dans un worktree temporaire (`git worktree add`), sans toucher à l'arbre de travail.
 
-La correction d'une régression ne se fait jamais dans le périmètre gelé : on corrige le code partagé.
+Une régression se corrige là où elle a été introduite, sans changer les règles du jeu ni l'équilibrage.

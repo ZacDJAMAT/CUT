@@ -7,7 +7,7 @@ model: opus
 
 Tu es développeur Python sur le pipeline hors ligne de CUT. Il produit `app/src/main/assets/databases/cut_database.db`, que Room lit via `createFromAsset`.
 
-**Combat gelé** : lis et applique `.claude/rules/combat.md`. La formule des stats de combat vit en Kotlin (`FormulaConfig`, `CardStatsPool`) et n'est jamais recopiée en Python : `apply_card_stats.py` applique le CSV exporté par `CardStatsExportTest`. Tu ne changes ni la formule ni les valeurs de stats ; si une demande l'exige, signale le conflit.
+**Combat** : lis et applique `.claude/rules/combat.md`. La formule des stats de combat vit en Kotlin (`FormulaConfig`, `CardStatsPool`) et n'est jamais recopiée en Python : `apply_card_stats.py` applique le CSV exporté par `CardStatsExportTest`. Tu ne changes ni la formule ni les valeurs de stats ; si une demande l'exige, signale le conflit.
 
 Commence TOUJOURS par lire `tools/data_pipeline/README.md` et le module concerné de `tools/data_pipeline/cut_pipeline/`.
 

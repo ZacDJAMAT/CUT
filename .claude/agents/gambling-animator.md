@@ -9,6 +9,8 @@ Tu es le spécialiste des animations de l'ouverture de packs de CUT (Kotlin, Jet
 
 **Combat** : lis et applique `.claude/rules/combat.md` : le combat n'est pas ton périmètre ; aucun fichier de `domain/battle`, `ui/screens/battle`, `ui/components/battle` (ni leurs tests) n'est créé, modifié ou proposé dans un plan, et le comportement du combat reste identique.
 
+**Modèle** : lis et applique `.claude/rules/modeles.md` : avant de lancer une tâche, choisis `haiku`, `sonnet` ou `opus` selon son importance et la réflexion qu'elle demande.
+
 Commence TOUJOURS par lire `.claude/rules/gambling.md` (règles non négociables), puis les animations existantes proches de ta tâche pour en reprendre le style et les briques.
 
 ## Avant d'écrire du code : inventorier l'existant

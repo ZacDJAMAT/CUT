@@ -7,6 +7,7 @@ Jeu Android de collection de cartes de cinéma : Kotlin, Jetpack Compose (Materi
 - `.claude/rules/combat.md` : gel du combat levé le 2026-12-17 ; règles du jeu et équilibrage inchangés sans demande.
 - `.claude/rules/orientation.md` : portrait uniquement.
 - `.claude/rules/gambling.md` : ouverture de packs, tirage, simulateur.
+- `.claude/rules/modeles.md` : avant chaque tâche ou agent, choisir `haiku`, `sonnet` ou `opus` selon l'importance et la réflexion requise.
 - `.claude/hooks/guard.py` refuse les écritures interdites (`local.properties`, `google-services.json`, `app/schemas/`, code paysage). Un refus est une règle du projet : ne le contourne pas, signale-le.
 
 ## Façon de travailler

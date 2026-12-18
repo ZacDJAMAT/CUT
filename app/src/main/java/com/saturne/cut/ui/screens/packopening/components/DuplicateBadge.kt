@@ -32,7 +32,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
@@ -44,6 +43,8 @@ private val BADGE_FILL = Color(0xE6101410)
 private val BADGE_BORDER = Color(0xFF8FB9A0)
 private val BADGE_LABEL = Color(0xFFDCE8DF)
 private val BILLET_SIZE_DP = 34.dp
+/** Échelle de départ du rebond d'apparition. */
+private const val INITIAL_SCALE = 0.6f
 private val LABEL_SIZE_SP = 11.sp
 private val AMOUNT_SIZE_SP = 22.sp
 private val AMOUNT_GRADIENT = listOf(Color(0xFFFFFFFF), Color(0xFFCFE3D6))
@@ -53,13 +54,14 @@ private val AMOUNT_SHADOW = Shadow(Color.Black.copy(alpha = 0.45f), Offset(0f, 1
  * Badge « DOUBLON » d'une carte déjà possédée, sur deux lignes : le libellé, puis un billet et les billets gagnés (« +50 »).
  * Il s'affiche sur la carte au moment où elle explose.
  *
- * Il apparaît avec un léger rebond, sauf si [animated] est faux (animations réduites).
+ * Il apparaît avec un léger rebond. Pas de version sans animation : la séquence qui l'affiche n'est pas jouée quand les
+ * animations sont réduites.
  */
 @Composable
-fun DuplicateBadge(billets: Int, modifier: Modifier = Modifier, animated: Boolean = true) {
-    val scale = remember { Animatable(if (animated) 0.6f else 1f) }
+fun DuplicateBadge(billets: Int, modifier: Modifier = Modifier) {
+    val scale = remember { Animatable(INITIAL_SCALE) }
     LaunchedEffect(Unit) {
-        if (animated) scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
+        scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
     }
     val format = remember { NumberFormat.getIntegerInstance(Locale.FRANCE) }
     val description = stringResource(R.string.pack_duplicate_badge) + ", " +
@@ -100,13 +102,5 @@ fun DuplicateBadge(billets: Int, modifier: Modifier = Modifier, animated: Boolea
                 maxLines = 1,
             )
         }
-    }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF121212)
-@Composable
-private fun DuplicateBadgesPreview() {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        listOf(50, 100, 250, 500, 1000).forEach { DuplicateBadge(it, animated = false) }
     }
 }

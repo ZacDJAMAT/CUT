@@ -185,21 +185,19 @@ class PackOpeningViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Cartes nouvelles du pack et billets de chacun de ses doublons, calculés sans rien écrire (avant la découpe du sachet). */
+    /**
+     * Cartes nouvelles du pack et billets de chacun de ses doublons, calculés sans rien écrire (avant la découpe du sachet).
+     * Un doublon est une carte déjà possédée ; un pack de départ n'en rapporte jamais.
+     */
     private suspend fun ownership(pack: BoosterPackResult, isStarter: Boolean): Ownership {
-        val before = collectionRepository.getOwnedCountsForIds(pack.cards.map { it.id })
-        val rewards = if (isStarter) emptyMap() else duplicateRewards(pack, before)
-        // Nouvelle = jamais possédée et pas un doublon : jamais les deux badges sur la même carte
-        val newIds = pack.cards.filter { (before[it.id] ?: 0) == 0 && it.id !in rewards }.mapTo(HashSet()) { it.id }
-        return Ownership(newIds, rewards)
+        val owned = collectionRepository.getOwnedCountsForIds(pack.cards.map { it.id })
+        val (known, unknown) = pack.cards.partition { (owned[it.id] ?: 0) > 0 }
+        val rewards = if (isStarter) emptyMap() else known.associate { it.id to DuplicateReward.billets(it.rarity) }
+        // « Nouvelle » : jamais possédée, et jamais en même temps que « doublon »
+        return Ownership(newCardIds = unknown.mapTo(HashSet()) { it.id }, duplicateRewards = rewards)
     }
 
     private class Ownership(val newCardIds: Set<String>, val duplicateRewards: Map<String, Int>)
-
-    /** Billets de chaque doublon : une carte est un doublon si elle est déjà possédée. Un pack de départ n'en rapporte jamais. */
-    private fun duplicateRewards(pack: BoosterPackResult, before: Map<String, Int>): Map<String, Int> {
-        return pack.cards.filter { (before[it.id] ?: 0) > 0 }.associate { it.id to DuplicateReward.billets(it.rarity) }
-    }
 
     private fun showError(error: Throwable) {
         _uiState.update {

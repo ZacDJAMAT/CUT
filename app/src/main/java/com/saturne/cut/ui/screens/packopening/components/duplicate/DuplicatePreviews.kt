@@ -25,25 +25,20 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.tooling.preview.PreviewParameter
 import androidx.compose.ui.tooling.preview.PreviewParameterProvider
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.domain.model.CutCardModel
 import com.saturne.cut.domain.wallet.DuplicateReward
 import com.saturne.cut.ui.components.CurrencyBadge
 import com.saturne.cut.ui.components.CurrencyLook
 import com.saturne.cut.ui.components.CurrencyStickerSize
-import com.saturne.cut.ui.components.CutCard
 import com.saturne.cut.ui.screens.packopening.components.DuplicateBadge
 import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
 
 // Aperçus pour régler le visuel des doublons sans lancer l'émulateur :
-//  - « Badge DOUBLON sur la carte » : le badge posé sur une carte qui explose, une rareté par aperçu ;
 //  - « Animation : image à X % » : l'explosion figée à plusieurs instants ;
 //  - « Animation : en boucle » : la vraie séquence (passer l'aperçu en mode interactif).
 
@@ -53,23 +48,8 @@ private val PLACEHOLDER_SIZE = DpSize(110.dp, 150.dp)
 private val SCENE_BACKGROUND = Color(0xFF0A090F)
 private const val PREVIEW_BASE_BILLETS = 1250
 
-private class RarityProvider : PreviewParameterProvider<CardRarity> {
-    override val values = CardRarity.entries.asSequence()
-}
-
 private class FrameProvider : PreviewParameterProvider<Float> {
     override val values = sequenceOf(0.1f, 0.3f, 0.55f, 0.85f)
-}
-
-@Preview(widthDp = 320, heightDp = 460, backgroundColor = 0xFF121212, showBackground = true, name = "Badge DOUBLON sur la carte")
-@Composable
-private fun DuplicateRevealPreview(@PreviewParameter(RarityProvider::class) rarity: CardRarity) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopCenter) {
-        Box(contentAlignment = Alignment.Center) {
-            CutCard(CutCardModel(id = rarity.name, name = "Pulp Fiction", kind = CardKind.MOVIE, rarity = rarity, subtitle = "1994"))
-            DuplicateBadge(DuplicateReward.billets(rarity), animated = false)
-        }
-    }
 }
 
 /** Trois cartes factices (commune, rare, épique) et le badge de billets, à des places connues. */

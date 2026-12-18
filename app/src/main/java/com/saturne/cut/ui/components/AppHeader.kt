@@ -86,18 +86,6 @@ fun AppHeader(title: String, wallet: Wallet, modifier: Modifier = Modifier) {
     }
 }
 
-@Preview(widthDp = 360, backgroundColor = 0xFF0E0C14, showBackground = true, name = "En-tête")
-@Composable
-private fun AppHeaderPreview() = AppHeader("Collection", Wallet(billets = 1250, statuettes = 7))
-
-@Preview(widthDp = 360, backgroundColor = 0xFF0E0C14, showBackground = true, name = "En-tête : vide")
-@Composable
-private fun AppHeaderEmptyPreview() = AppHeader("CinéClap", Wallet.EMPTY)
-
-@Preview(widthDp = 360, backgroundColor = 0xFF0E0C14, showBackground = true, name = "En-tête : gros soldes")
-@Composable
-private fun AppHeaderBigPreview() = AppHeader("Boosters", Wallet(billets = 999_999, statuettes = 12_345))
-
 /** Soldes types, du vide au plafond : sert à juger la largeur des capsules et la lisibilité des chiffres. */
 private val PreviewBalances = listOf(
     Wallet.EMPTY,

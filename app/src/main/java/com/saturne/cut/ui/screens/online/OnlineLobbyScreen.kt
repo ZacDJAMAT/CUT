@@ -54,6 +54,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.R
 import com.saturne.cut.domain.battle.online.OnlineError
 import com.saturne.cut.domain.battle.online.OnlineProtocol
+import com.saturne.cut.domain.social.GameInvite
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.SlantedButton
 import com.saturne.cut.ui.components.battle.SlantedVariant
@@ -94,6 +95,8 @@ fun OnlineLobbyScreen(
             onCodeChange = viewModel::onCodeChange, onCreate = viewModel::onCreateLobby, onJoin = viewModel::onJoin,
             onResume = viewModel::onResumeMatch, onDiscard = viewModel::onDiscardSaved, onCancel = viewModel::onCancel,
             onDismissError = viewModel::onDismissError,
+            onAcceptInvite = viewModel::onAcceptInvite, onDeclineInvite = viewModel::onDeclineInvite,
+            onInviteFriend = viewModel::onInviteFriend, onDismissInviteNotice = viewModel::onDismissInviteNotice,
             onBack = { viewModel.onLeave(); onExit() },
             onEditDeck = { viewModel.onLeave(); onEditDeck() },
         )
@@ -120,6 +123,10 @@ internal class LobbyActions(
     val onDismissError: () -> Unit = {},
     val onBack: () -> Unit = {},
     val onEditDeck: () -> Unit = {},
+    val onAcceptInvite: (GameInvite) -> Unit = {},
+    val onDeclineInvite: (GameInvite) -> Unit = {},
+    val onInviteFriend: (uid: String) -> Unit = {},
+    val onDismissInviteNotice: () -> Unit = {},
 )
 
 @Composable
@@ -144,7 +151,13 @@ internal fun OnlineLobbyContent(state: OnlineLobbyUiState, actions: LobbyActions
                 verticalArrangement = Arrangement.spacedBy(LobbySpacing),
             ) {
                 state.error?.let { ErrorCard(it, actions.onDismissError) }
-                if (state.step == LobbyStep.Home) HomeContent(state, actions) else StepContent(state.step, actions)
+                if (state.step == LobbyStep.Home) {
+                    LobbyInvitesSection(state, actions)
+                    HomeContent(state, actions)
+                } else {
+                    StepContent(state.step, actions)
+                    LobbyInviteFriends(state, actions)
+                }
             }
         }
     }

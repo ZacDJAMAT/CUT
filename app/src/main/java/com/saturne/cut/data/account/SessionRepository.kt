@@ -16,6 +16,7 @@ import com.saturne.cut.domain.account.ReauthProof
 import com.saturne.cut.domain.account.RemoteCollectionStore
 import com.saturne.cut.domain.account.SessionState
 import com.saturne.cut.domain.account.UserProfile
+import com.saturne.cut.domain.social.SocialEraser
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.time.Duration
@@ -60,6 +61,7 @@ sealed interface SignOutResult {
  * @param credentialState mémoire du sélecteur de comptes Google, vidée à chaque sortie du compte
  * @param localData decks et avancement du tutoriel : effacés à chaque changement de compte, l'avancement du compte est
  *   repris avant l'ouverture de la session
+ * @param social amis, demandes, invitations et code ami du compte : effacés à la suppression du compte
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class SessionRepository(
@@ -75,6 +77,7 @@ class SessionRepository(
     private val flushTimeout: Duration = FLUSH_TIMEOUT,
     private val localData: LocalAccountData = LocalAccountData.NONE,
     private val profileReadTimeout: Duration = PROFILE_READ_TIMEOUT,
+    private val social: SocialEraser = SocialEraser.NONE,
 ) {
     private val mutex = Mutex()
     private val attachment = CollectionAttachment(remoteCollection, localCollection, ownership, newSessionId, localData)
@@ -188,7 +191,7 @@ class SessionRepository(
         withContext(NonCancellable) { eraseAccount(user) }
     }
 
-    /** Efface les cartes, le profil puis le compte ; repasse en invité, ou rouvre la session si une étape échoue. */
+    /** Efface les cartes, les données sociales, le profil puis le compte ; repasse en invité, ou rouvre la session si une étape échoue. */
     private suspend fun eraseAccount(user: AuthUser): Result<Unit> {
         // Synchronisation arrêtée : elle ne doit pas réécrire les cartes qu'on efface
         val session = _activeSession.value
@@ -196,7 +199,10 @@ class SessionRepository(
         var remoteCardsErased = false
         return remoteCollection.deleteAllCards(user.uid)
             .onSuccess { remoteCardsErased = true }
+            .mapCatching { social.eraseAll(user.uid).getOrThrow() }
             .mapCatching { profiles.deleteProfile(user.uid).getOrThrow() }
+            // Au mieux : ce qui ne s'efface qu'une fois le profil supprimé (un échec n'arrête pas la suppression)
+            .onSuccess { social.eraseAfterProfile(user.uid) }
             .mapCatching { auth.deleteCurrentUser().getOrThrow() }
             .onSuccess {
                 attachment.becomeGuest()

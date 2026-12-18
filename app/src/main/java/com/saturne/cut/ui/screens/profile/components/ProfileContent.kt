@@ -31,6 +31,7 @@ private val PROFILE_MAX_WIDTH = 520.dp
 data class ProfileActions(
     val onEditName: () -> Unit,
     val onEditShowcase: () -> Unit,
+    val onOpenFriends: () -> Unit,
     val onManageRoles: () -> Unit,
     val onOpenTestTools: () -> Unit,
     val onSignOut: () -> Unit,
@@ -48,6 +49,7 @@ fun ProfileContent(
         ProfileIdentitySection(identity, actions.onEditName, Modifier.padding(vertical = SheetSpacing.Section), enabled = !state.busy)
         ShowcaseRow(state.showcase, actions.onEditShowcase, Modifier.padding(vertical = SheetSpacing.Section))
         ProfileStatsSection(state.stats, Modifier.padding(vertical = SheetSpacing.Section))
+        FriendsRow(state.friendRequests, actions.onOpenFriends, Modifier.padding(vertical = SheetSpacing.Section))
         AccountActionsSection(
             canManageRoles = state.canManageRoles,
             canOpenTestTools = state.canOpenTestTools,

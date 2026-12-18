@@ -21,6 +21,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,6 +35,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.R
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.mythic.MythTitleBrush
 
@@ -65,7 +72,10 @@ private const val DISABLED_ALPHA = 0.4f
 /** Opacité d'un lien désactivé, celle des contenus désactivés de Material. */
 private const val LINK_DISABLED_ALPHA = 0.38f
 
-/** Bouton principal : libellé doré en capitales dans un cadre doré. [busy] remplace le libellé par une attente. */
+/**
+ * Bouton principal : libellé doré en capitales dans un cadre doré. [busy] remplace le libellé par une attente ; TalkBack
+ * lit alors le libellé suivi de « En cours ».
+ */
 @Composable
 fun SheetPrimaryButton(
     text: String,
@@ -75,20 +85,22 @@ fun SheetPrimaryButton(
     busy: Boolean = false,
 ) {
     val shape = RoundedCornerShape(BUTTON_CORNER)
+    val busyLabel = stringResource(R.string.action_busy)
     Box(
         modifier
             .fillMaxWidth()
             .heightIn(min = BUTTON_MIN_HEIGHT)
             .alpha(if (enabled) 1f else DISABLED_ALPHA)
             .border(BorderStroke(BUTTON_BORDER_WIDTH, MythTitleBrush), shape)
-            .clickable(enabled = enabled && !busy, onClick = onClick)
+            .clickable(enabled = enabled && !busy, role = Role.Button, onClick = onClick)
+            .semantics { if (busy) stateDescription = busyLabel }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
+        // Pendant l'attente, le libellé reste en place, invisible : TalkBack le lit encore et le bouton garde sa taille
+        Text(text.uppercase(), style = SheetText.Action, textAlign = TextAlign.Center, modifier = Modifier.alpha(if (busy) 0f else 1f))
         if (busy) {
             CircularProgressIndicator(color = BattleColors.Gold, strokeWidth = 2.dp, modifier = Modifier.size(BUSY_INDICATOR_SIZE))
-        } else {
-            Text(text.uppercase(), style = SheetText.Action, textAlign = TextAlign.Center)
         }
     }
 }
@@ -124,6 +136,8 @@ fun SheetTextField(
     keyboardActions: KeyboardActions = KeyboardActions.Default,
     /** Aide affichée sous le champ ; null : aucune. */
     supportingText: String? = null,
+    /** Saisie refusée : liseré rouge, et [supportingText] (le message d'erreur) annoncé tout de suite par TalkBack. */
+    isError: Boolean = false,
 ) {
     OutlinedTextField(
         value = value,
@@ -138,7 +152,16 @@ fun SheetTextField(
             imeAction = imeAction,
         ),
         keyboardActions = keyboardActions,
-        supportingText = supportingText?.let { text -> { Text(text, color = SheetSoft) } },
+        supportingText = supportingText?.let { text ->
+            {
+                if (isError) {
+                    Text(text, color = SheetColors.Error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive })
+                } else {
+                    Text(text, color = SheetSoft)
+                }
+            }
+        },
+        isError = isError,
         colors = OutlinedTextFieldDefaults.colors(
             focusedTextColor = BattleColors.OnDark,
             unfocusedTextColor = BattleColors.OnDark,
@@ -148,6 +171,10 @@ fun SheetTextField(
             focusedLabelColor = BattleColors.Gold,
             unfocusedLabelColor = SheetSoft,
             cursorColor = BattleColors.Gold,
+            errorBorderColor = SheetColors.Error,
+            errorLabelColor = SheetColors.Error,
+            errorTextColor = BattleColors.OnDark,
+            errorCursorColor = SheetColors.Error,
         ),
         modifier = modifier.fillMaxWidth(),
     )

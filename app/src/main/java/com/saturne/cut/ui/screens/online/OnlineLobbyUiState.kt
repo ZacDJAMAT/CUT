@@ -2,6 +2,8 @@ package com.saturne.cut.ui.screens.online
 
 import com.saturne.cut.domain.battle.online.OnlineError
 import com.saturne.cut.domain.battle.online.OnlineProtocol
+import com.saturne.cut.domain.social.GameInvite
+import com.saturne.cut.domain.social.SocialError
 import com.saturne.cut.ui.screens.battle.online.OnlineBattleSession
 import com.saturne.cut.ui.screens.battle.online.OnlineBattleSetup
 import com.saturne.cut.ui.screens.battle.online.OnlineResume
@@ -17,6 +19,16 @@ enum class LobbyAccess {
     NO_ACCOUNTS,
     /** Le deck actif n'est pas complet : créer ou rejoindre est impossible (reprendre reste possible). */
     DECK_NOT_READY,
+}
+
+/** Ami que l'hôte peut inviter dans son salon ; [sent] : invitation vivante (ou en cours d'envoi) pour ce salon. */
+data class InvitableFriend(val uid: String, val name: String, val sent: Boolean = false)
+
+/** Retour d'une invitation : envoyée, refusée par l'ami, ou échec. */
+sealed interface InviteNotice {
+    data class Sent(val name: String) : InviteNotice
+    data class Declined(val name: String) : InviteNotice
+    data class Failed(val error: SocialError) : InviteNotice
 }
 
 /** Étapes exclusives du salon. */
@@ -60,6 +72,13 @@ data class OnlineLobbyUiState(
     /** Code du match en cours enregistré sur l'appareil, à reprendre ; null s'il n'y en a pas. */
     val resumable: String? = null,
     val launch: LobbyLaunch? = null,
+    /** Invitations reçues encore vivantes ; vide sans invitations (build sans Firebase, invité) : section absente. */
+    val invites: List<GameInvite> = emptyList(),
+    /** Amis à inviter pendant l'attente de l'invité ; vide : section absente. */
+    val friends: List<InvitableFriend> = emptyList(),
+    /** Pause anti-spam après une invitation (ou pendant son envoi) : « Inviter » est désactivé. */
+    val inviteCooldown: Boolean = false,
+    val inviteNotice: InviteNotice? = null,
 ) {
     /** Le code saisi a la forme d'un code d'invitation. */
     val codeComplete: Boolean get() = OnlineProtocol.normalizeCode(codeInput) != null

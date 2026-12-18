@@ -14,6 +14,7 @@
     <!-- Composants partagés -->
     <string name="top_bar_back">Retour</string>
     <string name="action_retry">Réessayer</string>
+    <string name="action_busy">En cours</string>
     <string name="owned_badge_new">NEW</string>
     <string name="card_zoom_open">Agrandir la carte</string>
 
@@ -159,4 +160,93 @@
     <string name="online_error_network">Connexion impossible. Vérifiez votre réseau et réessayez.</string>
     <string name="online_error_not_signed_in">Connectez-vous à votre compte pour jouer en ligne.</string>
     <string name="online_error_match_closed">Ce salon a été fermé par l\'autre joueur, ou le match est déjà terminé.</string>
+    <string name="online_invites_title">Invitations reçues</string>
+    <string name="online_invite_from">%1$s vous invite à un combat.</string>
+    <string name="online_invite_join">Rejoindre</string>
+    <string name="online_invite_join_description">Rejoindre le salon de %1$s</string>
+    <string name="online_invite_decline">Refuser</string>
+    <string name="online_invite_decline_description">Refuser l\'invitation de %1$s</string>
+    <string name="online_invite_deck_not_ready">Complétez votre deck pour rejoindre un ami.</string>
+    <string name="online_invite_friends_title">Inviter un ami</string>
+    <string name="online_invite_send">Inviter</string>
+    <string name="online_invite_send_description">Inviter %1$s dans le salon</string>
+    <string name="online_invite_sent">Invité</string>
+    <string name="online_invite_sent_description">%1$s est invité</string>
+    <string name="online_invite_notice_sent">Invitation envoyée à %1$s.</string>
+    <string name="online_invite_notice_declined">%1$s a refusé l\'invitation. Le salon reste ouvert.</string>
+    <string name="online_invite_error_too_soon">Patientez quelques secondes avant d\'envoyer une autre invitation.</string>
+    <string name="online_invite_error_not_friends">Vous n\'êtes plus amis.</string>
+    <string name="online_invite_error_lobby_closed">Ce salon n\'accepte plus d\'invitation.</string>
+    <string name="online_invite_error_other">Action impossible pour le moment.</string>
+    <plurals name="online_invites_badge">
+        <item quantity="one">%1$d invitation à un combat en ligne</item>
+        <item quantity="other">%1$d invitations à un combat en ligne</item>
+    </plurals>
+
+    <!-- Amis -->
+    <string name="profile_friends">Amis</string>
+    <string name="profile_friends_open">Ouvrir mes amis</string>
+    <plurals name="profile_friends_requests">
+        <item quantity="one">%1$d demande reçue en attente</item>
+        <item quantity="other">%1$d demandes reçues en attente</item>
+    </plurals>
+    <string name="friends_title">Amis</string>
+    <string name="friends_checking">Chargement…</string>
+    <string name="friends_no_accounts">Les amis ne sont pas disponibles dans cette version de l\'app.</string>
+    <string name="friends_not_signed_in">Les amis sont réservés aux comptes connectés. Connecte-toi pour retrouver tes amis.</string>
+    <string name="friends_my_code_title">Mon code ami</string>
+    <string name="friends_code_description">Mon code ami : %1$s</string>
+    <string name="friends_code_loading">Chargement de ton code…</string>
+    <string name="friends_code_failed">Impossible de charger ton code ami.</string>
+    <string name="friends_copy">Copier</string>
+    <string name="friends_copied">Copié</string>
+    <string name="friends_copy_description">Copier mon code ami</string>
+    <string name="friends_copied_description">Code ami copié</string>
+    <string name="friends_share">Partager</string>
+    <string name="friends_share_description">Partager mon code ami</string>
+    <string name="friends_share_title">Partager mon code ami</string>
+    <string name="friends_share_text">Ajoute-moi comme ami sur CUT. Mon code ami : %1$s</string>
+    <string name="friends_add_title">Ajouter un ami</string>
+    <string name="friends_add_label">Code ami</string>
+    <plurals name="friends_add_supporting">
+        <item quantity="one">%1$d caractère, lettres et chiffres</item>
+        <item quantity="other">%1$d caractères, lettres et chiffres</item>
+    </plurals>
+    <string name="friends_add_send">Envoyer la demande</string>
+    <string name="friends_incoming_title">Demandes reçues</string>
+    <string name="friends_outgoing_title">Demandes envoyées</string>
+    <string name="friends_accept">Accepter</string>
+    <string name="friends_accept_description">Accepter la demande de %1$s</string>
+    <string name="friends_decline">Refuser</string>
+    <string name="friends_decline_description">Refuser la demande de %1$s</string>
+    <string name="friends_cancel">Annuler</string>
+    <string name="friends_cancel_description">Annuler la demande n° %1$d</string>
+    <string name="friends_outgoing_item">Demande n° %1$d</string>
+    <string name="friends_pending">En attente de réponse</string>
+    <plurals name="friends_outgoing_help">
+        <item quantity="one">Le pseudo de ton ami s\'affichera quand il aura accepté. Sans réponse, une demande expire au bout de %1$d jour.</item>
+        <item quantity="other">Le pseudo de ton ami s\'affichera quand il aura accepté. Sans réponse, une demande expire au bout de %1$d jours.</item>
+    </plurals>
+    <string name="friends_list_title">Mes amis (%1$d)</string>
+    <string name="friends_empty">Tu n\'as pas encore d\'ami. Partage ton code ami ou saisis celui d\'un ami pour commencer.</string>
+    <string name="friends_remove">Retirer</string>
+    <string name="friends_remove_description">Retirer %1$s de mes amis</string>
+    <string name="friends_remove_title">Retirer cet ami ?</string>
+    <string name="friends_remove_text">%1$s ne fera plus partie de tes amis. Vous pourrez vous ajouter de nouveau avec un code ami.</string>
+    <string name="friends_lists_failed">Impossible de charger tes amis. Vérifie ta connexion.</string>
+    <string name="friends_notice_dismiss">Fermer</string>
+    <string name="friends_notice_sent">Demande envoyée.</string>
+    <string name="friends_notice_cancelled">Demande annulée.</string>
+    <string name="friends_notice_accepted">%1$s est maintenant ton ami.</string>
+    <string name="friends_notice_limit">Tu as atteint la limite d\'amis. Retire un ami pour en ajouter un autre.</string>
+    <string name="friends_error_code_unknown">Aucun joueur ne correspond à ce code. Vérifie-le auprès de ton ami.</string>
+    <string name="friends_error_own_code">C\'est ton propre code ami.</string>
+    <string name="friends_error_already_friends">Vous êtes déjà amis.</string>
+    <string name="friends_error_already_sent">Une demande est déjà en attente pour ce joueur.</string>
+    <string name="friends_error_too_soon">Patiente quelques secondes avant de renvoyer une demande.</string>
+    <string name="friends_error_not_signed_in">Connecte-toi pour gérer tes amis.</string>
+    <string name="friends_error_not_friends">Vous n\'êtes plus amis.</string>
+    <string name="friends_error_network">Connexion impossible. Vérifie ton réseau et réessaie.</string>
+    <string name="friends_error_denied">Action refusée. Réessaie plus tard.</string>
+    <string name="friends_error_other">Action impossible pour le moment.</string>
 </resources>

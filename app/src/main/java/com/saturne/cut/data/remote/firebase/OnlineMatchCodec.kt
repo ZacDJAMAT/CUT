@@ -168,7 +168,7 @@ private fun matchEnd(data: Map<String, Any?>): MatchEnd? {
 /** Champs facultatifs texte : absents (ou nuls) tant que l'étape qui les pose n'a pas eu lieu, jamais d'un autre type. */
 private val OPTIONAL_TEXT = listOf(MatchFields.SEAT_B, MatchFields.NAME_B, MatchFields.GUEST_SECRET, MatchFields.HOST_SECRET)
 
-private fun millis(value: Any?): Long? = when (value) {
+internal fun millis(value: Any?): Long? = when (value) {
     is Timestamp -> value.toDate().time
     is Date -> value.time
     else -> null

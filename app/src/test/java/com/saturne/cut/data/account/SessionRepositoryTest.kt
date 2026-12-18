@@ -10,6 +10,8 @@ import com.saturne.cut.domain.account.SessionState
 import com.saturne.cut.domain.account.accountErrorKind
 import com.saturne.cut.domain.collection.OwnedCard
 import com.saturne.cut.domain.collection.RemoteCard
+import com.saturne.cut.domain.social.FakeFriendsStore
+import com.saturne.cut.domain.social.SocialError
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +33,7 @@ class SessionRepositoryTest {
     private val local = FakeLocal()
     private val ownership = FakeOwnership()
     private val localData = FakeLocalData()
+    private val social = FakeFriendsStore()
     private var nextSession = 0
 
     private val repository = SessionRepository(
@@ -40,6 +43,7 @@ class SessionRepositoryTest {
         newSessionId = { "S${++nextSession}" },
         flushTimeout = 50.milliseconds,
         localData = localData,
+        social = social,
     )
 
     @After
@@ -175,6 +179,70 @@ class SessionRepositoryTest {
         assertTrue(profiles.created.isEmpty())
         assertTrue(local.cards.value.isEmpty())
         assertNull(ownership.owner)
+    }
+
+    @Test
+    fun `la suppression efface les donnees sociales du compte`() = runBlocking {
+        repository.signIn("joe@cut.fr", "secret")
+
+        assertTrue(repository.deleteAccount(ReauthProof.Password("secret")).isSuccess)
+
+        assertEquals(listOf("uid-joe@cut.fr"), social.erased)
+    }
+
+    @Test
+    fun `le compteur social s'efface apres le profil, avant le compte`() = runBlocking {
+        repository.signIn("joe@cut.fr", "secret")
+        var profileGone = false
+        var accountKept = false
+        social.afterProfileCheck = { uid ->
+            profileGone = !profiles.created.containsKey(uid)
+            accountKept = !auth.deleted
+        }
+
+        assertTrue(repository.deleteAccount(ReauthProof.Password("secret")).isSuccess)
+
+        assertEquals(listOf("uid-joe@cut.fr"), social.erasedAfterProfile)
+        assertTrue(profileGone)
+        assertTrue(accountKept)
+    }
+
+    @Test
+    fun `un echec de la seconde etape sociale n'empeche pas la suppression`() = runBlocking {
+        repository.signIn("joe@cut.fr", "secret")
+        social.afterProfileFailure = SocialError.DENIED
+
+        assertTrue(repository.deleteAccount(ReauthProof.Password("secret")).isSuccess)
+
+        assertTrue(auth.deleted)
+        assertNull(repository.activeSession.value)
+    }
+
+    @Test
+    fun `un echec du profil n'appelle pas la seconde etape sociale`() = runBlocking {
+        repository.signIn("joe@cut.fr", "secret")
+        profiles.deleteFails = true
+
+        assertTrue(repository.deleteAccount(ReauthProof.Password("secret")).isFailure)
+
+        assertTrue(social.erasedAfterProfile.isEmpty())
+    }
+
+    @Test
+    fun `un echec de l'effacement social garde le profil et rouvre la session`() = runBlocking {
+        repository.signIn("joe@cut.fr", "secret")
+        local.cards.value = listOf(card("a", 1, dirty = false))
+        remote.cards["uid-joe@cut.fr"] = mutableListOf(remoteCard("a", mapOf("S1" to 1)))
+        social.eraseFailure = SocialError.NETWORK
+
+        val result = repository.deleteAccount(ReauthProof.Password("secret"))
+
+        assertTrue(result.isFailure)
+        assertTrue(profiles.created.containsKey("uid-joe@cut.fr"))
+        assertTrue(!auth.deleted)
+        assertEquals("uid-joe@cut.fr", repository.activeSession.value?.uid)
+        // Cartes déjà effacées du compte : toute la collection locale repart à la reprise
+        assertTrue(local.cards.value.all { it.dirty })
     }
 
     @Test

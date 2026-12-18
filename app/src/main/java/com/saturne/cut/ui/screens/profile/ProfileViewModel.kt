@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -44,6 +45,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { sessions.state.collect(::onSession) }
         viewModelScope.launch { observeStats().collect { stats -> _uiState.update { it.copy(stats = stats) } } }
         viewModelScope.launch { observeShowcase().collect { showcase -> _uiState.update { it.copy(showcase = showcase) } } }
+        viewModelScope.launch { observeFriendRequests().collect { count -> _uiState.update { it.copy(friendRequests = count) } } }
     }
 
     fun onEditNameClick() = _uiState.update { state ->
@@ -113,6 +115,17 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             canManageRoles = access.manageRoles,
             canOpenTestTools = access.devTab,
         )
+    }
+
+    /** Demandes d'ami reçues du compte connecté ; 0 sans compte, sans Firebase ou si l'écoute échoue. */
+    private fun observeFriendRequests(): Flow<Int> {
+        val friends = container.friends ?: return flowOf(0)
+        return sessions.state
+            .map { (it as? SessionState.SignedIn)?.user?.uid }
+            .distinctUntilChanged()
+            .flatMapLatest { uid ->
+                if (uid == null) flowOf(0) else friends.observeIncoming().map { it.size }.catch { emit(0) }
+            }
     }
 
     private fun observeStats(): Flow<ProfileStats> {

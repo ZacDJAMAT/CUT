@@ -93,6 +93,8 @@ fun CineClapHub(
     onPageRequestHandled: (CineClapPage) -> Unit = {},
     /** Le combat en ligne est proposé (comptes disponibles, hors tutoriel) ; faux : le menu reste tel quel. */
     onlineEnabled: Boolean = false,
+    /** Invitations à un combat en ligne reçues et vivantes : pastille sur « En ligne » ; 0 : aucune. */
+    pendingInvites: Int = 0,
 ) {
     // Le même ViewModel sert au menu (choix du deck) et à la partie : le deck choisi y reste
     val battleViewModel: BattleViewModel = viewModel()
@@ -194,6 +196,7 @@ fun CineClapHub(
                                             deck = activeDeck, canPlay = canPlay, background = false,
                                             // L'écran « Versus » ne s'ouvre qu'une fois le deck adverse tiré
                                             onPlayOnline = if (onlineEnabled) ({ inOnline = true }) else null,
+                                            onlineBadge = pendingInvites,
                                             onPlay = {
                                                 if (!preparing) {
                                                     preparing = true

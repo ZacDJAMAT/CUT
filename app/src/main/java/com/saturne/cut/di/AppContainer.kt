@@ -15,17 +15,23 @@ import com.saturne.cut.data.remote.firebase.CredentialManagerStateCleaner
 import com.saturne.cut.data.remote.firebase.FirebaseAuthGateway
 import com.saturne.cut.data.remote.firebase.FirebaseAvailability
 import com.saturne.cut.data.remote.firebase.FirestoreCollectionStore
+import com.saturne.cut.data.remote.firebase.FirestoreFriendsStore
+import com.saturne.cut.data.remote.firebase.FirestoreGameInviteStore
 import com.saturne.cut.data.remote.firebase.FirestoreOnlineMatchStore
 import com.saturne.cut.data.remote.firebase.FirestoreProfileStore
 import com.saturne.cut.data.remote.firebase.GoogleSignInConfig
 import com.saturne.cut.data.repository.CollectionSyncRepository
 import com.saturne.cut.data.repository.LocalCardRepository
+import com.saturne.cut.data.social.GameInviteWatcher
 import com.saturne.cut.data.sync.CollectionSyncer
 import com.saturne.cut.domain.account.AuthGateway
 import com.saturne.cut.domain.account.CredentialStateCleaner
 import com.saturne.cut.domain.account.ProfileStore
 import com.saturne.cut.domain.account.RemoteCollectionStore
 import com.saturne.cut.domain.battle.online.OnlineMatchStore
+import com.saturne.cut.domain.social.FriendsStore
+import com.saturne.cut.domain.social.GameInviteStore
+import com.saturne.cut.domain.social.SocialEraser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,6 +75,16 @@ class AppContainer(application: Application) {
         FirestoreOnlineMatchStore(store, currentUid = { FirebaseAuth.getInstance().currentUser?.uid })
     }
 
+    /** Amis et demandes d'ami ; null sans configuration Firebase. Le compte connecté est relu à chaque appel. */
+    val friends: FriendsStore? = firestore?.let { store ->
+        FirestoreFriendsStore(store, currentUid = { FirebaseAuth.getInstance().currentUser?.uid })
+    }
+
+    /** Invitations à un combat en ligne entre amis ; null sans configuration Firebase. */
+    val gameInvites: GameInviteStore? = firestore?.let { store ->
+        FirestoreGameInviteStore(store, currentUid = { FirebaseAuth.getInstance().currentUser?.uid })
+    }
+
     /**
      * Catalogue partagé par les écrans de compte : une seule ouverture de la base catalogue
      * (et de ses caches) au lieu d'une par écran.
@@ -88,6 +104,7 @@ class AppContainer(application: Application) {
         scope = applicationScope,
         credentialState = if (googleServerClientId != null) CredentialManagerStateCleaner(application) else CredentialStateCleaner.NONE,
         localData = LocalAccountPurge(application),
+        social = friends ?: SocialEraser.NONE,
     )
 
     /** Avancement du tutoriel recopié sur le compte : un compte déjà formé ne reçoit jamais deux fois les packs de bienvenue. */
@@ -114,11 +131,19 @@ class AppContainer(application: Application) {
         scope = applicationScope,
     )
 
+    /** Invitations à un combat en ligne reçues et vivantes, pour la pastille du menu Combat ; 0 hors session. */
+    val inviteWatcher = GameInviteWatcher(
+        sessions = sessionRepository.activeSession,
+        store = gameInvites,
+        scope = applicationScope,
+    )
+
     /** Démarre les tâches de fond (appelé une fois par [com.saturne.cut.CutApplication]). */
     fun start() {
         sessionRepository.start()
         collectionSyncer.start()
         initialShowcase.start()
         tutorialProgress.start()
+        inviteWatcher.start()
     }
 }

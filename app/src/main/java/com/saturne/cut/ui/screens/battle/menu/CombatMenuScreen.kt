@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -32,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -92,6 +95,8 @@ fun CombatMenuScreen(
     opponentFailed: Boolean = false,
     /** Ouvre le salon du combat en ligne ; null : pas de bouton, le menu reste tel quel (build sans comptes, tutoriel). */
     onPlayOnline: (() -> Unit)? = null,
+    /** Invitations reçues encore vivantes, en pastille sur « En ligne » ; 0 : pas de pastille, le bouton reste tel quel. */
+    onlineBadge: Int = 0,
 ) {
     var noDeckShown by rememberSaveable { mutableStateOf(false) }
     Box(modifier.fillMaxSize().then(if (background) Modifier.background(BattleColors.Ink) else Modifier)) {
@@ -121,7 +126,7 @@ fun CombatMenuScreen(
                         variant = SlantedVariant.ACTION, leaning = false, modifier = Modifier.weight(1f).height(76.dp),
                         enabled = !preparing && (canPlay || deck != null), attention = canPlay && !preparing,
                     )
-                    if (onPlayOnline != null) PlayOnlineButton(onPlayOnline, enabled = !preparing, Modifier.height(76.dp))
+                    if (onPlayOnline != null) PlayOnlineButton(onPlayOnline, enabled = !preparing, Modifier.height(76.dp), badge = onlineBadge)
                 }
                 if (onTestDecks != null) {
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -198,9 +203,29 @@ private fun TestDeckTile(name: String, onClear: () -> Unit) {
     }
 }
 
-/** Accès au combat en ligne, sous « Jouer » : un bouton secondaire, cerné d'or, pour ne pas lui disputer l'attention. */
+/**
+ * Accès au combat en ligne, sous « Jouer » : un bouton secondaire, cerné d'or, pour ne pas lui disputer l'attention.
+ * [badge] : invitations reçues, en pastille au coin (débordant du bouton, comme sur la barre de navigation) ; 0 : aucune.
+ */
 @Composable
-private fun PlayOnlineButton(onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+private fun PlayOnlineButton(onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier, badge: Int = 0) {
+    Box(modifier) {
+        PlayOnlineBody(onClick, enabled, Modifier.fillMaxHeight())
+        if (badge > 0) {
+            HexBadge(
+                if (badge > MAX_BADGE) "$MAX_BADGE+" else "$badge", BattleColors.Danger,
+                pluralStringResource(R.plurals.online_invites_badge, badge, badge),
+                Modifier.align(Alignment.TopEnd).offset(x = 8.dp, y = (-8).dp), size = 24.dp, shape = OctagonShape,
+            )
+        }
+    }
+}
+
+/** Pastille au-delà de laquelle le compte s'affiche « 9+ ». */
+private const val MAX_BADGE = 9
+
+@Composable
+private fun PlayOnlineBody(onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
     val shape = RoundedCornerShape(14.dp)
     val description = stringResource(R.string.online_play_description)
     Box(
@@ -361,7 +386,7 @@ private fun CombatMenuLoadingPreview() = CombatMenuScreen(null, canPlay = false,
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 700, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Bataille de salles : jeu en ligne")
 @Composable
-private fun CombatMenuOnlinePreview() = CombatMenuScreen(ActiveDeckStatus(1, 12, true), canPlay = true, onPlay = {}, onEditDeck = {}, onPlayOnline = {})
+private fun CombatMenuOnlinePreview() = CombatMenuScreen(ActiveDeckStatus(1, 12, true), canPlay = true, onPlay = {}, onEditDeck = {}, onPlayOnline = {}, onlineBadge = 2)
 
 @Preview(widthDp = 360, name = "Fenêtre : aucun deck valide")
 @Composable

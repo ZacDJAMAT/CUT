@@ -169,5 +169,130 @@ service cloud.firestore {
         allow create: if signedIn() && newMoveOk(code, turn, seat, get(matchPath(code)).data, request.resource.data);
       }
     }
+    // ---------- Amis et invitations à un combat en ligne ----------
+    // Code ami : 8 caractères de l'alphabet du code de salon. Un ami se trouve par son code seulement : le profil
+    // des autres reste illisible, le pseudo est figé dans la fiche d'ami à l'acceptation.
+    // Anti-spam : users/{uid}/social/limits porte la date serveur de la dernière demande (10 s) et invitation (5 s).
+    function userPath(uid) { return /databases/$(db)/documents/users/$(uid); }
+    function friendPath(uid, fid) { return /databases/$(db)/documents/users/$(uid)/friends/$(fid); }
+    function friendCodePath(code) { return /databases/$(db)/documents/friendCodes/$(code); }
+    function socialPath(uid, name) { return /databases/$(db)/documents/users/$(uid)/social/$(name); }
+    function requestPath(from, to) { return /databases/$(db)/documents/friendRequests/$(from + '_' + to); }
+    function validFriendCode(code) { return code is string && code.matches('[A-HJ-NP-Z2-9]{8}'); }
+    // Document {from}_{to} absent : lisible (ou supprimable) par l'un des deux comptes, pour le savoir sans erreur
+    function isPairMember(id) { return signedIn() && request.auth.uid in id.split('_'); }
+    function isSender(d) { return signedIn() && d.from == request.auth.uid; }
+    function isPairDoc(d) { return signedIn() && (d.from == request.auth.uid || d.to == request.auth.uid); }
+    // Champ du compteur : inchangé, ou posé à l'heure du serveur au moins [s] secondes après l'ancienne valeur
+    function limitOk(d, old, f, s) {
+      return d.get(f, null) == old.get(f, null)
+        || (d.get(f, null) == request.time
+          && (old.get(f, null) == null || request.time >= old[f] + duration.value(s, 's')));
+    }
+    function limitsOk(d, old) {
+      return d.keys().hasOnly(['lastRequestAt', 'lastInviteAt'])
+        && limitOk(d, old, 'lastRequestAt', 10) && limitOk(d, old, 'lastInviteAt', 5);
+    }
+    function stamped(f) { return getAfter(socialPath(request.auth.uid, 'limits')).data.get(f, null) == request.time; }
+    function validExpiryWithin(t, d) { return t is timestamp && t > request.time && t <= request.time + d; }
+    // Demande : conservée 30 jours (29 à 31, pour l'horloge de l'appareil) ; l'expéditeur ne peut pas raccourcir
+    // le blocage d'un renvoi après un refus
+    function validRequestExpiry(t) {
+      return t is timestamp && t >= request.time + duration.value(29, 'd') && t <= request.time + duration.value(31, 'd');
+    }
+    function newRequestOk(id, d) {
+      return d.keys().hasOnly(['from', 'to', 'fromName', 'status', 'createdAt', 'expiresAt'])
+        && d.from == request.auth.uid && d.to is string && d.to != d.from && id == d.from + '_' + d.to
+        && d.status == 'pending' && d.createdAt == request.time
+        && validRequestExpiry(d.expiresAt)
+        && exists(userPath(d.to)) && !exists(friendPath(d.from, d.to))
+        && d.fromName == get(userPath(d.from)).data.displayName
+        && stamped('lastRequestAt');
+    }
+    // Demande {from}_{to} en attente, supprimée dans le même batch que la création des fiches d'amis
+    function requestConsumed(from, to) {
+      return get(requestPath(from, to)).data.status == 'pending' && !existsAfter(requestPath(from, to));
+    }
+    // Acceptation par le destinataire : sa fiche (nom figé de la demande) et celle de l'ami (son propre pseudo),
+    // les deux dans le même batch
+    function newFriendOk(uid, fid, d) {
+      return d.keys().hasOnly(['name', 'since']) && d.since == request.time
+        && d.name is string && d.name.size() >= 3 && d.name.size() <= 20
+        && (
+          (isSelf(uid) && requestConsumed(fid, uid) && d.name == get(requestPath(fid, uid)).data.fromName
+            && existsAfter(friendPath(fid, uid)))
+          || (isSelf(fid) && requestConsumed(uid, fid) && d.name == get(userPath(fid)).data.displayName
+            && existsAfter(friendPath(fid, uid)))
+        );
+    }
+    // Invitation : entre amis des deux côtés, vers mon salon encore ouvert (en attente, moins de 15 minutes)
+    function newInviteOk(id, d) {
+      return d.keys().hasOnly(['from', 'to', 'fromName', 'code', 'createdAt', 'expiresAt'])
+        && d.from == request.auth.uid && d.to is string && d.to != d.from && id == d.from + '_' + d.to
+        && d.code is string && d.code.matches('[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}')
+        && d.createdAt == request.time && validExpiryWithin(d.expiresAt, duration.value(1, 'h'))
+        && exists(friendPath(d.from, d.to)) && exists(friendPath(d.to, d.from))
+        && get(matchPath(d.code)).data.seatA == request.auth.uid
+        && get(matchPath(d.code)).data.status == 'waiting'
+        && request.time < get(matchPath(d.code)).data.createdAt + duration.value(15, 'm')
+        && d.fromName == get(matchPath(d.code)).data.nameA
+        && stamped('lastInviteAt');
+    }
+    match /friendCodes/{code} {
+      allow list, update: if false;
+      allow get: if signedIn();
+      // Un seul code par compte : écrit avec users/{uid}/social/code dans le même batch
+      allow create: if signedIn() && validFriendCode(code)
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid && request.resource.data.createdAt == request.time
+        && !exists(socialPath(request.auth.uid, 'code'))
+        && getAfter(socialPath(request.auth.uid, 'code')).data.code == code;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+    match /users/{uid}/social/code {
+      allow get, delete: if isSelf(uid);
+      allow list, update: if false;
+      allow create: if isSelf(uid) && request.resource.data.keys().hasOnly(['code', 'createdAt'])
+        && validFriendCode(request.resource.data.code) && request.resource.data.createdAt == request.time
+        && getAfter(friendCodePath(request.resource.data.code)).data.uid == uid;
+    }
+    match /users/{uid}/social/limits {
+      allow get: if isSelf(uid);
+      allow list: if false;
+      // Supprimé seulement à la suppression du compte, profil déjà effacé : un compte actif ne remet pas son compteur à zéro
+      allow delete: if isSelf(uid) && !exists(userPath(uid));
+      allow create: if isSelf(uid) && limitsOk(request.resource.data, {});
+      allow update: if isSelf(uid) && limitsOk(request.resource.data, resource.data);
+    }
+    match /users/{uid}/friends/{fid} {
+      allow get: if isSelf(uid) || isSelf(fid);
+      allow list: if isSelf(uid);
+      allow create: if signedIn() && newFriendOk(uid, fid, request.resource.data);
+      allow update: if false;
+      allow delete: if isSelf(uid) || isSelf(fid);
+    }
+    match /friendRequests/{id} {
+      allow get: if resource == null ? isPairMember(id) : isPairDoc(resource.data);
+      allow list: if isPairDoc(resource.data);
+      allow create: if signedIn() && newRequestOk(id, request.resource.data);
+      // Refus silencieux : le destinataire passe la demande à 'declined', qui bloque un renvoi jusqu'à expiresAt
+      allow update: if signedIn() && resource.data.to == request.auth.uid && changedOnly(['status'])
+        && resource.data.status == 'pending' && request.resource.data.status == 'declined';
+      // Le destinataire supprime ; l'expéditeur retire une demande en attente, ou toute demande devenue inutile
+      // quand les deux comptes deviennent amis (demande inverse, dans le batch d'acceptation)
+      allow delete: if resource == null ? isPairMember(id) : (
+        signedIn() && (resource.data.to == request.auth.uid
+          || (resource.data.from == request.auth.uid
+            && (resource.data.status == 'pending' || existsAfter(friendPath(resource.data.from, resource.data.to))))));
+    }
+    match /gameInvites/{id} {
+      allow get: if resource == null ? isPairMember(id) : isPairDoc(resource.data);
+      // Invité : ses invitations reçues ; expéditeur : les siennes (effacées à la suppression du compte, ex-amis compris)
+      allow list: if isPairDoc(resource.data);
+      // Réinviter le même ami réécrit le même document
+      allow create: if signedIn() && newInviteOk(id, request.resource.data);
+      allow update: if isSender(resource.data) && newInviteOk(id, request.resource.data);
+      allow delete: if signedIn() && resource != null && isPairDoc(resource.data);
+    }
   }
 }

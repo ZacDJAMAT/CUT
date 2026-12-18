@@ -1,15 +1,9 @@
 package com.saturne.cut.ui.screens.online
 
-import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.saturne.cut.appContainer
-import com.saturne.cut.data.local.OnlinePrefs
 import com.saturne.cut.data.local.SavedMatchSlot
 import com.saturne.cut.data.local.SavedOnlineMatch
-import com.saturne.cut.data.repository.DeckRepository
-import com.saturne.cut.data.repository.OnlineDeckLoader
-import com.saturne.cut.domain.account.SessionState
 import com.saturne.cut.domain.battle.catalog.NamedDeck
 import com.saturne.cut.domain.battle.online.MatchInfo
 import com.saturne.cut.domain.battle.online.MatchSeed
@@ -19,6 +13,10 @@ import com.saturne.cut.domain.battle.online.OnlineMatchException
 import com.saturne.cut.domain.battle.online.OnlineMatchStore
 import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.domain.battle.online.Seat
+import com.saturne.cut.domain.social.Friend
+import com.saturne.cut.domain.social.GameInvite
+import com.saturne.cut.domain.social.GameInviteStore
+import com.saturne.cut.domain.social.toSocialError
 import com.saturne.cut.ui.screens.battle.online.DECK_A_ID
 import com.saturne.cut.ui.screens.battle.online.DECK_B_ID
 import com.saturne.cut.ui.screens.battle.online.OnlineBattleSession
@@ -27,9 +25,12 @@ import com.saturne.cut.ui.screens.battle.online.agreedSeed
 import com.saturne.cut.ui.screens.battle.online.prepareResume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,6 +46,11 @@ import kotlin.random.Random
  *
  * [accountName] : pseudo du compte connecté, null sans compte. [myDeckIds] : ids du deck actif s'il est complet et
  * jouable, null sinon. [loadDeck] : reconstruction d'un deck publié (ids, id du deck, nom).
+ *
+ * Invitations entre amis ([invites], null sans Firebase : rien ne change alors) : l'invitation ne porte que le code du
+ * salon, l'accepter passe par le même chemin que la saisie du code. [incomingInvites] : invitations reçues et vivantes,
+ * écoutées une fois pour l'app (`GameInviteWatcher`) ; [friends] : amis du compte, écoutés tant que l'écran est ouvert ;
+ * [myUid] : compte connecté.
  */
 class OnlineLobbyViewModel(
     private val store: OnlineMatchStore?,
@@ -55,6 +61,10 @@ class OnlineLobbyViewModel(
     private val random: Random = Random.Default,
     private val newSecret: () -> String = { MatchSeed.newSecret() },
     private val now: () -> Long = System::currentTimeMillis,
+    invites: GameInviteStore? = null,
+    incomingInvites: Flow<List<GameInvite>> = emptyFlow(),
+    private val friends: Flow<List<Friend>> = emptyFlow(),
+    myUid: () -> String? = { null },
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(OnlineLobbyUiState())
@@ -66,8 +76,26 @@ class OnlineLobbyViewModel(
     /** Match du salon, créé ou rejoint mais pas encore lancé : à fermer si le salon est annulé. */
     private var lobbyMatch: SavedOnlineMatch? = null
 
-    /** Le salon s'affiche : droits relus. Sans effet pendant une création, une attente ou une reprise. */
+    private val invitations = invites?.let { LobbyInvitations(it, myUid, NETWORK_TIMEOUT_MS) }
+
+    /** Invitations envoyées par l'hôte ; l'état reste celui de ce ViewModel. */
+    private val hostInvites = invitations?.let { invitations ->
+        LobbyHostInvites(viewModelScope, invitations, { _uiState.value }, { change -> _uiState.update(change) }, NETWORK_TIMEOUT_MS)
+    }
+
+    /** Écoute des amis, ouverte à [onOpen] et fermée à [onLeave]. */
+    private var friendsJob: Job? = null
+
+    init {
+        // Flux déjà partagé par l'app : s'y abonner n'ouvre aucune nouvelle écoute réseau
+        if (invitations != null) {
+            viewModelScope.launch { incomingInvites.collect { live -> _uiState.update { it.copy(invites = live) } } }
+        }
+    }
+
+    /** Le salon s'affiche : droits relus, amis écoutés. Sans effet sur les droits pendant une création, une attente ou une reprise. */
     fun onOpen() {
+        watchFriends()
         if (_uiState.value.step != LobbyStep.Home || job?.isActive == true) return
         _uiState.update { it.copy(resumable = saved.current?.code) }
         job = viewModelScope.launch {
@@ -107,12 +135,15 @@ class OnlineLobbyViewModel(
         job = null
         lobbyMatch?.let(::closeMatch)
         lobbyMatch = null
+        endInvites()
         _uiState.update { it.copy(step = LobbyStep.Home, launch = null, resumable = saved.current?.code) }
     }
 
-    /** Quitter l'écran du salon : comme [onCancel], sans message affiché au retour. */
+    /** Quitter l'écran du salon : comme [onCancel], sans message affiché au retour ; l'écoute des amis s'arrête. */
     fun onLeave() {
         onCancel()
+        friendsJob?.cancel()
+        friendsJob = null
         _uiState.update { it.copy(error = null, codeInput = "") }
     }
 
@@ -125,6 +156,56 @@ class OnlineLobbyViewModel(
     fun onMatchClosed() {
         saved.current = null
         _uiState.update { it.copy(resumable = null) }
+    }
+
+    // --- Invitations -------------------------------------------------------------------------
+
+    /** Hôte : invite l'ami [uid] dans le salon en attente ; son refus (invitation retirée) sera signalé. */
+    fun onInviteFriend(uid: String) {
+        hostInvites?.invite(uid, accountName())
+    }
+
+    /**
+     * Invité : rejoint le salon de l'invitation par le chemin de la saisie du code, puis retire l'invitation qui a servi,
+     * une fois la partie commencée (après le reveal) : plus tôt, l'hôte encore en attente y lirait un refus.
+     */
+    fun onAcceptInvite(invite: GameInvite) {
+        val invitations = invitations ?: return
+        start(LobbyStep.Joining) { store -> join(store, invite.code) }
+        if (_uiState.value.step != LobbyStep.Joining) return
+        viewModelScope.launch {
+            val after = _uiState.first { it.step != LobbyStep.Joining && it.step !is LobbyStep.AwaitingHost }
+            // Gardée après une annulation, un deck pas prêt ou une erreur réseau : elle peut encore servir (l'hôte la
+            // retire en fermant son salon, sinon son TTL)
+            val spent = after.step != LobbyStep.Home ||
+                (after.error != null && after.error != LobbyError.Online(OnlineError.NETWORK))
+            if (spent) invitations.remove(invite)
+        }
+    }
+
+    /** Invité : refuse l'invitation (retirée ; l'hôte le voit). */
+    fun onDeclineInvite(invite: GameInvite) {
+        val invitations = invitations ?: return
+        viewModelScope.launch {
+            invitations.remove(invite).exceptionOrNull()?.let { error ->
+                _uiState.update { it.copy(inviteNotice = InviteNotice.Failed(error.toSocialError())) }
+            }
+        }
+    }
+
+    fun onDismissInviteNotice() = _uiState.update { it.copy(inviteNotice = null) }
+
+    /** Amis du compte, écoutés tant que l'écran est ouvert ; une écoute arrêtée (fermeture, échec) reprend à l'ouverture. */
+    private fun watchFriends() {
+        val hostInvites = hostInvites ?: return
+        if (friendsJob?.isActive == true) return
+        friendsJob = viewModelScope.launch { friends.catch { emit(emptyList()) }.collect(hostInvites::onFriends) }
+    }
+
+    /** Le salon se ferme : invitations envoyées retirées ([LobbyHostInvites.end]) et message d'invitation effacé. */
+    private fun endInvites() {
+        hostInvites?.end()
+        _uiState.update { it.copy(inviteNotice = null) }
     }
 
     // --- Déroulés ----------------------------------------------------------------------------
@@ -275,6 +356,7 @@ class OnlineLobbyViewModel(
 
     private fun launch(launch: LobbyLaunch) {
         lobbyMatch = null
+        endInvites()
         _uiState.update { it.copy(launch = launch, resumable = null) }
     }
 
@@ -309,8 +391,10 @@ class OnlineLobbyViewModel(
 
     private fun denied(access: LobbyAccess) = _uiState.update { it.copy(access = access, step = LobbyStep.Home) }
 
-    private fun toHome(error: LobbyError?) =
+    private fun toHome(error: LobbyError?) {
+        endInvites()
         _uiState.update { it.copy(step = LobbyStep.Home, error = error, resumable = saved.current?.code) }
+    }
 
     /** Ce que l'écoute du match a vu : le match quand [until] est vrai, ou rien avant le délai. */
     private sealed interface Seen {
@@ -354,29 +438,5 @@ class OnlineLobbyViewModel(
          * bornée à [OnlineProtocol.NETWORK_TIMEOUT_S]) ; le double laisse passer une écriture lente.
          */
         internal val HOST_REVEAL_MS = 2 * NETWORK_TIMEOUT_MS
-
-        /** Salon de l'app : magasin des matchs, compte connecté, deck actif et match enregistré. */
-        fun create(context: Context): OnlineLobbyViewModel {
-            val app = context.applicationContext
-            val container = app.appContainer
-            val decks = DeckRepository(app)
-            val loader = OnlineDeckLoader(decks)
-            return OnlineLobbyViewModel(
-                store = container.onlineMatches,
-                accountName = { (container.sessionRepository.state.value as? SessionState.SignedIn)?.shownDisplayName },
-                myDeckIds = { activeDeckIds(decks, loader) },
-                loadDeck = loader::load,
-                saved = OnlinePrefs(app),
-            )
-        }
-
-        /** Ids du deck actif, s'il forme un deck jouable (même vérification que pour le deck de l'adversaire). */
-        private suspend fun activeDeckIds(decks: DeckRepository, loader: OnlineDeckLoader): List<String>? {
-            val active = decks.observeDecks().first().firstOrNull { it.isActive } ?: return null
-            val ids = active.cardIdList().map(Int::toString)
-            return ids.takeIf { loader.load(it, DECK_CHECK_ID, active.name) != null }
-        }
-
-        private const val DECK_CHECK_ID = "online-check"
     }
 }

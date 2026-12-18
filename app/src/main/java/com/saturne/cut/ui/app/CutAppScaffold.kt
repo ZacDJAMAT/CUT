@@ -19,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -80,6 +82,7 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
     val tutorial: TutorialViewModel = viewModel { TutorialViewModel(TutorialPrefs(context.applicationContext)) }
     val tuto by tutorial.uiState.collectAsState()
     val cineClapPages = remember { CineClapPageLink() }
+    var deckPageShown by remember { mutableStateOf(false) }
     // Combat en ligne : seulement si la build a Firebase (sinon aucun bouton)
     val onlineAvailable = remember(context) { context.appContainer.onlineMatches != null }
     ShellSignals(tutorial, nav.currentTab.toShellTab())
@@ -134,7 +137,8 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                     // Fond de la page sous l'en-tête transparent : celui de l'onglet, pour que rien ne sépare l'en-tête de la page
                     Box(Modifier.fillMaxSize().background(backgroundOf(nav.currentTab)).padding(bottom = bottom)) {
                         // En-tête commun à tous les menus ; une partie et l'ouverture d'un pack le retirent (plein écran)
-                        val showHeader = !fullScreen
+                        // La page Deck de CinéClap a besoin de tout l'écran : l'en-tête s'efface quand elle est affichée
+                        val showHeader = !fullScreen && !(nav.currentTab == AppTab.COMBAT && deckPageShown && !tuto.inMatch)
                         val headerHeight = if (showHeader) AppHeaderDefaults.totalHeight else 0.dp
                         // Combat dessine son décor jusque sous l'en-tête et place ses pages lui-même ; les autres pages commencent dessous
                         val belowHeader = if (nav.currentTab == AppTab.COMBAT) 0.dp else headerHeight
@@ -145,7 +149,12 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                                 // Boosters, Collection et Profil : le bas est déjà pris par la barre, leurs pages ne le comptent pas une seconde fois
                                 .then(if (tabOwnsShellInsets(nav.currentTab)) Modifier.consumeWindowInsets(PaddingValues(bottom = bottom)) else Modifier)
                                 // Le haut (barre d'état, encoche) est déjà pris par l'en-tête : les pages ne le comptent pas une seconde fois
-                                .then(if (showHeader) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier)
+                                // Le hub CinéClap le gère lui-même, page par page : la page Deck, sans en-tête, garde la barre d'état à elle
+                                .then(
+                                    if (showHeader && !(nav.currentTab == AppTab.COMBAT && !tuto.inMatch)) {
+                                        Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                                    } else Modifier,
+                                )
                         ) {
                             when (val tab = nav.currentTab) {
                                 AppTab.BOOSTERS -> tabStates.SaveableStateProvider(tab.name) {
@@ -166,7 +175,8 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                                 } else {
                                     CineClapHub(
                                         access.battleDebugTools, onFullScreenChange = { nav.inBattle = it },
-                                        contentTopPadding = headerHeight,
+                                        contentTopPadding = AppHeaderDefaults.totalHeight,
+                                        onDeckPageChange = { deckPageShown = it },
                                         accountName = chrome.displayName,
                                         onReplayTutorial = tutorial::onReplayRequested,
                                         pageRequest = cineClapPages.request,

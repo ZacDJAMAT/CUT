@@ -13,6 +13,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -88,6 +93,8 @@ fun CineClapHub(
     pageRequest: CineClapPage? = null,
     /** Page posée (après un glissement), null quand le hub quitte l'écran : le tutoriel suit la visite ainsi. */
     onPageChange: (CineClapPage?) -> Unit = {},
+    /** La page Deck est (vraiment) affichée : l'application retire alors son en-tête. */
+    onDeckPageChange: (Boolean) -> Unit = {},
     /** La demande [pageRequest] a été servie, ou interrompue (glissement du joueur, hub quitté) : elle ne resservira pas. */
     onPageRequestHandled: (CineClapPage) -> Unit = {},
     /** Hauteur de l'en-tête de l'app, en haut : le décor passe dessous, les pages du menu commencent après. */
@@ -136,6 +143,9 @@ fun CineClapHub(
     val pageChange by rememberUpdatedState(onPageChange)
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { pageChange(cineClapPageOf(it)) } }
     DisposableEffect(Unit) { onDispose { pageChange(null) } }
+    val deckPageChange by rememberUpdatedState(onDeckPageChange)
+    LaunchedEffect(pager) { snapshotFlow { pager.currentPage == DECK_PAGE }.collect { deckPageChange(it) } }
+    DisposableEffect(Unit) { onDispose { deckPageChange(false) } }
     val motion = rememberSystemMotionEnabled()
     // Animations réduites : la page demandée par le tutoriel s'affiche sans glissement
     val requestHandled by rememberUpdatedState(onPageRequestHandled)
@@ -190,11 +200,13 @@ fun CineClapHub(
                         // Le décor est commun aux deux pages : il reste en place pendant qu'on glisse de l'une à l'autre
                         BattleBackdrop(Modifier.fillMaxSize())
                         BattleSmoke(Modifier.fillMaxSize())
-                        Column(Modifier.fillMaxSize().padding(top = contentTopPadding)) {
+                        Column(Modifier.fillMaxSize()) {
                             HorizontalPager(pager, Modifier.weight(1f), key = { it }) { page ->
                                 when (page) {
                                     DECK_PAGE -> DeckScreen(deckViewModel)
                                     else -> CombatMenuScreen(
+                                        // Le haut (barre d'état comprise) est dans cette marge : la page ne le compte pas une seconde fois
+                                        modifier = Modifier.padding(top = contentTopPadding).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
                                         deck = activeDeck, decks = deckState.decks, onSelectDeck = deckViewModel::onSelectDeck,
                                         canPlay = canPlay, background = false,
                                         friendsSection = if (onlineEnabled) {

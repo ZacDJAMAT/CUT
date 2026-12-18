@@ -84,7 +84,7 @@ Sans redéploiement, l'app parle toujours aux anciennes règles : une écriture 
 
 ## Politiques TTL (suppression automatique)
 
-À créer une fois, par toi, dans la console Firebase (**Firestore → TTL → Créer une règle**). Sans elles, rien ne casse dans l'app (les documents périmés sont ignorés ou masqués), mais ils restent stockés.
+Facultatives, et **non créées** : Firestore exige la facturation (forfait Blaze) pour les politiques TTL, et le projet reste au forfait gratuit. Sans elles, rien ne casse dans l'app (les documents périmés sont ignorés ou masqués), mais ils restent stockés. Une demande d'ami refusée ne bloque pas le renvoi au-delà de son échéance : les règles laissent alors l'expéditeur la remplacer ou la supprimer. Si la facturation est un jour activée, elles se créent dans la console (**Firestore → TTL → Créer une règle**) :
 
 | Groupe de collections | Champ | Ce qui est supprimé |
 |---|---|---|

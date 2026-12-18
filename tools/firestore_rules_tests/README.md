@@ -9,9 +9,9 @@ Vérifie `firestore.rules` (racine du dépôt) sur l'émulateur Firestore, cas a
   (`users/{uid}/friends/{fid}`).
 - `test/game-invites.test.js` : invitations d'un ami à un salon en attente (`gameInvites/{from}_{to}`).
 
-Le projet `demo-cut` est un projet de démonstration : rien ne part vers le vrai projet Firebase. Le déploiement des
-règles et la politique TTL sur `expiresAt` (groupes `onlineMatches`, `moves`, `friendRequests` et `gameInvites`) se font
-dans la console, par l'utilisateur.
+Le projet `demo-cut` est un projet de démonstration : rien ne part vers le vrai projet Firebase. Les règles se
+déploient avec `firebase deploy --only firestore:rules`. Les politiques TTL sur `expiresAt` ne sont pas créées (elles
+exigent la facturation du projet) : voir `COMPTES_FIREBASE.md`.
 
 ## Lancer
 

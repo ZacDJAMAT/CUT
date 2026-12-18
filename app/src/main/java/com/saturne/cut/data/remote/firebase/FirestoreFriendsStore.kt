@@ -3,6 +3,7 @@ package com.saturne.cut.data.remote.firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
@@ -74,7 +75,9 @@ class FirestoreFriendsStore(
         if (toUid.isEmpty()) throw SocialException(SocialError.CODE_UNKNOWN)
         // Lectures du serveur : un cache périmé ne doit ni cacher une amitié ni laisser renvoyer une demande refusée
         if (friendDoc(me, toUid).get(Source.SERVER).await().exists()) throw SocialException(SocialError.ALREADY_FRIENDS)
-        if (requestDoc(me, toUid).get(Source.SERVER).await().exists()) throw SocialException(SocialError.ALREADY_SENT)
+        // Une demande refusée dont l'échéance est passée se remplace (pas de politique TTL pour la supprimer)
+        val existing = requestDoc(me, toUid).get(Source.SERVER).await()
+        if (existing.exists() && !existing.refusalExpired()) throw SocialException(SocialError.ALREADY_SENT)
         val request = mapOf(
             SocialFields.FROM to me,
             SocialFields.TO to toUid,
@@ -93,6 +96,10 @@ class FirestoreFriendsStore(
                 firestore.isTooSoon(me, SocialFields.LAST_REQUEST_AT, FriendCodeRules.REQUEST_COOLDOWN_S, now())
             ) {
                 throw SocialException(SocialError.TOO_SOON, e)
+            }
+            // Horloge de l'appareil en avance sur l'échéance : le refus bloque encore le renvoi
+            if (e.code == FirebaseFirestoreException.Code.PERMISSION_DENIED && existing.exists()) {
+                throw SocialException(SocialError.ALREADY_SENT, e)
             }
             throw e
         }
@@ -119,8 +126,19 @@ class FirestoreFriendsStore(
         requestDoc(request.fromUid, me).update(SocialFields.STATUS, STATUS_DECLINED).await()
     }
 
+    /**
+     * Annule une demande envoyée. Refusée, elle n'est pas supprimée (les règles l'interdisent, le refus bloque le
+     * renvoi) mais retirée : elle disparaît de la liste comme une demande annulée, sans trahir le refus.
+     */
     override suspend fun cancel(toUid: String): Result<Unit> = socialCall(denied = SocialError.DENIED) {
-        requestDoc(requireUid(), toUid).delete().await()
+        val doc = requestDoc(requireUid(), toUid)
+        val current = doc.get(Source.SERVER).await()
+        when {
+            !current.exists() || current.getString(SocialFields.STATUS) == STATUS_WITHDRAWN -> Unit
+            current.getString(SocialFields.STATUS) == STATUS_DECLINED && !current.refusalExpired() ->
+                doc.update(SocialFields.STATUS, STATUS_WITHDRAWN).await()
+            else -> doc.delete().await()
+        }
     }
 
     override suspend fun remove(friendUid: String): Result<Unit> = socialCall(denied = SocialError.DENIED) {
@@ -135,8 +153,8 @@ class FirestoreFriendsStore(
      * Efface tout ce que les règles laissent au compte [uid] : les deux fiches de chaque amitié et les invitations
      * échangées avec chaque ami, les demandes reçues, les demandes envoyées en attente, les invitations reçues et
      * envoyées (y compris à un ancien ami), le code ami. Le compteur anti-spam part après le profil
-     * ([eraseAfterProfile]). Ne peuvent pas disparaître (refusé par les règles) : les demandes envoyées puis refusées,
-     * qui s'éteignent avec leur `expiresAt`.
+     * ([eraseAfterProfile]). Ne peuvent pas disparaître (refusé par les règles) : les demandes envoyées puis refusées
+     * dont l'échéance `expiresAt` n'est pas passée.
      */
     override suspend fun eraseAll(uid: String): Result<Unit> = socialCall(denied = SocialError.DENIED) {
         // Invitations lues avant d'être supprimées : supprimer un document absent est refusé pour une invitation
@@ -155,7 +173,7 @@ class FirestoreFriendsStore(
         deleteAll(firestore.collection(FRIEND_REQUESTS_COLLECTION).whereEqualTo(SocialFields.TO, uid).get(Source.SERVER).await().documents.map { it.reference })
         deleteAll(
             firestore.collection(FRIEND_REQUESTS_COLLECTION).whereEqualTo(SocialFields.FROM, uid).get(Source.SERVER).await().documents
-                .filter { it.getString(SocialFields.STATUS) == STATUS_PENDING }.map { it.reference },
+                .filter { it.getString(SocialFields.STATUS) == STATUS_PENDING || it.refusalExpired() }.map { it.reference },
         )
         val codeDoc = userDoc(uid).collection(SOCIAL_COLLECTION).document(SOCIAL_CODE_DOC)
         val mine = codeDoc.get(Source.SERVER).await()
@@ -181,6 +199,11 @@ class FirestoreFriendsStore(
     }
 
     private fun friendFields(name: String) = mapOf(SocialFields.NAME to name, SocialFields.SINCE to FieldValue.serverTimestamp())
+
+    /** Refus (ou retrait après refus) dont l'échéance est passée sur l'horloge de l'appareil, comme `refusalExpired` des règles. */
+    private fun DocumentSnapshot.refusalExpired(): Boolean =
+        getString(SocialFields.STATUS) in setOf(STATUS_DECLINED, STATUS_WITHDRAWN) &&
+            (getTimestamp(SocialFields.EXPIRES_AT)?.toDate()?.time ?: Long.MAX_VALUE) <= now()
 
     private fun requireUid(): String = currentUid() ?: throw SocialException(SocialError.NOT_SIGNED_IN)
 

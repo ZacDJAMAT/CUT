@@ -80,6 +80,7 @@ class SocialCodecTest {
         assertNull(decodeRequest("alice_bob", request(SocialFields.FROM_NAME to "Al")))
         assertNull(decodeRequest("alice_bob", request(SocialFields.FROM_NAME to "N".repeat(21))))
         assertNull(decodeRequest("alice_bob", request(SocialFields.STATUS to "accepted")))
+        assertNull(decodeRequest("alice_bob", request(SocialFields.STATUS to "withdrawn")))
         assertNull(decodeRequest("alice_bob", request(SocialFields.STATUS to true)))
         assertNull(decodeRequest("alice_bob", request(SocialFields.CREATED_AT to "hier")))
     }

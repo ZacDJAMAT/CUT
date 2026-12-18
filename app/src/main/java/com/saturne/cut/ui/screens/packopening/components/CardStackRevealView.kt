@@ -81,7 +81,7 @@ internal fun CardStackRevealView(
     pack: BoosterPackResult,
     currentIndex: Int,
     isAutoSkipping: Boolean,
-    duplicateRewards: Map<String, Int>,
+    newCardIds: Set<String>,
     animateEntrance: Boolean,
     onCardTapOrSwipe: () -> Unit,
     modifier: Modifier = Modifier,
@@ -117,7 +117,7 @@ internal fun CardStackRevealView(
     ReportRevealBackground(pack, currentIndex, controller, isAutoSkipping, onBackgroundChange)
 
     val interactions = StackInteractions(
-        pack, currentIndex, controller, tilt, scope, metrics.widthPx, duplicateRewards, isAutoSkipping, onCardTapOrSwipe
+        pack, currentIndex, controller, tilt, scope, metrics.widthPx, newCardIds, isAutoSkipping, onCardTapOrSwipe
     )
     // Image de fond d'une légendaire ou d'une mythique : une fois sa révélation terminée, jamais pendant le saut automatique
     val backdropUrl = rememberCardBackdropUrl(currentCard)
@@ -165,7 +165,7 @@ internal fun CardStackRevealView(
                             card = card,
                             index = i,
                             scene = scene,
-                            duplicateBillets = duplicateRewards[card.id],
+                            isNew = card.id in newCardIds,
                             isPointerDown = isPointerDown,
                         )
                     }

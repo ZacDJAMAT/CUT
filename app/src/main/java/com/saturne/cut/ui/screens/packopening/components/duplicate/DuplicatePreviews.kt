@@ -37,13 +37,13 @@ import com.saturne.cut.ui.components.CurrencyBadge
 import com.saturne.cut.ui.components.CurrencyLook
 import com.saturne.cut.ui.components.CurrencyStickerSize
 import com.saturne.cut.ui.components.CutCard
-import com.saturne.cut.ui.screens.packopening.components.reveal.DuplicateCardBadge
+import com.saturne.cut.ui.screens.packopening.components.DuplicateBadge
 import kotlinx.coroutines.delay
 import kotlin.math.cos
 import kotlin.math.sin
 
 // Aperçus pour régler le visuel des doublons sans lancer l'émulateur :
-//  - « Révélation » : le badge sous une carte, une rareté par aperçu ;
+//  - « Badge DOUBLON sur la carte » : le badge posé sur une carte qui explose, une rareté par aperçu ;
 //  - « Animation : image à X % » : l'explosion figée à plusieurs instants ;
 //  - « Animation : en boucle » : la vraie séquence (passer l'aperçu en mode interactif).
 
@@ -61,13 +61,13 @@ private class FrameProvider : PreviewParameterProvider<Float> {
     override val values = sequenceOf(0.1f, 0.3f, 0.55f, 0.85f)
 }
 
-@Preview(widthDp = 320, heightDp = 460, backgroundColor = 0xFF121212, showBackground = true, name = "Révélation")
+@Preview(widthDp = 320, heightDp = 460, backgroundColor = 0xFF121212, showBackground = true, name = "Badge DOUBLON sur la carte")
 @Composable
 private fun DuplicateRevealPreview(@PreviewParameter(RarityProvider::class) rarity: CardRarity) {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.TopCenter) {
         Box(contentAlignment = Alignment.Center) {
             CutCard(CutCardModel(id = rarity.name, name = "Pulp Fiction", kind = CardKind.MOVIE, rarity = rarity, subtitle = "1994"))
-            DuplicateCardBadge(DuplicateReward.billets(rarity), animated = false)
+            DuplicateBadge(DuplicateReward.billets(rarity), animated = false)
         }
     }
 }
@@ -134,6 +134,7 @@ private fun DuplicateFramePreview(@PreviewParameter(FrameProvider::class) frame:
                 val count = billCount(item.rarity)
                 val values = splitBillets(item.billets, count)
                 seq.blasts += Blast(cardIndex, from, initialProgress = (frame * 2.5f).coerceIn(0f, 1f))
+                seq.tags += DuplicateTag(cardIndex, from, item.billets, initialProgress = frame)
                 values.forEachIndexed { index, value ->
                     val angle = index * 2f * Math.PI.toFloat() / count
                     val progress = (frame - index * 0.05f).coerceIn(0f, 1f)

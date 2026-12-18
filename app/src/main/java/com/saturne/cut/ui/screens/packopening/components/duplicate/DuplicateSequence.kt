@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.packopening.components.duplicate
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -52,6 +53,12 @@ internal class FlyingBill(
     val progress = Animatable(initialProgress)
 }
 
+/** Badge « DOUBLON +N » posé sur une carte qui explose ; [progress] (0..1) mène son apparition, sa montée et sa disparition. */
+@Stable
+internal class DuplicateTag(val id: Int, val center: Offset, val billets: Int, initialProgress: Float = 0f) {
+    val progress = Animatable(initialProgress)
+}
+
 /** Onde de choc au centre d'une carte qui explose. */
 @Stable
 internal class Blast(val id: Int, val center: Offset, initialProgress: Float = 0f) {
@@ -63,6 +70,7 @@ private const val EXPLODE_MS = 260L
 private const val BILL_STAGGER_MS = 40L
 private const val BILL_FLIGHT_MS = 750
 private const val BLAST_MS = 380
+private const val TAG_MS = 1100
 private const val BURST_RADIUS_MIN_PX = 90f
 private const val BURST_RADIUS_RANGE_PX = 110f
 
@@ -94,6 +102,7 @@ internal class DuplicateSequence(val items: List<DuplicateItem>, private val bas
 
     val bills = mutableStateListOf<FlyingBill>()
     val blasts = mutableStateListOf<Blast>()
+    val tags = mutableStateListOf<DuplicateTag>()
 
     private val skipRequested = CompletableDeferred<Unit>()
     private var nextId = 0
@@ -124,6 +133,7 @@ internal class DuplicateSequence(val items: List<DuplicateItem>, private val bas
     fun finishNow() {
         bills.clear()
         blasts.clear()
+        tags.clear()
         exploding = emptySet()
         removed = items.mapTo(HashSet()) { it.cardId }
         arrived = total
@@ -138,6 +148,7 @@ internal class DuplicateSequence(val items: List<DuplicateItem>, private val bas
             val center = cardCenter(item.cardId)
             if (center != null) {
                 launch { explode(center) }
+                launch { showTag(item, center) }
                 launch { throwBills(item, center, target, onBillArrived) }
             } else {
                 // Carte non mesurée (hors écran) : ses billets sont comptés tout de suite
@@ -146,6 +157,13 @@ internal class DuplicateSequence(val items: List<DuplicateItem>, private val bas
         }
         delay(EXPLODE_MS)
         removed = items.mapTo(HashSet()) { it.cardId }
+    }
+
+    private suspend fun showTag(item: DuplicateItem, center: Offset) {
+        val tag = DuplicateTag(nextId++, center, item.billets)
+        tags += tag
+        tag.progress.animateTo(1f, tween(TAG_MS, easing = LinearEasing))
+        tags -= tag
     }
 
     private suspend fun explode(center: Offset) {

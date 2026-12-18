@@ -29,8 +29,8 @@ private const val TILT_PER_DRAG_PX = 0.12f
 private const val TAP_MAX_TILT_DEGREES = 10f
 private const val SWIPE_MIN_VELOCITY = 800f
 
-/** Durées d'éjection : plus lente pour un doublon, le temps de lire son badge. */
-private const val DUPLICATE_EJECT_MS = 400
+/** Durées d'éjection : plus lente pour une nouvelle carte, pour la savourer. */
+private const val NEW_CARD_EJECT_MS = 400
 private const val TAP_EJECT_MS = 100
 private const val SWIPE_EJECT_MS = 150
 private const val AUTO_EJECT_MS = 200
@@ -95,7 +95,7 @@ internal class StackInteractions(
     private val tilt: StackTilt,
     private val scope: CoroutineScope,
     private val screenWidthPx: Float,
-    private val duplicateRewards: Map<String, Int>,
+    private val newCardIds: Set<String>,
     private val isAutoSkipping: Boolean,
     private val onCardTapOrSwipe: () -> Unit,
 ) {
@@ -130,8 +130,8 @@ internal class StackInteractions(
     fun dragBy(dragX: Float) = tilt.dragBy(scope, dragX)
 
     private fun eject(toRight: Boolean, normalDurationMs: Int) {
-        val isDuplicate = pack.cards[currentIndex].id in duplicateRewards
-        val durationMs = if (isDuplicate) DUPLICATE_EJECT_MS else normalDurationMs
+        val isNew = pack.cards[currentIndex].id in newCardIds
+        val durationMs = if (isNew) NEW_CARD_EJECT_MS else normalDurationMs
         controller.ejection.launch(scope, offscreenX(screenWidthPx, toRight), durationMs, onCardTapOrSwipe)
     }
 }

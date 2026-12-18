@@ -96,7 +96,7 @@ class PackOpeningViewModel @JvmOverloads constructor(
                     hydrateCards = localRepository::getCardsBySqlIds
                 )
             }
-            _uiState.value = currentState.withNewPack(pack, duplicateRewards(pack, isStarter = starterRecipe != null), starterPackNumber = starterRecipe?.let { opened + 1 })
+            _uiState.value = currentState.withNewPack(pack, ownership(pack, isStarter = starterRecipe != null), starterPackNumber = starterRecipe?.let { opened + 1 })
         }
     }
 
@@ -185,13 +185,19 @@ class PackOpeningViewModel @JvmOverloads constructor(
         }
     }
 
-    /**
-     * Billets gagnés par chaque doublon du pack, calculés sans rien écrire : une carte est un doublon si elle est déjà
-     * possédée avant la découpe du sachet. Un pack de départ n'en rapporte jamais.
-     */
-    private suspend fun duplicateRewards(pack: BoosterPackResult, isStarter: Boolean): Map<String, Int> {
-        if (isStarter) return emptyMap()
+    /** Cartes nouvelles du pack et billets de chacun de ses doublons, calculés sans rien écrire (avant la découpe du sachet). */
+    private suspend fun ownership(pack: BoosterPackResult, isStarter: Boolean): Ownership {
         val before = collectionRepository.getOwnedCountsForIds(pack.cards.map { it.id })
+        val rewards = if (isStarter) emptyMap() else duplicateRewards(pack, before)
+        // Nouvelle = jamais possédée et pas un doublon : jamais les deux badges sur la même carte
+        val newIds = pack.cards.filter { (before[it.id] ?: 0) == 0 && it.id !in rewards }.mapTo(HashSet()) { it.id }
+        return Ownership(newIds, rewards)
+    }
+
+    private class Ownership(val newCardIds: Set<String>, val duplicateRewards: Map<String, Int>)
+
+    /** Billets de chaque doublon : une carte est un doublon si elle est déjà possédée. Un pack de départ n'en rapporte jamais. */
+    private fun duplicateRewards(pack: BoosterPackResult, before: Map<String, Int>): Map<String, Int> {
         return pack.cards.filter { (before[it.id] ?: 0) > 0 }.associate { it.id to DuplicateReward.billets(it.rarity) }
     }
 
@@ -201,13 +207,14 @@ class PackOpeningViewModel @JvmOverloads constructor(
         }
     }
 
-    private fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, duplicateRewards: Map<String, Int>, starterPackNumber: Int?) = copy(
+    private fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, ownership: Ownership, starterPackNumber: Int?) = copy(
         phase = PackPhase.SEALED_PACK,
         playerState = pack.updatedState,
         currentPack = pack,
         currentCardIndex = 0,
         isAutoSkipping = false,
-        duplicateRewards = duplicateRewards,
+        newCardIdsInCurrentPack = ownership.newCardIds,
+        duplicateRewards = ownership.duplicateRewards,
         billetsBeforePack = 0,
         starterPackNumber = starterPackNumber,
     )

@@ -15,16 +15,25 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.R
+import com.saturne.cut.ui.screens.packopening.components.DuplicateBadge
 import com.saturne.cut.ui.screens.packopening.components.animations.easeOutCubic
 import com.saturne.cut.ui.screens.packopening.components.animations.lerpFloat
+import kotlin.math.roundToInt
 
 private val BILL_SIZE = 46.dp
 private val BLAST_MAX_RADIUS = 80.dp
+/** Montée du badge pendant qu'il se dissipe. */
+private val TAG_RISE = 24.dp
+
+/** Part finale de la vie du badge pendant laquelle il s'efface. */
+private const val TAG_FADE_PORTION = 0.3f
+
 private val BLAST_COLOR = Color(0xFFE8F1EA)
 
 /** Part du vol consacrée à l'éclatement vers l'extérieur ; le reste est la course vers le compteur. */
@@ -64,6 +73,24 @@ internal fun DuplicateBillsOverlay(sequence: DuplicateSequence, modifier: Modifi
                     drawCircle(BLAST_COLOR.copy(alpha = alpha * 0.25f), radius, center)
                     drawCircle(BLAST_COLOR.copy(alpha = alpha * 0.8f), radius, center, style = Stroke(2.dp.toPx()))
                 }
+            }
+        }
+        sequence.tags.forEach { tag ->
+            key(tag.id) {
+                Box(
+                    Modifier
+                        .layout { measurable, constraints ->
+                            // Posé centré sur la carte, quelle que soit sa taille
+                            val placeable = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+                            val point = tag.center - origin
+                            layout(0, 0) { placeable.place((point.x - placeable.width / 2f).roundToInt(), (point.y - placeable.height / 2f).roundToInt()) }
+                        }
+                        .graphicsLayer {
+                            val progress = tag.progress.value
+                            translationY = -TAG_RISE.toPx() * progress
+                            alpha = ((1f - progress) / TAG_FADE_PORTION).coerceIn(0f, 1f)
+                        },
+                ) { DuplicateBadge(tag.billets) }
             }
         }
         sequence.bills.forEach { bill ->

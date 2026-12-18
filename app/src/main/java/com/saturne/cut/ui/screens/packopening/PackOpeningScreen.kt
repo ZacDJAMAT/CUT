@@ -156,7 +156,7 @@ fun PackOpeningScreen(
                     pack = pack,
                     currentIndex = state.currentCardIndex,
                     isAutoSkipping = state.isAutoSkipping,
-                    duplicateRewards = state.duplicateRewards,
+                    newCardIds = state.newCardIdsInCurrentPack,
                     animateEntrance = !skippedOpening,
                     onCardTapOrSwipe = haptic.then(HapticFeedbackType.TextHandleMove, viewModel::nextCardOrSummary),
                     onInteractionChange = { isInteracting = it },

@@ -33,6 +33,11 @@
     <!-- Boosters -->
     <string name="pack_skip">PASSER</string>
     <string name="pack_starter_title">Pack de bienvenue %1$d/%2$d</string>
+    <string name="pack_refill_next">Prochain pack dans %1$d min</string>
+    <string name="pack_refill_count">%1$d/%2$d</string>
+    <string name="pack_refill_header">Packs %1$d/%2$d · prochain dans %3$d min</string>
+    <string name="pack_refill_header_full">Packs %1$d/%2$d</string>
+    <string name="pack_refill_reading_account">Lecture du compte…</string>
     <string name="pack_send_to_collection">ENVOYER DANS LA COLLECTION</string>
     <string name="pack_duplicate_badge">DOUBLON</string>
 

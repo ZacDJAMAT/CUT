@@ -68,6 +68,12 @@ Le portefeuille est porté par le profil `users/{uid}` : `billets` (monnaie cour
 
 **Redéploie les règles** : elles bornent les soldes et interdisent un profil créé avec un solde. Les soldes restent écrits par l'app (comme la collection) : ils ne sont pas à l'abri d'un client modifié, une validation côté serveur sera nécessaire si la monnaie mène à du PvP classé.
 
+## Recharge des packs
+
+Les packs ordinaires se rechargent : **1 pack toutes les 10 minutes, 5 au plus** (stock plein en 50 minutes), source unique `PackRefill`. Le stock n'est pas stocké : il se déduit d'une date, l'ancre `packsRefillAt` (Timestamp) du profil `users/{uid}`. Chaque intervalle écoulé depuis l'ancre vaut un pack, chaque pack ouvert l'avance de 10 minutes ; absente, le stock est plein (joueurs existants compris). Testeurs et admins ouvrent sans limite (`Access.unlimitedPacks`), les packs de bienvenue du tutoriel sont hors stock, le simulateur n'en dépend pas. Sans compte, l'ancre est celle de l'appareil (`PackRefillPrefs`) et n'est pas reprise par un compte à la connexion. L'appareil retient aussi la dernière ancre de chaque compte : l'app prend la plus récente entre elle et celle du profil, si bien qu'une écriture refusée par le serveur ne rend pas le pack et qu'un profil illisible (hors ligne) n'empêche pas de jouer. Un sachet préparé mais pas coupé est retiré si le stock tombe à zéro ou si le compte change. Tout passe par `PackStockRepository`.
+
+**Redéploie les règles** : l'ancre n'avance que par pas d'au moins 10 minutes, jamais plus de 10 minutes dans le futur, n'est jamais retirée ni posée à la création du profil. Comme la monnaie, elle est écrite par l'app : un client modifié peut ouvrir des packs sans l'écrire.
+
 ## Règles de sécurité Firestore
 
 Les règles sont versionnées dans [`firestore.rules`](firestore.rules). Après une modification, déploie-les (CLI Firebase installée et connectée) :

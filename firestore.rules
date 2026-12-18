@@ -17,9 +17,18 @@ service cloud.firestore {
     // Avancement du tutoriel : rang de l'étape et packs de bienvenue ouverts, entiers de 0 à 3, facultatifs
     function progressFieldOk(d, f) { return !(f in d) || (d[f] is int && d[f] >= 0 && d[f] <= 3); }
     // Soldes de monnaie (billets, statuettes) : entiers de 0 à 999999 (WalletRules.MAX_BALANCE), facultatifs.
-    // Un profil naît sans solde : un joueur ne se crée pas un portefeuille garni.
+    // Un profil naît sans solde ni ancre de recharge : un joueur ne se crée pas un portefeuille garni.
     function balanceOk(d, f) { return !(f in d) || (d[f] is int && d[f] >= 0 && d[f] <= 999999); }
-    function newWalletOk(d) { return !('billets' in d) && !('statuettes' in d); }
+    function newWalletOk(d) { return !('billets' in d) && !('statuettes' in d) && !('packsRefillAt' in d); }
+    // Ancre de recharge des packs (PackRefill : 1 pack / 10 min, 5 au plus) : inchangée, ou avancée d'au moins
+    // 10 minutes et pas plus de 10 minutes dans le futur (l'app l'écrit au plus à son heure). Jamais retirée.
+    // Pas de borne dans le passé : une ouverture hors ligne arrive à la reconnexion avec une ancre ancienne.
+    function packsRefillOk(d, old) {
+      return d.get('packsRefillAt', null) == old.get('packsRefillAt', null)
+        || ('packsRefillAt' in d && d.packsRefillAt is timestamp
+          && d.packsRefillAt <= request.time + duration.value(10, 'm')
+          && (!('packsRefillAt' in old) || d.packsRefillAt >= old.packsRefillAt + duration.value(10, 'm')));
+    }
     function validProfile(d) {
       return d.displayName is string && d.displayName.size() >= 3 && d.displayName.size() <= 20
         && (!('showcase' in d) || validShowcase(d.showcase))
@@ -56,6 +65,7 @@ service cloud.firestore {
         && newWalletOk(request.resource.data)
         && validProfile(request.resource.data);
       allow update: if (isSelf(uid) && validProfile(request.resource.data) && progressKept(request.resource.data, resource.data)
+                         && packsRefillOk(request.resource.data, resource.data)
                          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'createdAt', 'email', 'authMethod']))
                     || (isAdmin() && request.auth.uid != uid
                          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'updatedAt'])

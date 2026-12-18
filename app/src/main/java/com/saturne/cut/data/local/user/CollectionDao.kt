@@ -14,6 +14,10 @@ interface CollectionDao {
     @Query("SELECT * FROM collected_cards WHERE id = :cardId")
     suspend fun getCollectedCardById(cardId: String): CollectedCardEntity?
 
+    /** Identifiants de toutes les cartes possédées (anti-doublon du tirage). */
+    @Query("SELECT id FROM collected_cards")
+    suspend fun getAllIds(): List<String>
+
     @Query("SELECT * FROM collected_cards WHERE id IN (:cardIds)")
     suspend fun getCollectedCardsByIds(cardIds: List<String>): List<CollectedCardEntity>
 

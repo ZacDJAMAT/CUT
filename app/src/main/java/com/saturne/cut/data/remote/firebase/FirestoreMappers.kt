@@ -32,6 +32,7 @@ internal object UserFields {
     const val STARTER_PACKS_OPENED = "starterPacksOpened"
     const val BILLETS = "billets"
     const val STATUETTES = "statuettes"
+    const val PACKS_REFILL_AT = "packsRefillAt"
 }
 
 /** Bornes des champs d'avancement du tutoriel (mêmes que `firestore.rules`) : rang de l'étape et packs ouverts. */
@@ -61,6 +62,7 @@ internal fun DocumentSnapshot.toUserProfile(): UserProfile? {
         authMethod = AuthMethod.fromStorage(getString(UserFields.AUTH_METHOD)),
         tutorial = AccountTutorialProgress(progressField(UserFields.TUTORIAL_STAGE), progressField(UserFields.STARTER_PACKS_OPENED)),
         wallet = Wallet(balanceField(UserFields.BILLETS), balanceField(UserFields.STATUETTES)),
+        packsRefillAtMillis = getTimestamp(UserFields.PACKS_REFILL_AT)?.toDate()?.time,
     )
 }
 

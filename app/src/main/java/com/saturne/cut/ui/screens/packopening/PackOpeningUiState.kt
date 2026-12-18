@@ -1,11 +1,12 @@
 package com.saturne.cut.ui.screens.packopening
 
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
-import com.saturne.cut.domain.gacha.model.PlayerGachaState
+import com.saturne.cut.domain.gacha.model.PackStock
 
 enum class PackPhase {
     LOADING_POOL,
     ERROR,
+    RECHARGING,   // Plus de pack ordinaire en réserve (ou stock du compte pas encore lu) : on attend la recharge
     SEALED_PACK,  // Le booster attend d'être déchiré
     CARD_REVEAL,  // Le joueur effeuille les 5 cartes une par une
     SUMMARY       // Récapitulatif Bento des 5 cartes + Bouton Rejouer rapide
@@ -14,7 +15,8 @@ enum class PackPhase {
 data class PackOpeningUiState(
     val phase: PackPhase = PackPhase.LOADING_POOL,
     val errorMessage: String? = null,
-    val playerState: PlayerGachaState = PlayerGachaState(),
+    /** Packs ordinaires disponibles, recalculés à chaque recharge et à chaque ouverture. */
+    val stock: PackStock = PackStock.Unknown,
     val currentPack: BoosterPackResult? = null,
     val currentCardIndex: Int = 0,
     val isAutoSkipping: Boolean = false,

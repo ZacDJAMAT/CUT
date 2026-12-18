@@ -45,6 +45,7 @@ private class RefusingProfiles : ProfileStore {
     override suspend fun updateDisplayName(uid: String, displayName: String) = Result.success(Unit)
     override suspend fun updateShowcase(uid: String, cardIds: List<String>) = Result.success(Unit)
     override suspend fun adjustWallet(uid: String, billets: Int, statuettes: Int) = Result.success(Unit)
+    override suspend fun updatePackRefill(uid: String, anchorMs: Long) = Result.success(Unit)
     override suspend fun setRole(uid: String, role: Role) = Result.success(Unit)
     override suspend fun updateTutorialProgress(uid: String, progress: AccountTutorialProgress) = Result.success(Unit)
     override suspend fun listUsers(afterCursor: UserCursor?) = Result.success(UserPage(emptyList(), null))

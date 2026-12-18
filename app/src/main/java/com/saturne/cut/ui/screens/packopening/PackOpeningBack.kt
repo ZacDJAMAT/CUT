@@ -14,7 +14,7 @@ internal enum class PackBackAction {
 
 /**
  * Ce que fait « Retour » selon l'étape de l'ouverture, ou null pour laisser la main aux autres gestionnaires
- * (sachet en gros plan, retour racine de l'app).
+ * (sachet en gros plan, attente de la recharge, retour racine de l'app).
  *
  * Pendant la révélation et au bilan, « Retour » ne quitte jamais l'écran : il avance vers la fin du pack, comme les
  * boutons visibles. Tant que le sachet sort, que le saut est en cours ou que les cartes volent vers la collection,
@@ -31,5 +31,5 @@ internal fun packBackAction(
         else -> PackBackAction.SKIP_TO_SUMMARY
     }
     PackPhase.SUMMARY -> if (isSendingToCatalog) PackBackAction.CONSUME else PackBackAction.SEND_TO_COLLECTION
-    PackPhase.LOADING_POOL, PackPhase.ERROR, PackPhase.SEALED_PACK -> null
+    PackPhase.LOADING_POOL, PackPhase.ERROR, PackPhase.RECHARGING, PackPhase.SEALED_PACK -> null
 }

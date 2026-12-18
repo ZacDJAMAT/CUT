@@ -8,6 +8,8 @@ Vérifie `firestore.rules` (racine du dépôt) sur l'émulateur Firestore, cas a
   (`users/{uid}/social/limits`), demandes (`friendRequests/{from}_{to}`), acceptation en un batch, retrait
   (`users/{uid}/friends/{fid}`).
 - `test/game-invites.test.js` : invitations d'un ami à un salon en attente (`gameInvites/{from}_{to}`).
+- `test/profile-packs.test.js` : ancre de recharge des packs (`users/{uid}.packsRefillAt`) : avance d'au moins
+  10 minutes, pas plus de 10 minutes dans le futur, jamais retirée ni posée à la création.
 
 Le projet `demo-cut` est un projet de démonstration : rien ne part vers le vrai projet Firebase. Les règles se
 déploient avec `firebase deploy --only firestore:rules`. Les politiques TTL sur `expiresAt` ne sont pas créées (elles

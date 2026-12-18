@@ -19,7 +19,7 @@ data class AccountTutorialProgress(val stage: Int, val starterPacksOpened: Int) 
  * compte, pour qu'un compte ne reparte jamais avec les données d'un autre ; le catalogue et les réglages restent.
  */
 interface LocalAccountData {
-    /** Efface les decks et l'avancement du tutoriel. */
+    /** Efface les decks, l'avancement du tutoriel et les compteurs de pity. */
     suspend fun purge()
 
     /** Reprend l'avancement du compte, sans jamais reculer l'avancement local. */

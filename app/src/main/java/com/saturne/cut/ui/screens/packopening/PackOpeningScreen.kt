@@ -23,6 +23,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.R
 import com.saturne.cut.domain.gacha.StarterPacks
@@ -92,6 +93,11 @@ fun PackOpeningScreen(
         }
     }
     LaunchedEffect(starterPacks) { if (starterPacks) viewModel.onStarterPacksRequested() }
+    // Retour au premier plan : la recharge a pu avancer pendant que l'app dormait
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshStock()
+        onPauseOrDispose {}
+    }
     // Chrome des cartes cachées décodé dès l'ouverture de l'écran, bien avant l'arrivée de la première carte
     LaunchedEffect(Unit) {
         preloadHiddenRarityArt(context)
@@ -148,6 +154,7 @@ fun PackOpeningScreen(
                 onRetry = viewModel::initializePool,
                 modifier = Modifier.align(Alignment.Center)
             )
+            PackPhase.RECHARGING -> RechargingView(state.stock, Modifier.align(Alignment.Center))
             // Le sachet est composé hors de l'aiguillage : il doit survivre au passage en révélation le temps de sortir
             PackPhase.SEALED_PACK -> Unit
             PackPhase.CARD_REVEAL -> {
@@ -206,15 +213,17 @@ fun PackOpeningScreen(
             )
         }
 
+        val starterTitle = state.starterPackNumber?.let { stringResource(R.string.pack_starter_title, it, StarterPacks.COUNT) }
+        val stockLabel = stockHeaderLabel(state.stock)
         Overlays(
-            title = state.starterPackNumber?.let { stringResource(R.string.pack_starter_title, it, StarterPacks.COUNT) }
-                ?: stringResource(R.string.tab_boosters),
+            title = starterTitle ?: stringResource(R.string.tab_boosters),
             // Pendant la découpe et la révélation, l'écran appartient au booster puis aux cartes : ni titre ni barre.
             // Hors plein écran, l'en-tête de l'app porte le logo et le titre : la barre ne sert qu'au bilan en plein écran.
             showHud = state.phase != PackPhase.CARD_REVEAL && !isPackFocused && fullScreen,
             billets = sequence.shownBillets(wallet.billets),
             onBilletsTargetChange = { billetsTarget = it },
-            starterLabel = if (fullScreen) null else state.starterPackNumber?.let { stringResource(R.string.pack_starter_title, it, StarterPacks.COUNT) },
+            // L'attente de la recharge porte déjà son compte à rebours : pas de libellé en double
+            headerLabel = if (fullScreen || state.phase == PackPhase.RECHARGING) null else starterTitle ?: stockLabel,
             showSkip = state.phase == PackPhase.CARD_REVEAL && !isPackExiting && !state.isAutoSkipping &&
                 !isInteracting && !isCardAnimating,
             onSkip = skipToSummary,

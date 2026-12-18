@@ -1,5 +1,6 @@
 package com.saturne.cut.data.remote.firebase
 
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Date
 
 /** Profils des comptes CUT dans Firestore (`users/{uid}`). */
 class FirestoreProfileStore(private val firestore: FirebaseFirestore) : ProfileStore {
@@ -79,6 +81,16 @@ class FirestoreProfileStore(private val firestore: FirebaseFirestore) : ProfileS
         Unit
     }
 
+    override suspend fun updatePackRefill(uid: String, anchorMs: Long): Result<Unit> = firebaseCall {
+        val changes = mapOf(
+            UserFields.PACKS_REFILL_AT to Timestamp(Date(anchorMs)),
+            UserFields.UPDATED_AT to FieldValue.serverTimestamp(),
+        )
+        // Même attente bornée que [adjustWallet] : hors ligne, l'écriture part à la reconnexion
+        withTimeoutOrNull(WRITE_ACK_TIMEOUT_MS) { users.document(uid).update(changes).await() }
+        Unit
+    }
+
     override suspend fun listUsers(afterCursor: UserCursor?): Result<UserPage> = firebaseCall {
         // L'identifiant du document départage deux e-mails égaux : la pagination ne saute ni ne répète personne
         val ordered = users.orderBy(UserFields.EMAIL).orderBy(FieldPath.documentId()).limit(USERS_PAGE_SIZE.toLong())
@@ -111,7 +123,7 @@ class FirestoreProfileStore(private val firestore: FirebaseFirestore) : ProfileS
         /** Taille d'une page de la liste d'administration. */
         const val USERS_PAGE_SIZE = 50
 
-        /** Attente maximale de l'accusé du serveur pour une écriture de portefeuille. */
+        /** Attente maximale de l'accusé du serveur pour une écriture de portefeuille ou de recharge des packs. */
         const val WRITE_ACK_TIMEOUT_MS = 3_000L
     }
 }

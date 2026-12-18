@@ -4,29 +4,28 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.saturne.cut.appContainer
+import com.saturne.cut.data.local.GachaStatePrefs
 import com.saturne.cut.data.local.TutorialPrefs
 import com.saturne.cut.data.repository.CollectionRepository
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.domain.gacha.BoosterGachaEngine
 import com.saturne.cut.domain.gacha.StarterPackDraw
 import com.saturne.cut.domain.gacha.StarterPacks
-import com.saturne.cut.domain.gacha.StarterSlot
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
-import com.saturne.cut.domain.gacha.model.PlayerGachaState
+import com.saturne.cut.domain.gacha.model.PackStock
+import com.saturne.cut.domain.gacha.model.StockSource
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.wallet.Currency
-import com.saturne.cut.domain.wallet.DuplicateReward
 import com.saturne.cut.domain.wallet.Wallet
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.random.Random
-
-/** Tirages d'un pack de départ au plus, tant qu'il contient une carte déjà possédée (pack de départ précédent). */
-private const val STARTER_DRAW_ATTEMPTS = 3
 
 /** [random] : hasard des packs de départ, injectable pour les tests. */
 class PackOpeningViewModel @JvmOverloads constructor(
@@ -37,9 +36,11 @@ class PackOpeningViewModel @JvmOverloads constructor(
     private val localRepository = LocalCardRepository(application)
     private val collectionRepository = CollectionRepository(application)
     private val engine = BoosterGachaEngine()
-    private val starterDraw = StarterPackDraw(random)
+    private val starterPacks = StarterPackSource(localRepository, collectionRepository, StarterPackDraw(random))
     private val tutorialPrefs = TutorialPrefs(application)
+    private val gachaPrefs = GachaStatePrefs(application)
     private val walletRepository = application.appContainer.walletRepository
+    private val packStock = application.appContainer.packStock
 
     /** Portefeuille du compte (ou de l'invité) : le bilan y lit le solde de billets. */
     val wallet: StateFlow<Wallet> = walletRepository.wallet
@@ -52,13 +53,24 @@ class PackOpeningViewModel @JvmOverloads constructor(
     /** Le tutoriel a demandé les packs de départ : tant qu'il ne l'a pas fait, les packs restent ordinaires. */
     private var starterRequested = false
 
-    /** Écriture en cours des cartes du dernier pack déchiré. */
+    /** Écriture en cours des cartes (et de la pity) du dernier pack déchiré. */
     private var persistJob: Job? = null
+
+    /** Retrait en cours du dernier pack ordinaire déchiré dans le stock. */
+    private var consumeJob: Job? = null
+
+    /** Préparation en cours du prochain sachet. */
+    private var prepareJob: Job? = null
+
+    /** Propriétaires (`PackOwner`) pour qui le sachet affiché et celui en préparation ont été tirés. */
+    private var currentPackOwner: String? = null
+    private var preparingOwner: String? = null
 
     /** Dernier pack écrit dans la collection, pour ne jamais l'écrire deux fois. */
     private var persistedPack: BoosterPackResult? = null
 
     init {
+        observeStock()
         initializePool()
     }
 
@@ -75,69 +87,100 @@ class PackOpeningViewModel @JvmOverloads constructor(
     }
 
     /**
+     * Stock de packs suivi en continu : recalculé à chaque changement de source (compte, ouverture) et à l'heure exacte
+     * du prochain pack, pour que l'écran de recharge laisse place au sachet sans attendre.
+     */
+    private fun observeStock() {
+        viewModelScope.launch {
+            packStock.source.collectLatest { source ->
+                while (true) {
+                    val stock = applyStock(source)
+                    val nextPackAtMs = (stock as? PackStock.Limited)?.nextPackAtMs ?: break
+                    delay((nextPackAtMs - packStock.clock()).coerceAtLeast(0L))
+                }
+            }
+        }
+    }
+
+    /** Retour sur l'écran (appli remise au premier plan) : l'attente a pu être suspendue avec l'appareil. */
+    fun refreshStock() {
+        applyStock(packStock.source.value)
+    }
+
+    /** Affiche le stock de [source] et y adapte le sachet (voir [stockReaction]) ; renvoie le stock calculé. */
+    private fun applyStock(source: StockSource): PackStock {
+        val stock = source.refill.stockAt(packStock.clock())
+        _uiState.update { it.copy(stock = stock) }
+        val state = _uiState.value
+        val preparing = prepareJob?.isActive == true
+        val reaction = stockReaction(
+            phase = state.phase,
+            ordinaryUncut = state.starterPackNumber == null && persistedPack !== state.currentPack,
+            canOpen = stock.canOpen,
+            ownerChanged = (state.phase == PackPhase.SEALED_PACK && currentPackOwner != source.owner) ||
+                (preparing && preparingOwner != source.owner),
+            preparing = preparing,
+        )
+        when (reaction) {
+            StockReaction.NONE -> Unit
+            StockReaction.PREPARE -> prepareNextPack()
+            StockReaction.WITHDRAW -> _uiState.update { it.recharging() }
+            StockReaction.WITHDRAW_AND_PREPARE -> {
+                _uiState.update { it.recharging() }
+                prepareNextPack()
+            }
+        }
+        return stock
+    }
+
+    /**
      * Tire les 5 cartes instantanément en mémoire et prépare le sachet scellé. Les cartes ne sont PAS encore dans la
-     * collection : elles n'y entrent qu'à la découpe du sachet ([onPackCut]).
+     * collection : elles n'y entrent qu'à la découpe du sachet ([onPackCut]). Un pack préparé ne consomme rien ; sans
+     * pack ordinaire en réserve, rien n'est tiré et l'écran attend la recharge. La dernière demande remplace une
+     * préparation en cours : jamais deux sachets tirés pour un seul affiché.
      */
     fun prepareNextPack() {
         if (idPoolByRarity.isEmpty()) return
-        viewModelScope.launch {
-            // Le pack précédent doit être entièrement écrit avant de savoir quelles cartes de celui-ci sont nouvelles
+        prepareJob?.cancel()
+        val owner = packStock.source.value.owner
+        preparingOwner = owner
+        prepareJob = viewModelScope.launch {
+            // Le pack précédent doit être entièrement écrit (cartes, pity, stock) avant de tirer celui-ci
             persistJob?.join()
-            val currentState = _uiState.value
-            // Premier lancement : les packs de départ, tirés selon leur recette, passent avant le moteur de tirage
+            consumeJob?.join()
+            // Premier lancement : les packs de départ, tirés selon leur recette, passent avant le moteur de tirage, hors stock
             val opened = tutorialPrefs.starterPacksOpened
             val starterRecipe = StarterPacks.PACKS.getOrNull(opened)?.takeIf { starterRequested && StarterPacks.isDue(tutorialPrefs.stage, opened) }
+            if (starterRecipe == null && !packStock.stockNow().canOpen) {
+                _uiState.update { it.recharging() }
+                return@launch
+            }
+            val gachaState = gachaPrefs.load(owner)
             val pack = if (starterRecipe != null) {
-                starterPack(starterRecipe, currentState.playerState)
+                starterPacks.pack(starterRecipe, gachaState, idPoolByRarity)
             } else {
                 engine.openBoosterFromSqlPool(
-                    state = currentState.playerState,
+                    // Anti-doublon sur la vraie collection, pity reprise de l'appareil
+                    state = gachaState.copy(ownedCardIds = collectionRepository.ownedSqlIds()),
                     idPoolByRarity = idPoolByRarity,
                     hydrateCards = localRepository::getCardsBySqlIds
                 )
             }
-            _uiState.value = currentState.withNewPack(pack, ownership(pack, isStarter = starterRecipe != null), starterPackNumber = starterRecipe?.let { opened + 1 })
+            val ownership = collectionRepository.packOwnership(pack, isStarter = starterRecipe != null)
+            currentPackOwner = owner
+            _uiState.update { it.withNewPack(pack, ownership, starterPackNumber = starterRecipe?.let { opened + 1 }) }
         }
     }
 
     /**
-     * Le tutoriel veut les packs de départ. Le pack déjà préparé (ordinaire, pas encore coupé) leur cède la place ; un pack
-     * en cours d'ouverture, lui, va à son terme.
+     * Le tutoriel veut les packs de départ. Le pack déjà préparé (ordinaire, pas encore coupé) ou en préparation leur cède
+     * la place, comme l'attente de la recharge (les packs de bienvenue sont hors stock) ; un pack coupé va à son terme.
      */
     fun onStarterPacksRequested() {
         starterRequested = true
         val state = _uiState.value
-        if (state.phase == PackPhase.SEALED_PACK && state.starterPackNumber == null && persistedPack !== state.currentPack) prepareNextPack()
-    }
-
-    /** Pack de départ : cartes tirées selon [recipe], rangées par rareté croissante comme un pack ordinaire ; la pity n'avance pas. */
-    private suspend fun starterPack(recipe: List<StarterSlot>, state: PlayerGachaState): BoosterPackResult {
-        val cards = localRepository.getCardsBySqlIds(drawStarterIds(recipe)).sortedBy { it.rarity }
-        return BoosterPackResult(
-            cards = cards,
-            packGlowRarity = cards.maxOfOrNull { it.rarity } ?: CardRarity.COMMON,
-            isGodPack = false,
-            updatedState = state,
-        )
-    }
-
-    /**
-     * Cartes d'un pack de départ. Une carte déjà possédée (tirée par un pack de départ précédent) est écartée et le pack
-     * retiré : les trois packs réunis doivent garder des cartes distinctes pour suffire au premier deck.
-     */
-    private suspend fun drawStarterIds(recipe: List<StarterSlot>): List<Int> {
-        // Cases et leurs versions sans plafond de coût (repli de StarterPackDraw), lues une fois avant le tirage
-        val slots = (recipe + recipe.filter { it.maxCost != null }.map { it.copy(maxCost = null) }).distinct()
-        val candidates = slots.associateWith { localRepository.starterCandidates(it) }
-        var excluded = emptySet<Int>()
-        var ids = emptyList<Int>()
-        repeat(STARTER_DRAW_ATTEMPTS) {
-            ids = starterDraw.draw(recipe, { candidates[it].orEmpty() }, idPoolByRarity, excluded)
-            val owned = collectionRepository.getOwnedForIds(ids.map(Int::toString)).keys.mapNotNull(String::toIntOrNull)
-            if (owned.isEmpty()) return ids
-            excluded = excluded + owned
-        }
-        return ids
+        val ordinaryWaiting = state.phase == PackPhase.SEALED_PACK && state.starterPackNumber == null && persistedPack !== state.currentPack
+        if (ordinaryWaiting || state.phase == PackPhase.RECHARGING || prepareJob?.isActive == true) prepareNextPack()
     }
 
     /**
@@ -149,7 +192,17 @@ class PackOpeningViewModel @JvmOverloads constructor(
         val pack = state.currentPack ?: return
         if (state.phase != PackPhase.SEALED_PACK || persistedPack === pack) return
         persistedPack = pack
-        persistJob = viewModelScope.launch { collectionRepository.addCardsToCollection(pack.cards) }
+        // Une préparation en cours (packs de bienvenue demandés) ne remplace jamais le pack qui s'ouvre
+        prepareJob?.cancel()
+        val isStarter = state.starterPackNumber != null
+        val owner = currentPackOwner
+        persistJob = viewModelScope.launch {
+            collectionRepository.addCardsToCollection(pack.cards)
+            // Seul un pack ordinaire fait avancer la pity, celle du propriétaire pour qui il a été tiré
+            if (!isStarter && owner != null) gachaPrefs.save(pack.updatedState, owner)
+        }
+        // Un pack ordinaire coupé sort du stock ; sans attendre : l'animation ne dépend pas du réseau
+        if (!isStarter) consumeJob = viewModelScope.launch { packStock.consume() }
         // Les billets des doublons sont crédités maintenant, comme les cartes : quitter en plein bilan ne fait rien perdre
         val billets = state.duplicateRewards.values.sum()
         _uiState.update { it.copy(billetsBeforePack = walletRepository.wallet.value.billets) }
@@ -185,35 +238,9 @@ class PackOpeningViewModel @JvmOverloads constructor(
         }
     }
 
-    /**
-     * Cartes nouvelles du pack et billets de chacun de ses doublons, calculés sans rien écrire (avant la découpe du sachet).
-     * Un doublon est une carte déjà possédée ; un pack de départ n'en rapporte jamais.
-     */
-    private suspend fun ownership(pack: BoosterPackResult, isStarter: Boolean): Ownership {
-        val owned = collectionRepository.getOwnedCountsForIds(pack.cards.map { it.id })
-        val (known, unknown) = pack.cards.partition { (owned[it.id] ?: 0) > 0 }
-        val rewards = if (isStarter) emptyMap() else known.associate { it.id to DuplicateReward.billets(it.rarity) }
-        // « Nouvelle » : jamais possédée, et jamais en même temps que « doublon »
-        return Ownership(newCardIds = unknown.mapTo(HashSet()) { it.id }, duplicateRewards = rewards)
-    }
-
-    private class Ownership(val newCardIds: Set<String>, val duplicateRewards: Map<String, Int>)
-
     private fun showError(error: Throwable) {
         _uiState.update {
             it.copy(phase = PackPhase.ERROR, errorMessage = error.localizedMessage ?: "Erreur base SQLite CUT")
         }
     }
-
-    private fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, ownership: Ownership, starterPackNumber: Int?) = copy(
-        phase = PackPhase.SEALED_PACK,
-        playerState = pack.updatedState,
-        currentPack = pack,
-        currentCardIndex = 0,
-        isAutoSkipping = false,
-        newCardIdsInCurrentPack = ownership.newCardIds,
-        duplicateRewards = ownership.duplicateRewards,
-        billetsBeforePack = 0,
-        starterPackNumber = starterPackNumber,
-    )
 }

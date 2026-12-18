@@ -28,6 +28,8 @@ import com.saturne.cut.R
 import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.tutorial.TutorialTarget
+import com.saturne.cut.ui.screens.packopening.components.duplicate.DuplicateItem
+import com.saturne.cut.ui.screens.packopening.components.duplicate.DuplicateSequence
 import com.saturne.cut.ui.components.TouchBlocker
 import com.saturne.cut.ui.screens.packopening.components.CardStackRevealView
 import com.saturne.cut.ui.screens.packopening.components.animations.SymbolBackdrop
@@ -56,6 +58,15 @@ fun PackOpeningScreen(
     viewModel: PackOpeningViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    val wallet by viewModel.wallet.collectAsState()
+    // Centre du sticker du badge de billets de la barre du haut : là où volent les billets des doublons
+    var billetsTarget by remember { mutableStateOf<Offset?>(null) }
+    val sequence = remember(state.currentPack, state.duplicateRewards, state.billetsBeforePack) {
+        val items = state.currentPack?.cards.orEmpty().mapNotNull { card ->
+            state.duplicateRewards[card.id]?.let { DuplicateItem(card.id, card.rarity, it) }
+        }
+        DuplicateSequence(items, state.billetsBeforePack)
+    }
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var isSendingToCatalog by remember { mutableStateOf(false) }
@@ -103,6 +114,8 @@ fun PackOpeningScreen(
     // Mêmes gestes que les boutons « PASSER » et « Envoyer dans la collection », partagés avec « Retour »
     val skipToSummary = haptic.then(HapticFeedbackType.LongPress, viewModel::skipToSummary)
     val startSendToCollection = haptic.then(HapticFeedbackType.LongPress) {
+        // « Retour » pendant l'explosion des doublons : elle se termine d'un coup avant l'envoi
+        sequence.skip()
         isSendingToCatalog = true
         onCatalogTransferStateChange(true)
     }
@@ -143,7 +156,7 @@ fun PackOpeningScreen(
                     pack = pack,
                     currentIndex = state.currentCardIndex,
                     isAutoSkipping = state.isAutoSkipping,
-                    newCardIds = state.newCardIdsInCurrentPack,
+                    duplicateRewards = state.duplicateRewards,
                     animateEntrance = !skippedOpening,
                     onCardTapOrSwipe = haptic.then(HapticFeedbackType.TextHandleMove, viewModel::nextCardOrSummary),
                     onInteractionChange = { isInteracting = it },
@@ -156,7 +169,8 @@ fun PackOpeningScreen(
                 val pack = state.currentPack ?: return@Box
                 SummaryPhase(
                     pack = pack,
-                    newCardIds = state.newCardIdsInCurrentPack,
+                    sequence = sequence,
+                    billetsTarget = billetsTarget,
                     isSendingToCatalog = isSendingToCatalog,
                     cardBounds = cardBounds,
                     collectionTabCenter = collectionTabCenter,
@@ -198,6 +212,8 @@ fun PackOpeningScreen(
             // Pendant la découpe et la révélation, l'écran appartient au booster puis aux cartes : ni titre ni barre.
             // Hors plein écran, l'en-tête de l'app porte le logo et le titre : la barre ne sert qu'au bilan en plein écran.
             showHud = state.phase != PackPhase.CARD_REVEAL && !isPackFocused && fullScreen,
+            billets = sequence.shownBillets(wallet.billets),
+            onBilletsTargetChange = { billetsTarget = it },
             starterLabel = if (fullScreen) null else state.starterPackNumber?.let { stringResource(R.string.pack_starter_title, it, StarterPacks.COUNT) },
             showSkip = state.phase == PackPhase.CARD_REVEAL && !isPackExiting && !state.isAutoSkipping &&
                 !isInteracting && !isCardAnimating,

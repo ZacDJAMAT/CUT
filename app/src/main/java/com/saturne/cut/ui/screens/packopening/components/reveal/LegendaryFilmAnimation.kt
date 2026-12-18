@@ -15,8 +15,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** Délai maximal entre deux appuis pour qu'ils comptent comme une rafale de trois. */
-private const val SKIP_TAP_WINDOW_MS = 700L
-private const val SKIP_TAP_COUNT = 3
+internal const val SKIP_TAP_WINDOW_MS = 700L
+internal const val SKIP_TAP_COUNT = 3
 
 /** État de la pellicule plein écran d'une carte légendaire (ou mythique). */
 @Stable
@@ -64,7 +64,7 @@ internal class LegendaryFilmAnimation(val card: CutCardModel, private val scope:
 }
 
 /** Compte les appuis rapprochés : vrai dès le troisième appui d'une même rafale. */
-private class TripleTapDetector {
+internal class TripleTapDetector {
     private var count = 0
     private var lastTapMs = 0L
 

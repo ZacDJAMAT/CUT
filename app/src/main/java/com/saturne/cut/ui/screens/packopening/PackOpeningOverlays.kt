@@ -20,6 +20,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -29,6 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
 import com.saturne.cut.ui.components.AppTopBar
+import com.saturne.cut.ui.components.CurrencyBadge
+import com.saturne.cut.ui.components.CurrencyLook
+import com.saturne.cut.ui.components.CurrencyStickerSize
+import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
 import com.saturne.cut.ui.components.sheet.SheetText
 
 /** Marges du bouton « PASSER » par rapport au coin bas droit de l'écran. */
@@ -49,11 +57,20 @@ private val SKIP_FONT_SIZE_SP = 12.sp
 /**
  * Barre du haut et bouton « PASSER », affichés par-dessus le contenu principal. La barre (logo, titre) ne sert qu'en plein écran,
  * quand l'en-tête de l'app est retiré ; sinon l'en-tête porte déjà le logo et le titre, et [starterLabel] ajoute seulement
- * la progression des packs de bienvenue.
+ * la progression des packs de bienvenue. La barre porte le badge de billets seul : c'est sa cible quand les billets des
+ * doublons y volent ([onBilletsTargetChange] reçoit le centre de son sticker dans la racine).
  */
 @Composable
-internal fun BoxScope.Overlays(title: String, showHud: Boolean, starterLabel: String?, showSkip: Boolean, onSkip: () -> Unit) {
-    FadingHud(title, visible = showHud, modifier = Modifier.align(Alignment.TopCenter))
+internal fun BoxScope.Overlays(
+    title: String,
+    showHud: Boolean,
+    billets: Int,
+    onBilletsTargetChange: (Offset) -> Unit,
+    starterLabel: String?,
+    showSkip: Boolean,
+    onSkip: () -> Unit,
+) {
+    FadingHud(title, visible = showHud, billets, onBilletsTargetChange, modifier = Modifier.align(Alignment.TopCenter))
     if (starterLabel != null) {
         Text(
             starterLabel,
@@ -76,11 +93,24 @@ internal fun BoxScope.Overlays(title: String, showHud: Boolean, starterLabel: St
  * la racine (barre de navigation latérale) sont retirés par windowInsetsPadding.
  */
 @Composable
-private fun FadingHud(title: String, visible: Boolean, modifier: Modifier = Modifier) {
+private fun FadingHud(title: String, visible: Boolean, billets: Int, onBilletsTargetChange: (Offset) -> Unit, modifier: Modifier = Modifier) {
+    val stickerCenter = with(LocalDensity.current) { CurrencyStickerSize.toPx() / 2f }
+    val motion = rememberSystemMotionEnabled()
     AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
         AppTopBar(
             title,
             windowInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+            actions = {
+                CurrencyBadge(
+                    balance = billets,
+                    look = CurrencyLook.BILLET,
+                    motion = motion,
+                    modifier = Modifier.onGloballyPositioned {
+                        val position = it.positionInRoot()
+                        onBilletsTargetChange(Offset(position.x + stickerCenter, position.y + it.size.height / 2f))
+                    },
+                )
+            },
         )
     }
 }

@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -23,6 +22,8 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,12 +38,8 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.saturne.cut.R
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.model.CutCardModel
@@ -53,15 +50,12 @@ import com.saturne.cut.ui.components.ScaledCutCard
 import com.saturne.cut.ui.components.ZoomedCard
 import com.saturne.cut.ui.components.clickableWithBounds
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.MythicCardAuraOverlay
+import com.saturne.cut.ui.screens.packopening.components.duplicate.DuplicateSequence
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
 /** Nombre de colonnes supposé tant que la grille du bilan n'a pas été mesurée (téléphone en portrait). */
 internal const val SUMMARY_DEFAULT_COLUMNS = 2
-
-/** Décalage de la pastille « nouvelle » vers le coin haut droit de la carte. */
-private val NEW_BADGE_OFFSET_X_DP = 2.dp
-private val NEW_BADGE_OFFSET_Y_DP = (-2).dp
 
 private val SEND_BUTTON_TOP_PADDING_DP = 8.dp
 
@@ -87,9 +81,9 @@ private fun fixedButtonReserve(fontScale: Float): Dp =
  * @param onColumnCountChanged nombre de colonnes réel de la grille, pour placer les cartes non mesurées pendant l'envoi.
  */
 @Composable
-fun PackSummaryView(
+internal fun PackSummaryView(
     pack: BoosterPackResult,
-    newCardIds: Set<String>,
+    sequence: DuplicateSequence,
     onSendToCollection: () -> Unit,
     modifier: Modifier = Modifier,
     onCardBoundsChanged: (String, Rect) -> Unit = { _, _ -> },
@@ -101,7 +95,7 @@ fun PackSummaryView(
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(modifier = modifier.windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))) {
         val buttonInGrid = maxHeight < fixedButtonReserve(fontScale) + summaryMinGridHeight(maxWidth)
-        SummaryLayout(pack, newCardIds, gridState, buttonInGrid, onSendToCollection, onCardBoundsChanged, hideCards)
+        SummaryLayout(pack, sequence, gridState, buttonInGrid, onSendToCollection, onCardBoundsChanged, hideCards)
     }
 }
 
@@ -112,7 +106,7 @@ fun PackSummaryView(
 @Composable
 private fun SummaryLayout(
     pack: BoosterPackResult,
-    newCardIds: Set<String>,
+    sequence: DuplicateSequence,
     gridState: LazyGridState,
     buttonInGrid: Boolean,
     onSendToCollection: () -> Unit,
@@ -123,8 +117,9 @@ private fun SummaryLayout(
     val sendButton: @Composable () -> Unit = {
         SendToCollectionButton(
             bestRarity = pack.packGlowRarity,
-            onClick = onSendToCollection,
-            modifier = Modifier.padding(
+            // Invisible et inerte tant que les doublons n'ont pas fini d'exploser : la place reste réservée, la grille ne saute pas
+            onClick = { if (sequence.done) onSendToCollection() },
+            modifier = Modifier.alpha(if (sequence.done) 1f else 0f).padding(
                 // Dans la grille, le contentPadding fournit déjà les marges latérales
                 start = if (buttonInGrid) 0.dp else SUMMARY_HORIZONTAL_PADDING_DP,
                 top = SEND_BUTTON_TOP_PADDING_DP,
@@ -152,11 +147,14 @@ private fun SummaryLayout(
                 .graphicsLayer { alpha = if (hideCards) 0f else 1f }
         ) {
             // Un clic ouvre l'aperçu en grand
-            items(pack.cards, key = { it.id }) { card ->
+            // Un doublon qui a explosé quitte la grille : les cartes restantes glissent pour combler sa place
+            items(pack.cards.filter { it.id !in sequence.removed }, key = { it.id }) { card ->
                 SummaryCard(
                     card = card,
-                    isNew = card.id in newCardIds,
+                    exploding = card.id in sequence.exploding,
+                    clickable = sequence.done,
                     hidden = hideCards,
+                    modifier = Modifier.animateItem(),
                     onBoundsChanged = onCardBoundsChanged,
                     onClick = { bounds -> zoomCard(ZoomedCard(card, bounds)) },
                 )
@@ -168,6 +166,12 @@ private fun SummaryLayout(
         if (!buttonInGrid && !hideCards) sendButton()
     }
 }
+
+/** Durée de la dissolution d'une carte doublon ; l'enchaînement est réglé par la séquence. */
+private const val EXPLODE_ANIMATION_MS = 260
+
+/** Gonflement maximal d'une carte qui explose (0,6 × 0,25 = 0,15 au plus, à mi-course). */
+private const val EXPLODE_SWELL = 0.6f
 
 /** Clé de l'élément « bouton d'envoi » de la grille, distincte des identifiants de cartes. */
 private const val SEND_BUTTON_ITEM_KEY = "pack_summary_send_button"
@@ -188,17 +192,25 @@ private fun ReportColumnCount(gridState: LazyGridState, onColumnCountChanged: (I
 @Composable
 private fun SummaryCard(
     card: CutCardModel,
-    isNew: Boolean,
+    exploding: Boolean,
+    clickable: Boolean,
     hidden: Boolean,
     onBoundsChanged: (String, Rect) -> Unit,
     onClick: (Rect) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    // La pastille est décorative : la nouveauté est annoncée par l'état de la carte pour les lecteurs d'écran
-    val newDescription = stringResource(R.string.pack_summary_new_card)
-    AnimatedVisibility(visible = true, enter = fadeIn() + scaleIn(initialScale = 0.85f)) {
+    // Une carte qui explose gonfle un instant puis se dissout
+    val burst by animateFloatAsState(if (exploding) 1f else 0f, tween(EXPLODE_ANIMATION_MS), label = "duplicateBurst")
+    AnimatedVisibility(visible = true, enter = fadeIn() + scaleIn(initialScale = 0.85f), modifier = modifier) {
         Box(
             contentAlignment = Alignment.TopCenter,
-            modifier = if (hidden) Modifier else Modifier.onGloballyPositioned { onBoundsChanged(card.id, it.rectInRoot()) },
+            modifier = (if (hidden) Modifier else Modifier.onGloballyPositioned { onBoundsChanged(card.id, it.rectInRoot()) })
+                .graphicsLayer {
+                    val scale = 1f + EXPLODE_SWELL * burst * (1f - burst)
+                    scaleX = scale
+                    scaleY = scale
+                    alpha = 1f - burst * burst
+                },
         ) {
             if (!hidden) {
                 // La carte ouverte en grand a quitté sa place
@@ -208,18 +220,9 @@ private fun SummaryCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .alpha(if (zoomed) 0f else 1f)
-                        // Même nœud que le clic : l'état est lu avec la carte
-                        .semantics { if (isNew) stateDescription = newDescription }
-                        .clickableWithBounds(onClick),
+                        .then(if (clickable) Modifier.clickableWithBounds(onClick) else Modifier),
                 )
                 if (card.rarity == CardRarity.MYTHIC && !zoomed) MythicCardAuraOverlay(card.id, Modifier.matchParentSize())
-                if (isNew) {
-                    SummaryNewBadge(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .offset(x = NEW_BADGE_OFFSET_X_DP, y = NEW_BADGE_OFFSET_Y_DP)
-                    )
-                }
             }
         }
     }

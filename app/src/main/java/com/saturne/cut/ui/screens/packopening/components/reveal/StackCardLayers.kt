@@ -21,7 +21,7 @@ import com.saturne.cut.ui.components.CardDimensions
 import com.saturne.cut.ui.components.CutCard
 import com.saturne.cut.ui.components.LegendaryRevealState
 import com.saturne.cut.ui.screens.packopening.components.CutCardBack
-import com.saturne.cut.ui.screens.packopening.components.OwnershipBadge
+import com.saturne.cut.ui.screens.packopening.components.DuplicateBadge
 import com.saturne.cut.ui.screens.packopening.components.animations.EpicCardFlashOverlay
 import com.saturne.cut.ui.screens.packopening.components.animations.HiddenRarityGlow
 import com.saturne.cut.ui.screens.packopening.components.animations.LegendaryTint
@@ -150,12 +150,14 @@ private fun RevealOverlay(controller: CardRevealController, rarity: CardRarity) 
     }
 }
 
-/** Badge « NOUVELLE » centré sous la carte révélée. */
+/** Badge « DOUBLON » centré sous la carte révélée. */
 @Composable
-internal fun BoxScope.NewCardBadge() {
-    OwnershipBadge(
+internal fun BoxScope.DuplicateCardBadge(billets: Int, animated: Boolean) {
+    DuplicateBadge(
+        billets = billets,
+        animated = animated,
         modifier = Modifier
             .align(Alignment.BottomCenter)
-            .offset(y = 10.dp)
+            .offset(y = 14.dp)
     )
 }

@@ -18,7 +18,10 @@ data class PackOpeningUiState(
     val currentPack: BoosterPackResult? = null,
     val currentCardIndex: Int = 0,
     val isAutoSkipping: Boolean = false,
-    val newCardIdsInCurrentPack: Set<String> = emptySet(),
+    /** Billets gagnés par chaque doublon du pack (id de carte → billets) ; vide pour un pack de départ. */
+    val duplicateRewards: Map<String, Int> = emptyMap(),
+    /** Solde de billets juste avant le crédit des doublons : point de départ du compteur pendant le bilan. */
+    val billetsBeforePack: Int = 0,
     /** Rang (à partir de 1) du pack de départ du premier lancement affiché ; null pour un pack ordinaire. */
     val starterPackNumber: Int? = null,
 )

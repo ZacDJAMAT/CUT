@@ -45,7 +45,8 @@ enum class CurrencyLook(@DrawableRes val icon: Int, val accent: Color, val digit
     STATUETTE(R.drawable.ic_currency_statuette, Color(0xFFD4B26A), listOf(Color(0xFFFBF4E2), Color(0xFFEBD9A2))),
 }
 
-private val STICKER_SIZE = 36.dp
+/** Côté du sticker d'une monnaie : sert aussi à viser son centre. */
+val CurrencyStickerSize = 36.dp
 private val CAPSULE_HEIGHT = 26.dp
 private val CAPSULE_END_PADDING = 12.dp
 private val CAPSULE_TEXT_GAP = 4.dp
@@ -56,14 +57,14 @@ private const val CAPSULE_BORDER_ALPHA = 0.35f
 /** Durée du défilement d'un solde vers sa nouvelle valeur. */
 private const val COUNT_ANIMATION_MS = 600
 
-/** Échelle du sticker au moment où le solde change, avant de retomber à 1. */
+/** Échelle du nombre au moment où le solde change, avant de retomber à 1. */
 private const val POP_SCALE = 1.15f
 
 private val DIGIT_SHADOW = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f), blurRadius = 2f)
 
 /**
  * Une monnaie dans l'en-tête : le sticker déborde de la capsule à gauche, le solde est écrit à droite dans un dégradé clair
- * ombré. Le solde défile vers sa nouvelle valeur et le sticker « pop » à chaque changement (sans animation si elles sont réduites).
+ * ombré. Le solde défile vers sa nouvelle valeur et le nombre « pop » à chaque changement (sans animation si elles sont réduites).
  *
  * Décoratif pour TalkBack : l'en-tête annonce lui-même les deux soldes en une phrase.
  */
@@ -80,17 +81,17 @@ fun CurrencyBadge(balance: Int, look: CurrencyLook, motion: Boolean, modifier: M
         }
     }
     val format = remember { NumberFormat.getIntegerInstance(Locale.FRANCE) }
-    Box(modifier.height(STICKER_SIZE), contentAlignment = Alignment.CenterStart) {
+    Box(modifier.height(CurrencyStickerSize), contentAlignment = Alignment.CenterStart) {
         Row(
             Modifier
-                .padding(start = STICKER_SIZE / 2)
+                .padding(start = CurrencyStickerSize / 2)
                 .height(CAPSULE_HEIGHT)
                 .background(
                     Brush.horizontalGradient(listOf(look.accent.copy(alpha = CAPSULE_FILL_ALPHA), look.accent.copy(alpha = CAPSULE_END_ALPHA))),
                     CircleShape,
                 )
                 .border(1.dp, look.accent.copy(alpha = CAPSULE_BORDER_ALPHA), CircleShape)
-                .padding(start = STICKER_SIZE / 2 + CAPSULE_TEXT_GAP, end = CAPSULE_END_PADDING),
+                .padding(start = CurrencyStickerSize / 2 + CAPSULE_TEXT_GAP, end = CAPSULE_END_PADDING),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
@@ -103,12 +104,14 @@ fun CurrencyBadge(balance: Int, look: CurrencyLook, motion: Boolean, modifier: M
                     shadow = DIGIT_SHADOW,
                 ),
                 maxLines = 1,
+                // Le « pop » est sur le nombre qui change, pas sur l'icône
+                modifier = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value },
             )
         }
         Image(
             painterResource(look.icon),
             contentDescription = null,
-            modifier = Modifier.size(STICKER_SIZE).graphicsLayer { scaleX = pop.value; scaleY = pop.value },
+            modifier = Modifier.size(CurrencyStickerSize),
         )
     }
 }

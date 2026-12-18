@@ -3,6 +3,7 @@ package com.saturne.cut.ui.screens.packopening
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.saturne.cut.appContainer
 import com.saturne.cut.data.local.TutorialPrefs
 import com.saturne.cut.data.repository.CollectionRepository
 import com.saturne.cut.data.repository.LocalCardRepository
@@ -13,6 +14,9 @@ import com.saturne.cut.domain.gacha.StarterSlot
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.gacha.model.PlayerGachaState
 import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.domain.wallet.Currency
+import com.saturne.cut.domain.wallet.DuplicateReward
+import com.saturne.cut.domain.wallet.Wallet
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -35,6 +39,10 @@ class PackOpeningViewModel @JvmOverloads constructor(
     private val engine = BoosterGachaEngine()
     private val starterDraw = StarterPackDraw(random)
     private val tutorialPrefs = TutorialPrefs(application)
+    private val walletRepository = application.appContainer.walletRepository
+
+    /** Portefeuille du compte (ou de l'invité) : le bilan y lit le solde de billets. */
+    val wallet: StateFlow<Wallet> = walletRepository.wallet
 
     private val _uiState = MutableStateFlow(PackOpeningUiState())
     val uiState: StateFlow<PackOpeningUiState> = _uiState.asStateFlow()
@@ -88,7 +96,7 @@ class PackOpeningViewModel @JvmOverloads constructor(
                     hydrateCards = localRepository::getCardsBySqlIds
                 )
             }
-            _uiState.value = currentState.withNewPack(pack, previewOwnership(pack), starterPackNumber = starterRecipe?.let { opened + 1 })
+            _uiState.value = currentState.withNewPack(pack, duplicateRewards(pack, isStarter = starterRecipe != null), starterPackNumber = starterRecipe?.let { opened + 1 })
         }
     }
 
@@ -142,6 +150,10 @@ class PackOpeningViewModel @JvmOverloads constructor(
         if (state.phase != PackPhase.SEALED_PACK || persistedPack === pack) return
         persistedPack = pack
         persistJob = viewModelScope.launch { collectionRepository.addCardsToCollection(pack.cards) }
+        // Les billets des doublons sont crédités maintenant, comme les cartes : quitter en plein bilan ne fait rien perdre
+        val billets = state.duplicateRewards.values.sum()
+        _uiState.update { it.copy(billetsBeforePack = walletRepository.wallet.value.billets) }
+        if (billets > 0) viewModelScope.launch { walletRepository.credit(Currency.BILLET, billets) }
         // Compté à la découpe, comme l'entrée en collection : le pack suivant est le prochain de la liste
         state.starterPackNumber?.let { tutorialPrefs.starterPacksOpened = it }
     }
@@ -174,13 +186,13 @@ class PackOpeningViewModel @JvmOverloads constructor(
     }
 
     /**
-     * Identifiants des cartes du pack qui seront nouvelles dans la collection (pastille « nouvelle » du bilan), calculés
-     * sans rien écrire : une carte est nouvelle si elle n'est pas encore possédée avant la découpe du sachet.
+     * Billets gagnés par chaque doublon du pack, calculés sans rien écrire : une carte est un doublon si elle est déjà
+     * possédée avant la découpe du sachet. Un pack de départ n'en rapporte jamais.
      */
-    private suspend fun previewOwnership(pack: BoosterPackResult): Set<String> {
-        val ids = pack.cards.map { it.id }
-        val before = collectionRepository.getOwnedCountsForIds(ids)
-        return ids.filter { (before[it] ?: 0) == 0 }.toSet()
+    private suspend fun duplicateRewards(pack: BoosterPackResult, isStarter: Boolean): Map<String, Int> {
+        if (isStarter) return emptyMap()
+        val before = collectionRepository.getOwnedCountsForIds(pack.cards.map { it.id })
+        return pack.cards.filter { (before[it.id] ?: 0) > 0 }.associate { it.id to DuplicateReward.billets(it.rarity) }
     }
 
     private fun showError(error: Throwable) {
@@ -189,13 +201,14 @@ class PackOpeningViewModel @JvmOverloads constructor(
         }
     }
 
-    private fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, newCardIds: Set<String>, starterPackNumber: Int?) = copy(
+    private fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, duplicateRewards: Map<String, Int>, starterPackNumber: Int?) = copy(
         phase = PackPhase.SEALED_PACK,
         playerState = pack.updatedState,
         currentPack = pack,
         currentCardIndex = 0,
         isAutoSkipping = false,
-        newCardIdsInCurrentPack = newCardIds,
+        duplicateRewards = duplicateRewards,
+        billetsBeforePack = 0,
         starterPackNumber = starterPackNumber,
     )
 }

@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
 import com.saturne.cut.domain.model.CutCardModel
 import com.saturne.cut.ui.components.CardDimensions
+import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
 import com.saturne.cut.ui.screens.packopening.components.animations.epicRevealRotationY
 import com.saturne.cut.ui.screens.packopening.components.animations.epicRevealScale
 import com.saturne.cut.ui.screens.packopening.components.animations.legendary.ReelCenterOffsetY
@@ -30,7 +31,7 @@ internal fun StackCard(
     card: CutCardModel,
     index: Int,
     scene: RevealScene,
-    isNew: Boolean,
+    duplicateBillets: Int?,
     isPointerDown: Boolean,
 ) {
     val isCurrent = index == scene.currentIndex
@@ -49,9 +50,9 @@ internal fun StackCard(
             .graphicsLayer { transform.applyTo(this) }
     ) {
         StackCardLayers(card, index, scene, isCurrent)
-        // Badge d'obtention : seulement pour les nouvelles cartes, sans interaction ni animation en cours
-        if (isCurrent && !isPointerDown && !controller.isAnimating && isNew) {
-            NewCardBadge()
+        // Badge de doublon : seulement pour une carte déjà possédée, sans interaction ni animation en cours
+        if (isCurrent && !isPointerDown && !controller.isAnimating && duplicateBillets != null) {
+            DuplicateCardBadge(duplicateBillets, animated = rememberSystemMotionEnabled())
         }
     }
 }

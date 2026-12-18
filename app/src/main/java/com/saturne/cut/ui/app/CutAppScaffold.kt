@@ -1,9 +1,6 @@
 package com.saturne.cut.ui.app
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -103,14 +100,11 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                 Scaffold(
                     modifier = modifier,
                     bottomBar = {
-                        // Pendant une partie, la barre de navigation glisse hors de l'écran : l'écran de partie occupe tout l'écran
+                        // Pendant une partie, la barre de navigation disparaît : l'écran de partie occupe tout l'écran
                         // et sort vers le menu CinéClap (abandon, fin de partie, « Quitter le mode combat »).
                         // Pendant l'ouverture d'un pack, elle est retirée puis remonte pour recevoir les cartes envoyées dans la collection.
-                        AnimatedVisibility(
-                            visible = !nav.packOpeningFullScreen && !nav.inGame,
-                            enter = expandVertically(expandFrom = Alignment.Top),
-                            exit = shrinkVertically(shrinkTowards = Alignment.Top),
-                        ) {
+                        // Sans animation : la page garde une taille nette, rien ne glisse ni ne saute quand la barre apparaît ou disparaît
+                        if (!nav.packOpeningFullScreen && !nav.inGame) {
                             Box {
                                 CutNavigationBar(
                                     currentTab = nav.currentTab,
@@ -134,8 +128,13 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                 ) { innerPadding ->
                     val fullScreen = nav.inGame || nav.packOpeningFullScreen
                     val bottom = if (fullScreen) 0.dp else innerPadding.calculateBottomPadding()
+                    // Le menu CinéClap garde la place de la barre même quand elle est retirée (partie, salon) : au retour, la barre
+                    // revient par-dessus cette place déjà réservée, et le menu ne rebondit plus
+                    var barPlace by remember { mutableStateOf(bottom) }
+                    if (!fullScreen && barPlace != bottom) barPlace = bottom
+                    val hubOwnsBottom = nav.currentTab == AppTab.COMBAT && !tuto.inMatch
                     // Fond de la page sous l'en-tête transparent : celui de l'onglet, pour que rien ne sépare l'en-tête de la page
-                    Box(Modifier.fillMaxSize().background(backgroundOf(nav.currentTab)).padding(bottom = bottom)) {
+                    Box(Modifier.fillMaxSize().background(backgroundOf(nav.currentTab)).padding(bottom = if (hubOwnsBottom) 0.dp else bottom)) {
                         // En-tête commun à tous les menus ; une partie et l'ouverture d'un pack le retirent (plein écran)
                         // La page Deck de CinéClap a besoin de tout l'écran : l'en-tête s'efface quand elle est affichée
                         val showHeader = !fullScreen && !(nav.currentTab == AppTab.COMBAT && deckPageShown && !tuto.inMatch)
@@ -175,6 +174,7 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                                 } else {
                                     CineClapHub(
                                         access.battleDebugTools, onFullScreenChange = { nav.inBattle = it },
+                                        contentBottomPadding = if (fullScreen) barPlace else bottom,
                                         contentTopPadding = AppHeaderDefaults.totalHeight,
                                         onDeckPageChange = { deckPageShown = it },
                                         accountName = chrome.displayName,

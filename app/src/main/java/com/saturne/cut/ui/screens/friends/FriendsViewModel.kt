@@ -53,6 +53,9 @@ class FriendsViewModel(
      */
     private var openCount = 0
 
+    /** Compte pour lequel l'écran a été ouvert la dernière fois. */
+    private var lastOpenedFor: String? = null
+
     fun onOpen() {
         openCount++
         if (openCount > 1) return
@@ -62,7 +65,16 @@ class FriendsViewModel(
             else -> FriendsAccess.READY
         }
         retry = null
-        _uiState.value = FriendsUiState(access = access)
+        val name = accountName()
+        // Même compte qu'à la dernière ouverture : les listes déjà lues restent affichées pendant la relecture. Sinon, la page Bataille
+        // montrait « Chargement des amis… » à chaque retour d'une partie, un clignotement. Un autre compte retrouve un écran vierge.
+        val sameAccount = name != null && name == lastOpenedFor && _uiState.value.access == access
+        val kept = _uiState.value
+        _uiState.value = if (sameAccount) FriendsUiState(
+            access = access, myCode = kept.myCode, lists = kept.lists, friends = kept.friends, incoming = kept.incoming,
+            outgoing = kept.outgoing, status = kept.status,
+        ) else FriendsUiState(access = access)
+        lastOpenedFor = name
         if (access == FriendsAccess.READY) observe()
     }
 

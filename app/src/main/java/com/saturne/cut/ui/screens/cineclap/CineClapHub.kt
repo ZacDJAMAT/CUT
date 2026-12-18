@@ -85,6 +85,8 @@ fun CineClapHub(
     debugTools: Boolean,
     onFullScreenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** Place de la barre de navigation, en bas : fixe, que la barre soit affichée ou non, pour que le menu ne bouge pas quand elle revient. */
+    contentBottomPadding: Dp = 0.dp,
     /** Pseudo du compte, nom du joueur au combat ; null : le nom du deck. */
     accountName: String? = null,
     /** « Revoir le tutoriel » sur la page Bataille ; null : pas de bouton. */
@@ -130,6 +132,9 @@ fun CineClapHub(
     // Deck de test choisi exprès par un développeur
     var pickedTestDeck by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(inBattle, inVersus, inOnline) { onFullScreenChange(inBattle || inVersus || inOnline) }
+    // En sortant (partie, salon, Versus), l'application est prévenue dans le même geste que le changement d'écran : l'en-tête, la barre
+    // de navigation et le menu reviennent ensemble, au lieu de se remettre en place l'un après l'autre sur deux images (le flash).
+    val leaveFullScreen: () -> Unit = { onFullScreenChange(false) }
     DisposableEffect(Unit) { onDispose { onFullScreenChange(false) } }
 
     val activeDeck = playable?.active
@@ -177,18 +182,19 @@ fun CineClapHub(
                 label = "hubStage",
             ) { shown ->
                 when (shown) {
-                    HubStage.BATTLE -> BattleScreen(onExit = { inBattle = false }, viewModel = battleViewModel)
+                    HubStage.BATTLE -> BattleScreen(onExit = { inBattle = false; if (!inVersus && !inOnline) leaveFullScreen() }, viewModel = battleViewModel)
                     HubStage.ONLINE -> OnlineHubStage(
-                        onExit = { inOnline = false },
+                        onExit = { inOnline = false; if (!inBattle && !inVersus) leaveFullScreen() },
                         startOnFriends = onlineOnFriends,
                         onEditDeck = {
                             inOnline = false
+                            if (!inBattle && !inVersus) leaveFullScreen()
                             // Le pager n'est pas affiché pendant le salon : la page Deck est posée sans glissement
                             scope.launch { pager.scrollToPage(DECK_PAGE) }
                         },
                     )
                     HubStage.VERSUS -> {
-                        BackHandler(enabled = inVersus) { inVersus = false }
+                        BackHandler(enabled = inVersus) { inVersus = false; if (!inBattle && !inOnline) leaveFullScreen() }
                         VersusScreen(
                             playerName = battleState.playerName,
                             opponentName = battleState.opponentName,
@@ -200,8 +206,9 @@ fun CineClapHub(
                         // Le décor est commun aux deux pages : il reste en place pendant qu'on glisse de l'une à l'autre
                         BattleBackdrop(Modifier.fillMaxSize())
                         BattleSmoke(Modifier.fillMaxSize())
-                        Column(Modifier.fillMaxSize()) {
-                            HorizontalPager(pager, Modifier.weight(1f), key = { it }) { page ->
+                        Column(Modifier.fillMaxSize().padding(bottom = contentBottomPadding)) {
+                            // Les deux pages restent en place : la page Bataille ne se recharge pas quand on revient du Deck
+                            HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { it }) { page ->
                                 when (page) {
                                     DECK_PAGE -> DeckScreen(deckViewModel)
                                     else -> CombatMenuScreen(

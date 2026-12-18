@@ -180,7 +180,8 @@ internal fun DeckBar(deck: ActiveDeckStatus?, decks: List<DeckSummary>, onSelect
         else -> stringResource(R.string.home_deck_incomplete)
     }
     Row(
-        Modifier.fillMaxWidth()
+        // Hauteur fixe, decks chargés ou non : la barre ne grandit pas quand les octogones arrivent
+        Modifier.fillMaxWidth().heightIn(min = 56.dp)
             .background(Brush.verticalGradient(listOf(Color(0xFF1B2B33), Color(0xFF111A20))), RoundedCornerShape(16.dp))
             .border(1.dp, Color(0x5778A0AF), RoundedCornerShape(16.dp))
             .padding(start = 14.dp, end = 2.dp),

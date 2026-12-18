@@ -99,6 +99,13 @@ internal fun FriendsSection(onOpenOnline: (startOnFriends: Boolean) -> Unit, onD
             onChallenge = { lobbyViewModel.onChallenge(it); open(false) },
         )
     }
+    // Vérification en cours : la carte tient déjà sa place, pour que les autres ne descendent pas d'un coup quand elle apparaît
+    if (lobby.access == LobbyAccess.CHECKING || friends.access == FriendsAccess.CHECKING) {
+        ModeCard(title = stringResource(R.string.home_friends_title), icon = Icons.Filled.Group, tint = FriendsTint) {
+            Text(stringResource(R.string.home_friends_loading), color = BattleColors.OnDarkMuted, fontSize = 14.sp, modifier = Modifier.heightIn(min = LOADING_BODY_HEIGHT))
+        }
+        return
+    }
     val usable = lobby.access == LobbyAccess.READY || lobby.access == LobbyAccess.DECK_NOT_READY
     if (!usable || friends.access != FriendsAccess.READY) return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -202,3 +209,6 @@ private fun TextLink(text: String, onClick: () -> Unit, modifier: Modifier = Mod
 
 private val CHIP_WIDTH = 68.dp
 private val AVATAR_RING = 58.dp
+
+/** Hauteur approchée du contenu de la carte une fois chargée (amis, « Défier », liens). */
+private val LOADING_BODY_HEIGHT = 214.dp

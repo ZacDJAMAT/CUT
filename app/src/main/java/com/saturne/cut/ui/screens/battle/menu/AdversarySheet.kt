@@ -19,6 +19,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -43,7 +48,7 @@ private val SelectedText = Color(0xFF3A2A00)
 
 /**
  * Feuille « Adversaire » du combat en local : le niveau de l'IA, la force de son deck, puis « Jouer ». Elle reste ouverte pendant le
- * tirage du deck adverse, puis la partie la remplace. [canPlayNow] faux : « Jouer » est inerte (deck encore en chargement).
+ * tirage du deck adverse, puis redescend quand l'écran « Versus » arrive. [canPlayNow] faux : « Jouer » est inerte (deck encore en chargement).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -58,9 +63,20 @@ internal fun AdversarySheet(
     canPlayNow: Boolean,
     onDismiss: () -> Unit,
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Le deck adverse est prêt : la feuille redescend (avec son animation) pendant que l'écran « Versus » apparaît, au lieu de rester
+    // posée puis de disparaître d'un coup avec la page. Un échec la garde ouverte, avec son message.
+    var wasPreparing by remember { mutableStateOf(false) }
+    LaunchedEffect(preparing, opponentFailed) {
+        if (preparing) wasPreparing = true
+        else if (wasPreparing && !opponentFailed) {
+            sheetState.hide()
+            onDismiss()
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetState = sheetState,
         containerColor = SheetBackground,
     ) { AdversaryContent(level, onLevelChange, deckSetting, onDeckSettingChange, preparing, opponentFailed, onPlay, canPlayNow) }
 }

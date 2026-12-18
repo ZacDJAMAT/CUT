@@ -82,8 +82,6 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
     val cineClapPages = remember { CineClapPageLink() }
     // Combat en ligne : seulement si la build a Firebase (sinon aucun bouton)
     val onlineAvailable = remember(context) { context.appContainer.onlineMatches != null }
-    // Invitations reçues : pastille sur « En ligne » du menu Combat (0 sans Firebase, en invité ou sans session)
-    val pendingInvites by remember(context) { context.appContainer.inviteWatcher.count }.collectAsState()
     ShellSignals(tutorial, nav.currentTab.toShellTab())
     // Tutoriel en cours : la barre de navigation n'accepte que l'onglet qu'il montre (Boosters, puis Combat)
     val lockedTab = tuto.lockedTab?.toAppTab()
@@ -176,7 +174,6 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                                         onPageRequestHandled = cineClapPages::onRequestHandled,
                                         // Pendant le tutoriel, le menu Combat reste celui qu'il présente
                                         onlineEnabled = onlineAvailable && !tuto.active,
-                                        pendingInvites = pendingInvites,
                                     )
                                 }
                                 AppTab.PROFILE -> tabStates.SaveableStateProvider(tab.name) {

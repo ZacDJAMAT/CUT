@@ -298,4 +298,32 @@
     <string name="friends_error_network">Connexion impossible. Vérifie ton réseau et réessaie.</string>
     <string name="friends_error_denied">Action refusée. Réessaie plus tard.</string>
     <string name="friends_error_other">Action impossible pour le moment.</string>
+    <!-- Page Bataille de salles -->
+    <string name="home_deck_ready">Deck prêt</string>
+    <string name="home_deck_incomplete">Incomplet</string>
+    <string name="home_deck_description">Deck %1$d</string>
+    <string name="home_deck_edit">Modifier le deck</string>
+    <string name="home_friends_title">Contre un ami</string>
+    <string name="home_friends_challenge">Défier %1$s</string>
+    <string name="home_friends_challenge_description">Défier %1$s en combat</string>
+    <string name="home_friends_add">Ajouter</string>
+    <string name="home_friends_add_description">Ajouter un ami</string>
+    <string name="home_friends_empty">Ajoute un ami avec son code pour le défier.</string>
+    <string name="home_friends_deck_not_ready">Complète ton deck pour jouer avec un ami.</string>
+    <string name="home_friends_loading">Chargement des amis…</string>
+    <string name="home_local_title">En local</string>
+    <string name="home_local_level">Niveau %1$d</string>
+    <string name="home_online_title">En ligne</string>
+    <string name="home_online_play">Jouer</string>
+    <string name="home_adversary_title">Réglage de l\'IA</string>
+    <string name="home_adversary_level">Niveau</string>
+    <string name="home_adversary_easy">Débutant</string>
+    <string name="home_adversary_expert">Expert</string>
+    <string name="home_adversary_deck">Deck adverse</string>
+    <string name="home_adversary_weaker">Plus faible</string>
+    <string name="home_adversary_equal">Équivalent</string>
+    <string name="home_adversary_stronger">Plus fort</string>
+    <string name="home_adversary_failed">Impossible de préparer l\'adversaire. Réessaie.</string>
+    <string name="home_adversary_play">Jouer</string>
+    <string name="home_adversary_preparing">Préparation…</string>
 </resources>

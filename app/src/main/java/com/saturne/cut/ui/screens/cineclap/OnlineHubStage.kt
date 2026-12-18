@@ -27,7 +27,7 @@ private const val ONLINE_BATTLE_KEY = "online-battle"
  * et le salon propose de reprendre le match enregistré.
  */
 @Composable
-internal fun OnlineHubStage(onExit: () -> Unit, onEditDeck: () -> Unit, modifier: Modifier = Modifier) {
+internal fun OnlineHubStage(onExit: () -> Unit, onEditDeck: () -> Unit, modifier: Modifier = Modifier, startOnFriends: Boolean = false) {
     val battleViewModel: BattleViewModel = viewModel(key = ONLINE_BATTLE_KEY)
     val battleState by battleViewModel.uiState.collectAsState()
     // « Versus » seulement pour un match neuf : une reprise retourne directement au plateau
@@ -40,7 +40,7 @@ internal fun OnlineHubStage(onExit: () -> Unit, onEditDeck: () -> Unit, modifier
         inVersus = ready is LobbyLaunch.Start
     }
     when {
-        battleState.online == null -> OnlineLobbyScreen(onLaunch = launch, onExit = onExit, onEditDeck = onEditDeck, modifier = modifier)
+        battleState.online == null -> OnlineLobbyScreen(onLaunch = launch, onExit = onExit, onEditDeck = onEditDeck, modifier = modifier, startOnFriends = startOnFriends)
         inVersus -> {
             // La partie est engagée : « Retour » attend la fin de l'écran (quelques secondes) plutôt que d'abandonner
             BackHandler {}

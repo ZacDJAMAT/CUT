@@ -75,12 +75,15 @@ fun OnlineLobbyScreen(
     onExit: () -> Unit,
     onEditDeck: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Ouvert depuis « Ajouter » de la page Bataille : « Mes amis » s'affiche d'abord, et sa fermeture quitte le salon. */
+    startOnFriends: Boolean = false,
     viewModel: OnlineLobbyViewModel = onlineLobbyViewModel(),
     friendsViewModel: FriendsViewModel = friendsViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
     val friends by friendsViewModel.uiState.collectAsState()
-    var showFriends by rememberSaveable { mutableStateOf(false) }
+    var showFriends by rememberSaveable { mutableStateOf(startOnFriends) }
+    var friendsFromHome by rememberSaveable { mutableStateOf(startOnFriends) }
     // Amis écoutés pendant l'affichage seulement : la partie lancée quitte l'écran sans passer par onLeave
     DisposableEffect(viewModel) {
         viewModel.onOpen()
@@ -99,7 +102,9 @@ fun OnlineLobbyScreen(
     val actions = remember(viewModel, onExit, onEditDeck) {
         LobbyActions(
             onCodeChange = viewModel::onCodeChange, onCreate = viewModel::onCreateLobby, onJoin = viewModel::onJoin,
-            onResume = viewModel::onResumeMatch, onDiscard = viewModel::onDiscardSaved, onCancel = viewModel::onCancel,
+            onResume = viewModel::onResumeMatch, onDiscard = viewModel::onDiscardSaved,
+            // Le salon s'ouvre depuis la page Bataille : l'annuler y ramène, sans repasser par l'ancien accueil
+            onCancel = { viewModel.onLeave(); onExit() },
             onDismissError = viewModel::onDismissError,
             onAcceptInvite = viewModel::onAcceptInvite, onDeclineInvite = viewModel::onDeclineInvite,
             onInviteFriend = viewModel::onInviteFriend, onDismissInviteNotice = viewModel::onDismissInviteNotice,
@@ -115,7 +120,13 @@ fun OnlineLobbyScreen(
         )
     }
     if (showFriends) {
-        FriendsScreen(onClose = { showFriends = false }, modifier, friendsViewModel)
+        FriendsScreen(
+            onClose = {
+                showFriends = false
+                if (friendsFromHome) { friendsFromHome = false; actions.onBack() }
+            },
+            modifier, friendsViewModel,
+        )
     } else {
         BackHandler(onBack = actions.onBack)
         OnlineLobbyContent(state, actions, modifier, friends, friendActions)
@@ -124,7 +135,7 @@ fun OnlineLobbyScreen(
 
 /** Le ViewModel du salon, construit avec les dépendances de l'app. */
 @Composable
-private fun onlineLobbyViewModel(): OnlineLobbyViewModel {
+internal fun onlineLobbyViewModel(): OnlineLobbyViewModel {
     val context = LocalContext.current.applicationContext
     return viewModel { OnlineLobbyViewModel.create(context) }
 }

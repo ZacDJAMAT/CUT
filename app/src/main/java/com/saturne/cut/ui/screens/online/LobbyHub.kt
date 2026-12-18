@@ -117,7 +117,7 @@ internal fun HubBottomBar(state: OnlineLobbyUiState, actions: LobbyActions) {
 /** Saisie du code d'un salon : majuscules, clavier sans suggestions, « Rejoindre » depuis le clavier. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CodeSheet(state: OnlineLobbyUiState, actions: LobbyActions, onDismiss: () -> Unit) {
+internal fun CodeSheet(state: OnlineLobbyUiState, actions: LobbyActions, onDismiss: () -> Unit) {
     val join = {
         if (state.codeComplete) {
             onDismiss()

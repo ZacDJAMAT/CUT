@@ -15,6 +15,8 @@ data class OnlineBattleSetup(
     val deckB: NamedDeck,
     val nameA: String,
     val nameB: String,
+    /** Compte de l'adversaire, pour le bilan des duels entre amis ; null si inconnu. */
+    val opponentUid: String? = null,
 ) {
     val myDeck: NamedDeck get() = if (seat == Seat.HOST) deckA else deckB
     val theirDeck: NamedDeck get() = if (seat == Seat.HOST) deckB else deckA

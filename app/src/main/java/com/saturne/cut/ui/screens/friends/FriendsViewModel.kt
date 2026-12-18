@@ -12,6 +12,7 @@ import com.saturne.cut.domain.social.FriendRequest
 import com.saturne.cut.domain.social.FriendsStore
 import com.saturne.cut.domain.social.SocialError
 import com.saturne.cut.domain.social.SocialException
+import com.saturne.cut.domain.social.observeFriendStatus
 import com.saturne.cut.domain.social.toSocialError
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,7 +47,15 @@ class FriendsViewModel(
     /** Dernière action qui a échoué faute de réseau, rejouée par [onRetry]. */
     private var retry: (() -> Unit)? = null
 
+    /**
+     * Écrans ouverts sur ce ViewModel (le hub « Jouer avec un ami » et la page Amis le partagent) : les écoutes s'arrêtent
+     * à la fermeture du dernier, et un nouvel écran ouvert pendant qu'un autre l'est ne repart pas d'un écran vierge.
+     */
+    private var openCount = 0
+
     fun onOpen() {
+        openCount++
+        if (openCount > 1) return
         val access = when {
             store == null -> FriendsAccess.NO_ACCOUNTS
             accountName() == null -> FriendsAccess.NOT_SIGNED_IN
@@ -58,6 +67,8 @@ class FriendsViewModel(
     }
 
     fun onClose() {
+        openCount = (openCount - 1).coerceAtLeast(0)
+        if (openCount > 0) return
         observing?.cancel()
         observing = null
     }
@@ -140,6 +151,8 @@ class FriendsViewModel(
         observing?.cancel()
         observing = viewModelScope.launch {
             launch { loadCode(store) }
+            // Présence et bilan : sans eux (réseau, règles), la liste reste montrée, hors ligne et sans duel
+            launch { store.observeFriendStatus().catch { emit(emptyMap()) }.collect { status -> _uiState.update { it.copy(status = status) } } }
             combine(store.observeFriends(), store.observeIncoming(), store.observeOutgoing()) { friends, incoming, outgoing ->
                 Triple(friends, incoming, outgoing)
             }

@@ -80,7 +80,7 @@ firebase deploy --only firestore:rules --project cut-app-11744
 
 Sans redéploiement, l'app parle toujours aux anciennes règles : une écriture refusée apparaît dans logcat sous `PERMISSION_DENIED`.
 
-**Amis et invitations** : les règles des collections `friendRequests` et `gameInvites` (et des sous-collections `users/{uid}/friends` et `users/{uid}/social`) font partie de `firestore.rules`. Redéploie-les avec la commande ci-dessus avant d'utiliser les amis ou les invitations au combat en ligne, sinon chaque écriture est refusée.
+**Amis et invitations** : les règles des collections `friendRequests` et `gameInvites` (et des sous-collections `users/{uid}/friends` et `users/{uid}/social`) font partie de `firestore.rules`. Redéploie-les avec la commande ci-dessus avant d'utiliser les amis ou les invitations au combat en ligne, sinon chaque écriture est refusée. Même chose pour la présence (`presence/{uid}`) et le bilan des duels (`users/{uid}/duels/{ami}`), ajoutés aux mêmes règles : sans redéploiement, l'app reste utilisable mais ne montre ni point vert ni statistiques.
 
 ## Politiques TTL (suppression automatique)
 

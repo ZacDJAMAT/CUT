@@ -79,6 +79,9 @@ data class OnlineLobbyUiState(
     /** Pause anti-spam après une invitation (ou pendant son envoi) : « Inviter » est désactivé. */
     val inviteCooldown: Boolean = false,
     val inviteNotice: InviteNotice? = null,
+    /** Pseudo de l'hôte et fin du salon (horloge de l'appareil) pendant [LobbyStep.Hosting] ; null en dehors. */
+    val hostName: String? = null,
+    val hostingExpiresAtMillis: Long? = null,
 ) {
     /** Le code saisi a la forme d'un code d'invitation. */
     val codeComplete: Boolean get() = OnlineProtocol.normalizeCode(codeInput) != null

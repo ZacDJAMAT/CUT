@@ -1,6 +1,5 @@
 package com.saturne.cut.ui.screens.online
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,12 +12,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -28,16 +24,16 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
 import com.saturne.cut.domain.social.GameInvite
 import com.saturne.cut.domain.social.SocialError
-import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.SlantedButton
-import com.saturne.cut.ui.components.battle.SlantedVariant
 import com.saturne.cut.ui.components.battle.card.BattlePreviewSurface
 import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
-import com.saturne.cut.ui.components.sheet.SheetLinkButton
+import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
+import com.saturne.cut.ui.components.social.PlayerAvatar
+import com.saturne.cut.ui.components.social.SocialNoticeCard
+import com.saturne.cut.ui.components.social.SocialOutlineButton
+import com.saturne.cut.ui.screens.profile.components.showcaseStage
 
-/** Hauteur du bouton « Rejoindre » d'une invitation (au-dessus des 48 dp d'une cible tactile). */
-private val InviteButtonHeight = 52.dp
+
 private val InviteSpacing = 10.dp
 
 /**
@@ -51,41 +47,35 @@ internal fun LobbyInvitesSection(state: OnlineLobbyUiState, actions: LobbyAction
     if (state.access != LobbyAccess.READY && state.access != LobbyAccess.DECK_NOT_READY) return
     state.inviteNotice?.let { InviteNoticeCard(it, actions.onDismissInviteNotice) }
     if (state.invites.isEmpty()) return
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(BattleColors.CinemaPetrolLight, BattleColors.CinemaPetrol)), shape)
-            .border(1.5.dp, BattleColors.Gold, shape)
-            .padding(14.dp),
-        verticalArrangement = Arrangement.spacedBy(InviteSpacing),
-    ) {
-        Text(
-            stringResource(R.string.online_invites_title), color = BattleColors.Gold, fontSize = 17.sp, fontWeight = FontWeight.Black,
-            modifier = Modifier.semantics { heading() },
-        )
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(InviteSpacing)) {
         if (!canJoin) SheetBody(stringResource(R.string.online_invite_deck_not_ready), fontSize = 14.sp, align = TextAlign.Start)
-        state.invites.forEach { InviteRow(it, canJoin, actions) }
+        state.invites.forEach { InviteCard(it, canJoin, actions) }
     }
 }
 
-/** Une invitation : qui invite, puis « Rejoindre » et « Refuser » de même largeur (à 200 %, les libellés passent à la ligne). */
+/** Une invitation sur sa scène dorée : qui invite, puis « Rejoindre » et « Refuser » de même largeur (à 200 %, les libellés passent à la ligne). */
 @Composable
-private fun InviteRow(invite: GameInvite, canJoin: Boolean, actions: LobbyActions) {
+private fun InviteCard(invite: GameInvite, canJoin: Boolean, actions: LobbyActions) {
     val joinLabel = stringResource(R.string.online_invite_join_description, invite.fromName)
     val declineLabel = stringResource(R.string.online_invite_decline_description, invite.fromName)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-            stringResource(R.string.online_invite_from, invite.fromName), color = BattleColors.OnDark, fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            SlantedButton(
-                stringResource(R.string.online_invite_join), { actions.onAcceptInvite(invite) }, SlantedVariant.ACTION,
-                Modifier.weight(1f).heightIn(min = InviteButtonHeight).semantics { contentDescription = joinLabel },
-                leaning = false, enabled = canJoin,
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        Modifier.fillMaxWidth().showcaseStage().border(1.dp, SheetColors.Gold.copy(alpha = 0.6f), shape).padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PlayerAvatar(invite.fromName)
+            Text(
+                stringResource(R.string.online_invite_from, invite.fromName), color = SheetColors.OnDark, fontSize = 16.sp,
+                fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).semantics { heading() },
             )
-            SheetLinkButton(
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            SheetPrimaryButton(
+                stringResource(R.string.online_invite_join), { actions.onAcceptInvite(invite) },
+                Modifier.weight(1f).semantics { contentDescription = joinLabel }, enabled = canJoin,
+            )
+            SocialOutlineButton(
                 stringResource(R.string.online_invite_decline), { actions.onDeclineInvite(invite) },
                 Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = declineLabel },
             )
@@ -96,21 +86,7 @@ private fun InviteRow(invite: GameInvite, canJoin: Boolean, actions: LobbyAction
 /** Retour d'une invitation : échec (liseré rouge, annoncé tout de suite) ou information (annoncée poliment). */
 @Composable
 internal fun InviteNoticeCard(notice: InviteNotice, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    val failed = notice is InviteNotice.Failed
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .background(BattleColors.Ink.copy(alpha = 0.9f), shape)
-            .border(1.dp, if (failed) SheetColors.Error else SheetColors.Outline, shape)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .semantics { liveRegion = if (failed) LiveRegionMode.Assertive else LiveRegionMode.Polite },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(noticeText(notice), color = BattleColors.OnDark, fontSize = 15.sp, textAlign = TextAlign.Center)
-        SheetLinkButton(stringResource(R.string.online_lobby_dismiss), onDismiss, Modifier.heightIn(min = 48.dp), color = BattleColors.Gold)
-    }
+    SocialNoticeCard(noticeText(notice), isError = notice is InviteNotice.Failed, onDismiss = onDismiss, modifier = modifier)
 }
 
 @Composable

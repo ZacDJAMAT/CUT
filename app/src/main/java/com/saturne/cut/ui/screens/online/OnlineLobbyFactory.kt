@@ -33,6 +33,7 @@ fun OnlineLobbyViewModel.Companion.create(context: Context): OnlineLobbyViewMode
         // Écoute ouverte à la collecte : le compte connecté est lu à ce moment-là
         friends = friends?.let { store -> flow { emitAll(store.observeFriends()) } } ?: emptyFlow(),
         myUid = { container.sessionRepository.activeSession.value?.uid },
+        recordDuel = container::recordDuel,
     )
 }
 

@@ -39,6 +39,7 @@ import com.saturne.cut.domain.social.FriendRequest
 import com.saturne.cut.ui.components.AppTopBar
 import com.saturne.cut.ui.components.AppTopBarNavigation
 import com.saturne.cut.ui.components.CutTabScaffold
+import com.saturne.cut.ui.components.social.SocialBusy
 import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetError
@@ -82,7 +83,7 @@ fun FriendsScreen(onClose: () -> Unit, modifier: Modifier = Modifier, viewModel:
 
 /** Le ViewModel de l'écran, construit avec les dépendances de l'app. */
 @Composable
-private fun friendsViewModel(): FriendsViewModel {
+internal fun friendsViewModel(): FriendsViewModel {
     val context = LocalContext.current.applicationContext
     return viewModel { FriendsViewModel.create(context) }
 }
@@ -126,7 +127,7 @@ internal fun FriendsContent(state: FriendsUiState, actions: FriendsActions, modi
                 verticalArrangement = Arrangement.spacedBy(SheetSpacing.Section),
             ) {
                 when (state.access) {
-                    FriendsAccess.CHECKING -> Busy(stringResource(R.string.friends_checking))
+                    FriendsAccess.CHECKING -> SocialBusy(stringResource(R.string.friends_checking))
                     FriendsAccess.NO_ACCOUNTS -> SheetBody(stringResource(R.string.friends_no_accounts), fontSize = 16.sp)
                     FriendsAccess.NOT_SIGNED_IN -> SheetBody(stringResource(R.string.friends_not_signed_in), fontSize = 16.sp)
                     FriendsAccess.READY -> ReadyContent(state, actions)
@@ -147,7 +148,7 @@ private fun ReadyContent(state: FriendsUiState, actions: FriendsActions) {
     LaunchedEffect(notice) { if (notice != null) noticeView.bringIntoView() }
     notice?.let { FriendsNoticeCard(it, actions.onRetry, actions.onDismissNotice, Modifier.bringIntoViewRequester(noticeView)) }
     when (state.lists) {
-        FriendsLists.LOADING -> Busy(stringResource(R.string.friends_checking))
+        FriendsLists.LOADING -> SocialBusy(stringResource(R.string.friends_checking))
         FriendsLists.FAILED -> {
             SheetError(stringResource(R.string.friends_lists_failed))
             SheetLinkButton(stringResource(R.string.action_retry), actions.onReload, Modifier.heightIn(min = 48.dp), color = SheetColors.Gold)
@@ -158,21 +159,8 @@ private fun ReadyContent(state: FriendsUiState, actions: FriendsActions) {
             if (state.friends.isEmpty()) {
                 SheetBody(stringResource(R.string.friends_empty), fontSize = 15.sp, modifier = Modifier.padding(vertical = 8.dp))
             } else {
-                FriendList(state.friends, state.pending, actions.onRemove)
+                FriendList(state.friends, state::statusOf, state.pending, actions.onRemove)
             }
         }
-    }
-}
-
-/** Attente : l'indicateur et ce qui se passe, annoncé poliment par TalkBack. */
-@Composable
-private fun Busy(text: String) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-    ) {
-        CircularProgressIndicator(Modifier.padding(2.dp), color = SheetColors.Gold, strokeWidth = 2.5.dp)
-        Text(text, color = SheetColors.OnDark, fontSize = 16.sp)
     }
 }

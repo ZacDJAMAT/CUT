@@ -112,6 +112,38 @@ class OnlineLobbyInvitesTest {
     }
 
     @Test
+    fun `défier crée le salon et y invite l'ami tout de suite`() = runTest(dispatcher) {
+        val host = lobby(Seat.HOST, hostInvites)
+        host.onOpen()
+        runCurrent()
+        host.onChallenge(GUEST_UID)
+        runCurrent()
+        val code = (host.ui.step as LobbyStep.Hosting).code
+        assertEquals(listOf(Triple(GUEST_UID, code, FakeMatchServer.NAME_A)), hostInvites.sent)
+        assertTrue(host.ui.friends.first { it.uid == GUEST_UID }.sent)
+        assertEquals(FakeMatchServer.NAME_A, host.ui.hostName)
+        assertTrue(host.ui.hostingExpiresAtMillis != null)
+    }
+
+    @Test
+    fun `défier un ami après un salon annulé n'invite pas l'ami d'avant`() = runTest(dispatcher) {
+        val (host, _) = hosting()
+        host.onCancel()
+        runCurrent()
+        host.onCreateLobby()
+        runCurrent()
+        assertTrue(hostInvites.sent.isEmpty())
+    }
+
+    @Test
+    fun `défier est sans effet quand le salon n'est pas à l'accueil`() = runTest(dispatcher) {
+        val (host, _) = hosting()
+        host.onChallenge("autre")
+        runCurrent()
+        assertTrue(hostInvites.sent.isEmpty())
+    }
+
+    @Test
     fun `invitation refusée par les règles`() = runTest(dispatcher) {
         val (host, _) = hosting()
         hostInvites.failure = SocialError.TOO_SOON

@@ -62,6 +62,12 @@ Une build **debug** a toujours les outils de dev, quel que soit le rôle.
 
 Pour devenir testeur ou admin : demande à un admin de changer ton rôle depuis **Profil → Gérer les rôles**. Un admin ne peut pas changer son propre rôle.
 
+## Monnaie du compte
+
+Le portefeuille est porté par le profil `users/{uid}` : `billets` (monnaie courante, mise des parties en ligne) et `statuettes` (monnaie rare, achat des packs). Entiers de 0 à 999 999, absents = 0. Ils changent par **incrément** (`FieldValue.increment`), jamais par réécriture : deux appareils ne s'écrasent pas. Les gains et dépenses passent tous par `WalletRepository.credit` / `spend`. Sans compte (build sans Firebase), le portefeuille est celui de l'appareil (`WalletPrefs`). L'en-tête commun (`CurrencyHeader`) les affiche sur tous les menus, hors partie et ouverture de pack.
+
+**Redéploie les règles** : elles bornent les soldes et interdisent un profil créé avec un solde. Les soldes restent écrits par l'app (comme la collection) : ils ne sont pas à l'abri d'un client modifié, une validation côté serveur sera nécessaire si la monnaie mène à du PvP classé.
+
 ## Règles de sécurité Firestore
 
 Les règles sont versionnées dans [`firestore.rules`](firestore.rules). Après une modification, déploie-les (CLI Firebase installée et connectée) :

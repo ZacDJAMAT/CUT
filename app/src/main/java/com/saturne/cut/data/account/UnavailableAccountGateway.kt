@@ -51,6 +51,7 @@ object UnavailableAccountGateway : AuthGateway, ProfileStore, RemoteCollectionSt
     override suspend fun updateShowcase(uid: String, cardIds: List<String>): Result<Unit> = unavailable()
     override suspend fun setRole(uid: String, role: Role): Result<Unit> = unavailable()
     override suspend fun updateTutorialProgress(uid: String, progress: AccountTutorialProgress): Result<Unit> = unavailable()
+    override suspend fun adjustWallet(uid: String, billets: Int, statuettes: Int): Result<Unit> = unavailable()
     override suspend fun listUsers(afterCursor: UserCursor?): Result<UserPage> = unavailable()
     override suspend fun deleteProfile(uid: String): Result<Unit> = unavailable()
 

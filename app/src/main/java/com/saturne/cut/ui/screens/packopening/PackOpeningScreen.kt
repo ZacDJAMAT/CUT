@@ -195,9 +195,10 @@ fun PackOpeningScreen(
         Overlays(
             title = state.starterPackNumber?.let { stringResource(R.string.pack_starter_title, it, StarterPacks.COUNT) }
                 ?: stringResource(R.string.tab_boosters),
-            // Pendant la découpe et la révélation, l'écran appartient au booster puis aux cartes : ni titre ni barre
-            showHud = state.phase != PackPhase.CARD_REVEAL && !isPackFocused,
-            // Pas de « PASSER » tant que le sachet sort : il resterait dessiné par-dessus le récapitulatif
+            // Pendant la découpe et la révélation, l'écran appartient au booster puis aux cartes : ni titre ni barre.
+            // Hors plein écran, l'en-tête de l'app porte le logo et le titre : la barre ne sert qu'au bilan en plein écran.
+            showHud = state.phase != PackPhase.CARD_REVEAL && !isPackFocused && fullScreen,
+            starterLabel = if (fullScreen) null else state.starterPackNumber?.let { stringResource(R.string.pack_starter_title, it, StarterPacks.COUNT) },
             showSkip = state.phase == PackPhase.CARD_REVEAL && !isPackExiting && !state.isAutoSkipping &&
                 !isInteracting && !isCardAnimating,
             onSkip = skipToSummary,

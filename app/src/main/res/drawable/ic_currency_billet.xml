@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Billet vert (sticker) : source SVG docs/monnaie/billet.svg. Généré avec les mêmes tracés. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <group android:translateX="1.6" android:translateY="2.4">
+        <path
+            android:pathData="M15.41,19.64Q15.72,17.46 17.89,17.77L51.17,22.45Q53.35,22.75 53.04,24.93L50.59,42.36Q50.28,44.54 48.11,44.23L14.83,39.55Q12.65,39.25 12.96,37.07ZM10.02,26.21Q9.75,24.02 11.93,23.75L47.27,19.42Q49.45,19.15 49.72,21.33L51.98,39.79Q52.25,41.98 50.07,42.25L14.73,46.58Q12.55,46.85 12.28,44.67Z"
+            android:fillColor="#4C000000"
+            android:strokeColor="#4C000000" android:strokeWidth="1" android:strokeLineJoin="round" android:strokeLineCap="round" />
+    </group>
+    <path
+        android:pathData="M15.41,19.64Q15.72,17.46 17.89,17.77L51.17,22.45Q53.35,22.75 53.04,24.93L50.59,42.36Q50.28,44.54 48.11,44.23L14.83,39.55Q12.65,39.25 12.96,37.07Z"
+        android:strokeColor="#FF0C2A1D" android:strokeWidth="1" android:strokeLineJoin="round" android:strokeLineCap="round">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="20" android:endX="0" android:endY="42">
+                <item android:offset="0" android:color="#245F44"/>
+                <item android:offset="1" android:color="#123E2B"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M10.02,26.21Q9.75,24.02 11.93,23.75L47.27,19.42Q49.45,19.15 49.72,21.33L51.98,39.79Q52.25,41.98 50.07,42.25L14.73,46.58Q12.55,46.85 12.28,44.67Z"
+        android:strokeColor="#FF0C2A1D" android:strokeWidth="1" android:strokeLineJoin="round" android:strokeLineCap="round">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="21" android:endX="0" android:endY="45">
+                <item android:offset="0" android:color="#2F8F5E"/>
+                <item android:offset="1" android:color="#175A3A"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:pathData="M13.29,28.22Q13.09,26.64 14.68,26.44L45.25,22.69Q46.84,22.49 47.03,24.08L48.71,37.78Q48.91,39.36 47.32,39.56L16.75,43.31Q15.16,43.51 14.97,41.92Z"
+        android:strokeColor="#8CCFE9D9" android:strokeWidth="0.7" android:strokeLineJoin="round" android:strokeLineCap="round" />
+    <path
+        android:pathData="M25.40,33.00a5.6,5.6 0 1,0 11.2,0a5.6,5.6 0 1,0 -11.2,0Z"
+        android:strokeColor="#F2E7D3A0" android:strokeWidth="1.0" android:strokeLineJoin="round" android:strokeLineCap="round" />
+    <path
+        android:pathData="M27.80,33.00a3.2,3.2 0 1,0 6.4,0a3.2,3.2 0 1,0 -6.4,0Z"
+        android:strokeColor="#B2E7D3A0" android:strokeWidth="0.7" android:strokeLineJoin="round" android:strokeLineCap="round" />
+    <path
+        android:pathData="M31.00,31.00L31.53,32.37L33.00,32.45L31.86,33.38L32.23,34.80L31.00,34.00L29.77,34.80L30.14,33.38L29.00,32.45L30.47,32.37Z"
+        android:fillColor="#FFE7D3A0" />
+</vector>

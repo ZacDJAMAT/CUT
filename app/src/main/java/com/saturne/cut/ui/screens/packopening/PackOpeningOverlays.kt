@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
 import com.saturne.cut.ui.components.AppTopBar
+import com.saturne.cut.ui.components.sheet.SheetText
 
 /** Marges du bouton « PASSER » par rapport au coin bas droit de l'écran. */
 private val SKIP_END_PADDING_DP = 16.dp
@@ -40,14 +41,26 @@ private val SKIP_BOTTOM_PADDING_DP = 18.dp
  */
 private val SKIP_MIN_TOUCH_HEIGHT_DP = 48.dp
 
+private val STARTER_LABEL_TOP_PADDING_DP = 4.dp
 private val SKIP_ICON_SPACING_DP = 4.dp
 private val SKIP_ICON_HEIGHT_DP = 16.dp
 private val SKIP_FONT_SIZE_SP = 12.sp
 
-/** Barre du haut et bouton « PASSER », affichés par-dessus le contenu principal. */
+/**
+ * Barre du haut et bouton « PASSER », affichés par-dessus le contenu principal. La barre (logo, titre) ne sert qu'en plein écran,
+ * quand l'en-tête de l'app est retiré ; sinon l'en-tête porte déjà le logo et le titre, et [starterLabel] ajoute seulement
+ * la progression des packs de bienvenue.
+ */
 @Composable
-internal fun BoxScope.Overlays(title: String, showHud: Boolean, showSkip: Boolean, onSkip: () -> Unit) {
+internal fun BoxScope.Overlays(title: String, showHud: Boolean, starterLabel: String?, showSkip: Boolean, onSkip: () -> Unit) {
     FadingHud(title, visible = showHud, modifier = Modifier.align(Alignment.TopCenter))
+    if (starterLabel != null) {
+        Text(
+            starterLabel,
+            style = SheetText.HeaderLabel,
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = STARTER_LABEL_TOP_PADDING_DP),
+        )
+    }
     SkipToSummaryButton(
         visible = showSkip,
         onClick = onSkip,

@@ -13,6 +13,18 @@
 
     <!-- Composants partagés -->
     <string name="top_bar_back">Retour</string>
+
+    <!-- En-tête de monnaie -->
+    <plurals name="wallet_billets_description">
+        <item quantity="one">%1$d billet</item>
+        <item quantity="many">%1$d billets</item>
+        <item quantity="other">%1$d billets</item>
+    </plurals>
+    <plurals name="wallet_statuettes_description">
+        <item quantity="one">%1$d statuette</item>
+        <item quantity="many">%1$d statuettes</item>
+        <item quantity="other">%1$d statuettes</item>
+    </plurals>
     <string name="action_retry">Réessayer</string>
     <string name="owned_badge_new">NEW</string>
     <string name="card_zoom_open">Agrandir la carte</string>

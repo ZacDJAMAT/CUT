@@ -15,7 +15,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
-import com.saturne.cut.ui.components.AppTopBar
 import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
@@ -76,7 +75,7 @@ fun AccountsUnavailableContent(modifier: Modifier = Modifier) {
 /** Page de l'onglet Profil : barre du haut fixe, puis colonne défilante centrée. */
 @Composable
 private fun ProfilePage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-    CutTabScaffold(modifier, topBar = { AppTopBar(stringResource(R.string.tab_profile)) }) {
+    CutTabScaffold(modifier) {
         Box(
             Modifier
                 .fillMaxSize()

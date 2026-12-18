@@ -1,0 +1,124 @@
+package com.saturne.cut.data.repository
+
+import com.saturne.cut.data.account.FakeProfiles
+import com.saturne.cut.domain.account.AuthUser
+import com.saturne.cut.domain.account.Role
+import com.saturne.cut.domain.account.SessionState
+import com.saturne.cut.domain.account.UserProfile
+import com.saturne.cut.domain.wallet.Currency
+import com.saturne.cut.domain.wallet.InsufficientFundsException
+import com.saturne.cut.domain.wallet.LocalWalletStore
+import com.saturne.cut.domain.wallet.Wallet
+import com.saturne.cut.domain.wallet.WalletRules
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Portefeuille de l'appareil en mémoire, mêmes bornes que celui des préférences. */
+private class FakeLocalWallet : LocalWalletStore {
+    private val state = MutableStateFlow(Wallet.EMPTY)
+    override val wallet: StateFlow<Wallet> = state
+    override suspend fun adjust(billets: Int, statuettes: Int) {
+        state.value = state.value
+            .with(Currency.BILLET, state.value.billets + billets)
+            .with(Currency.STATUETTE, state.value.statuettes + statuettes)
+    }
+}
+
+class WalletRepositoryTest {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val profiles = FakeProfiles()
+    private val local = FakeLocalWallet()
+    private val session = MutableStateFlow<SessionState>(SessionState.Guest)
+    private val repository = WalletRepository(session, profiles, local, scope)
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private fun signIn(wallet: Wallet?) {
+        val user = AuthUser("uid-a", "a@cut.fr")
+        session.value = SessionState.SignedIn(
+            user,
+            wallet?.let { UserProfile("uid-a", "Joe", "a@cut.fr", Role.PLAYER, null, null, wallet = it) },
+        )
+    }
+
+    @Test fun sansCompte_leSoldeEstCeluiDeLAppareil() = runBlocking {
+        assertEquals(Wallet.EMPTY, repository.wallet.value)
+        assertTrue(repository.credit(Currency.BILLET, 40).isSuccess)
+        assertEquals(Wallet(billets = 40), repository.wallet.value)
+        assertTrue(profiles.walletChanges.isEmpty())
+    }
+
+    @Test fun avecCompte_leSoldeEstCeluiDuProfil_etLesEcrituresVontAuCompte() = runBlocking {
+        signIn(Wallet(billets = 10, statuettes = 2))
+        assertEquals(Wallet(10, 2), repository.wallet.value)
+        assertTrue(repository.credit(Currency.STATUETTE, 3).isSuccess)
+        assertTrue(repository.spend(Currency.BILLET, 4).isSuccess)
+        assertEquals(listOf(Triple("uid-a", 0, 3), Triple("uid-a", -4, 0)), profiles.walletChanges)
+        // Rien n'est écrit sur l'appareil quand un compte est connecté
+        assertEquals(Wallet.EMPTY, local.wallet.value)
+    }
+
+    @Test fun uneDepenseAuDessusDuSolde_estRefusee_sansEcriture() = runBlocking {
+        signIn(Wallet(billets = 5, statuettes = 0))
+        val error = repository.spend(Currency.BILLET, 8).exceptionOrNull()
+        assertTrue(error is InsufficientFundsException)
+        assertEquals(3, (error as InsufficientFundsException).missing)
+        assertEquals(Currency.BILLET, error.currency)
+        assertTrue(profiles.walletChanges.isEmpty())
+    }
+
+    @Test fun depenserExactementLeSolde_estPermis() = runBlocking {
+        signIn(Wallet(billets = 5, statuettes = 0))
+        assertTrue(repository.spend(Currency.BILLET, 5).isSuccess)
+        assertEquals(listOf(Triple("uid-a", -5, 0)), profiles.walletChanges)
+    }
+
+    @Test fun profilPasEncoreLu_toutEstRefuseSurLesDepenses() = runBlocking {
+        signIn(null)
+        assertEquals(Wallet.EMPTY, repository.wallet.value)
+        assertTrue(repository.spend(Currency.STATUETTE, 1).exceptionOrNull() is InsufficientFundsException)
+    }
+
+    @Test fun unGainEstEcreteAuPlafond_etSeulLaVariationReelleEstEcrite() = runBlocking {
+        signIn(Wallet(billets = WalletRules.MAX_BALANCE - 2, statuettes = 0))
+        assertTrue(repository.credit(Currency.BILLET, 50).isSuccess)
+        assertEquals(listOf(Triple("uid-a", 2, 0)), profiles.walletChanges)
+    }
+
+    @Test fun auPlafond_unGainNEcritRien() = runBlocking {
+        signIn(Wallet(billets = WalletRules.MAX_BALANCE, statuettes = 0))
+        assertTrue(repository.credit(Currency.BILLET, 10).isSuccess)
+        assertTrue(profiles.walletChanges.isEmpty())
+    }
+
+    @Test fun uneEcritureRefusee_remonteLEchec() = runBlocking {
+        signIn(Wallet(billets = 5, statuettes = 0))
+        profiles.walletWriteFails = true
+        assertTrue(repository.spend(Currency.BILLET, 1).isFailure)
+    }
+
+    @Test fun unMontantNul_neFaitRien() = runBlocking {
+        signIn(Wallet(billets = 5, statuettes = 0))
+        assertTrue(repository.credit(Currency.BILLET, 0).isSuccess)
+        assertTrue(repository.spend(Currency.BILLET, 0).isSuccess)
+        assertTrue(profiles.walletChanges.isEmpty())
+    }
+
+    @Test fun lePortefeuilleSuitLeChangementDeCompte() = runBlocking {
+        repository.credit(Currency.BILLET, 9)
+        signIn(Wallet(billets = 1, statuettes = 1))
+        assertEquals(Wallet(1, 1), repository.wallet.value)
+        session.value = SessionState.Guest
+        assertEquals(Wallet(billets = 9), repository.wallet.value)
+    }
+}

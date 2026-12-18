@@ -104,6 +104,15 @@ internal class FakeProfiles : ProfileStore {
         return Result.success(Unit)
     }
     override suspend fun updateDisplayName(uid: String, displayName: String) = Result.success(Unit)
+
+    /** Variations de portefeuille reçues, dans l'ordre : (billets, statuettes) par compte. */
+    val walletChanges = mutableListOf<Triple<String, Int, Int>>()
+    var walletWriteFails = false
+    override suspend fun adjustWallet(uid: String, billets: Int, statuettes: Int): Result<Unit> {
+        if (walletWriteFails) return Result.failure(AccountException(AccountErrorKind.PERMISSION_DENIED))
+        walletChanges += Triple(uid, billets, statuettes)
+        return Result.success(Unit)
+    }
     val showcases = mutableMapOf<String, List<String>>()
     override suspend fun updateShowcase(uid: String, cardIds: List<String>): Result<Unit> {
         showcases[uid] = cardIds

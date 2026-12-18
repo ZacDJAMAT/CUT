@@ -1,5 +1,7 @@
 package com.saturne.cut.domain.account
 
+import com.saturne.cut.domain.wallet.Wallet
+
 /**
  * Utilisateur authentifié, tel que vu par la passerelle d'authentification.
  * @property method méthode de connexion du compte (compte CUT ou Google)
@@ -19,6 +21,7 @@ data class AuthUser(
  * @property authMethod méthode de connexion du compte ; null pour un profil créé avant ce champ.
  *   Elle distingue deux comptes de même e-mail dans l'administration des rôles.
  * @property tutorial avancement du tutoriel enregistré sur le compte (zéro pour un profil créé avant ce champ)
+ * @property wallet billets et statuettes du compte (vide pour un profil créé avant ces champs)
  */
 data class UserProfile(
     val uid: String,
@@ -29,6 +32,7 @@ data class UserProfile(
     val showcase: List<String>?,
     val authMethod: AuthMethod? = null,
     val tutorial: AccountTutorialProgress = AccountTutorialProgress.NONE,
+    val wallet: Wallet = Wallet.EMPTY,
 )
 
 /** État de la session sur l'appareil. */

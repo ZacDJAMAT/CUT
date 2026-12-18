@@ -93,10 +93,6 @@ fun CombatMenuScreen(
     Box(modifier.fillMaxSize().then(if (background) Modifier.background(BattleColors.Ink) else Modifier)) {
         if (background) BattleBackdrop(Modifier.fillMaxSize())
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Text(
-                "CINÉCLAP", color = BattleColors.OnDarkMuted, fontSize = 14.sp, fontWeight = FontWeight.Black, letterSpacing = 4.sp,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-            )
             Spacer(Modifier.weight(1f))
             Hero()
             Spacer(Modifier.weight(1f))

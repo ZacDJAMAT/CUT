@@ -4,10 +4,16 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -17,11 +23,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.saturne.cut.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.data.local.TutorialPrefs
+import com.saturne.cut.domain.wallet.Wallet
 import com.saturne.cut.ui.components.CardZoomHost
+import com.saturne.cut.ui.components.AppHeader
+import com.saturne.cut.ui.components.AppHeaderDefaults
+import com.saturne.cut.ui.components.battle.BattleColors
+import com.saturne.cut.ui.components.sheet.SheetColors
+import kotlinx.coroutines.flow.StateFlow
 import com.saturne.cut.ui.components.TouchBlocker
 import com.saturne.cut.ui.screens.cineclap.CineClapHub
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
@@ -42,17 +57,17 @@ fun CutAppScaffold(
 ) {
     // Droits selon le rôle du compte (AccessPolicy), et aiguillage de connexion
     val chrome by appSessionViewModel.uiState.collectAsState()
-    SessionGate(chrome.gate, chrome.sessionKey) { CutAppShell(chrome, modifier) }
+    SessionGate(chrome.gate, chrome.sessionKey) { CutAppShell(chrome, appSessionViewModel.wallet, modifier) }
 }
 
 /**
- * Coque de l'app : barre de navigation à quatre onglets et contenu de l'onglet courant.
+ * Coque de l'app : en-tête de monnaie, barre de navigation à quatre onglets et contenu de l'onglet courant.
  * Chaque onglet, hors Combat, garde son état sauvegardé (défilement, filtres, sous-page) quand on le quitte
  * et à la rotation. Après la mort du processus, les sous-pages réservées du Profil ne sont pas rétablies :
  * le rôle est rechargé et, faute de droit au premier affichage, le Profil revient à son accueil.
  */
 @Composable
-private fun CutAppShell(chrome: AppChromeState, modifier: Modifier = Modifier) {
+private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modifier: Modifier = Modifier) {
     val access = chrome.access
     val nav = rememberAppNavigationState()
     val tabStates = rememberSaveableStateHolder()
@@ -106,45 +121,86 @@ private fun CutAppShell(chrome: AppChromeState, modifier: Modifier = Modifier) {
             ) { innerPadding ->
                 val fullScreen = nav.inGame || nav.packOpeningFullScreen
                 val bottom = if (fullScreen) 0.dp else innerPadding.calculateBottomPadding()
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = bottom)
-                        // Boosters, Collection et Profil : le bas est déjà pris par la barre, leurs pages ne le comptent pas une seconde fois
-                        .then(if (tabOwnsShellInsets(nav.currentTab)) Modifier.consumeWindowInsets(PaddingValues(bottom = bottom)) else Modifier)
-                ) {
-                    when (val tab = nav.currentTab) {
-                        AppTab.BOOSTERS -> tabStates.SaveableStateProvider(tab.name) {
-                            PackOpeningScreen(
-                                onCatalogTransferStateChange = { nav.packCardsInFlight = it },
-                                onFullScreenChange = { nav.packOpeningFullScreen = it },
-                                collectionTabCenter = nav.collectionTabCenter,
-                                starterPacks = tuto.wantsStarterPacks,
-                                onStarterPacksDone = tutorial::onStarterPacksOpened,
-                            )
+                // Fond de la page sous l'en-tête transparent : celui de l'onglet, pour que rien ne sépare l'en-tête de la page
+                Box(Modifier.fillMaxSize().background(backgroundOf(nav.currentTab)).padding(bottom = bottom)) {
+                    // En-tête commun à tous les menus ; une partie et l'ouverture d'un pack le retirent (plein écran)
+                    val showHeader = !fullScreen
+                    val headerHeight = if (showHeader) AppHeaderDefaults.totalHeight else 0.dp
+                    // Combat dessine son décor jusque sous l'en-tête et place ses pages lui-même ; les autres pages commencent dessous
+                    val belowHeader = if (nav.currentTab == AppTab.COMBAT) 0.dp else headerHeight
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = belowHeader)
+                            // Boosters, Collection et Profil : le bas est déjà pris par la barre, leurs pages ne le comptent pas une seconde fois
+                            .then(if (tabOwnsShellInsets(nav.currentTab)) Modifier.consumeWindowInsets(PaddingValues(bottom = bottom)) else Modifier)
+                            // Le haut (barre d'état, encoche) est déjà pris par l'en-tête : les pages ne le comptent pas une seconde fois
+                            .then(if (showHeader) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier)
+                    ) {
+                        when (val tab = nav.currentTab) {
+                            AppTab.BOOSTERS -> tabStates.SaveableStateProvider(tab.name) {
+                                PackOpeningScreen(
+                                    onCatalogTransferStateChange = { nav.packCardsInFlight = it },
+                                    onFullScreenChange = { nav.packOpeningFullScreen = it },
+                                    collectionTabCenter = nav.collectionTabCenter,
+                                    starterPacks = tuto.wantsStarterPacks,
+                                    onStarterPacksDone = tutorial::onStarterPacksOpened,
+                                )
+                            }
+                            AppTab.COLLECTION -> tabStates.SaveableStateProvider(tab.name) { CardGalleryScreen() }
+                            // Combat hors du conteneur d'état, comme avant : son état n'est pas conservé hors de l'onglet.
+                            // Le hub signale une partie (ou l'écran Versus) en plein écran : la barre de navigation se retire.
+                            // La partie du tutoriel prend la place du hub, avec son propre combat ; le hub, lui, est appelé comme avant.
+                            AppTab.COMBAT -> if (tuto.inMatch) {
+                                TutorialBattleStage(tutorial, onFullScreenChange = { nav.inBattle = it })
+                            } else {
+                                CineClapHub(
+                                    access.battleDebugTools, onFullScreenChange = { nav.inBattle = it },
+                                    contentTopPadding = headerHeight,
+                                    accountName = chrome.displayName,
+                                    onReplayTutorial = tutorial::onReplayRequested,
+                                    pageRequest = cineClapPages.request,
+                                    onPageChange = cineClapPages::onPageChange,
+                                    onPageRequestHandled = cineClapPages::onRequestHandled,
+                                )
+                            }
+                            AppTab.PROFILE -> tabStates.SaveableStateProvider(tab.name) {
+                                ProfileScreen()
+                            }
                         }
-                        AppTab.COLLECTION -> tabStates.SaveableStateProvider(tab.name) { CardGalleryScreen() }
-                        // Combat hors du conteneur d'état, comme avant : son état n'est pas conservé hors de l'onglet.
-                        // Le hub signale une partie (ou l'écran Versus) en plein écran : la barre de navigation se retire.
-                        // La partie du tutoriel prend la place du hub, avec son propre combat ; le hub, lui, est appelé comme avant.
-                        AppTab.COMBAT -> if (tuto.inMatch) {
-                            TutorialBattleStage(tutorial, onFullScreenChange = { nav.inBattle = it })
-                        } else {
-                            CineClapHub(
-                                access.battleDebugTools, onFullScreenChange = { nav.inBattle = it },
-                                accountName = chrome.displayName,
-                                onReplayTutorial = tutorial::onReplayRequested,
-                                pageRequest = cineClapPages.request,
-                                onPageChange = cineClapPages::onPageChange,
-                                onPageRequestHandled = cineClapPages::onRequestHandled,
-                            )
-                        }
-                        AppTab.PROFILE -> tabStates.SaveableStateProvider(tab.name) {
-                            ProfileScreen()
-                        }
+                    }
+                    if (showHeader) {
+                        WalletHeader(titleOf(nav.currentTab), wallet, Modifier.align(Alignment.TopStart))
                     }
                 }
             }
         }
     }
 }
+
+/** En-tête commun : seul à lire le portefeuille, les changements de solde ne recomposent donc pas la coque. */
+@Composable
+private fun WalletHeader(title: String, wallet: StateFlow<Wallet>, modifier: Modifier = Modifier) {
+    val current by wallet.collectAsState()
+    AppHeader(title, current, modifier)
+}
+
+@Composable
+private fun titleOf(tab: AppTab): String = stringResource(
+    when (tab) {
+        AppTab.BOOSTERS -> R.string.tab_boosters
+        AppTab.COLLECTION -> R.string.tab_collection
+        AppTab.COMBAT -> R.string.tab_combat
+        AppTab.PROFILE -> R.string.tab_profile
+    },
+)
+
+/** Fond de la page de l'onglet : celui que l'écran dessine lui-même, repris derrière l'en-tête. */
+private fun backgroundOf(tab: AppTab): Color = when (tab) {
+    AppTab.BOOSTERS -> BOOSTERS_BACKGROUND
+    AppTab.COMBAT -> BattleColors.Ink
+    AppTab.COLLECTION, AppTab.PROFILE -> SheetColors.Background
+}
+
+/** Fond de l'onglet Boosters (`PackOpeningColors.Background`, privé à son écran). */
+private val BOOSTERS_BACKGROUND = Color(0xFF0A090F)

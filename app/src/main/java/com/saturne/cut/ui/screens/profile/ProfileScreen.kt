@@ -66,7 +66,7 @@ fun ProfileScreen(
     BackHandler(enabled = signedIn && page != ProfilePage.HOME) { page = ProfilePage.HOME }
 
     when (state.phase) {
-        ProfilePhase.LOADING -> CutTabScaffold(modifier, topBar = { AppTopBar(stringResource(R.string.tab_profile)) }) {
+        ProfilePhase.LOADING -> CutTabScaffold(modifier) {
             CutLoadingState()
         }
         ProfilePhase.UNAVAILABLE -> AccountsUnavailableContent(modifier)

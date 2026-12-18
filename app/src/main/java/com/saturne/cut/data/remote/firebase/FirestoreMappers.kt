@@ -8,6 +8,8 @@ import com.saturne.cut.domain.account.Role
 import com.saturne.cut.domain.account.UserProfile
 import com.saturne.cut.domain.collection.OwnedCard
 import com.saturne.cut.domain.collection.RemoteCard
+import com.saturne.cut.domain.wallet.Wallet
+import com.saturne.cut.domain.wallet.WalletRules
 
 /*
  * Conversion à la main entre documents Firestore et modèles du domaine.
@@ -28,6 +30,8 @@ internal object UserFields {
     const val AUTH_METHOD = "authMethod"
     const val TUTORIAL_STAGE = "tutorialStage"
     const val STARTER_PACKS_OPENED = "starterPacksOpened"
+    const val BILLETS = "billets"
+    const val STATUETTES = "statuettes"
 }
 
 /** Bornes des champs d'avancement du tutoriel (mêmes que `firestore.rules`) : rang de l'étape et packs ouverts. */
@@ -56,8 +60,13 @@ internal fun DocumentSnapshot.toUserProfile(): UserProfile? {
         showcase = (get(UserFields.SHOWCASE) as? List<*>)?.filterIsInstance<String>(),
         authMethod = AuthMethod.fromStorage(getString(UserFields.AUTH_METHOD)),
         tutorial = AccountTutorialProgress(progressField(UserFields.TUTORIAL_STAGE), progressField(UserFields.STARTER_PACKS_OPENED)),
+        wallet = Wallet(balanceField(UserFields.BILLETS), balanceField(UserFields.STATUETTES)),
     )
 }
+
+/** Solde absent (profil ancien) ou hors bornes : ramené entre 0 et le plafond plutôt que de faire échouer la lecture. */
+private fun DocumentSnapshot.balanceField(field: String): Int =
+    (getLong(field) ?: 0L).coerceIn(0L, WalletRules.MAX_BALANCE.toLong()).toInt()
 
 /** Champ d'avancement absent ou hors bornes : ramené entre 0 et [TUTORIAL_PROGRESS_MAX] plutôt que de faire échouer la lecture. */
 private fun DocumentSnapshot.progressField(field: String): Int =

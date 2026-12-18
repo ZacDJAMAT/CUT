@@ -106,6 +106,12 @@ interface ProfileStore {
     /** Enregistre l'avancement du tutoriel ; les règles refusent tout recul. */
     suspend fun updateTutorialProgress(uid: String, progress: AccountTutorialProgress): Result<Unit>
 
+    /**
+     * Ajoute [billets] et [statuettes] (négatifs pour une dépense) au portefeuille du compte, par incrément : deux appareils
+     * qui écrivent en même temps ne s'écrasent pas. Une écriture hors ligne reste en attente et part à la reconnexion.
+     */
+    suspend fun adjustWallet(uid: String, billets: Int, statuettes: Int): Result<Unit>
+
     /** Comptes triés par e-mail, par pages ; [afterCursor] vient de [UserPage.nextCursor]. */
     suspend fun listUsers(afterCursor: UserCursor?): Result<UserPage>
     suspend fun deleteProfile(uid: String): Result<Unit>

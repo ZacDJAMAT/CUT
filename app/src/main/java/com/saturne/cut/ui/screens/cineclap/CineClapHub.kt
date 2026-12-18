@@ -30,6 +30,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
@@ -91,6 +92,8 @@ fun CineClapHub(
     onPageChange: (CineClapPage?) -> Unit = {},
     /** La demande [pageRequest] a été servie, ou interrompue (glissement du joueur, hub quitté) : elle ne resservira pas. */
     onPageRequestHandled: (CineClapPage) -> Unit = {},
+    /** Hauteur de l'en-tête de l'app, en haut : le décor passe dessous, les pages du menu commencent après. */
+    contentTopPadding: Dp = 0.dp,
 ) {
     // Le même ViewModel sert au menu (choix du deck) et à la partie : le deck choisi y reste
     val battleViewModel: BattleViewModel = viewModel()
@@ -172,7 +175,7 @@ fun CineClapHub(
                         // Le décor est commun aux deux pages : il reste en place pendant qu'on glisse de l'une à l'autre
                         BattleBackdrop(Modifier.fillMaxSize())
                         BattleSmoke(Modifier.fillMaxSize())
-                        Column(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().padding(top = contentTopPadding)) {
                             HorizontalPager(pager, Modifier.weight(1f), key = { it }) { page ->
                                 when (page) {
                                     DECK_PAGE -> DeckScreen(deckViewModel)

@@ -11,6 +11,7 @@ import com.saturne.cut.domain.account.ActiveSession
 import com.saturne.cut.domain.account.AppGate
 import com.saturne.cut.domain.account.DisplayNameRules
 import com.saturne.cut.domain.account.SessionState
+import com.saturne.cut.domain.wallet.Wallet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -39,6 +40,9 @@ class AppSessionViewModel(application: Application) : AndroidViewModel(applicati
     /** Build debuggable (source unique : l'AppContainer), entrée de [AccessPolicy]. */
     private val debuggableBuild = application.appContainer.debuggableBuild
     private val sessions = application.appContainer.sessionRepository
+
+    /** Billets et statuettes affichés dans l'en-tête commun ; hors de [uiState] pour que leurs changements ne recomposent pas la coque. */
+    val wallet: StateFlow<Wallet> = application.appContainer.walletRepository.wallet
 
     // État de départ lu tout de suite : l'écran de connexion n'apparaît pas une image avant l'app d'un compte déjà ouvert
     private val _uiState = MutableStateFlow(chromeFor(sessions.state.value, sessions.activeSession.value))

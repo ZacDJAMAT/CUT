@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <title>Billet vert (sticker)</title>
+  <defs><linearGradient id="g1" gradientUnits="userSpaceOnUse" x1="0" y1="20" x2="0" y2="42"><stop offset="0" stop-color="#245F44"/><stop offset="1" stop-color="#123E2B"/></linearGradient><linearGradient id="g2" gradientUnits="userSpaceOnUse" x1="0" y1="21" x2="0" y2="45"><stop offset="0" stop-color="#2F8F5E"/><stop offset="1" stop-color="#175A3A"/></linearGradient></defs>
+  <path id="shadow" transform="translate(1.6 2.4)" d="M15.41,19.64Q15.72,17.46 17.89,17.77L51.17,22.45Q53.35,22.75 53.04,24.93L50.59,42.36Q50.28,44.54 48.11,44.23L14.83,39.55Q12.65,39.25 12.96,37.07ZM10.02,26.21Q9.75,24.02 11.93,23.75L47.27,19.42Q49.45,19.15 49.72,21.33L51.98,39.79Q52.25,41.98 50.07,42.25L14.73,46.58Q12.55,46.85 12.28,44.67Z" fill="#000000" fill-opacity="0.3" stroke="#000000" stroke-width="1" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.3"/>
+  <path id="back" d="M15.41,19.64Q15.72,17.46 17.89,17.77L51.17,22.45Q53.35,22.75 53.04,24.93L50.59,42.36Q50.28,44.54 48.11,44.23L14.83,39.55Q12.65,39.25 12.96,37.07Z" fill="url(#g1)" stroke="#0C2A1D" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <path id="front" d="M10.02,26.21Q9.75,24.02 11.93,23.75L47.27,19.42Q49.45,19.15 49.72,21.33L51.98,39.79Q52.25,41.98 50.07,42.25L14.73,46.58Q12.55,46.85 12.28,44.67Z" fill="url(#g2)" stroke="#0C2A1D" stroke-width="1" stroke-linejoin="round" stroke-linecap="round"/>
+  <path id="frame" d="M13.29,28.22Q13.09,26.64 14.68,26.44L45.25,22.69Q46.84,22.49 47.03,24.08L48.71,37.78Q48.91,39.36 47.32,39.56L16.75,43.31Q15.16,43.51 14.97,41.92Z" fill="none" stroke="#CFE9D9" stroke-width="0.7" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.55"/>
+  <path id="ring" d="M25.40,33.00a5.6,5.6 0 1,0 11.2,0a5.6,5.6 0 1,0 -11.2,0Z" fill="none" stroke="#E7D3A0" stroke-width="1.0" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.95"/>
+  <path id="ringIn" d="M27.80,33.00a3.2,3.2 0 1,0 6.4,0a3.2,3.2 0 1,0 -6.4,0Z" fill="none" stroke="#E7D3A0" stroke-width="0.7" stroke-linejoin="round" stroke-linecap="round" stroke-opacity="0.7"/>
+  <path id="star" d="M31.00,31.00L31.53,32.37L33.00,32.45L31.86,33.38L32.23,34.80L31.00,34.00L29.77,34.80L30.14,33.38L29.00,32.45L30.47,32.37Z" fill="#E7D3A0"/>
+</svg>

@@ -16,6 +16,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Profils des comptes CUT dans Firestore (`users/{uid}`). */
 class FirestoreProfileStore(private val firestore: FirebaseFirestore) : ProfileStore {
@@ -65,6 +66,19 @@ class FirestoreProfileStore(private val firestore: FirebaseFirestore) : ProfileS
         Unit
     }
 
+    override suspend fun adjustWallet(uid: String, billets: Int, statuettes: Int): Result<Unit> = firebaseCall {
+        val changes = buildMap<String, Any> {
+            if (billets != 0) put(UserFields.BILLETS, FieldValue.increment(billets.toLong()))
+            if (statuettes != 0) put(UserFields.STATUETTES, FieldValue.increment(statuettes.toLong()))
+            put(UserFields.UPDATED_AT, FieldValue.serverTimestamp())
+        }
+        // Le cache local applique l'écriture tout de suite (l'écoute du profil l'émet) : hors ligne, l'accusé du serveur
+        // n'arrive qu'à la reconnexion, on n'attend donc pas plus que [WRITE_ACK_TIMEOUT_MS]. Un refus du serveur reste
+        // une exception ici ; passé le délai, l'écriture reste en attente et le solde affiché se corrige si elle est refusée.
+        withTimeoutOrNull(WRITE_ACK_TIMEOUT_MS) { users.document(uid).update(changes).await() }
+        Unit
+    }
+
     override suspend fun listUsers(afterCursor: UserCursor?): Result<UserPage> = firebaseCall {
         // L'identifiant du document départage deux e-mails égaux : la pagination ne saute ni ne répète personne
         val ordered = users.orderBy(UserFields.EMAIL).orderBy(FieldPath.documentId()).limit(USERS_PAGE_SIZE.toLong())
@@ -96,5 +110,8 @@ class FirestoreProfileStore(private val firestore: FirebaseFirestore) : ProfileS
     private companion object {
         /** Taille d'une page de la liste d'administration. */
         const val USERS_PAGE_SIZE = 50
+
+        /** Attente maximale de l'accusé du serveur pour une écriture de portefeuille. */
+        const val WRITE_ACK_TIMEOUT_MS = 3_000L
     }
 }

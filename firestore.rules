@@ -16,10 +16,15 @@ service cloud.firestore {
     }
     // Avancement du tutoriel : rang de l'étape et packs de bienvenue ouverts, entiers de 0 à 3, facultatifs
     function progressFieldOk(d, f) { return !(f in d) || (d[f] is int && d[f] >= 0 && d[f] <= 3); }
+    // Soldes de monnaie (billets, statuettes) : entiers de 0 à 999999 (WalletRules.MAX_BALANCE), facultatifs.
+    // Un profil naît sans solde : un joueur ne se crée pas un portefeuille garni.
+    function balanceOk(d, f) { return !(f in d) || (d[f] is int && d[f] >= 0 && d[f] <= 999999); }
+    function newWalletOk(d) { return !('billets' in d) && !('statuettes' in d); }
     function validProfile(d) {
       return d.displayName is string && d.displayName.size() >= 3 && d.displayName.size() <= 20
         && (!('showcase' in d) || validShowcase(d.showcase))
-        && progressFieldOk(d, 'tutorialStage') && progressFieldOk(d, 'starterPacksOpened');
+        && progressFieldOk(d, 'tutorialStage') && progressFieldOk(d, 'starterPacksOpened')
+        && balanceOk(d, 'billets') && balanceOk(d, 'statuettes');
     }
     // L'avancement ne recule jamais : les packs de bienvenue ne sont pas redonnés à un compte déjà formé
     function progressFieldKept(d, old, f) { return !(f in old) || (f in d && d[f] >= old[f]); }
@@ -48,6 +53,7 @@ service cloud.firestore {
         && validNewEmail(request.resource.data)
         && request.resource.data.createdAt == request.time
         && validAuthMethod(request.resource.data)
+        && newWalletOk(request.resource.data)
         && validProfile(request.resource.data);
       allow update: if (isSelf(uid) && validProfile(request.resource.data) && progressKept(request.resource.data, resource.data)
                          && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'createdAt', 'email', 'authMethod']))

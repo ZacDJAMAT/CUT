@@ -1,5 +1,9 @@
 package com.saturne.cut.ui.screens.gallery
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -10,14 +14,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.R
-import com.saturne.cut.ui.components.AppTopBar
+import com.saturne.cut.domain.collection.CollectionProgress
 import com.saturne.cut.ui.components.CutEmptyState
 import com.saturne.cut.ui.components.CutErrorState
 import com.saturne.cut.ui.components.CutLoadingState
@@ -57,7 +63,7 @@ fun CardGalleryScreen(
 
     CutTabScaffold(
         modifier = Modifier.nestedScroll(header.connection),
-        topBar = { AppTopBar(stringResource(R.string.tab_collection), actions = { CollectionProgressAction(progress) }) },
+        topBar = { CollectionActionBar(progress) },
         expandSignal = barExpandRequests,
     ) {
         CollapsibleHeader(header, dragEnabled = hasGrid) {
@@ -114,4 +120,12 @@ private fun GalleryUiState.hasGrid(): Boolean = when (this) {
 /** Message d'erreur montré au joueur pour une cause de chargement. */
 private fun GalleryLoadError.messageRes(): Int = when (this) {
     GalleryLoadError.LOCAL_DATA -> R.string.collection_load_error
+}
+
+/** Sous l'en-tête de l'app (qui porte le logo et le titre), la progression de la collection, à droite. */
+@Composable
+private fun CollectionActionBar(progress: CollectionProgress?) {
+    Row(Modifier.fillMaxWidth().padding(end = 16.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+        CollectionProgressAction(progress)
+    }
 }

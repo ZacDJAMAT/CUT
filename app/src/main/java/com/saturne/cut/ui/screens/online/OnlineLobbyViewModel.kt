@@ -9,7 +9,6 @@ import com.saturne.cut.domain.battle.online.MatchInfo
 import com.saturne.cut.domain.battle.online.MatchSeed
 import com.saturne.cut.domain.battle.online.MatchStatus
 import com.saturne.cut.domain.battle.online.OnlineError
-import com.saturne.cut.domain.battle.online.OnlineMatchException
 import com.saturne.cut.domain.battle.online.OnlineMatchStore
 import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.domain.battle.online.Seat
@@ -23,7 +22,6 @@ import com.saturne.cut.ui.screens.battle.online.OnlineBattleSession
 import com.saturne.cut.ui.screens.battle.online.OnlineBattleSetup
 import com.saturne.cut.ui.screens.battle.online.agreedSeed
 import com.saturne.cut.ui.screens.battle.online.prepareResume
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -401,41 +399,9 @@ class OnlineLobbyViewModel(
         _uiState.update { it.copy(step = LobbyStep.Home, error = error, resumable = saved.current?.code) }
     }
 
-    /** Ce que l'écoute du match a vu : le match quand [until] est vrai, ou rien avant le délai. */
-    private sealed interface Seen {
-        data class Match(val info: MatchInfo?) : Seen
-        data object Late : Seen
-    }
-
-    /** Écoute le match jusqu'à ce que [until] soit vrai, au plus [timeoutMs] ; null si l'écoute a échoué. */
-    private suspend fun watchUntil(store: OnlineMatchStore, code: String, timeoutMs: Long, until: (MatchInfo?) -> Boolean): Seen? =
-        try {
-            withTimeoutOrNull(timeoutMs.coerceAtLeast(0L)) { Seen.Match(store.observe(code).first(until)) } ?: Seen.Late
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            null
-        }
-
-    /** Le match tel qu'il est maintenant (première valeur de l'écoute). */
-    private suspend fun readOnce(store: OnlineMatchStore, code: String): Result<MatchInfo?> = try {
-        Result.success(store.observe(code).first())
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Result.failure(e)
-    }
-
-    /** Un appel ponctuel borné à [OnlineProtocol.NETWORK_TIMEOUT_S] : au-delà, [OnlineError.NETWORK]. */
-    private suspend fun <T> bounded(block: suspend () -> Result<T>): Result<T> =
-        withTimeoutOrNull(NETWORK_TIMEOUT_MS) { block() } ?: Result.failure(OnlineMatchException(OnlineError.NETWORK))
-
-    private fun errorOf(error: Throwable): OnlineError = (error as? OnlineMatchException)?.error ?: OnlineError.NETWORK
-
     companion object {
         /** Codes tirés au plus pour un salon avant d'abandonner (un code pris est rarissime : 32^6 codes). */
         private const val MAX_CODE_ATTEMPTS = 5
-        private val NETWORK_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(OnlineProtocol.NETWORK_TIMEOUT_S.toLong())
         private val LOBBY_TTL_MS = TimeUnit.MINUTES.toMillis(OnlineProtocol.LOBBY_TTL_MIN.toLong())
 
         /**

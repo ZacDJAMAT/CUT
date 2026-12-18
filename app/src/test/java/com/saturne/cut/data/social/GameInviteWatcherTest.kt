@@ -4,6 +4,12 @@ import com.saturne.cut.domain.account.ActiveSession
 import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.domain.social.FakeGameInviteStore
 import com.saturne.cut.domain.social.GameInvite
+import com.saturne.cut.domain.social.GameInviteStore
+import com.saturne.cut.domain.social.SocialError
+import com.saturne.cut.domain.social.SocialException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -55,6 +61,25 @@ class GameInviteWatcherTest {
         sessions.value = null
         runCurrent()
         assertEquals(0, watcher.count.value)
+    }
+
+    @Test
+    fun `une écoute en échec reprend après le délai`() = runTest {
+        var failures = 1
+        val flaky = object : GameInviteStore by store {
+            // Décidé à chaque collecte : la reprise recollecte le même flux
+            override fun observeIncoming(): Flow<List<GameInvite>> = flow {
+                if (failures-- > 0) throw SocialException(SocialError.NETWORK)
+                emitAll(store.incoming)
+            }
+        }
+        store.incoming.value = listOf(invite("a", 0L))
+        val watcher = GameInviteWatcher(sessions, flaky, backgroundScope, now = { testScheduler.currentTime }).also { it.start() }
+        runCurrent()
+        assertEquals(0, watcher.count.value)
+        advanceTimeBy(GameInviteWatcher.RETRY_DELAY_MS + 1)
+        runCurrent()
+        assertEquals(1, watcher.count.value)
     }
 
     @Test

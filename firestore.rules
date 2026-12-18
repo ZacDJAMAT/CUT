@@ -215,6 +215,9 @@ service cloud.firestore {
         && d.fromName == get(userPath(d.from)).data.displayName
         && stamped('lastRequestAt');
     }
+    // Demande refusée (ou retirée par l'expéditeur après un refus) dont l'échéance est passée : le blocage du renvoi
+    // est fini, l'expéditeur peut la remplacer par une nouvelle demande ou la supprimer (sans politique TTL)
+    function refusalExpired(d) { return d.status in ['declined', 'withdrawn'] && request.time >= d.expiresAt; }
     // Demande {from}_{to} en attente, supprimée dans le même batch que la création des fiches d'amis
     function requestConsumed(from, to) {
       return get(requestPath(from, to)).data.status == 'pending' && !existsAfter(requestPath(from, to));
@@ -282,14 +285,23 @@ service cloud.firestore {
       allow list: if isPairDoc(resource.data);
       allow create: if signedIn() && newRequestOk(id, request.resource.data);
       // Refus silencieux : le destinataire passe la demande à 'declined', qui bloque un renvoi jusqu'à expiresAt
-      allow update: if signedIn() && resource.data.to == request.auth.uid && changedOnly(['status'])
-        && resource.data.status == 'pending' && request.resource.data.status == 'declined';
-      // Le destinataire supprime ; l'expéditeur retire une demande en attente, ou toute demande devenue inutile
-      // quand les deux comptes deviennent amis (demande inverse, dans le batch d'acceptation)
+      allow update: if signedIn() && (
+        (resource.data.to == request.auth.uid && changedOnly(['status'])
+          && resource.data.status == 'pending' && request.resource.data.status == 'declined')
+        // « Annuler » une demande refusée : elle disparaît chez l'expéditeur comme une demande retirée, sans trahir
+        // le refus, et bloque toujours le renvoi jusqu'à expiresAt
+        || (resource.data.from == request.auth.uid && changedOnly(['status'])
+          && resource.data.status == 'declined' && request.resource.data.status == 'withdrawn')
+        // Renvoi après l'échéance d'un refus : la nouvelle demande remplace l'ancienne
+        || (refusalExpired(resource.data) && newRequestOk(id, request.resource.data)));
+      // Le destinataire supprime ; l'expéditeur retire une demande en attente, une demande refusée arrivée à
+      // échéance, ou toute demande devenue inutile quand les deux comptes deviennent amis (demande inverse, dans le
+      // batch d'acceptation)
       allow delete: if resource == null ? isPairMember(id) : (
         signedIn() && (resource.data.to == request.auth.uid
           || (resource.data.from == request.auth.uid
-            && (resource.data.status == 'pending' || existsAfter(friendPath(resource.data.from, resource.data.to))))));
+            && (resource.data.status == 'pending' || refusalExpired(resource.data)
+              || existsAfter(friendPath(resource.data.from, resource.data.to))))));
     }
     match /gameInvites/{id} {
       allow get: if resource == null ? isPairMember(id) : isPairDoc(resource.data);

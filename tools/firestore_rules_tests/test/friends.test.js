@@ -234,6 +234,41 @@ describe('demandes', () => {
     await assertSucceeds(deleteDoc(requestRef(bob(), 'alice', 'bob')));
   });
 
+  test("« Annuler » une demande refusée la retire sans la supprimer : le renvoi reste bloqué", async () => {
+    await assertSucceeds(sendRequest(alice(), 'alice', 'bob'));
+    // Pas de retrait d'une demande en attente (elle se supprime), ni par le destinataire ou un tiers
+    await assertFails(updateDoc(requestRef(alice(), 'alice', 'bob'), { status: 'withdrawn' }));
+    await assertSucceeds(updateDoc(requestRef(bob(), 'alice', 'bob'), { status: 'declined' }));
+    await assertFails(updateDoc(requestRef(bob(), 'alice', 'bob'), { status: 'withdrawn' }));
+    await assertFails(updateDoc(requestRef(carol(), 'alice', 'bob'), { status: 'withdrawn' }));
+    await assertFails(updateDoc(requestRef(alice(), 'alice', 'bob'), { status: 'withdrawn', expiresAt: Timestamp.now() }));
+    await assertSucceeds(updateDoc(requestRef(alice(), 'alice', 'bob'), { status: 'withdrawn' }));
+    await assertFails(updateDoc(requestRef(alice(), 'alice', 'bob'), { status: 'pending' }));
+    await assertFails(deleteDoc(requestRef(alice(), 'alice', 'bob')));
+    await ageLimits('alice');
+    await assertFails(sendRequest(alice(), 'alice', 'bob'));
+  });
+
+  test("après l'échéance d'un refus, l'expéditeur renvoie ou supprime", async () => {
+    for (const status of ['declined', 'withdrawn']) {
+      await seed((store) => setDoc(requestRef(store, 'alice', 'bob'),
+        newRequest('alice', 'bob', { status, createdAt: Timestamp.fromMillis(Date.now() - 31 * DAY_MS), expiresAt: Timestamp.fromMillis(Date.now() - 1000) })));
+      await ageLimits('alice');
+      await assertFails(sendRequest(carol(), 'alice', 'bob'));
+      await assertFails(sendRequest(alice(), 'alice', 'bob', { status: 'declined' }));
+      await assertSucceeds(sendRequest(alice(), 'alice', 'bob'));
+    }
+    await seed((store) => setDoc(requestRef(store, 'alice', 'bob'),
+      newRequest('alice', 'bob', { status: 'declined', expiresAt: Timestamp.fromMillis(Date.now() - 1000) })));
+    await assertFails(deleteDoc(requestRef(carol(), 'alice', 'bob')));
+    await assertSucceeds(deleteDoc(requestRef(alice(), 'alice', 'bob')));
+    // Une demande en attente échue ne se remplace pas : l'expéditeur l'annule d'abord
+    await seed((store) => setDoc(requestRef(store, 'alice', 'bob'),
+      newRequest('alice', 'bob', { expiresAt: Timestamp.fromMillis(Date.now() - 1000) })));
+    await ageLimits('alice');
+    await assertFails(sendRequest(alice(), 'alice', 'bob'));
+  });
+
   test("l'expéditeur retire une demande en attente, pas un tiers", async () => {
     await assertSucceeds(sendRequest(alice(), 'alice', 'bob'));
     await assertFails(deleteDoc(requestRef(carol(), 'alice', 'bob')));

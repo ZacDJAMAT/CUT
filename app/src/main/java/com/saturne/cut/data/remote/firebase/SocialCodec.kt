@@ -39,6 +39,9 @@ internal object SocialFields {
 internal const val STATUS_PENDING = "pending"
 internal const val STATUS_DECLINED = "declined"
 
+/** Demande refusée puis annulée par l'expéditeur : masquée des deux côtés, elle bloque le renvoi jusqu'à son échéance. */
+internal const val STATUS_WITHDRAWN = "withdrawn"
+
 private const val NAME_MIN = 3
 private const val NAME_MAX = 20
 
@@ -60,7 +63,7 @@ internal fun decodeFriend(friendUid: String, data: Map<String, Any?>?): Friend? 
     return Friend(friendUid, name, millis(since))
 }
 
-/** Demande `friendRequests/{id}` ; null si illisible ou si l'identifiant n'est pas `{from}_{to}`. */
+/** Demande `friendRequests/{id}` ; null si illisible, retirée ([STATUS_WITHDRAWN]) ou si l'identifiant n'est pas `{from}_{to}`. */
 internal fun decodeRequest(id: String, data: Map<String, Any?>?): FriendRequest? {
     if (data == null) return null
     val from = uidOrNull(data[SocialFields.FROM]) ?: return null

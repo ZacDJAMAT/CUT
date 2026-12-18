@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -29,7 +32,9 @@ import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
 import com.saturne.cut.ui.components.social.PlayerAvatar
-import com.saturne.cut.ui.components.social.SocialNoticeCard
+import com.saturne.cut.ui.components.toast.LocalToaster
+import com.saturne.cut.ui.components.toast.Toast
+import com.saturne.cut.ui.components.toast.ToastKind
 import com.saturne.cut.ui.components.social.SocialOutlineButton
 import com.saturne.cut.ui.screens.profile.components.showcaseStage
 
@@ -45,7 +50,7 @@ private val InviteSpacing = 10.dp
 internal fun LobbyInvitesSection(state: OnlineLobbyUiState, actions: LobbyActions, modifier: Modifier = Modifier) {
     val canJoin = state.access == LobbyAccess.READY
     if (state.access != LobbyAccess.READY && state.access != LobbyAccess.DECK_NOT_READY) return
-    state.inviteNotice?.let { InviteNoticeCard(it, actions.onDismissInviteNotice) }
+    InviteNoticeToast(state.inviteNotice, actions.onDismissInviteNotice)
     if (state.invites.isEmpty()) return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(InviteSpacing)) {
         if (!canJoin) SheetBody(stringResource(R.string.online_invite_deck_not_ready), fontSize = 14.sp, align = TextAlign.Start)
@@ -83,10 +88,16 @@ private fun InviteCard(invite: GameInvite, canJoin: Boolean, actions: LobbyActio
     }
 }
 
-/** Retour d'une invitation : échec (liseré rouge, annoncé tout de suite) ou information (annoncée poliment). */
+/** Retour d'une invitation en toast : échec ou information ; terminé, [onDismiss] efface le message de l'état. */
 @Composable
-internal fun InviteNoticeCard(notice: InviteNotice, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    SocialNoticeCard(noticeText(notice), isError = notice is InviteNotice.Failed, onDismiss = onDismiss, modifier = modifier)
+internal fun InviteNoticeToast(notice: InviteNotice?, onDismiss: () -> Unit) {
+    if (notice == null) return
+    val toaster = LocalToaster.current
+    val text = noticeText(notice)
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(notice) {
+        toaster.show(Toast(text, if (notice is InviteNotice.Failed) ToastKind.ERROR else ToastKind.INFO, onDismiss = { dismiss() }))
+    }
 }
 
 @Composable

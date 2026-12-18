@@ -49,7 +49,7 @@ import com.saturne.cut.ui.screens.friends.components.AddFriendBlock
 import com.saturne.cut.ui.screens.friends.components.FriendCodeCard
 import com.saturne.cut.ui.screens.friends.components.FriendList
 import com.saturne.cut.ui.screens.friends.components.FriendsDialogs
-import com.saturne.cut.ui.screens.friends.components.FriendsNoticeCard
+import com.saturne.cut.ui.screens.friends.components.FriendsNoticeToast
 import com.saturne.cut.ui.screens.friends.components.IncomingRequests
 import com.saturne.cut.ui.screens.friends.components.OutgoingRequests
 
@@ -142,11 +142,8 @@ internal fun FriendsContent(state: FriendsUiState, actions: FriendsActions, modi
 private fun ReadyContent(state: FriendsUiState, actions: FriendsActions) {
     FriendCodeCard(state.myCode, actions.onReload)
     AddFriendBlock(state.codeInput, state.codeComplete, state.sending, state.codeError, actions.onCodeChange, actions.onSend)
-    // Juste sous l'envoi, ramené à l'écran quand il apparaît ; une erreur de code s'affiche sous le champ à la place
-    val notice = state.notice?.takeIf { state.codeError == null }
-    val noticeView = remember { BringIntoViewRequester() }
-    LaunchedEffect(notice) { if (notice != null) noticeView.bringIntoView() }
-    notice?.let { FriendsNoticeCard(it, actions.onRetry, actions.onDismissNotice, Modifier.bringIntoViewRequester(noticeView)) }
+    // Une erreur de code s'affiche sous le champ à la place du toast
+    FriendsNoticeToast(state.notice?.takeIf { state.codeError == null }, actions.onRetry, actions.onDismissNotice)
     when (state.lists) {
         FriendsLists.LOADING -> SocialBusy(stringResource(R.string.friends_checking))
         FriendsLists.FAILED -> {

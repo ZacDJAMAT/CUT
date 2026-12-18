@@ -34,7 +34,7 @@ import com.saturne.cut.ui.components.social.SocialOutlineButton
 @Composable
 internal fun LobbyInviteFriends(state: OnlineLobbyUiState, actions: LobbyActions, modifier: Modifier = Modifier) {
     if (state.step !is LobbyStep.Hosting || state.friends.isEmpty()) return
-    state.inviteNotice?.let { InviteNoticeCard(it, actions.onDismissInviteNotice) }
+    InviteNoticeToast(state.inviteNotice, actions.onDismissInviteNotice)
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SheetTitle(stringResource(R.string.online_invite_friends_title), SheetColors.Accent)
         state.friends.forEach { InvitableRow(it, enabled = !state.inviteCooldown, actions.onInviteFriend) }

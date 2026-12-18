@@ -1,26 +1,41 @@
 package com.saturne.cut.ui.screens.friends.components
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.res.stringResource
 import com.saturne.cut.R
 import com.saturne.cut.domain.social.SocialError
-import com.saturne.cut.ui.components.social.SocialNoticeCard
+import com.saturne.cut.ui.components.toast.LocalToaster
+import com.saturne.cut.ui.components.toast.Toast
+import com.saturne.cut.ui.components.toast.ToastKind
 import com.saturne.cut.ui.screens.friends.FriendsNotice
 
 
 
 /**
- * Retour de la dernière action : erreur (liseré rouge, annoncée tout de suite) ou confirmation (annoncée poliment).
- * Seule une erreur réseau propose « Réessayer ».
+ * Retour de la dernière action en toast : erreur ou confirmation. Seule une erreur réseau propose « Réessayer ». Le toast
+ * terminé (temps ou geste), [onDismiss] efface le message de l'état.
  */
 @Composable
-internal fun FriendsNoticeCard(notice: FriendsNotice, onRetry: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FriendsNoticeToast(notice: FriendsNotice?, onRetry: () -> Unit, onDismiss: () -> Unit) {
+    if (notice == null) return
+    val toaster = LocalToaster.current
     val error = notice as? FriendsNotice.Error
-    SocialNoticeCard(
-        noticeText(notice), isError = error != null, onDismiss = onDismiss, modifier = modifier,
-        onRetry = onRetry.takeIf { error?.error == SocialError.NETWORK },
-    )
+    val text = noticeText(notice)
+    val retryLabel = stringResource(R.string.action_retry)
+    val retry by rememberUpdatedState(onRetry)
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(notice) {
+        val canRetry = error?.error == SocialError.NETWORK
+        toaster.show(
+            Toast(
+                text, if (error != null) ToastKind.ERROR else ToastKind.SUCCESS,
+                actionLabel = retryLabel.takeIf { canRetry }, onAction = { retry() }.takeIf { canRetry }, onDismiss = { dismiss() },
+            ),
+        )
+    }
 }
 
 @Composable

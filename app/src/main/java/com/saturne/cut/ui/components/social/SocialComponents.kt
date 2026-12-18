@@ -170,34 +170,6 @@ fun SocialBusy(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * Retour d'une action : échec (liseré rouge, annoncé tout de suite) ou information (annoncée poliment). [onRetry] :
- * « Réessayer », proposé seulement après un échec réseau.
- */
-@Composable
-fun SocialNoticeCard(
-    text: String,
-    isError: Boolean,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    onRetry: (() -> Unit)? = null,
-) {
-    val shape = RoundedCornerShape(ROW_CORNER)
-    Column(
-        modifier.fillMaxWidth().border(BorderStroke(1.dp, if (isError) SheetColors.Error else SheetColors.Outline), shape).padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        // Seul le message est annoncé, sans les libellés des boutons
-        Text(
-            text, color = SheetColors.OnDark, fontSize = 15.sp, textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { liveRegion = if (isError) LiveRegionMode.Assertive else LiveRegionMode.Polite },
-        )
-        if (onRetry != null) SheetLinkButton(stringResource(R.string.action_retry), onRetry, Modifier.heightIn(min = 48.dp), color = SheetColors.Gold)
-        SheetLinkButton(stringResource(R.string.friends_notice_dismiss), onDismiss, Modifier.heightIn(min = 48.dp))
-    }
-}
-
 /** Feuille d'un ami (bouton « plus d'actions ») : son bilan de duels derrière « Voir ses statistiques », et son retrait. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

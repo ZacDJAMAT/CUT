@@ -49,7 +49,9 @@ import com.saturne.cut.ui.components.sheet.SheetLinkButton
 import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
 import com.saturne.cut.ui.components.sheet.SheetSpacing
 import com.saturne.cut.ui.components.social.SocialBusy
-import com.saturne.cut.ui.components.social.SocialNoticeCard
+import com.saturne.cut.ui.components.toast.LocalToaster
+import com.saturne.cut.ui.components.toast.Toast
+import com.saturne.cut.ui.components.toast.ToastKind
 import com.saturne.cut.ui.screens.friends.FriendsScreen
 import com.saturne.cut.ui.screens.friends.FriendsUiState
 import com.saturne.cut.ui.screens.friends.FriendsViewModel
@@ -187,7 +189,7 @@ internal fun OnlineLobbyContent(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(SheetSpacing.Section),
                 ) {
-                    state.error?.let { SocialNoticeCard(stringResource(messageOf(it)), isError = true, onDismiss = actions.onDismissError) }
+                    LobbyErrorToast(state.error, actions.onDismissError)
                     if (home) HubContent(state, actions, friends, friendActions) else RoomContent(state, actions)
                 }
             }
@@ -245,3 +247,13 @@ private fun messageOf(error: LobbyError): Int = when (error) {
 private fun LobbyErrorPreview() = OnlineLobbyContent(
     OnlineLobbyUiState(access = LobbyAccess.READY, error = LobbyError.Online(OnlineError.VERSION_MISMATCH)), LobbyActions(),
 )
+
+/** Échec du salon en toast ; terminé, [onDismiss] efface l'erreur de l'état. */
+@Composable
+private fun LobbyErrorToast(error: LobbyError?, onDismiss: () -> Unit) {
+    if (error == null) return
+    val toaster = LocalToaster.current
+    val text = stringResource(messageOf(error))
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(error) { toaster.show(Toast(text, ToastKind.ERROR, onDismiss = { dismiss() })) }
+}

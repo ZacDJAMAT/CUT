@@ -26,6 +26,8 @@
         <item quantity="other">%1$d statuettes</item>
     </plurals>
     <string name="action_retry">Réessayer</string>
+    <string name="toast_dismiss">Fermer le message</string>
+    <string name="toast_invite_view">Voir</string>
     <string name="action_busy">En cours</string>
     <string name="owned_badge_new">NEW</string>
     <string name="card_zoom_open">Agrandir la carte</string>

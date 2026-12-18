@@ -8,7 +8,7 @@ argument-hint: "<besoin ou feature à réaliser>"
 
 Besoin : $ARGUMENTS
 
-Règles non négociables : `.claude/rules/gambling.md` (lis-les avant de commencer). Les agents ne voient pas cette conversation : transmets-leur à chaque fois le besoin complet, les décisions prises et la partie du plan qui les concerne. À chaque point marqué **STOP**, présente le résultat à l'utilisateur et attends sa validation.
+Règles non négociables : `.claude/rules/gambling.md` (lis-les avant de commencer). Avant chaque lancement d'agent, choisis le modèle (`haiku`, `sonnet`, `opus`) selon `.claude/rules/modeles.md` et passe-le en paramètre `model`. Les agents ne voient pas cette conversation : transmets-leur à chaque fois le besoin complet, les décisions prises et la partie du plan qui les concerne. À chaque point marqué **STOP**, présente le résultat à l'utilisateur et attends sa validation.
 
 ## 1. Cadrage (si le besoin touche au produit)
 

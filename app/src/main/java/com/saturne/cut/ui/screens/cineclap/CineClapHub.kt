@@ -60,7 +60,7 @@ private const val DECK_PAGE = 0
 private const val BATTLE_PAGE = 1
 private const val PAGE_COUNT = 2
 
-private enum class HubStage { MENU, VERSUS, BATTLE }
+private enum class HubStage { MENU, VERSUS, BATTLE, ONLINE }
 
 private fun cineClapPageOf(index: Int): CineClapPage = if (index == DECK_PAGE) CineClapPage.DECK else CineClapPage.BATTLE
 
@@ -94,6 +94,10 @@ fun CineClapHub(
     onPageRequestHandled: (CineClapPage) -> Unit = {},
     /** Hauteur de l'en-tête de l'app, en haut : le décor passe dessous, les pages du menu commencent après. */
     contentTopPadding: Dp = 0.dp,
+    /** Le combat en ligne est proposé (comptes disponibles, hors tutoriel) ; faux : le menu reste tel quel. */
+    onlineEnabled: Boolean = false,
+    /** Invitations à un combat en ligne reçues et vivantes : pastille sur « En ligne » ; 0 : aucune. */
+    pendingInvites: Int = 0,
 ) {
     // Le même ViewModel sert au menu (choix du deck) et à la partie : le deck choisi y reste
     val battleViewModel: BattleViewModel = viewModel()
@@ -106,6 +110,8 @@ fun CineClapHub(
     var inBattle by rememberSaveable { mutableStateOf(false) }
     // Écran « Versus » entre le bouton Jouer et le plateau : la partie (annonce et chrono) ne démarre qu'après
     var inVersus by rememberSaveable { mutableStateOf(false) }
+    // Salon et partie en ligne, plein écran ; après la mort du processus, le salon propose la reprise
+    var inOnline by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val battlePrefs = remember { BattlePrefs(context) }
     var levelNumber by rememberSaveable { mutableIntStateOf(battlePrefs.level) }
@@ -117,7 +123,7 @@ fun CineClapHub(
     var roomPickerOpen by rememberSaveable { mutableStateOf(false) }
     // Deck de test choisi exprès par un développeur
     var pickedTestDeck by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(inBattle, inVersus) { onFullScreenChange(inBattle || inVersus) }
+    LaunchedEffect(inBattle, inVersus, inOnline) { onFullScreenChange(inBattle || inVersus || inOnline) }
     DisposableEffect(Unit) { onDispose { onFullScreenChange(false) } }
 
     val activeDeck = playable?.active
@@ -126,7 +132,7 @@ fun CineClapHub(
     val pager = rememberPagerState(initialPage = BATTLE_PAGE) { PAGE_COUNT }
     val scope = rememberCoroutineScope()
     val goTo: (Int) -> Unit = { page -> scope.launch { pager.animateScrollToPage(page) } }
-    BackHandler(enabled = !inBattle && !inVersus && pager.currentPage == DECK_PAGE) { goTo(BATTLE_PAGE) }
+    BackHandler(enabled = !inBattle && !inVersus && !inOnline && pager.currentPage == DECK_PAGE) { goTo(BATTLE_PAGE) }
     // Le tutoriel ne lit que la page posée et n'agit que par une demande de page : la partie et le menu n'en voient rien
     val pageChange by rememberUpdatedState(onPageChange)
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { pageChange(cineClapPageOf(it)) } }
@@ -149,19 +155,28 @@ fun CineClapHub(
             val stage = when {
                 inBattle -> HubStage.BATTLE
                 inVersus -> HubStage.VERSUS
+                inOnline -> HubStage.ONLINE
                 else -> HubStage.MENU
             }
             AnimatedContent(
                 targetState = stage,
                 transitionSpec = {
-                    // En quittant une partie, pas de fondu : le plateau montrerait la partie suivante, déjà préparée
-                    if (initialState == HubStage.BATTLE) EnterTransition.None togetherWith ExitTransition.None
+                    // En quittant une partie, pas de fondu : le plateau montrerait la partie suivante, déjà préparée (en ligne : le salon)
+                    if (initialState == HubStage.BATTLE || initialState == HubStage.ONLINE) EnterTransition.None togetherWith ExitTransition.None
                     else fadeIn(tween(VERSUS_FADE_MS)) togetherWith fadeOut(tween(VERSUS_FADE_MS))
                 },
                 label = "hubStage",
             ) { shown ->
                 when (shown) {
                     HubStage.BATTLE -> BattleScreen(onExit = { inBattle = false }, viewModel = battleViewModel)
+                    HubStage.ONLINE -> OnlineHubStage(
+                        onExit = { inOnline = false },
+                        onEditDeck = {
+                            inOnline = false
+                            // Le pager n'est pas affiché pendant le salon : la page Deck est posée sans glissement
+                            scope.launch { pager.scrollToPage(DECK_PAGE) }
+                        },
+                    )
                     HubStage.VERSUS -> {
                         BackHandler(enabled = inVersus) { inVersus = false }
                         VersusScreen(
@@ -183,6 +198,8 @@ fun CineClapHub(
                                         CombatMenuScreen(
                                             deck = activeDeck, canPlay = canPlay, background = false,
                                             // L'écran « Versus » ne s'ouvre qu'une fois le deck adverse tiré
+                                            onPlayOnline = if (onlineEnabled) ({ inOnline = true }) else null,
+                                            onlineBadge = pendingInvites,
                                             onPlay = {
                                                 if (!preparing) {
                                                     preparing = true

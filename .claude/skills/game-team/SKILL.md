@@ -26,7 +26,8 @@ Le workflow est une séquence (`SequentialAgent`) qui contient une phase de revu
 **Toi, tu es l'orchestrateur (agent racine)** :
 - Les agents ne voient pas cette conversation. Tiens l'**état partagé** : le besoin, les décisions de l'utilisateur, la référence de build, et chaque clé de sortie. Passe à chaque agent le besoin complet, les décisions et les clés dont il a besoin, recopiées dans son prompt.
 - Les agents indépendants se lancent **dans le même message** (parallèle).
-- La partie combat est gelée (`.claude/rules/combat.md`) : rappelle-le dans le prompt de chaque agent ; aucun agent ne la modifie ni ne la revoit.
+- Avant chaque lancement, choisis le modèle (`haiku`, `sonnet`, `opus`) selon `.claude/rules/modeles.md` et passe-le en paramètre `model`.
+- Combat : gel levé le 2026-12-17 (`.claude/rules/combat.md`) ; rappelle dans le prompt de chaque agent que les règles du jeu et l'équilibrage ne changent pas sans demande explicite.
 - Si la demande touche l'ouverture de packs, le tirage ou le simulateur, le périmètre relève de `.claude/rules/gambling.md` : utilise le skill `gambling-feature` pour l'implémentation, puis reviens ici seulement pour la phase de revue (sécurité + visuel).
 - À chaque point **STOP**, présente le résultat à l'utilisateur et attends sa validation.
 

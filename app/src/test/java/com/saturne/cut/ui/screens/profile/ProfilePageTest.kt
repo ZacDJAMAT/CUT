@@ -22,8 +22,8 @@ class ProfilePageTest {
     }
 
     @Test
-    fun `l'accueil et la vitrine ne dependent d'aucun droit`() {
-        listOf(ProfilePage.HOME, ProfilePage.SHOWCASE_EDITOR).forEach { page ->
+    fun `l'accueil, la vitrine et les amis ne dependent d'aucun droit`() {
+        listOf(ProfilePage.HOME, ProfilePage.SHOWCASE_EDITOR, ProfilePage.FRIENDS).forEach { page ->
             assertEquals(page, resolveProfilePage(page, canOpenTestTools = false, canManageRoles = false))
         }
     }

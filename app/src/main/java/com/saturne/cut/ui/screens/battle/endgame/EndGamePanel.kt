@@ -83,7 +83,8 @@ private typealias Reveal = Animatable<Float, AnimationVector1D>
 fun EndGamePanel(
     end: EndGameUi,
     onViewBoard: () -> Unit,
-    onNewGame: () -> Unit,
+    /** Null : pas de bouton « Nouvelle partie » (match en ligne). */
+    onNewGame: (() -> Unit)?,
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -138,7 +139,7 @@ fun EndGamePanel(
             Column(Modifier.weight(1f, fill = false).padding(top = 14.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 end.rooms.forEachIndexed { i, room -> RoomResultCard(room, reveal, from = 0.50f + i * 0.12f) }
             }
-            SlantedButton(
+            if (onNewGame != null) SlantedButton(
                 "NOUVELLE PARTIE", onClick = onNewGame, variant = SlantedVariant.ACTION, leaning = false,
                 modifier = Modifier.fillMaxWidth().height(64.dp).padding(top = 18.dp).reveal(reveal, 0.74f, 0.92f, rise = 8f),
             )

@@ -80,6 +80,21 @@ firebase deploy --only firestore:rules --project cut-app-11744
 
 Sans redéploiement, l'app parle toujours aux anciennes règles : une écriture refusée apparaît dans logcat sous `PERMISSION_DENIED`.
 
+**Amis et invitations** : les règles des collections `friendRequests` et `gameInvites` (et des sous-collections `users/{uid}/friends` et `users/{uid}/social`) font partie de `firestore.rules`. Redéploie-les avec la commande ci-dessus avant d'utiliser les amis ou les invitations au combat en ligne, sinon chaque écriture est refusée.
+
+## Politiques TTL (suppression automatique)
+
+À créer une fois, par toi, dans la console Firebase (**Firestore → TTL → Créer une règle**). Sans elles, rien ne casse dans l'app (les documents périmés sont ignorés ou masqués), mais ils restent stockés.
+
+| Groupe de collections | Champ | Ce qui est supprimé |
+|---|---|---|
+| `onlineMatches` | `expiresAt` | Matchs du combat en ligne |
+| `moves` | `expiresAt` | Coups des matchs (le TTL ne supprime pas les sous-collections) |
+| `friendRequests` | `expiresAt` | Demandes d'ami, 30 jours après l'envoi (un refus bloque le renvoi jusque-là) |
+| `gameInvites` | `expiresAt` | Invitations au combat en ligne, 30 minutes après l'envoi |
+
+La suppression par TTL n'est pas immédiate (jusqu'à 24 h environ) : l'app ne s'y fie pas, elle juge elle-même qu'une invitation a expiré.
+
 ---
 
 ## Dépannage

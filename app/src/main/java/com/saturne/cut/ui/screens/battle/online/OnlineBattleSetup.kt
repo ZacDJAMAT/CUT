@@ -1,0 +1,23 @@
+package com.saturne.cut.ui.screens.battle.online
+
+import com.saturne.cut.domain.battle.catalog.NamedDeck
+import com.saturne.cut.domain.battle.online.Seat
+
+/**
+ * Tout ce qu'il faut pour jouer un match en ligne, fourni par le salon une fois la graine fixée. Les decks et les pseudos
+ * sont ceux des camps canoniques : A = hôte, B = invité. [seat] : la place du joueur de cet appareil.
+ */
+data class OnlineBattleSetup(
+    val code: String,
+    val seat: Seat,
+    val seed: Long,
+    val deckA: NamedDeck,
+    val deckB: NamedDeck,
+    val nameA: String,
+    val nameB: String,
+) {
+    val myDeck: NamedDeck get() = if (seat == Seat.HOST) deckA else deckB
+    val theirDeck: NamedDeck get() = if (seat == Seat.HOST) deckB else deckA
+    val myName: String get() = if (seat == Seat.HOST) nameA else nameB
+    val opponentName: String get() = if (seat == Seat.HOST) nameB else nameA
+}

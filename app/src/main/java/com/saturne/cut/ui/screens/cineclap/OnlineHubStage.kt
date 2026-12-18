@@ -1,0 +1,56 @@
+package com.saturne.cut.ui.screens.cineclap
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.ui.screens.battle.BattleScreen
+import com.saturne.cut.ui.screens.battle.BattleViewModel
+import com.saturne.cut.ui.screens.battle.menu.VersusScreen
+import com.saturne.cut.ui.screens.online.LobbyLaunch
+import com.saturne.cut.ui.screens.online.OnlineLobbyScreen
+
+/** Clé du ViewModel de combat réservé au jeu en ligne : celui du solo et sa partie préparée n'en voient rien. */
+private const val ONLINE_BATTLE_KEY = "online-battle"
+
+/**
+ * L'étape « en ligne » du hub CinéClap : le salon, puis « Versus » avec les deux pseudos, puis la partie, sur un
+ * ViewModel de combat qui lui est propre. [onExit] ramène au menu (fin du match, salon quitté) ; [onEditDeck] mène à la
+ * page Deck.
+ *
+ * La partie s'affiche tant que ce ViewModel porte un match en ligne : après la mort du processus, il n'en porte plus,
+ * et le salon propose de reprendre le match enregistré.
+ */
+@Composable
+internal fun OnlineHubStage(onExit: () -> Unit, onEditDeck: () -> Unit, modifier: Modifier = Modifier) {
+    val battleViewModel: BattleViewModel = viewModel(key = ONLINE_BATTLE_KEY)
+    val battleState by battleViewModel.uiState.collectAsState()
+    // « Versus » seulement pour un match neuf : une reprise retourne directement au plateau
+    var inVersus by remember { mutableStateOf(false) }
+    val launch: (LobbyLaunch) -> Unit = { ready ->
+        when (ready) {
+            is LobbyLaunch.Start -> battleViewModel.startOnline(ready.setup, ready.session)
+            is LobbyLaunch.Resume -> battleViewModel.resumeOnline(ready.resume, ready.session)
+        }
+        inVersus = ready is LobbyLaunch.Start
+    }
+    when {
+        battleState.online == null -> OnlineLobbyScreen(onLaunch = launch, onExit = onExit, onEditDeck = onEditDeck, modifier = modifier)
+        inVersus -> {
+            // La partie est engagée : « Retour » attend la fin de l'écran (quelques secondes) plutôt que d'abandonner
+            BackHandler {}
+            VersusScreen(
+                playerName = battleState.playerName,
+                opponentName = battleState.opponentName,
+                onFinished = { inVersus = false },
+                modifier = modifier,
+            )
+        }
+        else -> BattleScreen(onExit = onExit, viewModel = battleViewModel)
+    }
+}

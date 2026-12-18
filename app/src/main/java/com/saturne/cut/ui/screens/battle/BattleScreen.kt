@@ -90,6 +90,7 @@ import com.saturne.cut.ui.components.battle.rememberMotionEnabled
 import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
 import com.saturne.cut.ui.screens.battle.endgame.EndGameAnnouncement
 import com.saturne.cut.ui.screens.battle.endgame.EndGamePanel
+import com.saturne.cut.ui.screens.battle.online.OnlineBattleOverlay
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
@@ -114,6 +115,7 @@ fun BattleScreen(
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() },
             onChooseStat = viewModel::onChooseStat, onChooseRushes = viewModel::onChooseRushes, onExit = exit, onRoomTestStep = viewModel::onRoomTestStep,
+            onClaimVictory = viewModel::onClaimVictory, onRetryOnline = viewModel::onRetryOnline,
         )
     }
     PreloadPosters(state.posterPaths)
@@ -156,6 +158,9 @@ private val MEASURED_SCENES = setOf(
 
 /** I3 : l'erreur disparaît seule, elle ne s'accumule pas. */
 private const val ERROR_VISIBLE_MILLIS = 4000L
+
+/** En ligne, la présentation d'une mythique se referme seule après ce délai : l'adversaire n'attend pas un toucher. */
+private const val ONLINE_INTRO_AUTO_MILLIS = 4000L
 
 /**
  * Fond du plateau : lueurs et fumée derrière, l'image du plateau de tournage centrée sur les salles, et la fumée de ses bords
@@ -228,12 +233,15 @@ fun BattleContent(
     // Panneau de fin apparu : la barre du bas disparaît et le titre de fin remplace la main
     val endPanelShown = end != null && introDone
 
+    // En ligne, quitter un match en cours l'abandonne : toujours confirmé ; un match fini se quitte sans confirmation
+    val online = state.online
+    val askAbandon = { if (online?.over == true) actions.onExit() else confirmAbandon = true }
     // Le geste retour ferme d'abord ce qui est ouvert, puis demande confirmation avant d'abandonner une partie entamée.
     BackHandler {
         when {
             state.detail != null -> actions.onDismissDetail()
             state.endGame != null && state.endGameVisible -> actions.onDismissEndGame()
-            state.hasProgress -> confirmAbandon = true
+            state.hasProgress || (online != null && !online.over) -> confirmAbandon = true
             else -> actions.onExit()
         }
     }
@@ -363,7 +371,7 @@ fun BattleContent(
                         HandArea(state, dropState, density, actions, showEndMessage = endPanelShown, spots = handSpots, hiddenCardId = lentCardId)
                     }
                 }
-                if (!endPanelShown) BottomBar(state, shownTurn, compact, tight, turnClockRunning, confirmAbandon = { confirmAbandon = true }, actions)
+                if (!endPanelShown) BottomBar(state, shownTurn, compact, tight, turnClockRunning, confirmAbandon = askAbandon, actions)
             }
         }
 
@@ -380,7 +388,8 @@ fun BattleContent(
 
         if (end != null && state.endGameVisible) {
             if (introDone) {
-                EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onNewGame = actions.onNewGame, onMenu = actions.onExit)
+                // En ligne, pas de nouvelle partie : le match est joué, une revanche passe par le salon
+                EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onNewGame = actions.onNewGame.takeIf { online == null }, onMenu = actions.onExit)
             } else {
                 EndGameAnnouncement(end, motion, onDone = { introDone = true })
             }
@@ -393,6 +402,8 @@ fun BattleContent(
         }
         // Le joueur a fini son tour, l'adversaire réfléchit encore : une pastille le dit, le plateau reste figé dessous
         if (state.opponentThinking) OpponentThinkingBadge(Modifier.align(Alignment.Center))
+        // En ligne : attente nommée, réclamation, erreur réseau et fins spéciales, au-dessus du plateau figé
+        online?.let { OnlineBattleOverlay(it, actions.onClaimVictory, actions.onRetryOnline, actions.onExit, Modifier.align(Alignment.Center)) }
         // Choisis ton histoire : le panneau noir du choix monte du bas, par-dessus le plateau et la main
         state.choicePrompt?.let { title -> StoryChoiceLayer(title, onChoose = actions.onChooseStat) }
         // Cinéma Ambulant : la carte glissée suit le doigt, puis les vols à la révélation
@@ -426,7 +437,12 @@ fun BattleContent(
         }
         // Première apparition d'une mythique : « La Projection », par-dessus tout l'écran, jusqu'au toucher
         combat?.intro?.let { intro ->
-            key(combat.index) { MythicIntroOverlay(intro, onDone = { onAdvance() }, frozenProgress = scenePreviewProgress) }
+            key(combat.index) {
+                MythicIntroOverlay(
+                    intro, onDone = { onAdvance() }, frozenProgress = scenePreviewProgress,
+                    autoDismissMillis = ONLINE_INTRO_AUTO_MILLIS.takeIf { online != null },
+                )
+            }
         }
         announcement?.let { BattleAnnouncementOverlay(it) }
         // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers

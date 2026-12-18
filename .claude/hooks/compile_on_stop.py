@@ -38,8 +38,13 @@ def main():
         return
 
     gradlew = os.path.join(root, "gradlew.bat" if os.name == "nt" else "gradlew")
+    env = dict(os.environ)
+    # Sans JAVA_HOME, repli sur le JDK fourni avec Android Studio (Windows)
+    jbr = r"C:\Program Files\Android\Android Studio\jbr"
+    if not env.get("JAVA_HOME") and os.path.isdir(jbr):
+        env["JAVA_HOME"] = jbr
     r = subprocess.run([gradlew, ":app:compileDebugUnitTestKotlin", "--quiet", "--console=plain"],
-                       cwd=root, capture_output=True, text=True)
+                       cwd=root, capture_output=True, text=True, env=env)
     if r.returncode == 0:
         os.makedirs(os.path.dirname(stamp), exist_ok=True)
         with open(stamp, "w") as fh:

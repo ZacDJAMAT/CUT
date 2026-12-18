@@ -25,4 +25,7 @@ class BattleActions(
     val onExit: () -> Unit = {},
     val onChooseRushes: (String) -> Unit = {},
     val onRoomTestStep: (Int) -> Unit = {},
+    /** Partie en ligne : réclamer la victoire, réessayer l'échange réseau en échec. */
+    val onClaimVictory: () -> Unit = {},
+    val onRetryOnline: () -> Unit = {},
 )

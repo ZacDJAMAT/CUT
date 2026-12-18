@@ -4,9 +4,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.saturne.cut.data.local.CardEntity
 import com.saturne.cut.data.local.CutDatabase
-import com.saturne.cut.data.local.MediaTypeCode
 import com.saturne.cut.data.local.battleId
-import com.saturne.cut.data.local.toBattleDef
 import com.saturne.cut.data.local.toBuilderCard
 import com.saturne.cut.data.local.toDeckCard
 import com.saturne.cut.data.local.toVisual
@@ -135,14 +133,12 @@ class DeckRepository(context: Context) {
     suspend fun toBattleDeck(deck: DeckEntity, number: Int): NamedDeck? = withContext(Dispatchers.IO) {
         val ids = deck.cardIdList()
         val byId = cards(ids)
-        val entities = ids.mapNotNull { byId[it] }
-        if (entities.size != ids.size || !DeckRules.layout(entities.mapNotNull { it.toDeckCard() }).isComplete) return@withContext null
-        val links = castingLinks(ids)
-        val defs = entities
-            .sortedWith(compareBy({ it.mediaType == MediaTypeCode.PERSON }, { it.cost }, { it.id }))
-            .map { it.toBattleDef(castingWorkIds = links[it.id].orEmpty()) ?: return@withContext null }
-        CardVisuals.register(entities.associate { battleId(it.id) to it.toVisual() })
-        NamedDeck(playerDeckId(deck.id), "Deck $number", tier = 0, cards = defs)
+        // Un deck incomplet ne coûte pas la lecture des liens de casting (assembleBattleDeck le refuserait)
+        if (ids.any { it !in byId }) return@withContext null
+        val built = assembleBattleDeck(ids, byId, castingLinks(ids), playerDeckId(deck.id), "Deck $number")
+            ?: return@withContext null
+        CardVisuals.register(ids.mapNotNull(byId::get).associate { battleId(it.id) to it.toVisual() })
+        built
     }
 
     companion object {

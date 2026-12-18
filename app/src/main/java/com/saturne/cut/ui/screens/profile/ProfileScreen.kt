@@ -18,6 +18,7 @@ import com.saturne.cut.ui.components.CutLoadingState
 import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.screens.admin.RoleAdminScreen
 import com.saturne.cut.ui.screens.auth.SignInScreen
+import com.saturne.cut.ui.screens.friends.FriendsScreen
 import com.saturne.cut.ui.screens.profile.components.AccountDialogActions
 import com.saturne.cut.ui.screens.profile.components.AccountDialogs
 import com.saturne.cut.ui.screens.profile.components.AccountsUnavailableContent
@@ -30,7 +31,7 @@ import com.saturne.cut.ui.screens.simulator.GachaSimulatorScreen
  * Pages de l'onglet Profil une fois connecté ; un simple état suffit, sans bibliothèque de navigation.
  * [TEST_TOOLS] est une entrée provisoire (simulateur) en attendant la rubrique Administration.
  */
-enum class ProfilePage { HOME, SHOWCASE_EDITOR, ROLE_ADMIN, TEST_TOOLS }
+enum class ProfilePage { HOME, SHOWCASE_EDITOR, FRIENDS, ROLE_ADMIN, TEST_TOOLS }
 
 /**
  * Page réellement affichée : une sous-page réservée retombe sur le profil sans le droit correspondant.
@@ -41,7 +42,7 @@ internal fun resolveProfilePage(page: ProfilePage, canOpenTestTools: Boolean, ca
     when (page) {
         ProfilePage.TEST_TOOLS -> if (canOpenTestTools) page else ProfilePage.HOME
         ProfilePage.ROLE_ADMIN -> if (canManageRoles) page else ProfilePage.HOME
-        ProfilePage.HOME, ProfilePage.SHOWCASE_EDITOR -> page
+        ProfilePage.HOME, ProfilePage.SHOWCASE_EDITOR, ProfilePage.FRIENDS -> page
     }
 
 /**
@@ -77,6 +78,7 @@ fun ProfileScreen(
                 actions = ProfileActions(
                     onEditName = viewModel::onEditNameClick,
                     onEditShowcase = { page = ProfilePage.SHOWCASE_EDITOR },
+                    onOpenFriends = { page = ProfilePage.FRIENDS },
                     onManageRoles = { page = ProfilePage.ROLE_ADMIN },
                     onOpenTestTools = { page = ProfilePage.TEST_TOOLS },
                     onSignOut = viewModel::onSignOutClick,
@@ -90,6 +92,7 @@ fun ProfileScreen(
                 modifier = modifier,
             )
             ProfilePage.SHOWCASE_EDITOR -> ShowcaseEditorScreen(onClose = { page = ProfilePage.HOME }, modifier)
+            ProfilePage.FRIENDS -> FriendsScreen(onClose = { page = ProfilePage.HOME }, modifier)
             ProfilePage.ROLE_ADMIN -> RoleAdminScreen(onClose = { page = ProfilePage.HOME }, modifier)
             // Simulateur affiché tel quel sous une barre à flèche retour ; la coque consomme l'inset du haut à sa place
             ProfilePage.TEST_TOOLS -> CutTabScaffold(modifier, topBar = {

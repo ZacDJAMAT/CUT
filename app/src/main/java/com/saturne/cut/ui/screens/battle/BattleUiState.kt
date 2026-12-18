@@ -16,6 +16,7 @@ import com.saturne.cut.ui.components.battle.board.RoomUi
 import com.saturne.cut.ui.components.battle.effects.TrickMove
 import com.saturne.cut.ui.components.battle.TurnAct
 import com.saturne.cut.ui.screens.battle.devtools.RoomTestSetup
+import com.saturne.cut.ui.screens.battle.online.OnlineBattleUi
 
 /**
  * Deck proposé dans le menu (les decks réels viennent de `RealDecks.all`). [summary] : totaux ATK et PV des films ;
@@ -214,6 +215,8 @@ data class BattleUiState(
     val opponentName: String = "Adversaire",
     /** Chemins TMDB des affiches des deux decks : l'écran les précharge pour que les cartes n'apparaissent pas vides. */
     val posterPaths: List<String> = emptyList(),
+    /** Partie en ligne : attente, réclamation, erreurs réseau et fins spéciales ; null en solo. */
+    val online: OnlineBattleUi? = null,
 ) {
     val isFinished: Boolean get() = endGame != null
 

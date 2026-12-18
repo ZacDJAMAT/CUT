@@ -1,6 +1,7 @@
-"""PreToolUse : bloque les écritures dans le périmètre gelé et l'ajout de code paysage.
+"""PreToolUse : bloque les écritures dans les fichiers protégés et l'ajout de code paysage.
 
-Règles : .claude/rules/combat.md, .claude/rules/orientation.md. Exit 2 = refus, le message va à Claude.
+Règle : .claude/rules/orientation.md. Le gel du combat (.claude/rules/combat.md) est levé depuis le 2026-12-17.
+Exit 2 = refus, le message va à Claude.
 """
 import json
 import os
@@ -10,11 +11,6 @@ import sys
 sys.stderr.reconfigure(encoding="utf-8")
 
 FROZEN = [
-    (r"app/src/main/java/com/saturne/cut/domain/battle/", "combat gelé (.claude/rules/combat.md)"),
-    (r"app/src/main/java/com/saturne/cut/ui/screens/battle/", "combat gelé (.claude/rules/combat.md)"),
-    (r"app/src/main/java/com/saturne/cut/ui/components/battle/", "combat gelé (.claude/rules/combat.md)"),
-    (r"app/src/main/java/com/saturne/cut/data/local/CardEntityBattle\.kt", "combat gelé (.claude/rules/combat.md)"),
-    (r"app/src/test/java/com/saturne/cut/(.*/)?battle/", "tests de combat gelés (.claude/rules/combat.md)"),
     (r"(^|/)local\.properties$", "secrets locaux (clé TMDB)"),
     (r"(^|/)google-services\.json$", "configuration Firebase, jamais modifiée par un agent"),
     (r"app/schemas/", "schéma Room généré par KSP : passe par ./gradlew :app:kspDebugKotlin"),

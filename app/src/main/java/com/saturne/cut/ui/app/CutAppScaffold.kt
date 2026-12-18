@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import com.saturne.cut.R
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.saturne.cut.appContainer
 import com.saturne.cut.data.local.TutorialPrefs
 import com.saturne.cut.domain.wallet.Wallet
 import com.saturne.cut.ui.components.CardZoomHost
@@ -75,6 +76,10 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
     val tutorial: TutorialViewModel = viewModel { TutorialViewModel(TutorialPrefs(context.applicationContext)) }
     val tuto by tutorial.uiState.collectAsState()
     val cineClapPages = remember { CineClapPageLink() }
+    // Combat en ligne : seulement si la build a Firebase (sinon aucun bouton)
+    val onlineAvailable = remember(context) { context.appContainer.onlineMatches != null }
+    // Invitations reçues : pastille sur « En ligne » du menu Combat (0 sans Firebase, en invité ou sans session)
+    val pendingInvites by remember(context) { context.appContainer.inviteWatcher.count }.collectAsState()
     ShellSignals(tutorial, nav.currentTab.toShellTab())
     // Tutoriel en cours : la barre de navigation n'accepte que l'onglet qu'il montre (Boosters, puis Combat)
     val lockedTab = tuto.lockedTab?.toAppTab()
@@ -161,6 +166,9 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                                     pageRequest = cineClapPages.request,
                                     onPageChange = cineClapPages::onPageChange,
                                     onPageRequestHandled = cineClapPages::onRequestHandled,
+                                    // Pendant le tutoriel, le menu Combat reste celui qu'il présente
+                                    onlineEnabled = onlineAvailable && !tuto.active,
+                                    pendingInvites = pendingInvites,
                                 )
                             }
                             AppTab.PROFILE -> tabStates.SaveableStateProvider(tab.name) {

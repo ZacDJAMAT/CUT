@@ -76,9 +76,9 @@ internal fun pendingCardsMessage(count: Int): String {
     return "$cards dans votre compte. Se déconnecter quand même ? Elles seront perdues."
 }
 
-/** Dialogue sombre au style de la fiche ; [danger] colore l'action de confirmation. */
+/** Dialogue sombre au style de la fiche ; [danger] colore l'action de confirmation. Partagé avec l'écran Amis. */
 @Composable
-private fun SheetDialog(
+internal fun SheetDialog(
     title: String,
     confirmLabel: String,
     onConfirm: () -> Unit,

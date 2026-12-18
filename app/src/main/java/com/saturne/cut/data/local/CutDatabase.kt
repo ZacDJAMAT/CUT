@@ -19,11 +19,17 @@ import androidx.room.RoomDatabase
  * Version 5 : détails d'ouverture de pack lus en local (`release_date`, `genres`, `birth_date`, `death_date`, `birth_place`),
  * remplis par `tools/data_pipeline/enrich_card_details.py`.
  */
-@Database(entities = [CardEntity::class, RarityEntity::class, CardLinkEntity::class], version = 5, exportSchema = true)
+@Database(entities = [CardEntity::class, RarityEntity::class, CardLinkEntity::class], version = CutDatabase.CATALOG_VERSION, exportSchema = true)
 abstract class CutDatabase : RoomDatabase() {
     abstract fun cardDao(): CardDao
 
     companion object {
+        /**
+         * Version du catalogue : celle de la base (`version` ci-dessus). Deux appareils ne jouent en ligne ensemble que
+         * s'ils ont la même, puisque chacun reconstruit les deux decks à partir des stats de sa propre base.
+         */
+        const val CATALOG_VERSION = 5
+
         const val ASSET_PATH = "databases/cut_database.db"
 
         fun create(context: Context): CutDatabase =

@@ -198,7 +198,7 @@ fun CineClapHub(
                                         deck = activeDeck, decks = deckState.decks, onSelectDeck = deckViewModel::onSelectDeck,
                                         canPlay = canPlay, background = false,
                                         friendsSection = if (onlineEnabled) {
-                                            { FriendsSection(onOpenOnline = { onFriends -> onlineOnFriends = onFriends; inOnline = true }) }
+                                            { onDeckMissing -> FriendsSection(onOpenOnline = { onFriends -> onlineOnFriends = onFriends; inOnline = true }, onDeckMissing = onDeckMissing) }
                                         } else null,
                                         onReplayTutorial = onReplayTutorial,
                                         // L'écran « Versus » ne s'ouvre qu'une fois le deck adverse tiré

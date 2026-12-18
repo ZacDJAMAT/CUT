@@ -69,7 +69,7 @@ import com.saturne.cut.ui.screens.online.onlineLobbyViewModel
  * de l'app. Rien sans compte connecté.
  */
 @Composable
-internal fun FriendsSection(onOpenOnline: (startOnFriends: Boolean) -> Unit) {
+internal fun FriendsSection(onOpenOnline: (startOnFriends: Boolean) -> Unit, onDeckMissing: () -> Unit) {
     val lobbyViewModel = onlineLobbyViewModel()
     val friendsViewModel = friendsViewModel()
     val lobby by lobbyViewModel.uiState.collectAsState()
@@ -104,13 +104,15 @@ internal fun FriendsSection(onOpenOnline: (startOnFriends: Boolean) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         lobby.resumable?.let { ResumeCard(it, actions) }
         LobbyInvitesSection(lobby, actions)
-        FriendsCard(lobby, friends, actions, onAdd = { open(true) })
+        FriendsCard(lobby, friends, actions, onAdd = { open(true) }, onDeckMissing = onDeckMissing)
     }
 }
 
 @Composable
-private fun FriendsCard(lobby: OnlineLobbyUiState, friends: FriendsUiState, actions: LobbyActions, onAdd: () -> Unit) {
+private fun FriendsCard(lobby: OnlineLobbyUiState, friends: FriendsUiState, actions: LobbyActions, onAdd: () -> Unit, onDeckMissing: () -> Unit) {
+    // Les boutons restent actifs : sans deck valide, ils ouvrent la fenêtre « Aucun deck valide » au lieu d'agir
     val ready = lobby.access == LobbyAccess.READY
+    fun whenReady(action: () -> Unit) = if (ready) action else onDeckMissing
     var selectedUid by rememberSaveable { mutableStateOf<String?>(null) }
     var codeOpen by rememberSaveable { mutableStateOf(false) }
     val selected = friends.friends.firstOrNull { it.uid == selectedUid } ?: friends.friends.firstOrNull()
@@ -129,14 +131,13 @@ private fun FriendsCard(lobby: OnlineLobbyUiState, friends: FriendsUiState, acti
                 } else {
                     val description = stringResource(R.string.home_friends_challenge_description, selected.name)
                     HomeButton(
-                        stringResource(R.string.home_friends_challenge, selected.name), { actions.onChallenge(selected.uid) },
-                        Modifier.semantics { contentDescription = description }, enabled = ready,
+                        stringResource(R.string.home_friends_challenge, selected.name), whenReady { actions.onChallenge(selected.uid) },
+                        Modifier.semantics { contentDescription = description },
                     )
                 }
-                if (!ready) Text(stringResource(R.string.home_friends_deck_not_ready), color = BattleColors.OnDarkMuted, fontSize = 14.sp)
                 Row(Modifier.fillMaxWidth()) {
-                    TextLink(stringResource(R.string.online_lobby_create), actions.onCreate, ready, Modifier.weight(1f))
-                    TextLink(stringResource(R.string.online_hub_enter_code), { codeOpen = true }, ready, Modifier.weight(1f))
+                    TextLink(stringResource(R.string.online_lobby_create), whenReady(actions.onCreate), Modifier.weight(1f))
+                    TextLink(stringResource(R.string.online_hub_enter_code), whenReady { codeOpen = true }, Modifier.weight(1f))
                 }
             }
         }
@@ -187,13 +188,13 @@ private fun AddChip(onClick: () -> Unit) {
 }
 
 @Composable
-private fun TextLink(text: String, onClick: () -> Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+private fun TextLink(text: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier.heightIn(min = 48.dp).clickable(enabled = enabled, role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
+        modifier.heightIn(min = 48.dp).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text, color = BattleColors.OnDark.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            text, color = BattleColors.OnDark, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
         )
     }

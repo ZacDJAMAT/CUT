@@ -309,7 +309,6 @@
     <string name="home_friends_add">Ajouter</string>
     <string name="home_friends_add_description">Ajouter un ami</string>
     <string name="home_friends_empty">Ajoute un ami avec son code pour le défier.</string>
-    <string name="home_friends_deck_not_ready">Complète ton deck pour jouer avec un ami.</string>
     <string name="home_friends_loading">Chargement des amis…</string>
     <string name="home_local_title">En local</string>
     <string name="home_local_level">Niveau %1$d</string>

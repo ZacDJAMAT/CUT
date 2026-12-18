@@ -6,7 +6,7 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
 import com.saturne.cut.domain.social.Friend
 import com.saturne.cut.ui.components.sheet.SheetBody
-import com.saturne.cut.ui.screens.profile.components.SheetDialog
+import com.saturne.cut.ui.components.sheet.SheetDialog
 
 /** Confirmation du retrait d'un ami ; rien ne s'affiche sans ami à retirer. */
 @Composable

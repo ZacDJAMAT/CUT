@@ -1,25 +1,17 @@
 package com.saturne.cut.ui.screens.profile.components
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.account.DisplayNameRules
-import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
+import com.saturne.cut.ui.components.sheet.SheetDialog
 import com.saturne.cut.ui.components.sheet.SheetError
-import com.saturne.cut.ui.components.sheet.SheetSoft
 import com.saturne.cut.ui.components.sheet.SheetText
 import com.saturne.cut.ui.components.sheet.SheetTextField
 import com.saturne.cut.ui.screens.profile.ProfileDialog
-
-private val DIALOG_CONTENT_SPACING = 12.dp
 
 /** Callbacks des dialogues du profil, regroupés pour garder une signature lisible. */
 data class AccountDialogActions(
@@ -74,31 +66,4 @@ fun AccountDialogs(dialog: ProfileDialog?, busy: Boolean, actions: AccountDialog
 internal fun pendingCardsMessage(count: Int): String {
     val cards = if (count > 1) "$count cartes ne sont pas encore sauvegardées" else "$count carte n'est pas encore sauvegardée"
     return "$cards dans votre compte. Se déconnecter quand même ? Elles seront perdues."
-}
-
-/** Dialogue sombre au style de la fiche ; [danger] colore l'action de confirmation. Partagé avec l'écran Amis. */
-@Composable
-internal fun SheetDialog(
-    title: String,
-    confirmLabel: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-    busy: Boolean,
-    danger: Boolean = false,
-    content: @Composable () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = { if (!busy) onDismiss() },
-        containerColor = SheetColors.Background,
-        title = { Text(title, style = SheetText.HeaderName) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(DIALOG_CONTENT_SPACING)) { content() } },
-        confirmButton = {
-            TextButton(onClick = onConfirm, enabled = !busy) {
-                Text(confirmLabel, color = if (danger) SheetColors.Danger else BattleColors.Gold)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text("Annuler", color = SheetSoft) }
-        },
-    )
 }

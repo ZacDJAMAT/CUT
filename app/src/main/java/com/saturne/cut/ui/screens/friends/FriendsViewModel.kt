@@ -5,7 +5,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.saturne.cut.appContainer
 import com.saturne.cut.domain.account.SessionState
-import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.domain.social.Friend
 import com.saturne.cut.domain.social.FriendCodeRules
 import com.saturne.cut.domain.social.FriendRequest
@@ -153,7 +152,7 @@ class FriendsViewModel(
     }
 
     private suspend fun loadCode(store: FriendsStore) {
-        val code = store.myCode().fold(
+        val code = bounded { store.myCode() }.fold(
             onSuccess = { FriendsCode.Ready(it) },
             onFailure = { FriendsCode.Failed(it.toSocialError()) },
         )
@@ -225,8 +224,8 @@ class FriendsViewModel(
          */
         const val MAX_FRIENDS = 100
 
-        /** Borne d'un appel réseau, en millisecondes : celle du jeu en ligne. */
-        internal val NETWORK_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(OnlineProtocol.NETWORK_TIMEOUT_S.toLong())
+        /** Borne d'un appel réseau, en millisecondes. */
+        internal val NETWORK_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(FriendCodeRules.NETWORK_TIMEOUT_S.toLong())
 
         /** Écran Amis de l'app : magasin des amis et pseudo du compte connecté. */
         fun create(context: Context): FriendsViewModel {

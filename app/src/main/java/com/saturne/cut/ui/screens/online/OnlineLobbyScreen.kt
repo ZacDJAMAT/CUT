@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -83,7 +84,11 @@ fun OnlineLobbyScreen(
     viewModel: OnlineLobbyViewModel = onlineLobbyViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
-    LaunchedEffect(viewModel) { viewModel.onOpen() }
+    // Amis écoutés pendant l'affichage seulement : la partie lancée quitte l'écran sans passer par onLeave
+    DisposableEffect(viewModel) {
+        viewModel.onOpen()
+        onDispose(viewModel::onHidden)
+    }
     val launched by rememberUpdatedState(onLaunch)
     LaunchedEffect(state.launch) {
         val launch = state.launch ?: return@LaunchedEffect

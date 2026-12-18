@@ -1,0 +1,9 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "onlineMatches", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "moves", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "friendRequests", "fieldPath": "expiresAt", "ttl": true, "indexes": [] },
+    { "collectionGroup": "gameInvites", "fieldPath": "expiresAt", "ttl": true, "indexes": [] }
+  ]
+}

@@ -286,6 +286,10 @@ class OnlineLobbyInvitesTest {
         host.onOpen()
         runCurrent()
         assertEquals(1, hostFriends.subscriptionCount.value)
+        // Partie lancée : l'écran se ferme sans onLeave, l'écoute s'arrête quand même
+        host.onHidden()
+        runCurrent()
+        assertEquals(0, hostFriends.subscriptionCount.value)
     }
 
     @Test

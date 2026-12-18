@@ -7,7 +7,9 @@ import com.saturne.cut.domain.social.SocialError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -212,6 +214,39 @@ class FriendsViewModelTest {
         store.failure = null
         vm.onRetry()
         assertNull(vm.ui.notice)
+        assertTrue(vm.ui.friends.isEmpty())
+    }
+
+    @Test
+    fun `un envoi sans reponse s'arrete a la borne et se rejoue`() = runTest {
+        store.codes["K7M2P9QX"] = "uid-carl"
+        val vm = opened()
+        vm.onCodeChange("K7M2P9QX")
+        store.hanging = true
+        vm.onSend()
+        assertNull(vm.errorOf())
+        advanceTimeBy(FriendsViewModel.NETWORK_TIMEOUT_MS + 1)
+        assertEquals(SocialError.NETWORK, vm.errorOf())
+
+        store.hanging = false
+        vm.onRetry()
+        assertEquals(FriendsNotice.RequestSent, vm.ui.notice)
+    }
+
+    @Test
+    fun `une action sans reponse s'arrete a la borne et se rejoue`() = runTest {
+        store.friends.value = listOf(alice)
+        val vm = opened()
+        vm.onRemoveClick(alice)
+        store.hanging = true
+        vm.onConfirmRemove()
+        assertNull(vm.errorOf())
+        advanceTimeBy(FriendsViewModel.NETWORK_TIMEOUT_MS + 1)
+        assertEquals(SocialError.NETWORK, vm.errorOf())
+        assertEquals(listOf(alice), vm.ui.friends)
+
+        store.hanging = false
+        vm.onRetry()
         assertTrue(vm.ui.friends.isEmpty())
     }
 

@@ -142,9 +142,14 @@ class OnlineLobbyViewModel(
     /** Quitter l'écran du salon : comme [onCancel], sans message affiché au retour ; l'écoute des amis s'arrête. */
     fun onLeave() {
         onCancel()
+        onHidden()
+        _uiState.update { it.copy(error = null, codeInput = "") }
+    }
+
+    /** Le salon n'est plus affiché (retour, ou partie lancée) : l'écoute des amis s'arrête, [onOpen] la rouvre. */
+    fun onHidden() {
         friendsJob?.cancel()
         friendsJob = null
-        _uiState.update { it.copy(error = null, codeInput = "") }
     }
 
     fun onDismissError() = _uiState.update { it.copy(error = null) }

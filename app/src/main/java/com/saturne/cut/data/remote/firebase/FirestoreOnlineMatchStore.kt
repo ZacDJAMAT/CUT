@@ -19,6 +19,7 @@ import com.saturne.cut.domain.battle.online.OnlineMatchException
 import com.saturne.cut.domain.battle.online.OnlineMatchStore
 import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.domain.battle.online.OnlineTurn
+import com.saturne.cut.domain.battle.online.OpenLobby
 import com.saturne.cut.domain.battle.online.Seat
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -48,10 +49,10 @@ class FirestoreOnlineMatchStore(
     private fun moveDoc(code: String, turn: Int, seat: Seat) =
         match(code).collection(TURNS_COLLECTION).document(turn.toString()).collection(MOVES_COLLECTION).document(seat.moveDocId())
 
-    override suspend fun create(code: String, name: String, deck: List<String>, seedHash: String): Result<MatchInfo> =
+    override suspend fun create(code: String, name: String, deck: List<String>, seedHash: String, public: Boolean): Result<MatchInfo> =
         onlineCall(denied = OnlineError.CODE_TAKEN) {
             val uid = requireUid()
-            val fields = mapOf(
+            val fields = mapOf<String, Any>(
                 MatchFields.SEAT_A to uid,
                 MatchFields.NAME_A to name,
                 MatchFields.DECK_A to deck,
@@ -61,7 +62,7 @@ class FirestoreOnlineMatchStore(
                 MatchFields.STATUS to MatchStatus.WAITING.storageKey(),
                 MatchFields.CREATED_AT to FieldValue.serverTimestamp(),
                 MatchFields.EXPIRES_AT to expiresAt(),
-            )
+            ) + (if (public) mapOf(MatchFields.PUBLIC to true) else emptyMap())
             // Transaction : le code n'est pris que s'il n'existe pas encore (lecture et création atomiques)
             firestore.runTransaction { tx ->
                 if (tx.get(match(code)).exists()) throw OnlineMatchException(OnlineError.CODE_TAKEN)
@@ -72,6 +73,22 @@ class FirestoreOnlineMatchStore(
                 guestSecret = null, hostSecret = null, status = MatchStatus.WAITING, end = null,
             )
         }
+
+    override suspend fun openLobbies(): Result<List<OpenLobby>> = onlineCall {
+        val uid = requireUid()
+        val now = System.currentTimeMillis()
+        val freshMs = TimeUnit.SECONDS.toMillis(OnlineProtocol.MATCHMAKING_FRESH_S.toLong())
+        // Deux égalités : les règles n'autorisent que cette requête, et aucun index composite n'est nécessaire
+        firestore.collection(ONLINE_MATCHES_COLLECTION)
+            .whereEqualTo(MatchFields.PUBLIC, true)
+            .whereEqualTo(MatchFields.STATUS, MatchStatus.WAITING.storageKey())
+            .limit(OPEN_LOBBIES_LIMIT)
+            .get(Source.SERVER).await().documents
+            .mapNotNull { doc -> decodeMatch(doc.id, doc.data) }
+            .filter { it.hostUid != uid && it.rulesVersion == OnlineProtocol.RULES_VERSION && it.catalogVersion == catalogVersion }
+            .mapNotNull { info -> info.createdAtMillis?.takeIf { now - it in 0..freshMs }?.let { OpenLobby(info.code, info.hostUid, it) } }
+            .sortedBy { it.createdAtMillis }
+    }
 
     override suspend fun join(code: String, name: String, deck: List<String>, guestSecret: String): Result<MatchInfo> =
         onlineCall(denied = OnlineError.EXPIRED) {
@@ -223,3 +240,6 @@ private suspend inline fun <T> onlineCall(denied: OnlineError = OnlineError.NETW
 
 private fun Throwable.toOnlineError(denied: OnlineError): OnlineError =
     if (this is FirebaseFirestoreException && code == FirebaseFirestoreException.Code.PERMISSION_DENIED) denied else OnlineError.NETWORK
+
+/** Salons publics lus au plus par recherche. */
+private const val OPEN_LOBBIES_LIMIT = 10L

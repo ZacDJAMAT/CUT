@@ -119,6 +119,7 @@ fun CineClapHub(
     var inOnline by rememberSaveable { mutableStateOf(false) }
     // Le salon s'ouvre sur « Mes amis » quand il vient de « Ajouter »
     var onlineOnFriends by rememberSaveable { mutableStateOf(false) }
+    var onlineSearching by rememberSaveable { mutableStateOf(false) }
     val deckState by deckViewModel.uiState.collectAsState()
     val context = LocalContext.current
     val battlePrefs = remember { BattlePrefs(context) }
@@ -186,6 +187,7 @@ fun CineClapHub(
                     HubStage.ONLINE -> OnlineHubStage(
                         onExit = { inOnline = false; if (!inBattle && !inVersus) leaveFullScreen() },
                         startOnFriends = onlineOnFriends,
+                        startSearching = onlineSearching,
                         onEditDeck = {
                             inOnline = false
                             if (!inBattle && !inVersus) leaveFullScreen()
@@ -217,8 +219,9 @@ fun CineClapHub(
                                         deck = activeDeck, decks = deckState.decks, onSelectDeck = deckViewModel::onSelectDeck,
                                         canPlay = canPlay, background = false,
                                         friendsSection = if (onlineEnabled) {
-                                            { onDeckMissing -> FriendsSection(onOpenOnline = { onFriends -> onlineOnFriends = onFriends; inOnline = true }, onDeckMissing = onDeckMissing) }
+                                            { onDeckMissing -> FriendsSection(onOpenOnline = { onFriends -> onlineOnFriends = onFriends; onlineSearching = false; inOnline = true }, onDeckMissing = onDeckMissing) }
                                         } else null,
+                                        onPlayOnline = { onlineOnFriends = false; onlineSearching = true; inOnline = true },
                                         onReplayTutorial = onReplayTutorial,
                                         // L'écran « Versus » ne s'ouvre qu'une fois le deck adverse tiré
                                         onPlay = {

@@ -52,6 +52,9 @@ internal fun RoomContent(state: OnlineLobbyUiState, actions: LobbyActions) {
         LobbyStep.Home -> Unit
         LobbyStep.Creating -> BusyWithCancel(stringResource(R.string.online_lobby_creating), actions.onCancel)
         LobbyStep.Joining -> BusyWithCancel(stringResource(R.string.online_lobby_joining), actions.onCancel)
+        LobbyStep.Searching -> BusyWithCancel(
+            stringResource(R.string.online_lobby_searching), actions.onCancel, stringResource(R.string.online_lobby_search_cancel),
+        )
         LobbyStep.Resuming -> BusyWithCancel(stringResource(R.string.online_lobby_resuming), actions.onCancel)
         LobbyStep.Starting -> SocialBusy(stringResource(R.string.online_lobby_starting))
         is LobbyStep.Hosting -> HostingRoom(state, step.code, actions)

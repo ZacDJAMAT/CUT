@@ -57,7 +57,7 @@ import com.saturne.cut.ui.screens.deck.DeckSummary
  * Page « Bataille de salles » : tout le jeu sur une seule page, sans fenêtre à ouvrir pour commencer. Dans l'ordre : le deck avec
  * lequel on joue (les cinq decks, le crayon mène à la page Deck), [friendsSection] (jouer contre un ami, fournie par le hub), le
  * combat « En local » contre l'IA (son niveau se règle dans une feuille « Adversaire » qui lance la partie) et « En ligne »,
- * qui n'ouvre encore rien. Sans deck jouable ([canPlay] faux), « Jouer » ne lance rien : une fenêtre demande de créer un deck
+ * qui lance la recherche d'un adversaire. Sans deck jouable ([canPlay] faux), « Jouer » ne lance rien : une fenêtre demande de créer un deck
  * valide et mène à la page Deck. [deck] : null le temps du chargement.
  */
 @Composable
@@ -87,6 +87,8 @@ fun CombatMenuScreen(
     opponentFailed: Boolean = false,
     /** Jouer contre un ami (amis, invitations, salon) : posé sous le deck. Null : absent, comme « En ligne » (build sans comptes, tutoriel). */
     friendsSection: (@Composable (onDeckMissing: () -> Unit) -> Unit)? = null,
+    /** « Jouer » en ligne : recherche d'un adversaire (fournie par le hub). */
+    onPlayOnline: () -> Unit = {},
     /** « Revoir le tutoriel », en bas de page ; null : pas de bouton. */
     onReplayTutorial: (() -> Unit)? = null,
 ) {
@@ -109,10 +111,10 @@ fun CombatMenuScreen(
                     Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = BattleColors.OnDark)
                 },
             )
-            // Pas encore de combat en ligne : le bouton n'ouvre rien, il est là pour la suite
+            // Sans deck jouable, la fenêtre « Aucun deck valide » s'ouvre à la place de la recherche
             if (friendsSection != null) {
                 ModeCard(title = stringResource(R.string.home_online_title), icon = Icons.Filled.Public, tint = OnlineTint) {
-                    HomeButton(stringResource(R.string.home_online_play), onClick = {})
+                    HomeButton(stringResource(R.string.home_online_play), onClick = { if (canPlay) onPlayOnline() else noDeckShown = true })
                 }
             }
             if (onTestDecks != null) {

@@ -44,12 +44,18 @@ sealed interface LobbyStep {
     /** Decks et graine en préparation. */
     data object Starting : LobbyStep
     data object Resuming : LobbyStep
+
+    /** Recherche d'un adversaire : un salon public rejoint, ou le sien ouvert en attendant. */
+    data object Searching : LobbyStep
 }
 
 /** Message d'échec du salon : une erreur du jeu en ligne, ou un salon fermé par l'autre joueur (ou déjà terminé). */
 sealed interface LobbyError {
     data class Online(val error: OnlineError) : LobbyError
     data object MatchClosed : LobbyError
+
+    /** La recherche d'adversaire n'a trouvé personne dans le délai. */
+    data object NoOpponent : LobbyError
 }
 
 /**

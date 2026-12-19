@@ -77,6 +77,8 @@ fun OnlineLobbyScreen(
     modifier: Modifier = Modifier,
     /** Ouvert depuis « Ajouter » de la page Bataille : « Mes amis » s'affiche d'abord, et sa fermeture quitte le salon. */
     startOnFriends: Boolean = false,
+    /** Ouvert par « Jouer » de la page Bataille : la recherche d'adversaire démarre tout de suite. */
+    startSearching: Boolean = false,
     viewModel: OnlineLobbyViewModel = onlineLobbyViewModel(),
     friendsViewModel: FriendsViewModel = friendsViewModel(),
 ) {
@@ -92,6 +94,10 @@ fun OnlineLobbyScreen(
     DisposableEffect(friendsViewModel) {
         friendsViewModel.onOpen()
         onDispose(friendsViewModel::onClose)
+    }
+    var searchStarted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(startSearching) {
+        if (startSearching && !searchStarted) { searchStarted = true; viewModel.onFindMatch() }
     }
     val launched by rememberUpdatedState(onLaunch)
     LaunchedEffect(state.launch) {
@@ -240,6 +246,7 @@ internal fun BusyWithCancel(text: String, onCancel: () -> Unit, cancelLabel: Str
 
 private fun messageOf(error: LobbyError): Int = when (error) {
     LobbyError.MatchClosed -> R.string.online_error_match_closed
+    LobbyError.NoOpponent -> R.string.online_error_no_opponent
     is LobbyError.Online -> when (error.error) {
         OnlineError.CODE_TAKEN -> R.string.online_error_code_taken
         OnlineError.CODE_UNKNOWN -> R.string.online_error_code_unknown

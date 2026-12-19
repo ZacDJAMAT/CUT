@@ -59,7 +59,7 @@ class StoredStatsTest {
         for (row in mythics) {
             val s = stored.getValue(row.source.dbId)
             val equivalent = CardStatsFormula.costOf(row.source.notoriety, formula)
-            assertEquals("mythique ${row.source.dbId} : coût", equivalent + 1, s.cost)
+            assertEquals("mythique ${row.source.dbId} : coût", formula.mythicOverrides[row.source.dbId]?.cost ?: (equivalent + 1), s.cost)
             assertNotNull("mythique ${row.source.dbId} : ATK", s.atk)
             assertNotNull("mythique ${row.source.dbId} : PV", s.pv)
             assertEquals(formula.statsVersion, s.version)

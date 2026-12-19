@@ -18,7 +18,7 @@ import kotlin.random.Random
 class AiBenchTest {
     private val decks = AiBenchDecks.load()
 
-    /** composition-decks.md : structure imposée, 1 mythique au plus. */
+    /** composition-decks.md : structure imposée. */
     @Test fun benchDecksFollowTheDeckStructure() {
         var mythic = 0
         var linked = 0

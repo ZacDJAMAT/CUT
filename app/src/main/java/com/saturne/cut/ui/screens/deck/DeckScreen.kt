@@ -313,7 +313,7 @@ internal fun DeckContent(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     actions.onAdd(card.id)
                                 }
-                                DeckAddError.NO_FREE_SLOT, DeckAddError.TOO_MANY_MYTHICS ->
+                                DeckAddError.NO_FREE_SLOT ->
                                     if (DeckRules.replaceableBy(deckRules, card.rules).isEmpty()) message = error.message() else {
                                         compact = false
                                         replacingId = if (replacingId == card.id) null else card.id
@@ -365,7 +365,6 @@ private fun FoldingPage(
 
 private fun DeckAddError.message(): String = when (this) {
     DeckAddError.ALREADY_IN_DECK -> "Cette carte est déjà dans le deck."
-    DeckAddError.TOO_MANY_MYTHICS -> "Ce deck a déjà sa mythique."
     DeckAddError.COST_NOT_ALLOWED -> "Aucune place n'accepte ce coût."
     DeckAddError.NO_FREE_SLOT -> "Plus de place pour ce coût : retire d'abord une carte."
 }

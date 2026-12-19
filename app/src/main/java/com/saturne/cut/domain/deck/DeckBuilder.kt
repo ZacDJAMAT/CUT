@@ -58,15 +58,11 @@ object DeckBuilder {
         if (layout.unplaced.isNotEmpty() || layout.filled == DeckStructure.SIZE) return false
         val used = current.mapTo(HashSet()) { it.id }
         val usable = owned.filter { card -> card.id !in used && DeckStructure.slots.any { DeckRules.accepts(it, card) } }
-        val (mythics, plain) = usable.partition { it.isMythic }
-        // Une seule mythique peut servir : celle qui entre dans le plus de cases
-        val mythic = if (current.any { it.isMythic }) null else mythics.filter { !it.isPerson }.minByOrNull { it.cost }
-        val candidates = if (mythic == null) plain else plain + mythic
         return listOf(false, true).all { isPerson ->
             val free = DeckStructure.slots.filterIndexed { i, slot -> layout.slots[i] == null && slot.isPerson == isPerson }
                 .sortedBy { it.maxCost }
             // Plafonds emboîtés : la k-ième case libre exige au moins k cartes qui y entrent
-            free.withIndex().all { (k, slot) -> candidates.count { DeckRules.accepts(slot, it) } > k }
+            free.withIndex().all { (k, slot) -> usable.count { DeckRules.accepts(slot, it) } > k }
         }
     }
 

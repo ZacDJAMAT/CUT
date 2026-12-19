@@ -88,7 +88,7 @@
     <string name="tuto_tour_open_deck">Passons aux repérages. Touchez DECK.</string>
     <string name="tuto_deck_slots" tools:ignore="PluralsCandidate">Votre deck compte %1$d cases\u00A0: %2$d pour des films ou des séries, %3$d pour des acteurs et des réalisateurs.</string>
     <string name="tuto_deck_cost_cap">Le chiffre d\'une case indique le coût maximum de la carte qu\'elle accepte.</string>
-    <string name="tuto_deck_one_mythic">Une seule mythique par deck.</string>
+    <string name="tuto_deck_one_mythic">Les mythiques ne sont pas limitées\u00A0: vous pouvez en mettre autant que vous voulez, tant que leur coût tient dans une case.</string>
     <string name="tuto_deck_auto">À vous de distribuer les rôles. Touchez DECK AUTO\u00A0: les cases libres se remplissent avec des cartes de votre collection, dans le respect de ces règles.</string>
     <string name="tuto_deck_auto_told">DECK AUTO remplit les cases libres avec des cartes de votre collection, dans le respect de ces règles. Votre deck, lui, reste tel quel.</string>
     <string name="tuto_deck_edit">Rien n\'est figé\u00A0: pour changer une carte, touchez-la dans le deck, puis touchez dans votre collection celle qui prendra sa place. Un appui long ouvre la fiche d\'une carte.</string>

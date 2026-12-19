@@ -18,7 +18,6 @@ object DeckStructure {
     val SIZE: Int = slots.size
 
     const val MAX_DECKS = 5
-    const val MAX_MYTHICS = 1
 
     /** Coût d'une mythique que la plus grosse case de films accepte en plus de son coût maximum. */
     const val FINALE_MYTHIC_COST = 6
@@ -35,7 +34,6 @@ data class DeckCard(val id: Int, val isPerson: Boolean, val cost: Int, val isMyt
 /** Pourquoi une carte ne peut pas rejoindre un deck. */
 enum class DeckAddError {
     ALREADY_IN_DECK,
-    TOO_MANY_MYTHICS,
     /** Aucune case de la structure n'accepte ce coût, même dans un deck vide. */
     COST_NOT_ALLOWED,
     /** Les cases qui acceptent ce coût sont toutes prises. */
@@ -52,22 +50,19 @@ object DeckRules {
 
     /**
      * Range les cartes dans les cases. Les moins chères d'abord, chacune dans la plus petite case libre qui l'accepte : les
-     * plafonds étant emboîtés, ce rangement place toutes les cartes dès qu'un rangement complet existe. Une mythique au-delà
-     * de [DeckStructure.MAX_MYTHICS] ou un doublon reste hors des cases.
+     * plafonds étant emboîtés, ce rangement place toutes les cartes dès qu'un rangement complet existe. Un doublon reste hors des cases.
+     * Les mythiques ne sont pas limitées en nombre : seul leur coût compte.
      */
     fun layout(cards: List<DeckCard>): DeckLayout {
         val slots = arrayOfNulls<DeckCard>(DeckStructure.SIZE)
         val unplaced = ArrayList<DeckCard>()
         val seen = HashSet<Int>()
-        var mythics = 0
         for (card in cards.sortedWith(compareBy({ requiredCeiling(it) }, { it.cost }, { it.id }))) {
-            val allowed = seen.add(card.id) && (!card.isMythic || mythics < DeckStructure.MAX_MYTHICS)
-            val index = if (!allowed) -1 else freeSlotFor(card, slots)
+            val index = if (!seen.add(card.id)) -1 else freeSlotFor(card, slots)
             if (index < 0) {
                 unplaced += card
             } else {
                 slots[index] = card
-                if (card.isMythic) mythics++
             }
         }
         return DeckLayout(slots.toList(), unplaced)
@@ -77,7 +72,6 @@ object DeckRules {
     fun addError(deck: List<DeckCard>, card: DeckCard): DeckAddError? = when {
         deck.any { it.id == card.id } -> DeckAddError.ALREADY_IN_DECK
         DeckStructure.slots.none { accepts(it, card) } -> DeckAddError.COST_NOT_ALLOWED
-        card.isMythic && deck.count { it.isMythic } >= DeckStructure.MAX_MYTHICS -> DeckAddError.TOO_MANY_MYTHICS
         layout(deck + card).unplaced.size > layout(deck).unplaced.size -> DeckAddError.NO_FREE_SLOT
         else -> null
     }

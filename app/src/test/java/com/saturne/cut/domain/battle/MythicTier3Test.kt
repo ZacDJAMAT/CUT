@@ -130,10 +130,10 @@ class MythicTier3Test {
         val sink = ListSinkHelper()
         val two = placeA(myth("PA", MythicAbility.INFILTRATION), sink = sink)
         val navets = seats(two, 0, Side.B)
-        assertEquals(3, navets.size)
+        assertEquals(2, navets.size)
         assertTrue(navets.all { it.flopped && it.card.def === TokenDefs.NAVET })
-        assertEquals(listOf(100, 101, 102), navets.map { it.card.instanceId })
-        assertEquals(103, two.nextTokenId)
+        assertEquals(listOf(100, 101), navets.map { it.card.instanceId })
+        assertEquals(102, two.nextTokenId)
         val crowded = listOf(Kit.room(0, b = listOf(seatAt(12, film("a", 1, 9)), seatAt(13, film("b", 1, 9)), seatAt(14, film("c", 1, 9)))))
         assertEquals(4, seats(placeA(myth("PA", MythicAbility.INFILTRATION), rooms = crowded), 0, Side.B).size)
     }

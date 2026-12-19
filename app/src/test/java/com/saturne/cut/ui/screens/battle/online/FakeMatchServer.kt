@@ -160,7 +160,7 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
     }
 
     companion object {
-        const val CATALOG_VERSION = 5
+        const val CATALOG_VERSION = 6
         const val NAME_A = "Hôte"
         const val NAME_B = "Invité"
     }

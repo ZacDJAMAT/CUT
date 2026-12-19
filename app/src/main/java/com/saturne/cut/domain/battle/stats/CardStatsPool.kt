@@ -70,7 +70,10 @@ object CardStatsPool {
             val statCost = equivalentCosts[i]
             val cost = if (r.isMythic) statCost + c.mythicCostBonus else statCost
             val u = CardStatsFormula.positionInBand(r.notoriety, statCost, c)
-            out[r.dbId] = if (r.isPerson) {
+            val fixed = if (r.isMythic) c.mythicOverrides[r.dbId] else null
+            out[r.dbId] = if (fixed != null) {
+                ComputedStats(fixed.cost, u, shares[i], fixed.atk, fixed.pv, 0, 0)
+            } else if (r.isPerson) {
                 ComputedStats(cost, u, 0.5, 0, 0, CardStatsFormula.actorBonus(statCost, u, c), CardStatsFormula.directorBonus(statCost, u, c))
             } else {
                 val s = CardStatsFormula.filmStats(statCost, u, shares[i], c)

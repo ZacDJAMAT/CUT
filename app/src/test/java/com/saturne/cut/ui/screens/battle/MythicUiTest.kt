@@ -122,11 +122,11 @@ class MythicUiTest {
         val frames = CombatSequenceBuilder.build(b, events, config)
         val scene = frames.single { it.scene?.ability == MythicAbility.INFILTRATION }
         val s = scene.scene!!
-        // Parasite est le 1er siège de la salle 0 (notre camp) ; les trois Navets arrivent aux sièges 0, 1 et 2, du camp adverse
+        // Parasite est le 1er siège de la salle 0 (notre camp) ; les deux Navets arrivent aux sièges 0 et 1, du camp adverse
         assertTrue(s.mine)
         assertEquals(0, s.room)
         assertEquals(0, s.originSeat)
-        assertEquals(listOf(0, 1, 2), s.spawns.map { it.seat })
+        assertEquals(listOf(0, 1), s.spawns.map { it.seat })
         assertTrue(s.spawns.all { it.face.navet && it.face.status == CardStatus.FLOP && it.face.title == "Navet" })
         assertEquals(INFILTRATION_MILLIS.toLong(), scene.holdMillis)
         // La scène joue sur le plateau d'avant : les sièges des Navets sont vides, c'est elle qui les amène
@@ -134,7 +134,7 @@ class MythicUiTest {
         assertTrue(frames[frames.indexOf(scene) - 1].rooms[0].theirSlots.filterNotNull().isEmpty())
         // Les Navets sont là à l'image suivante
         val theirs = frames[frames.indexOf(scene) + 1].rooms[0].theirSlots.filterNotNull()
-        assertEquals(3, theirs.size)
+        assertEquals(2, theirs.size)
         assertTrue(theirs.all { it.status == CardStatus.FLOP && it.title == "Navet" && it.navet })
     }
 

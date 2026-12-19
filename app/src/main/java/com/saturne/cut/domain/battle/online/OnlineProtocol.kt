@@ -8,7 +8,7 @@ object OnlineProtocol {
      * Version des règles du jeu : deux appareils ne jouent ensemble que s'ils ont la même. Gardée par
      * EngineFingerprintTest : si l'empreinte de référence change, le résultat d'une partie a changé, incrémenter ici.
      */
-    const val RULES_VERSION = 1
+    const val RULES_VERSION = 2
 
     /** Délai sans coup adverse, en secondes, après lequel la victoire peut être réclamée (jugé par l'heure du serveur). */
     const val CLAIM_DELAY_S = 120

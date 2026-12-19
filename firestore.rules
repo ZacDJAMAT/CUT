@@ -91,7 +91,8 @@ service cloud.firestore {
     function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
     function newMatchOk(code, d) {
       return code.matches('[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}')
-        && d.keys().hasOnly(['seatA', 'nameA', 'deckA', 'rulesVersion', 'catalogVersion', 'seedHash', 'status', 'createdAt', 'expiresAt'])
+        && d.keys().hasOnly(['seatA', 'nameA', 'deckA', 'rulesVersion', 'catalogVersion', 'seedHash', 'status', 'createdAt', 'expiresAt', 'public'])
+        && (!('public' in d) || d.public == true)
         && d.seatA == request.auth.uid && validMatchName(d.nameA) && validDeck(d.deckA)
         && d.rulesVersion is int && d.catalogVersion is int && d.seedHash is string && d.seedHash.size() == 64
         && d.status == 'waiting' && d.createdAt == request.time && validExpiry(d.expiresAt);
@@ -153,8 +154,10 @@ service cloud.firestore {
         && d.createdAt == request.time && validExpiry(d.expiresAt);
     }
     match /onlineMatches/{code} {
-      // Pas de liste : un match ne se trouve que par son code. Pas de suppression : la politique TTL s'en charge.
-      allow list, delete: if false;
+      // Un match ne se trouve que par son code, sauf les salons publics en attente (recherche d'adversaire), listés pour joindre
+      // l'un d'eux : la requête doit filtrer public == true et status == 'waiting'. Pas de suppression : la politique TTL s'en charge.
+      allow list: if signedIn() && resource.data.get('public', false) == true && resource.data.status == 'waiting';
+      allow delete: if false;
       // Code inconnu lisible (pour le dire au joueur), salon en attente lisible par tout compte, sinon les participants
       allow get: if signedIn() && (resource == null || resource.data.status == 'waiting' || isParticipant(resource.data));
       allow create: if signedIn() && newMatchOk(code, request.resource.data);
@@ -302,6 +305,38 @@ service cloud.firestore {
           || (resource.data.from == request.auth.uid
             && (resource.data.status == 'pending' || refusalExpired(resource.data)
               || existsAfter(friendPath(resource.data.from, resource.data.to))))));
+    }
+    // Présence : un signal horodaté par le serveur, lisible par moi et par mes amis (fiche d'ami des deux côtés), jamais
+    // listé. L'app l'écrit toutes les 60 s au premier plan et l'efface en passant en arrière-plan ; 30 s au plus
+    // souvent (anti-spam), pas de signal futur ni de champ en plus.
+    match /presence/{uid} {
+      allow get: if isSelf(uid) || (signedIn() && exists(friendPath(request.auth.uid, uid)));
+      allow list: if false;
+      allow create: if isSelf(uid) && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
+      allow update: if isSelf(uid) && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time
+        && request.time >= resource.data.at + duration.value(30, 's');
+      allow delete: if isSelf(uid);
+    }
+    // Bilan de mes duels en ligne contre un ami, lisible par moi seul. Chaque écriture ajoute exactement un match,
+    // identifié par son code (jamais le même deux fois de suite), à un compteur borné (DuelRecord.MAX_COUNT).
+    function duelCount(d, f) { return d.get(f, 0); }
+    function duelCountOk(d, f) { return d[f] is int && d[f] >= 0 && d[f] <= 99999; }
+    function duelTotal(d) { return duelCount(d, 'wins') + duelCount(d, 'losses') + duelCount(d, 'draws'); }
+    function duelOk(d, old) {
+      return d.keys().hasOnly(['wins', 'losses', 'draws', 'lastMatch', 'updatedAt'])
+        && duelCountOk(d, 'wins') && duelCountOk(d, 'losses') && duelCountOk(d, 'draws')
+        && duelCount(d, 'wins') >= duelCount(old, 'wins') && duelCount(d, 'losses') >= duelCount(old, 'losses')
+        && duelCount(d, 'draws') >= duelCount(old, 'draws')
+        && duelTotal(d) == duelTotal(old) + 1
+        && d.lastMatch is string && d.lastMatch.matches('[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}')
+        && d.lastMatch != old.get('lastMatch', null)
+        && d.updatedAt == request.time;
+    }
+    match /users/{uid}/duels/{fid} {
+      allow get, list: if isSelf(uid);
+      allow create: if isSelf(uid) && exists(friendPath(uid, fid)) && duelOk(request.resource.data, {});
+      allow update: if isSelf(uid) && exists(friendPath(uid, fid)) && duelOk(request.resource.data, resource.data);
+      allow delete: if isSelf(uid);
     }
     match /gameInvites/{id} {
       allow get: if resource == null ? isPairMember(id) : isPairDoc(resource.data);

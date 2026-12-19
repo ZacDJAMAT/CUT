@@ -11,6 +11,7 @@ import com.saturne.cut.domain.battle.online.MatchStatus
 import com.saturne.cut.domain.battle.online.OnlineError
 import com.saturne.cut.domain.battle.online.OnlineMatchStore
 import com.saturne.cut.domain.battle.online.OnlineProtocol
+import com.saturne.cut.domain.battle.online.OpenLobby
 import com.saturne.cut.domain.battle.online.Seat
 import com.saturne.cut.ui.screens.battle.online.FakeMatchServer
 import kotlinx.coroutines.Dispatchers
@@ -340,6 +341,96 @@ class OnlineLobbyViewModelTest {
         runCurrent()
         assertNull(server.match.value)
         assertEquals(LobbyStep.Home, vm.ui.step)
+    }
+
+    @Test
+    fun `la recherche ouvre un salon, et un adversaire qui arrive lance la partie`() = runTest(dispatcher) {
+        val host = lobby(Seat.HOST)
+        host.onOpen()
+        runCurrent()
+        host.onFindMatch()
+        runCurrent()
+        assertEquals(LobbyStep.Searching, host.ui.step)
+        val code = server.match.value!!.code
+        join(code)
+        advanceTimeBy(TimeUnit.SECONDS.toMillis(OnlineProtocol.MATCHMAKING_POLL_S.toLong()) + 1)
+        runCurrent()
+        // L'adversaire trouvé s'affiche un instant avant le lancement
+        assertEquals(FakeMatchServer.NAME_B, host.ui.searchOpponent)
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertTrue(host.ui.launch is LobbyLaunch.Start)
+    }
+
+    @Test
+    fun `la recherche lancée dès l'ouverture de l'écran attend la vérification des droits`() = runTest(dispatcher) {
+        val host = lobby(Seat.HOST)
+        host.onOpen()
+        host.onFindMatch()
+        runCurrent()
+        assertEquals(LobbyStep.Searching, host.ui.step)
+        assertEquals(READY, host.ui.access)
+        assertNotEquals(null, server.match.value)
+    }
+
+    @Test
+    fun `la recherche rejoint un salon public déjà ouvert`() = runTest(dispatcher) {
+        val other = FakeMatchServer("ABC234", deckA, deckB)
+        other.match.value = other.match.value!!.copy(guestUid = null, guestName = null, guestDeck = null, guestSecret = null, hostSecret = null, status = MatchStatus.WAITING, createdAtMillis = 0L)
+        other.openLobbies = listOf(OpenLobby("ABC234", "uid-host", 0L))
+        val guest = lobby(Seat.GUEST, store = other.view(Seat.GUEST))
+        guest.onOpen()
+        runCurrent()
+        guest.onFindMatch()
+        runCurrent()
+        assertEquals(FakeMatchServer.NAME_A, guest.ui.searchOpponent)
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(LobbyStep.AwaitingHost("ABC234", FakeMatchServer.NAME_A), guest.ui.step)
+    }
+
+    @Test
+    fun `un salon listé qui refuse l'entrée n'est pas réessayé en boucle`() = runTest(dispatcher) {
+        val full = FakeMatchServer("ABC234", deckA, deckB)
+        // Salon déjà fini : l'entrée échoue (complet) alors qu'il est encore listé
+        full.openLobbies = listOf(OpenLobby("ABC234", "uid-host", 0L))
+        val guest = lobby(Seat.GUEST, store = full.view(Seat.GUEST))
+        guest.onOpen()
+        runCurrent()
+        guest.onFindMatch()
+        runCurrent()
+        // La recherche continue avec son propre salon au lieu de retenter le même
+        assertEquals(LobbyStep.Searching, guest.ui.step)
+        assertEquals(MatchStatus.WAITING, full.match.value?.status)
+    }
+
+    @Test
+    fun `sans adversaire dans le délai, la recherche ferme son salon et le dit`() = runTest(dispatcher) {
+        val slot = Slot()
+        val host = lobby(Seat.HOST, slot)
+        host.onOpen()
+        runCurrent()
+        host.onFindMatch()
+        runCurrent()
+        advanceTimeBy(TimeUnit.SECONDS.toMillis(OnlineProtocol.MATCHMAKING_TIMEOUT_S.toLong()) + 1)
+        runCurrent()
+        assertEquals(LobbyStep.Home, host.ui.step)
+        assertEquals(LobbyError.NoOpponent, host.ui.error)
+        assertEquals(MatchStatus.FINISHED, server.match.value?.status)
+        assertNull(slot.current)
+    }
+
+    @Test
+    fun `annuler la recherche ferme le salon ouvert`() = runTest(dispatcher) {
+        val host = lobby(Seat.HOST)
+        host.onOpen()
+        runCurrent()
+        host.onFindMatch()
+        runCurrent()
+        host.onCancel()
+        runCurrent()
+        assertEquals(LobbyStep.Home, host.ui.step)
+        assertEquals(MatchStatus.FINISHED, server.match.value?.status)
     }
 
     @Test

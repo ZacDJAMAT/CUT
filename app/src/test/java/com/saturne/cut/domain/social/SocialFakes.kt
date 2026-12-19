@@ -64,6 +64,24 @@ internal class FakeFriendsStore(var uid: String = "moi", var code: String = "ABC
         friends.value = friends.value.filterNot { it.uid == friendUid }
     }
 
+    /** Derniers signaux de présence des amis (millisecondes) ; touchés et effacés par l'appareil : `touchPresence`, `clearPresence`. */
+    val presence = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val duels = MutableStateFlow<Map<String, DuelRecord>>(emptyMap())
+
+    override fun observePresence(friendUids: Collection<String>): Flow<Map<String, Long>> =
+        presence.map { seen -> seen.filterKeys { it in friendUids } }
+
+    override suspend fun touchPresence(): Result<Unit> = run("touchPresence") { }
+
+    override suspend fun clearPresence(): Result<Unit> = run("clearPresence") { }
+
+    override fun observeDuels(): Flow<Map<String, DuelRecord>> = duels
+
+    override suspend fun recordDuel(friendUid: String, matchCode: String, outcome: DuelOutcome): Result<Unit> =
+        run("recordDuel:$friendUid:$matchCode:$outcome") {
+            duels.value += friendUid to ((duels.value[friendUid] ?: DuelRecord()) + outcome)
+        }
+
     override suspend fun eraseAll(uid: String): Result<Unit> {
         erased += uid
         return eraseFailure?.let { Result.failure(SocialException(it)) } ?: Result.success(Unit)

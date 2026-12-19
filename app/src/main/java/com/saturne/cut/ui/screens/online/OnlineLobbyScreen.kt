@@ -1,79 +1,74 @@
 package com.saturne.cut.ui.screens.online
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.R
 import com.saturne.cut.domain.battle.online.OnlineError
-import com.saturne.cut.domain.battle.online.OnlineProtocol
+import com.saturne.cut.domain.social.Friend
 import com.saturne.cut.domain.social.GameInvite
-import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.SlantedButton
-import com.saturne.cut.ui.components.battle.SlantedVariant
-import com.saturne.cut.ui.components.battle.board.BattleBackdrop
+import com.saturne.cut.ui.components.AppTopBar
+import com.saturne.cut.ui.components.AppTopBarNavigation
+import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.components.sheet.SheetBody
+import com.saturne.cut.ui.screens.battle.menu.VersusScreen
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetLinkButton
-import com.saturne.cut.ui.components.sheet.SheetTextField
+import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
+import com.saturne.cut.ui.components.sheet.SheetSpacing
+import com.saturne.cut.ui.components.social.SocialBusy
+import com.saturne.cut.ui.components.toast.LocalToaster
+import com.saturne.cut.ui.components.toast.Toast
+import com.saturne.cut.ui.components.toast.ToastKind
+import com.saturne.cut.ui.screens.friends.FriendsScreen
+import com.saturne.cut.ui.screens.friends.FriendsUiState
+import com.saturne.cut.ui.screens.friends.FriendsViewModel
+import com.saturne.cut.ui.screens.friends.components.FriendsDialogs
+import com.saturne.cut.ui.screens.friends.friendsViewModel
+import com.saturne.cut.ui.screens.profile.components.FriendsCornerButton
+import com.saturne.cut.ui.screens.profile.components.showcaseStage
 
 /** Largeur maximale du contenu du salon, pour rester lisible sur tablette. */
-private val LobbyMaxWidth = 420.dp
-/** Hauteur des boutons principaux du salon (au-dessus des 48 dp d'une cible tactile). */
-private val LobbyButtonHeight = 56.dp
-private val LobbySpacing = 16.dp
+private val LobbyMaxWidth = 520.dp
 
 /**
- * Salon du combat en ligne : créer un salon et partager son code, rejoindre un ami par code, reprendre un match en cours.
- * Quand le match est prêt, [onLaunch] le reçoit une seule fois. [onExit] : retour au menu (le salon en cours est annulé).
+ * Salon du combat en ligne, sous la même barre que les autres pages : le hub « Jouer avec un ami » (défier un ami, créer un
+ * salon, entrer un code, reprendre un match), puis la salle d'attente. La page « Mes amis » s'ouvre depuis le coin de la
+ * barre et le retour revient ici. Quand le match est prêt, [onLaunch] le reçoit une seule fois. [onExit] : retour au menu
+ * (le salon en cours est annulé).
  */
 @Composable
 fun OnlineLobbyScreen(
@@ -81,13 +76,29 @@ fun OnlineLobbyScreen(
     onExit: () -> Unit,
     onEditDeck: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Ouvert depuis « Ajouter » de la page Bataille : « Mes amis » s'affiche d'abord, et sa fermeture quitte le salon. */
+    startOnFriends: Boolean = false,
+    /** Ouvert par « Jouer » de la page Bataille : la recherche d'adversaire démarre tout de suite. */
+    startSearching: Boolean = false,
     viewModel: OnlineLobbyViewModel = onlineLobbyViewModel(),
+    friendsViewModel: FriendsViewModel = friendsViewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    val friends by friendsViewModel.uiState.collectAsState()
+    var showFriends by rememberSaveable { mutableStateOf(startOnFriends) }
+    var friendsFromHome by rememberSaveable { mutableStateOf(startOnFriends) }
     // Amis écoutés pendant l'affichage seulement : la partie lancée quitte l'écran sans passer par onLeave
     DisposableEffect(viewModel) {
         viewModel.onOpen()
         onDispose(viewModel::onHidden)
+    }
+    DisposableEffect(friendsViewModel) {
+        friendsViewModel.onOpen()
+        onDispose(friendsViewModel::onClose)
+    }
+    var searchStarted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(startSearching) {
+        if (startSearching && !searchStarted) { searchStarted = true; viewModel.onFindMatch() }
     }
     val launched by rememberUpdatedState(onLaunch)
     LaunchedEffect(state.launch) {
@@ -98,21 +109,40 @@ fun OnlineLobbyScreen(
     val actions = remember(viewModel, onExit, onEditDeck) {
         LobbyActions(
             onCodeChange = viewModel::onCodeChange, onCreate = viewModel::onCreateLobby, onJoin = viewModel::onJoin,
-            onResume = viewModel::onResumeMatch, onDiscard = viewModel::onDiscardSaved, onCancel = viewModel::onCancel,
+            onResume = viewModel::onResumeMatch, onDiscard = viewModel::onDiscardSaved,
+            // Le salon s'ouvre depuis la page Bataille : l'annuler y ramène, sans repasser par l'ancien accueil
+            onCancel = { viewModel.onLeave(); onExit() },
             onDismissError = viewModel::onDismissError,
             onAcceptInvite = viewModel::onAcceptInvite, onDeclineInvite = viewModel::onDeclineInvite,
             onInviteFriend = viewModel::onInviteFriend, onDismissInviteNotice = viewModel::onDismissInviteNotice,
+            onChallenge = viewModel::onChallenge,
             onBack = { viewModel.onLeave(); onExit() },
             onEditDeck = { viewModel.onLeave(); onEditDeck() },
         )
     }
-    BackHandler(onBack = actions.onBack)
-    OnlineLobbyContent(state, actions, modifier)
+    val friendActions = remember(friendsViewModel) {
+        HubFriendActions(
+            onOpenFriends = { showFriends = true }, onRemove = friendsViewModel::onRemoveClick,
+            onConfirmRemove = friendsViewModel::onConfirmRemove, onDismissRemove = friendsViewModel::onDismissRemove,
+        )
+    }
+    if (showFriends) {
+        FriendsScreen(
+            onClose = {
+                showFriends = false
+                if (friendsFromHome) { friendsFromHome = false; actions.onBack() }
+            },
+            modifier, friendsViewModel,
+        )
+    } else {
+        BackHandler(onBack = actions.onBack)
+        OnlineLobbyContent(state, actions, modifier, friends, friendActions)
+    }
 }
 
 /** Le ViewModel du salon, construit avec les dépendances de l'app. */
 @Composable
-private fun onlineLobbyViewModel(): OnlineLobbyViewModel {
+internal fun onlineLobbyViewModel(): OnlineLobbyViewModel {
     val context = LocalContext.current.applicationContext
     return viewModel { OnlineLobbyViewModel.create(context) }
 }
@@ -132,198 +162,96 @@ internal class LobbyActions(
     val onDeclineInvite: (GameInvite) -> Unit = {},
     val onInviteFriend: (uid: String) -> Unit = {},
     val onDismissInviteNotice: () -> Unit = {},
+    val onChallenge: (uid: String) -> Unit = {},
+)
+
+/** Intentions du hub qui portent sur les amis : ouvrir « Mes amis », retirer un ami (confirmé par un dialogue). */
+internal class HubFriendActions(
+    val onOpenFriends: () -> Unit = {},
+    val onRemove: (Friend) -> Unit = {},
+    val onConfirmRemove: () -> Unit = {},
+    val onDismissRemove: () -> Unit = {},
 )
 
 @Composable
-internal fun OnlineLobbyContent(state: OnlineLobbyUiState, actions: LobbyActions, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().background(BattleColors.Ink)) {
-        BattleBackdrop(Modifier.fillMaxSize())
+internal fun OnlineLobbyContent(
+    state: OnlineLobbyUiState,
+    actions: LobbyActions,
+    modifier: Modifier = Modifier,
+    friends: FriendsUiState = FriendsUiState(),
+    friendActions: HubFriendActions = HubFriendActions(),
+) {
+    if (state.matchmaking) {
+        VersusScreen(state.playerName.orEmpty(), state.searchOpponent, modifier, onCancel = actions.onCancel)
+        return
+    }
+    val home = state.step == LobbyStep.Home
+    CutTabScaffold(
+        modifier,
+        topBar = {
+            AppTopBar(
+                stringResource(if (home) R.string.online_lobby_title else R.string.online_room_title),
+                navigation = AppTopBarNavigation.Back(actions.onBack),
+                actions = {
+                    // Les amis s'ouvrent depuis l'accueil seulement : en salle d'attente, le salon reste le sujet
+                    if (home && state.access in FRIENDS_ACCESS) FriendsCornerButton(friends.incoming.size, friendActions.onOpenFriends)
+                },
+            )
+        },
+    ) {
         Column(
-            Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
+            Modifier.fillMaxSize().navigationBarsPadding()
                 // Clavier ouvert : le champ du code et « Rejoindre » restent atteignables en faisant défiler
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
+                .imePadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            LobbyHeader(actions.onBack)
-            Column(
-                Modifier.fillMaxWidth().widthIn(max = LobbyMaxWidth).padding(top = 8.dp, bottom = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(LobbySpacing),
-            ) {
-                state.error?.let { ErrorCard(it, actions.onDismissError) }
-                if (state.step == LobbyStep.Home) {
-                    LobbyInvitesSection(state, actions)
-                    HomeContent(state, actions)
-                } else {
-                    StepContent(state.step, actions)
-                    LobbyInviteFriends(state, actions)
+            Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+                Column(
+                    Modifier.widthIn(max = LobbyMaxWidth).fillMaxWidth().padding(horizontal = SheetSpacing.Horizontal, vertical = SheetSpacing.Section),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(SheetSpacing.Section),
+                ) {
+                    LobbyErrorToast(state.error, actions.onDismissError)
+                    if (home) HubContent(state, actions, friends, friendActions) else RoomContent(state, actions)
                 }
             }
+            if (home) HubBottomBar(state, actions)
         }
     }
+    FriendsDialogs(friends.confirmRemove, friendActions.onConfirmRemove, friendActions.onDismissRemove)
 }
 
-@Composable
-private fun LobbyHeader(onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        // IconButton : cible tactile de 48 dp
-        IconButton(onClick = onBack) {
-            Icon(
-                Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.online_lobby_back),
-                tint = BattleColors.OnDark,
-            )
-        }
-        Text(
-            stringResource(R.string.online_lobby_title), color = BattleColors.Gold, fontSize = 22.sp, lineHeight = 28.sp,
-            fontWeight = FontWeight.Black, modifier = Modifier.weight(1f).padding(start = 4.dp).semantics { heading() },
-        )
-    }
-}
-
-/** Accueil du salon, selon les droits : créer, rejoindre, reprendre ; ou ce qui empêche de jouer. */
-@Composable
-private fun HomeContent(state: OnlineLobbyUiState, actions: LobbyActions) {
-    when (state.access) {
-        LobbyAccess.CHECKING -> Busy(stringResource(R.string.online_lobby_checking))
-        LobbyAccess.NO_ACCOUNTS -> SheetBody(stringResource(R.string.online_lobby_no_accounts), fontSize = 16.sp)
-        LobbyAccess.NOT_SIGNED_IN -> SheetBody(stringResource(R.string.online_lobby_not_signed_in), fontSize = 16.sp)
-        LobbyAccess.DECK_NOT_READY -> {
-            state.resumable?.let { ResumeCard(it, actions) }
-            SheetBody(stringResource(R.string.online_lobby_deck_not_ready), fontSize = 16.sp)
-            SlantedButton(
-                stringResource(R.string.online_lobby_edit_deck), actions.onEditDeck, SlantedVariant.ACTION,
-                Modifier.fillMaxWidth().heightIn(min = LobbyButtonHeight), leaning = false,
-            )
-        }
-        LobbyAccess.READY -> {
-            state.resumable?.let { ResumeCard(it, actions) }
-            SheetBody(stringResource(R.string.online_lobby_intro), fontSize = 16.sp)
-            SlantedButton(
-                stringResource(R.string.online_lobby_create), actions.onCreate, SlantedVariant.ACTION,
-                Modifier.fillMaxWidth().heightIn(min = LobbyButtonHeight), leaning = false,
-            )
-            JoinBlock(state, actions)
-        }
-    }
-}
-
-/** Saisie du code d'un ami : majuscules, clavier sans suggestions, « Rejoindre » depuis le clavier. */
-@Composable
-private fun JoinBlock(state: OnlineLobbyUiState, actions: LobbyActions) {
-    Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            stringResource(R.string.online_lobby_join_title), color = BattleColors.OnDark, fontSize = 18.sp, fontWeight = FontWeight.Black,
-            modifier = Modifier.fillMaxWidth().semantics { heading() },
-        )
-        SheetTextField(
-            state.codeInput, actions.onCodeChange, stringResource(R.string.online_lobby_code_label),
-            keyboardType = KeyboardType.Ascii, imeAction = ImeAction.Go, capitalization = KeyboardCapitalization.Characters,
-            keyboardActions = KeyboardActions(onGo = { if (state.codeComplete) actions.onJoin() }),
-            supportingText = pluralStringResource(R.plurals.online_lobby_code_supporting, OnlineProtocol.CODE_LENGTH, OnlineProtocol.CODE_LENGTH),
-        )
-        SlantedButton(
-            stringResource(R.string.online_lobby_join), actions.onJoin, SlantedVariant.ACTION,
-            Modifier.fillMaxWidth().heightIn(min = LobbyButtonHeight), leaning = false, enabled = state.codeComplete,
-        )
-    }
-}
+/** Droits pour lesquels le hub propose les amis : un compte connecté, deck prêt ou non. */
+private val FRIENDS_ACCESS = setOf(LobbyAccess.READY, LobbyAccess.DECK_NOT_READY)
 
 /** Le match enregistré sur l'appareil : le reprendre, ou l'abandonner. */
 @Composable
-private fun ResumeCard(code: String, actions: LobbyActions) {
-    val shape = RoundedCornerShape(16.dp)
+internal fun ResumeCard(code: String, actions: LobbyActions) {
     Column(
-        Modifier
-            .fillMaxWidth()
-            .background(Brush.verticalGradient(listOf(BattleColors.CinemaPetrolLight, BattleColors.CinemaPetrol)), shape)
-            .border(1.5.dp, BattleColors.Gold.copy(alpha = 0.8f), shape)
-            .padding(14.dp),
+        Modifier.fillMaxWidth().showcaseStage().padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            stringResource(R.string.online_lobby_resume_title), color = BattleColors.Gold, fontSize = 17.sp, fontWeight = FontWeight.Black,
+            stringResource(R.string.online_lobby_resume_title), color = SheetColors.Gold, fontSize = 17.sp, fontWeight = FontWeight.Black,
             modifier = Modifier.semantics { heading() },
         )
         SheetBody(stringResource(R.string.online_lobby_resume_text, code), fontSize = 15.sp)
-        SlantedButton(
-            stringResource(R.string.online_lobby_resume), actions.onResume, SlantedVariant.ACTION,
-            Modifier.fillMaxWidth().heightIn(min = LobbyButtonHeight), leaning = false,
-        )
+        SheetPrimaryButton(stringResource(R.string.online_lobby_resume), actions.onResume)
         SheetLinkButton(stringResource(R.string.online_lobby_discard), actions.onDiscard, Modifier.heightIn(min = 48.dp))
     }
 }
 
-/** Étapes en cours : création, attente (code à partager), arrivée, préparation, reprise. */
+/** Attente d'une étape avec « Annuler » (ou [cancelLabel]) dessous. */
 @Composable
-private fun StepContent(step: LobbyStep, actions: LobbyActions) {
-    when (step) {
-        LobbyStep.Home -> Unit
-        LobbyStep.Creating -> BusyWithCancel(stringResource(R.string.online_lobby_creating), actions.onCancel)
-        LobbyStep.Joining -> BusyWithCancel(stringResource(R.string.online_lobby_joining), actions.onCancel)
-        LobbyStep.Resuming -> BusyWithCancel(stringResource(R.string.online_lobby_resuming), actions.onCancel)
-        LobbyStep.Starting -> Busy(stringResource(R.string.online_lobby_starting))
-        is LobbyStep.Hosting -> {
-            LobbyCodeCard(step.code)
-            Busy(stringResource(R.string.online_lobby_waiting_guest))
-            SheetBody(pluralStringResource(R.plurals.online_lobby_expiry, OnlineProtocol.LOBBY_TTL_MIN, OnlineProtocol.LOBBY_TTL_MIN), fontSize = 14.sp)
-            SheetLinkButton(stringResource(R.string.online_lobby_cancel), actions.onCancel, Modifier.heightIn(min = 48.dp))
-        }
-        is LobbyStep.AwaitingHost -> BusyWithCancel(
-            stringResource(R.string.online_lobby_awaiting_host, step.hostName), actions.onCancel,
-            stringResource(R.string.online_lobby_leave),
-        )
-    }
-}
-
-@Composable
-private fun BusyWithCancel(text: String, onCancel: () -> Unit, cancelLabel: String = stringResource(R.string.online_lobby_cancel)) {
-    Busy(text)
+internal fun BusyWithCancel(text: String, onCancel: () -> Unit, cancelLabel: String = stringResource(R.string.online_lobby_cancel)) {
+    SocialBusy(text)
     SheetLinkButton(cancelLabel, onCancel, Modifier.heightIn(min = 48.dp))
-}
-
-/** Attente : l'indicateur et ce qui se passe, annoncé par TalkBack quand le texte change. */
-@Composable
-private fun Busy(text: String) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 8.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-    ) {
-        CircularProgressIndicator(Modifier.size(22.dp), color = BattleColors.Gold, strokeWidth = 2.5.dp)
-        Text(text, color = BattleColors.OnDark, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Start)
-    }
-}
-
-@Composable
-private fun ErrorCard(error: LobbyError, onDismiss: () -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(BattleColors.Ink.copy(alpha = 0.9f), shape)
-            .border(1.dp, SheetColors.Error, shape)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .semantics { liveRegion = LiveRegionMode.Assertive },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text(stringResource(messageOf(error)), color = BattleColors.OnDark, fontSize = 15.sp, textAlign = TextAlign.Center)
-        SheetLinkButton(stringResource(R.string.online_lobby_dismiss), onDismiss, Modifier.heightIn(min = 48.dp), color = BattleColors.Gold)
-    }
 }
 
 private fun messageOf(error: LobbyError): Int = when (error) {
     LobbyError.MatchClosed -> R.string.online_error_match_closed
+    LobbyError.NoOpponent -> R.string.online_error_no_opponent
     is LobbyError.Online -> when (error.error) {
         OnlineError.CODE_TAKEN -> R.string.online_error_code_taken
         OnlineError.CODE_UNKNOWN -> R.string.online_error_code_unknown
@@ -337,20 +265,18 @@ private fun messageOf(error: LobbyError): Int = when (error) {
     }
 }
 
-@Preview(widthDp = 360, heightDp = 640, name = "Salon : accueil")
-@Composable
-private fun LobbyHomePreview() = OnlineLobbyContent(
-    OnlineLobbyUiState(access = LobbyAccess.READY, codeInput = "ABC2", resumable = "XK7P9Q"), LobbyActions(),
-)
-
-@Preview(widthDp = 360, heightDp = 640, fontScale = 2f, name = "Salon : attente de l'invité, police 200 %")
-@Composable
-private fun LobbyHostingPreview() = OnlineLobbyContent(
-    OnlineLobbyUiState(access = LobbyAccess.READY, step = LobbyStep.Hosting("ABC234")), LobbyActions(),
-)
-
 @Preview(widthDp = 360, heightDp = 640, name = "Salon : erreur de version")
 @Composable
 private fun LobbyErrorPreview() = OnlineLobbyContent(
     OnlineLobbyUiState(access = LobbyAccess.READY, error = LobbyError.Online(OnlineError.VERSION_MISMATCH)), LobbyActions(),
 )
+
+/** Échec du salon en toast ; terminé, [onDismiss] efface l'erreur de l'état. */
+@Composable
+private fun LobbyErrorToast(error: LobbyError?, onDismiss: () -> Unit) {
+    if (error == null) return
+    val toaster = LocalToaster.current
+    val text = stringResource(messageOf(error))
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(error) { toaster.show(Toast(text, ToastKind.ERROR, onDismiss = { dismiss() })) }
+}

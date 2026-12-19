@@ -34,6 +34,18 @@ object OnlineProtocol {
      */
     const val RETENTION_H = 24
 
+    /** Durée maximale d'une recherche d'adversaire, en secondes : au-delà, la recherche s'arrête, sans adversaire. */
+    const val MATCHMAKING_TIMEOUT_S = 90
+
+    /** Pause, en secondes, entre deux coups d'œil aux autres salons publics pendant qu'on attend un adversaire. */
+    const val MATCHMAKING_POLL_S = 4
+
+    /**
+     * Âge maximal, en secondes, d'un salon public pour qu'on le rejoigne : un salon plus ancien est celui d'un joueur qui a
+     * quitté sans le fermer (la recherche dure au plus [MATCHMAKING_TIMEOUT_S]).
+     */
+    const val MATCHMAKING_FRESH_S = 120
+
     /** Longueur du code d'invitation. */
     const val CODE_LENGTH = 6
 

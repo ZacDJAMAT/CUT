@@ -26,6 +26,8 @@
         <item quantity="other">%1$d statuettes</item>
     </plurals>
     <string name="action_retry">Réessayer</string>
+    <string name="toast_dismiss">Fermer le message</string>
+    <string name="toast_invite_view">Voir</string>
     <string name="action_busy">En cours</string>
     <string name="owned_badge_new">NEW</string>
     <string name="card_zoom_open">Agrandir la carte</string>
@@ -125,7 +127,7 @@
     <string name="online_play">Jouer en ligne</string>
     <string name="online_play_short">En ligne</string>
     <string name="online_play_description">Jouer en ligne contre un ami</string>
-    <string name="online_lobby_title">Jouer en ligne</string>
+    <string name="online_lobby_title">Jouer avec un ami</string>
     <string name="online_lobby_back">Retour au menu</string>
     <string name="online_lobby_intro">Affrontez un ami avec votre deck\u00A0: l\'un crée un salon, l\'autre saisit son code.</string>
     <string name="online_lobby_checking">Vérification…</string>
@@ -140,6 +142,14 @@
     <string name="online_lobby_creating">Création du salon…</string>
     <string name="online_lobby_joining">Connexion au salon…</string>
     <string name="online_lobby_starting">Préparation de la partie…</string>
+    <string name="matchmaking_title">Bataille en ligne</string>
+    <string name="matchmaking_you">Vous</string>
+    <string name="matchmaking_opponent">Adversaire</string>
+    <string name="matchmaking_searching">Recherche d\'un adversaire</string>
+    <string name="matchmaking_found">Adversaire trouvé : %1$s</string>
+    <string name="versus_skip">Commencer la partie</string>
+    <string name="matchmaking_cancel">Annuler</string>
+    <string name="online_error_no_opponent">Aucun adversaire trouvé pour le moment. Réessaie dans un instant.</string>
     <string name="online_lobby_resuming">Reprise du match…</string>
     <string name="online_lobby_waiting_guest">En attente de votre ami…</string>
     <plurals name="online_lobby_expiry">
@@ -173,7 +183,7 @@
     <string name="online_error_not_signed_in">Connectez-vous à votre compte pour jouer en ligne.</string>
     <string name="online_error_match_closed">Ce salon a été fermé par l\'autre joueur, ou le match est déjà terminé.</string>
     <string name="online_invites_title">Invitations reçues</string>
-    <string name="online_invite_from">%1$s vous invite à un combat.</string>
+    <string name="online_invite_from">%1$s t\'invite à un combat.</string>
     <string name="online_invite_join">Rejoindre</string>
     <string name="online_invite_join_description">Rejoindre le salon de %1$s</string>
     <string name="online_invite_decline">Refuser</string>
@@ -202,7 +212,42 @@
         <item quantity="one">%1$d demande reçue en attente</item>
         <item quantity="other">%1$d demandes reçues en attente</item>
     </plurals>
-    <string name="friends_title">Amis</string>
+    <!-- Joueurs et amis : avatar, présence, bilan des duels -->
+    <string name="friend_online_description">%1$s, en ligne</string>
+    <string name="friend_status_online">En ligne</string>
+    <string name="friend_status_offline">Hors ligne</string>
+    <string name="friend_more_description">Plus d\'actions pour %1$s</string>
+    <string name="friend_stats_show">Voir ses statistiques</string>
+    <string name="friend_stats_none">Aucun duel pour l\'instant.</string>
+    <string name="friend_stats_wins">Victoires</string>
+    <string name="friend_stats_losses">Défaites</string>
+    <string name="friend_stats_draws">Égalités</string>
+    <string name="friend_stats_description">Duels contre %1$s : %2$d victoires, %3$d défaites, %4$d égalités</string>
+    <string name="friend_remove_action">Retirer des amis</string>
+    <string name="friend_challenge">Défier</string>
+    <string name="friend_challenge_description">Défier %1$s</string>
+    <string name="friends_open_hub">Mes amis</string>
+    <string name="friends_open_hub_requests">Mes amis, %1$d demandes en attente</string>
+    <string name="online_hub_empty">Tu n\'as pas encore d\'ami à défier. Ajoute-en un avec son code ami.</string>
+    <string name="online_hub_add_friend">Ajouter un ami</string>
+    <string name="online_hub_not_a_friend">Pas dans tes amis ?</string>
+    <string name="online_hub_enter_code">Entrer un code</string>
+    <string name="online_hub_code_title">Entrer un code de salon</string>
+    <string name="online_hub_code_hint">Ton ami te l\'a envoyé après avoir créé un salon.</string>
+    <string name="online_room_title">Salon</string>
+    <string name="online_room_you">Toi</string>
+    <string name="online_room_deck_ready">Deck prêt</string>
+    <string name="online_room_waiting_title">En attente…</string>
+    <string name="online_room_waiting_hint">Un ami doit rejoindre</string>
+    <string name="online_room_expires">Le salon expire dans</string>
+    <plurals name="online_room_expires_description">
+        <item quantity="one">Le salon expire dans %1$d minute</item>
+        <item quantity="other">Le salon expire dans %1$d minutes</item>
+    </plurals>
+    <string name="online_room_countdown">%1$d min %2$02d s</string>
+    <string name="online_lobby_copy">Copier</string>
+    <string name="online_lobby_copied">Copié</string>
+    <string name="friends_title">Mes amis</string>
     <string name="friends_checking">Chargement…</string>
     <string name="friends_no_accounts">Les amis ne sont pas disponibles dans cette version de l\'app.</string>
     <string name="friends_not_signed_in">Les amis sont réservés aux comptes connectés. Connecte-toi pour retrouver tes amis.</string>
@@ -225,8 +270,8 @@
         <item quantity="other">%1$d caractères, lettres et chiffres</item>
     </plurals>
     <string name="friends_add_send">Envoyer la demande</string>
-    <string name="friends_incoming_title">Demandes reçues</string>
-    <string name="friends_outgoing_title">Demandes envoyées</string>
+    <string name="friends_incoming_title">Demandes reçues (%1$d)</string>
+    <string name="friends_outgoing_title">Envoyées (%1$d)</string>
     <string name="friends_accept">Accepter</string>
     <string name="friends_accept_description">Accepter la demande de %1$s</string>
     <string name="friends_decline">Refuser</string>
@@ -261,4 +306,31 @@
     <string name="friends_error_network">Connexion impossible. Vérifie ton réseau et réessaie.</string>
     <string name="friends_error_denied">Action refusée. Réessaie plus tard.</string>
     <string name="friends_error_other">Action impossible pour le moment.</string>
+    <!-- Page Bataille de salles -->
+    <string name="home_deck_ready">Deck prêt</string>
+    <string name="home_deck_incomplete">Incomplet</string>
+    <string name="home_deck_description">Deck %1$d</string>
+    <string name="home_deck_edit">Modifier le deck</string>
+    <string name="home_friends_title">Contre un ami</string>
+    <string name="home_friends_challenge">Défier %1$s</string>
+    <string name="home_friends_challenge_description">Défier %1$s en combat</string>
+    <string name="home_friends_add">Ajouter</string>
+    <string name="home_friends_add_description">Ajouter un ami</string>
+    <string name="home_friends_empty">Ajoute un ami avec son code pour le défier.</string>
+    <string name="home_friends_loading">Chargement des amis…</string>
+    <string name="home_local_title">En local</string>
+    <string name="home_local_level">Niveau %1$d</string>
+    <string name="home_online_title">En ligne</string>
+    <string name="home_online_play">Jouer</string>
+    <string name="home_adversary_title">Réglage de l\'IA</string>
+    <string name="home_adversary_level">Niveau</string>
+    <string name="home_adversary_easy">Débutant</string>
+    <string name="home_adversary_expert">Expert</string>
+    <string name="home_adversary_deck">Deck adverse</string>
+    <string name="home_adversary_weaker">Plus faible</string>
+    <string name="home_adversary_equal">Équivalent</string>
+    <string name="home_adversary_stronger">Plus fort</string>
+    <string name="home_adversary_failed">Impossible de préparer l\'adversaire. Réessaie.</string>
+    <string name="home_adversary_play">Jouer</string>
+    <string name="home_adversary_preparing">Préparation…</string>
 </resources>

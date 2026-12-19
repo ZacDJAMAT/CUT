@@ -1,6 +1,7 @@
 package com.saturne.cut.data.remote.firebase
 
 import com.saturne.cut.domain.battle.online.OnlineProtocol
+import com.saturne.cut.domain.social.DuelRecord
 import com.saturne.cut.domain.social.Friend
 import com.saturne.cut.domain.social.FriendCodeRules
 import com.saturne.cut.domain.social.FriendRequest
@@ -17,6 +18,8 @@ internal const val SOCIAL_COLLECTION = "social"
 internal const val FRIEND_CODES_COLLECTION = "friendCodes"
 internal const val FRIEND_REQUESTS_COLLECTION = "friendRequests"
 internal const val GAME_INVITES_COLLECTION = "gameInvites"
+internal const val PRESENCE_COLLECTION = "presence"
+internal const val DUELS_COLLECTION = "duels"
 internal const val SOCIAL_CODE_DOC = "code"
 internal const val SOCIAL_LIMITS_DOC = "limits"
 
@@ -34,6 +37,12 @@ internal object SocialFields {
     const val EXPIRES_AT = "expiresAt"
     const val LAST_REQUEST_AT = "lastRequestAt"
     const val LAST_INVITE_AT = "lastInviteAt"
+    const val AT = "at"
+    const val WINS = "wins"
+    const val LOSSES = "losses"
+    const val DRAWS = "draws"
+    const val LAST_MATCH = "lastMatch"
+    const val UPDATED_AT = "updatedAt"
 }
 
 internal const val STATUS_PENDING = "pending"
@@ -99,3 +108,13 @@ internal fun decodeCodeOwner(data: Map<String, Any?>?): String? = uidOrNull(data
 /** Code ami de `users/{uid}/social/code` ; null si le document est absent ou illisible. */
 internal fun decodeMyCode(data: Map<String, Any?>?): String? =
     (data?.get(SocialFields.CODE) as? String)?.takeIf { FriendCodeRules.normalize(it) == it }
+
+/** Dernier signal de présence `presence/{uid}` en millisecondes ; null si le document est absent ou illisible. */
+internal fun decodePresence(data: Map<String, Any?>?): Long? = millis(data?.get(SocialFields.AT))
+
+/** Bilan `users/{uid}/duels/{friendUid}` ; null si illisible (compteur absent, négatif ou au-delà de la borne). */
+internal fun decodeDuel(data: Map<String, Any?>?): DuelRecord? {
+    if (data == null) return null
+    fun count(field: String): Int? = (data[field] as? Number)?.toLong()?.takeIf { it in 0..DuelRecord.MAX_COUNT }?.toInt()
+    return DuelRecord(count(SocialFields.WINS) ?: return null, count(SocialFields.LOSSES) ?: return null, count(SocialFields.DRAWS) ?: return null)
+}

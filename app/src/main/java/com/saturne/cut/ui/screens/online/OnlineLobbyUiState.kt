@@ -44,12 +44,18 @@ sealed interface LobbyStep {
     /** Decks et graine en préparation. */
     data object Starting : LobbyStep
     data object Resuming : LobbyStep
+
+    /** Recherche d'un adversaire : un salon public rejoint, ou le sien ouvert en attendant. */
+    data object Searching : LobbyStep
 }
 
 /** Message d'échec du salon : une erreur du jeu en ligne, ou un salon fermé par l'autre joueur (ou déjà terminé). */
 sealed interface LobbyError {
     data class Online(val error: OnlineError) : LobbyError
     data object MatchClosed : LobbyError
+
+    /** La recherche d'adversaire n'a trouvé personne dans le délai. */
+    data object NoOpponent : LobbyError
 }
 
 /**
@@ -59,7 +65,8 @@ sealed interface LobbyError {
 sealed interface LobbyLaunch {
     val session: OnlineBattleSession
 
-    class Start(val setup: OnlineBattleSetup, override val session: OnlineBattleSession) : LobbyLaunch
+    /** [afterSearch] : la partie suit une recherche d'adversaire, dont l'écran a déjà montré les deux joueurs. */
+    class Start(val setup: OnlineBattleSetup, override val session: OnlineBattleSession, val afterSearch: Boolean = false) : LobbyLaunch
     class Resume(val resume: OnlineResume, override val session: OnlineBattleSession) : LobbyLaunch
 }
 
@@ -79,7 +86,17 @@ data class OnlineLobbyUiState(
     /** Pause anti-spam après une invitation (ou pendant son envoi) : « Inviter » est désactivé. */
     val inviteCooldown: Boolean = false,
     val inviteNotice: InviteNotice? = null,
+    /** Pseudo de l'hôte et fin du salon (horloge de l'appareil) pendant [LobbyStep.Hosting] ; null en dehors. */
+    val hostName: String? = null,
+    val hostingExpiresAtMillis: Long? = null,
+    /** Mon pseudo pendant la recherche d'adversaire ; null en dehors. */
+    val playerName: String? = null,
+    /** Pseudo de l'adversaire dès qu'il est trouvé (la recherche affiche alors son arrivée) ; null tant qu'on cherche. */
+    val searchOpponent: String? = null,
 ) {
+    /** L'écran de recherche d'adversaire remplace le salon. */
+    val matchmaking: Boolean get() = step == LobbyStep.Searching || searchOpponent != null
+
     /** Le code saisi a la forme d'un code d'invitation. */
     val codeComplete: Boolean get() = OnlineProtocol.normalizeCode(codeInput) != null
 }

@@ -1,57 +1,40 @@
 package com.saturne.cut.ui.screens.friends.components
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
 import com.saturne.cut.domain.social.SocialError
-import com.saturne.cut.ui.components.sheet.SheetColors
-import com.saturne.cut.ui.components.sheet.SheetLinkButton
+import com.saturne.cut.ui.components.toast.LocalToaster
+import com.saturne.cut.ui.components.toast.Toast
+import com.saturne.cut.ui.components.toast.ToastKind
 import com.saturne.cut.ui.screens.friends.FriendsNotice
 
-private val NOTICE_CORNER = 14.dp
+
 
 /**
- * Retour de la dernière action : erreur (liseré rouge, annoncée tout de suite) ou confirmation (annoncée poliment).
- * Seule une erreur réseau propose « Réessayer ».
+ * Retour de la dernière action en toast : erreur ou confirmation. Seule une erreur réseau propose « Réessayer ». Le toast
+ * terminé (temps ou geste), [onDismiss] efface le message de l'état.
  */
 @Composable
-internal fun FriendsNoticeCard(notice: FriendsNotice, onRetry: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+internal fun FriendsNoticeToast(notice: FriendsNotice?, onRetry: () -> Unit, onDismiss: () -> Unit) {
+    if (notice == null) return
+    val toaster = LocalToaster.current
     val error = notice as? FriendsNotice.Error
-    val shape = RoundedCornerShape(NOTICE_CORNER)
-    Column(
-        modifier
-            .fillMaxWidth()
-            .border(BorderStroke(1.dp, if (error != null) SheetColors.Error else SheetColors.Outline), shape)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        // Seul le message est annoncé, sans les libellés des boutons
-        Text(
-            noticeText(notice), color = SheetColors.OnDark, fontSize = 15.sp, textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { liveRegion = if (error != null) LiveRegionMode.Assertive else LiveRegionMode.Polite },
+    val text = noticeText(notice)
+    val retryLabel = stringResource(R.string.action_retry)
+    val retry by rememberUpdatedState(onRetry)
+    val dismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(notice) {
+        val canRetry = error?.error == SocialError.NETWORK
+        toaster.show(
+            Toast(
+                text, if (error != null) ToastKind.ERROR else ToastKind.SUCCESS,
+                actionLabel = retryLabel.takeIf { canRetry }, onAction = { retry() }.takeIf { canRetry }, onDismiss = { dismiss() },
+            ),
         )
-        if (error?.error == SocialError.NETWORK) {
-            SheetLinkButton(stringResource(R.string.action_retry), onRetry, Modifier.heightIn(min = 48.dp), color = SheetColors.Gold)
-        }
-        SheetLinkButton(stringResource(R.string.friends_notice_dismiss), onDismiss, Modifier.heightIn(min = 48.dp))
     }
 }
 

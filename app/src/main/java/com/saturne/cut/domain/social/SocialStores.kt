@@ -59,6 +59,25 @@ interface FriendsStore : SocialEraser {
 
     /** Retire l'amitié des deux côtés. */
     suspend fun remove(friendUid: String): Result<Unit>
+
+    /**
+     * Dernier signal de présence (millisecondes) de chacun des amis [friendUids] qui en a un, au fil de ses changements.
+     * Un ami sans signal (hors ligne, ou présence jamais écrite) est absent de la table ; l'appelant juge de la fraîcheur
+     * ([PresenceRules]).
+     */
+    fun observePresence(friendUids: Collection<String>): Flow<Map<String, Long>>
+
+    /** Écrit mon signal de présence (heure du serveur) : mes amis me voient en ligne. */
+    suspend fun touchPresence(): Result<Unit>
+
+    /** Efface mon signal de présence : mes amis me voient hors ligne tout de suite. */
+    suspend fun clearPresence(): Result<Unit>
+
+    /** Bilan de mes duels en ligne, par ami. */
+    fun observeDuels(): Flow<Map<String, DuelRecord>>
+
+    /** Ajoute l'issue du match [matchCode] au bilan contre [friendUid] ; un match déjà compté ne l'est pas deux fois. */
+    suspend fun recordDuel(friendUid: String, matchCode: String, outcome: DuelOutcome): Result<Unit>
 }
 
 /** Invitations à un combat en ligne entre amis ; mêmes conventions que [FriendsStore]. */

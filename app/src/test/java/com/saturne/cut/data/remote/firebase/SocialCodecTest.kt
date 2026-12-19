@@ -1,6 +1,7 @@
 package com.saturne.cut.data.remote.firebase
 
 import com.google.firebase.Timestamp
+import com.saturne.cut.domain.social.DuelRecord
 import com.saturne.cut.domain.social.Friend
 import com.saturne.cut.domain.social.FriendRequest
 import com.saturne.cut.domain.social.GameInvite
@@ -129,5 +130,29 @@ class SocialCodecTest {
         assertNull(decodeMyCode(mapOf(SocialFields.CODE to "ABCD2341")))
         assertNull(decodeMyCode(mapOf(SocialFields.CODE to 12345678)))
         assertNull(decodeMyCode(null))
+    }
+    // ---- présence et bilan
+
+    @Test
+    fun `la presence est la date du dernier signal`() {
+        assertEquals(5_000L, decodePresence(mapOf(SocialFields.AT to Timestamp(Date(5_000L)))))
+        assertNull(decodePresence(mapOf(SocialFields.AT to "hier")))
+        assertNull(decodePresence(null))
+    }
+
+    @Test
+    fun `un bilan lit ses trois compteurs`() {
+        val doc = mapOf<String, Any?>(SocialFields.WINS to 3L, SocialFields.LOSSES to 1L, SocialFields.DRAWS to 0L)
+        assertEquals(DuelRecord(wins = 3, losses = 1), decodeDuel(doc))
+    }
+
+    @Test
+    fun `un bilan illisible est ignore`() {
+        val ok = mapOf<String, Any?>(SocialFields.WINS to 3L, SocialFields.LOSSES to 1L, SocialFields.DRAWS to 0L)
+        assertNull(decodeDuel(ok - SocialFields.DRAWS))
+        assertNull(decodeDuel(ok + (SocialFields.WINS to -1L)))
+        assertNull(decodeDuel(ok + (SocialFields.WINS to DuelRecord.MAX_COUNT + 1L)))
+        assertNull(decodeDuel(ok + (SocialFields.LOSSES to "beaucoup")))
+        assertNull(decodeDuel(null))
     }
 }

@@ -26,6 +26,7 @@ internal const val TURNS_COLLECTION = "turns"
 internal const val MOVES_COLLECTION = "moves"
 
 internal object MatchFields {
+    const val PUBLIC = "public"
     const val SEAT_A = "seatA"
     const val SEAT_B = "seatB"
     const val NAME_A = "nameA"

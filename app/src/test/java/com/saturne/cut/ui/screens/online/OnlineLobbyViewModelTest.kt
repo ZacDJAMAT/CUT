@@ -355,6 +355,10 @@ class OnlineLobbyViewModelTest {
         join(code)
         advanceTimeBy(TimeUnit.SECONDS.toMillis(OnlineProtocol.MATCHMAKING_POLL_S.toLong()) + 1)
         runCurrent()
+        // L'adversaire trouvé s'affiche un instant avant le lancement
+        assertEquals(FakeMatchServer.NAME_B, host.ui.searchOpponent)
+        advanceTimeBy(2_000)
+        runCurrent()
         assertTrue(host.ui.launch is LobbyLaunch.Start)
     }
 
@@ -378,6 +382,9 @@ class OnlineLobbyViewModelTest {
         guest.onOpen()
         runCurrent()
         guest.onFindMatch()
+        runCurrent()
+        assertEquals(FakeMatchServer.NAME_A, guest.ui.searchOpponent)
+        advanceTimeBy(2_000)
         runCurrent()
         assertEquals(LobbyStep.AwaitingHost("ABC234", FakeMatchServer.NAME_A), guest.ui.step)
     }

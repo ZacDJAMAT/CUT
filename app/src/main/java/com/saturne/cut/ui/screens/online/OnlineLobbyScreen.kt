@@ -44,6 +44,7 @@ import com.saturne.cut.ui.components.AppTopBar
 import com.saturne.cut.ui.components.AppTopBarNavigation
 import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.components.sheet.SheetBody
+import com.saturne.cut.ui.screens.battle.menu.VersusScreen
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetLinkButton
 import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
@@ -180,6 +181,10 @@ internal fun OnlineLobbyContent(
     friends: FriendsUiState = FriendsUiState(),
     friendActions: HubFriendActions = HubFriendActions(),
 ) {
+    if (state.matchmaking) {
+        VersusScreen(state.playerName.orEmpty(), state.searchOpponent, modifier, onCancel = actions.onCancel)
+        return
+    }
     val home = state.step == LobbyStep.Home
     CutTabScaffold(
         modifier,

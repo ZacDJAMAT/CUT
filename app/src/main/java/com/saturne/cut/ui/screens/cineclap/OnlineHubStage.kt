@@ -32,12 +32,15 @@ internal fun OnlineHubStage(onExit: () -> Unit, onEditDeck: () -> Unit, modifier
     val battleState by battleViewModel.uiState.collectAsState()
     // « Versus » seulement pour un match neuf : une reprise retourne directement au plateau
     var inVersus by remember { mutableStateOf(false) }
+    var versusSettled by remember { mutableStateOf(false) }
     val launch: (LobbyLaunch) -> Unit = { ready ->
         when (ready) {
             is LobbyLaunch.Start -> battleViewModel.startOnline(ready.setup, ready.session)
             is LobbyLaunch.Resume -> battleViewModel.resumeOnline(ready.resume, ready.session)
         }
         inVersus = ready is LobbyLaunch.Start
+        // Après une recherche, l'écran de recherche a déjà montré les deux joueurs : « Versus » reprend sans rejouer l'entrée
+        versusSettled = ready is LobbyLaunch.Start && ready.afterSearch
     }
     when {
         battleState.online == null -> OnlineLobbyScreen(onLaunch = launch, onExit = onExit, onEditDeck = onEditDeck, modifier = modifier, startOnFriends = startOnFriends, startSearching = startSearching)
@@ -48,6 +51,7 @@ internal fun OnlineHubStage(onExit: () -> Unit, onEditDeck: () -> Unit, modifier
                 playerName = battleState.playerName,
                 opponentName = battleState.opponentName,
                 onFinished = { inVersus = false },
+                settled = versusSettled,
                 modifier = modifier,
             )
         }

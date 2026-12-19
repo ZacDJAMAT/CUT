@@ -26,6 +26,7 @@ import com.saturne.cut.ui.screens.battle.online.agreedSeed
 import com.saturne.cut.ui.screens.battle.online.prepareResume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -136,7 +137,7 @@ class OnlineLobbyViewModel(
         if (_uiState.value.step != LobbyStep.Home) return
         // L'écran qui s'ouvre vérifie encore les droits (onOpen) : la recherche attend la fin de cette vérification
         val checking = job
-        _uiState.update { it.copy(step = LobbyStep.Searching, error = null) }
+        _uiState.update { it.copy(step = LobbyStep.Searching, error = null, playerName = accountName(), searchOpponent = null) }
         job = viewModelScope.launch {
             checking?.join()
             search(store)
@@ -168,7 +169,7 @@ class OnlineLobbyViewModel(
         lobbyMatch?.let(::closeMatch)
         lobbyMatch = null
         endInvites()
-        _uiState.update { it.copy(step = LobbyStep.Home, launch = null, resumable = saved.current?.code, hostName = null, hostingExpiresAtMillis = null) }
+        _uiState.update { it.copy(step = LobbyStep.Home, launch = null, resumable = saved.current?.code, hostName = null, hostingExpiresAtMillis = null, playerName = null, searchOpponent = null) }
     }
 
     /** Quitter l'écran du salon : comme [onCancel], sans message affiché au retour ; l'écoute des amis s'arrête. */
@@ -187,7 +188,7 @@ class OnlineLobbyViewModel(
     fun onDismissError() = _uiState.update { it.copy(error = null) }
 
     /** Le hub a lancé le match annoncé par [OnlineLobbyUiState.launch]. */
-    fun onLaunchHandled() = _uiState.update { it.copy(launch = null, step = LobbyStep.Home, codeInput = "", hostName = null, hostingExpiresAtMillis = null) }
+    fun onLaunchHandled() = _uiState.update { it.copy(launch = null, step = LobbyStep.Home, codeInput = "", hostName = null, hostingExpiresAtMillis = null, playerName = null, searchOpponent = null) }
 
     /** Le match lancé est fini (ou quitté) pour de bon : plus rien à reprendre. */
     fun onMatchClosed() {
@@ -326,6 +327,7 @@ class OnlineLobbyViewModel(
                 } ?: continue
                 val match = SavedOnlineMatch(target.code, Seat.GUEST, hostSecret = null)
                 keep(match)
+                showOpponent(info.hostName)
                 return awaitHost(store, match, info)
             }
             if (own == null) {
@@ -337,7 +339,7 @@ class OnlineLobbyViewModel(
                 ?: return fail(OnlineError.NETWORK)
             if (seen is Seen.Match) {
                 return when (seen.info?.status) {
-                    MatchStatus.JOINED -> startAsHost(store, waiting, seen.info)
+                    MatchStatus.JOINED -> { showOpponent(seen.info.guestName); startAsHost(store, waiting, seen.info) }
                     MatchStatus.PLAYING -> { lobbyMatch = null; resume(store, waiting) }
                     else -> closed()
                 }
@@ -345,6 +347,12 @@ class OnlineLobbyViewModel(
         }
         own?.let { close(it, null) }
         toHome(LobbyError.NoOpponent)
+    }
+
+    /** L'adversaire est trouvé : son arrivée s'affiche un instant avant la suite (le « Versus » vient juste après). */
+    private suspend fun showOpponent(name: String?) {
+        _uiState.update { it.copy(searchOpponent = name ?: "?") }
+        delay(OPPONENT_FOUND_MS)
     }
 
     /** Mon salon public pour la recherche (un code déjà pris est tiré de nouveau) ; null si la création a échoué (l'erreur est affichée). */
@@ -368,7 +376,7 @@ class OnlineLobbyViewModel(
         val revealed = info.copy(hostSecret = secret, status = MatchStatus.PLAYING)
         val setup = setupOf(revealed, Seat.HOST) ?: return close(match, OnlineError.INVALID_DECK)
         bounded { store.reveal(match.code, secret) }.exceptionOrNull()?.let { return fail(errorOf(it)) }
-        launch(LobbyLaunch.Start(setup, newSession(store)))
+        launch(LobbyLaunch.Start(setup, newSession(store), afterSearch = _uiState.value.searchOpponent != null))
     }
 
     /** Invité : prend la place libre, vérifie le deck de l'hôte, puis attend que l'hôte révèle son secret. */
@@ -398,7 +406,7 @@ class OnlineLobbyViewModel(
         // Engagement de l'hôte non tenu ou règles différentes : la partie ne peut pas se jouer à l'identique
         if (playing.agreedSeed() == null) return close(match, OnlineError.VERSION_MISMATCH)
         val setup = setupOf(playing, Seat.GUEST) ?: return close(match, OnlineError.INVALID_DECK)
-        launch(LobbyLaunch.Start(setup, newSession(store)))
+        launch(LobbyLaunch.Start(setup, newSession(store), afterSearch = _uiState.value.searchOpponent != null))
     }
 
     /** Reprise : selon l'état du match, retour à l'attente du salon, ou relecture de la partie ([prepareResume]). */
@@ -499,7 +507,7 @@ class OnlineLobbyViewModel(
     private fun toHome(error: LobbyError?) {
         challenge = null
         endInvites()
-        _uiState.update { it.copy(step = LobbyStep.Home, error = error, resumable = saved.current?.code, hostName = null, hostingExpiresAtMillis = null) }
+        _uiState.update { it.copy(step = LobbyStep.Home, error = error, resumable = saved.current?.code, hostName = null, hostingExpiresAtMillis = null, playerName = null, searchOpponent = null) }
     }
 
     /** Ce que l'écoute du match a vu : le match quand [until] est vrai, ou rien avant le délai. */
@@ -539,6 +547,8 @@ class OnlineLobbyViewModel(
         private val NETWORK_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(OnlineProtocol.NETWORK_TIMEOUT_S.toLong())
         private val MATCHMAKING_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(OnlineProtocol.MATCHMAKING_TIMEOUT_S.toLong())
         private val MATCHMAKING_POLL_MS = TimeUnit.SECONDS.toMillis(OnlineProtocol.MATCHMAKING_POLL_S.toLong())
+        /** Temps laissé à l'écran de recherche pour montrer l'adversaire trouvé. */
+        private const val OPPONENT_FOUND_MS = 1300L
         private val LOBBY_TTL_MS = TimeUnit.MINUTES.toMillis(OnlineProtocol.LOBBY_TTL_MIN.toLong())
 
         /**

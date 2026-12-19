@@ -142,8 +142,13 @@
     <string name="online_lobby_creating">Création du salon…</string>
     <string name="online_lobby_joining">Connexion au salon…</string>
     <string name="online_lobby_starting">Préparation de la partie…</string>
-    <string name="online_lobby_searching">Recherche d\'un adversaire…</string>
-    <string name="online_lobby_search_cancel">Annuler la recherche</string>
+    <string name="matchmaking_title">Bataille en ligne</string>
+    <string name="matchmaking_you">Vous</string>
+    <string name="matchmaking_opponent">Adversaire</string>
+    <string name="matchmaking_searching">Recherche d\'un adversaire</string>
+    <string name="matchmaking_found">Adversaire trouvé : %1$s</string>
+    <string name="versus_skip">Commencer la partie</string>
+    <string name="matchmaking_cancel">Annuler</string>
     <string name="online_error_no_opponent">Aucun adversaire trouvé pour le moment. Réessaie dans un instant.</string>
     <string name="online_lobby_resuming">Reprise du match…</string>
     <string name="online_lobby_waiting_guest">En attente de votre ami…</string>

@@ -59,6 +59,22 @@ class DeckRatingTest {
         )
     }
 
+    /** Une mythique au plus par défaut ; avec une limite plus haute (deck cheaté), l'adversaire peut en avoir plusieurs, toujours dans la structure. */
+    @Test fun severalMythicsOnlyWhenTheLimitAllows() {
+        val decks = AiBenchDecks.load()
+        var several = 0
+        repeat(2_000) { seed ->
+            val target = 0.0 + (seed % 5) * 50.0
+            val one = DeckGenerator.generateNear(decks.pool, target, 15.0, Random(seed), allowMythic = true)
+            assertTrue("graine $seed : ${one.count { it.isMythic }} mythiques", one.count { it.isMythic } <= 1)
+            val many = DeckGenerator.generateNear(decks.pool, target, 15.0, Random(seed), allowMythic = true, maxMythics = 8)
+            assertTrue("graine $seed : deck hors structure", DeckRules.layout(many).isComplete)
+            if (many.count { it.isMythic } >= 2) several++
+        }
+        println("decks à plusieurs mythiques : $several sur 2000")
+        assertTrue("jamais plusieurs mythiques", several > 0)
+    }
+
     /** Un joueur sans mythique n'affronte jamais de mythique, à aucune note visée (régression constatée en jeu). */
     @Test fun noMythicAgainstADeckWithoutOne() {
         val decks = AiBenchDecks.load()

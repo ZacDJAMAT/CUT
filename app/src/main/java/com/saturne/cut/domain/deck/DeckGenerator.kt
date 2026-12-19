@@ -62,6 +62,8 @@ data class DeckRecipe(
     val saga: Boolean = false,
     val mythicChance: Double = 0.0,
     val minMythicCost: Int = 0,
+    /** Nombre maximal de mythiques quand la recette en tire : de 1 à ce nombre, selon le tirage. */
+    val maxMythics: Int = 1,
 )
 
 /**
@@ -97,8 +99,11 @@ object DeckGenerator {
         if (random.nextDouble() < recipe.mythicChance) {
             val largest = DeckStructure.FILM_MAX_COSTS.max()
             // La mythique de coût 6 entre dans la plus grosse case de films
-            pool.mythics.filter { it.card.cost >= recipe.minMythicCost }.shuffled(random)
-                .firstOrNull { place(it, it.card.cost.coerceAtMost(largest)) }
+            var left = if (recipe.maxMythics <= 1) 1 else random.nextInt(1, recipe.maxMythics + 1)
+            for (mythic in pool.mythics.filter { it.card.cost >= recipe.minMythicCost }.shuffled(random)) {
+                if (left == 0) break
+                if (place(mythic, mythic.card.cost.coerceAtMost(largest))) left--
+            }
         }
         var linked = 0
         for (person in persons.shuffled(random)) {
@@ -126,15 +131,17 @@ object DeckGenerator {
      * Deck dont la note ([DeckRating]) est proche de [target], dans la structure imposée aux joueurs : des recettes tirées au
      * sort d'abord, puis des remplacements carte par carte. S'arrête dès que l'écart tient dans [tolerance] ; sinon rend le
      * plus proche trouvé (une cible hors de portée donne le deck le plus fort ou le plus faible). Déterministe pour un [Random]. Une mythique n'entre dans le deck que si [allowMythic] :
-     * l'adversaire n'en a pas quand le joueur n'en a pas.
+     * l'adversaire n'en a pas quand le joueur n'en a pas. Il en a au plus [maxMythics] (1 par défaut).
      */
-    fun generateNear(pool: DeckPool, target: Double, tolerance: Double, random: Random, allowMythic: Boolean): List<DeckCard> {
+    fun generateNear(
+        pool: DeckPool, target: Double, tolerance: Double, random: Random, allowMythic: Boolean, maxMythics: Int = 1,
+    ): List<DeckCard> {
         fun rate(deck: List<DeckCard>) = DeckRating.of(deck, pool)
-        var best = generate(pool, randomRecipe(random, allowMythic), random)
+        var best = generate(pool, randomRecipe(random, allowMythic, maxMythics), random)
         var bestGap = abs(rate(best) - target)
         for (attempt in 1 until RECIPE_ATTEMPTS) {
             if (bestGap <= tolerance) return best
-            val deck = generate(pool, randomRecipe(random, allowMythic), random)
+            val deck = generate(pool, randomRecipe(random, allowMythic, maxMythics), random)
             val gap = abs(rate(deck) - target)
             if (gap < bestGap) { best = deck; bestGap = gap }
         }
@@ -155,12 +162,12 @@ object DeckGenerator {
     }
 
     /** Recette tirée au sort, assez variée pour couvrir toutes les forces de deck. */
-    private fun randomRecipe(random: Random, allowMythic: Boolean): DeckRecipe {
+    private fun randomRecipe(random: Random, allowMythic: Boolean, maxMythics: Int): DeckRecipe {
         val low = random.nextDouble(0.0, 0.8)
         return DeckRecipe(
             costDrop = random.nextInt(0, 3), dropChance = random.nextDouble(),
             ranks = low..(low + random.nextDouble(0.2, 1.2 - low)).coerceAtMost(1.0),
-            castingLinks = random.nextInt(0, 4), saga = random.nextBoolean(), mythicChance = if (allowMythic) random.nextDouble() else 0.0,
+            castingLinks = random.nextInt(0, 4), saga = random.nextBoolean(), mythicChance = if (allowMythic) random.nextDouble() else 0.0, maxMythics = maxMythics,
         )
     }
 

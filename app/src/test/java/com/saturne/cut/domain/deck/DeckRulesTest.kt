@@ -6,7 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** CineClap/02-regles/composition-decks.md : 12 cases à coût maximum, une copie, 1 mythique au plus. */
+/** CineClap/02-regles/composition-decks.md : 12 cases à coût maximum, une copie, mythiques sans limite de nombre. */
 class DeckRulesTest {
     private var nextId = 1
     private fun film(cost: Int, mythic: Boolean = false) = DeckCard(nextId++, isPerson = false, cost = cost, isMythic = mythic)
@@ -56,8 +56,15 @@ class DeckRulesTest {
         assertEquals(DeckAddError.NO_FREE_SLOT, DeckRules.addError(listOf(mythic), film(5)))
     }
 
-    @Test fun onlyOneMythicPerDeck() {
-        assertEquals(DeckAddError.TOO_MANY_MYTHICS, DeckRules.addError(listOf(film(2, mythic = true)), film(3, mythic = true)))
+    @Test fun mythicsAreNotLimitedInNumber() {
+        val deck = listOf(film(2, mythic = true), film(3, mythic = true), film(4, mythic = true))
+        assertNull(DeckRules.addError(deck, film(1, mythic = true)))
+        assertTrue(DeckRules.layout(deck + film(1, mythic = true)).unplaced.isEmpty())
+    }
+
+    @Test fun mythicsStillNeedASlotThatAcceptsTheirCost() {
+        val finale = film(DeckStructure.FINALE_MYTHIC_COST, mythic = true)
+        assertEquals(DeckAddError.NO_FREE_SLOT, DeckRules.addError(listOf(finale), film(DeckStructure.FINALE_MYTHIC_COST, mythic = true)))
     }
 
     @Test fun onlyOneCopyOfACard() {
@@ -88,11 +95,11 @@ class DeckRulesTest {
         assertEquals(deck.filter { !it.isPerson }.toSet(), DeckRules.replaceableBy(deck, film(1)).toSet())
     }
 
-    @Test fun aSecondMythicReplacesTheFirstOne() {
+    @Test fun aSecondMythicCanReplaceTheFirstOne() {
         val first = film(2, mythic = true)
         val base = exactDeck()
         val deck = base - base.first { !it.isPerson && it.cost == 2 } + first
-        assertEquals(listOf(first), DeckRules.replaceableBy(deck, film(2, mythic = true)))
+        assertTrue(first in DeckRules.replaceableBy(deck, film(2, mythic = true)))
     }
 
     @Test fun nothingReplacesACardAlreadyInTheDeck() {

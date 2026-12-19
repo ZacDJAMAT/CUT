@@ -57,7 +57,14 @@ class DeckBuilderTest {
         assertTrue(partner.id in ids(deck))
     }
 
-    @Test fun atMostOneMythic() {
+    @Test fun severalMythicsCanShareADeckWhenTheirCostsFit() {
+        val mythics = listOf(film(2, 90, mythic = true), film(3, 90, mythic = true), film(4, 90, mythic = true), film(5, 90, mythic = true))
+        val deck = DeckBuilder.complete(emptyList(), exact() + mythics)!!
+        assertValid(deck)
+        assertTrue(deck.count { it.card.isMythic } >= 2)
+    }
+
+    @Test fun mythicsOfTheSameTopCostStillShareOneSlot() {
         val mythics = List(4) { film(5, 90, mythic = true) }
         val deck = DeckBuilder.complete(emptyList(), exact() + mythics)!!
         assertValid(deck)
@@ -82,12 +89,12 @@ class DeckBuilderTest {
         assertFalse(DeckBuilder.canComplete(emptyList(), owned.map { it.card }))
     }
 
-    @Test fun twoMythicsDoNotMakeUpForAMissingCard() {
+    @Test fun mythicsCanFillSeveralMissingSlots() {
         val owned = exact().filter { it.card.isPerson || it.card.cost > 1 } + film(1, mythic = true) + film(1, mythic = true)
-        assertFalse(DeckBuilder.canComplete(emptyList(), owned.map { it.card }))
+        assertTrue(DeckBuilder.canComplete(emptyList(), owned.map { it.card }))
     }
 
-    @Test fun theOnlyMythicCanFillTheMissingSlot() {
+    @Test fun aMythicCanFillTheMissingSlot() {
         val owned = exact().drop(1) + film(1, mythic = true)
         assertNotNull(DeckBuilder.complete(emptyList(), owned))
     }

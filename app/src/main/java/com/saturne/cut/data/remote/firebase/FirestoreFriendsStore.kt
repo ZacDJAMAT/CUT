@@ -9,13 +9,18 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
+import com.saturne.cut.domain.social.DuelOutcome
+import com.saturne.cut.domain.social.DuelRecord
 import com.saturne.cut.domain.social.Friend
 import com.saturne.cut.domain.social.FriendCodeRules
 import com.saturne.cut.domain.social.FriendRequest
 import com.saturne.cut.domain.social.FriendsStore
 import com.saturne.cut.domain.social.SocialError
 import com.saturne.cut.domain.social.SocialException
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -38,6 +43,8 @@ class FirestoreFriendsStore(
     private fun userDoc(uid: String) = firestore.collection(USERS_COLLECTION).document(uid)
     private fun friendsOf(uid: String): CollectionReference = userDoc(uid).collection(FRIENDS_COLLECTION)
     private fun friendDoc(uid: String, friendUid: String) = friendsOf(uid).document(friendUid)
+    private fun presenceDoc(uid: String) = firestore.collection(PRESENCE_COLLECTION).document(uid)
+    private fun duelsOf(uid: String): CollectionReference = userDoc(uid).collection(DUELS_COLLECTION)
     private fun limitsDoc(uid: String) = userDoc(uid).collection(SOCIAL_COLLECTION).document(SOCIAL_LIMITS_DOC)
     private fun requestDoc(from: String, to: String) = firestore.collection(FRIEND_REQUESTS_COLLECTION).document(pairId(from, to))
     private fun inviteDoc(from: String, to: String) = firestore.collection(GAME_INVITES_COLLECTION).document(pairId(from, to))
@@ -141,6 +148,50 @@ class FirestoreFriendsStore(
         }
     }
 
+    override fun observePresence(friendUids: Collection<String>): Flow<Map<String, Long>> {
+        if (friendUids.isEmpty()) return flowOf(emptyMap())
+        val seen = friendUids.distinct().map { uid -> lastSeenOf(uid).map { uid to it } }
+        return combine(seen) { pairs -> pairs.mapNotNull { (uid, at) -> at?.let { uid to it } }.toMap() }
+    }
+
+    /** Signal d'un ami, au fil de ses changements ; une lecture refusée (ami retiré entre-temps) vaut « aucun signal ». */
+    private fun lastSeenOf(uid: String): Flow<Long?> = callbackFlow {
+        val registration = presenceDoc(uid).addSnapshotListener { snapshot, error ->
+            trySend(if (error != null) null else decodePresence(snapshot?.data))
+        }
+        awaitClose { registration.remove() }
+    }
+
+    override suspend fun touchPresence(): Result<Unit> = socialCall(denied = SocialError.DENIED) {
+        presenceDoc(requireUid()).set(mapOf(SocialFields.AT to FieldValue.serverTimestamp())).await()
+    }
+
+    override suspend fun clearPresence(): Result<Unit> = socialCall(denied = SocialError.DENIED) {
+        presenceDoc(requireUid()).delete().await()
+    }
+
+    override fun observeDuels(): Flow<Map<String, DuelRecord>> {
+        val uid = currentUid() ?: return flowOf(emptyMap())
+        return duelsOf(uid).observeDecoded { doc -> decodeDuel(doc.data)?.let { doc.id to it } }.map { it.toMap() }
+    }
+
+    override suspend fun recordDuel(friendUid: String, matchCode: String, outcome: DuelOutcome): Result<Unit> =
+        socialCall(denied = SocialError.DENIED) {
+            val doc = duelsOf(requireUid()).document(friendUid)
+            firestore.runTransaction { transaction ->
+                val current = transaction.get(doc)
+                if (current.getString(SocialFields.LAST_MATCH) == matchCode) return@runTransaction
+                val record = (decodeDuel(current.data) ?: DuelRecord()) + outcome
+                transaction.set(
+                    doc,
+                    mapOf(
+                        SocialFields.WINS to record.wins, SocialFields.LOSSES to record.losses, SocialFields.DRAWS to record.draws,
+                        SocialFields.LAST_MATCH to matchCode, SocialFields.UPDATED_AT to FieldValue.serverTimestamp(),
+                    ),
+                )
+            }.await()
+        }
+
     override suspend fun remove(friendUid: String): Result<Unit> = socialCall(denied = SocialError.DENIED) {
         val me = requireUid()
         val batch = firestore.batch()
@@ -175,6 +226,8 @@ class FirestoreFriendsStore(
             firestore.collection(FRIEND_REQUESTS_COLLECTION).whereEqualTo(SocialFields.FROM, uid).get(Source.SERVER).await().documents
                 .filter { it.getString(SocialFields.STATUS) == STATUS_PENDING || it.refusalExpired() }.map { it.reference },
         )
+        deleteAll(duelsOf(uid).get(Source.SERVER).await().documents.map { it.reference })
+        presenceDoc(uid).delete().await()
         val codeDoc = userDoc(uid).collection(SOCIAL_COLLECTION).document(SOCIAL_CODE_DOC)
         val mine = codeDoc.get(Source.SERVER).await()
         if (mine.exists()) {
@@ -187,6 +240,8 @@ class FirestoreFriendsStore(
 
     /** Compteur anti-spam `social/limits` : les règles n'en permettent la suppression qu'une fois le profil supprimé. */
     override suspend fun eraseAfterProfile(uid: String): Result<Unit> = socialCall(denied = SocialError.DENIED) {
+        // Un signal écrit entre-temps par l'app encore ouverte ne doit pas survivre au compte
+        presenceDoc(uid).delete().await()
         limitsDoc(uid).delete().await()
     }
 

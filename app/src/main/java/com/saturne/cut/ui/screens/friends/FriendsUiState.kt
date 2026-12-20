@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.screens.friends
 
 import com.saturne.cut.domain.social.Friend
+import com.saturne.cut.domain.social.FriendStatus
 import com.saturne.cut.domain.social.FriendCodeRules
 import com.saturne.cut.domain.social.FriendRequest
 import com.saturne.cut.domain.social.SocialError
@@ -66,7 +67,12 @@ data class FriendsUiState(
     val pending: Set<String> = emptySet(),
     val notice: FriendsNotice? = null,
     val confirmRemove: Friend? = null,
+    /** Présence et bilan de chaque ami, par compte ; un ami sans entrée est hors ligne, sans duel. */
+    val status: Map<String, FriendStatus> = emptyMap(),
 ) {
+    /** Statut de l'ami [uid] : hors ligne et sans duel tant qu'il n'est pas lu. */
+    fun statusOf(uid: String): FriendStatus = status[uid] ?: FriendStatus()
+
     /** Le code saisi a la longueur d'un code ami : l'envoi est possible. */
     val codeComplete: Boolean get() = codeInput.length == FriendCodeRules.LENGTH
 

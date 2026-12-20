@@ -42,7 +42,7 @@ class EngineFingerprintTest {
     }
 
     @Test fun referenceGames_keepTheirFingerprints() {
-        assertEquals("changer les empreintes impose d'incrémenter RULES_VERSION", 1, OnlineProtocol.RULES_VERSION)
+        assertEquals("changer les empreintes impose d'incrémenter RULES_VERSION", 2, OnlineProtocol.RULES_VERSION)
         assertEquals(EXPECTED, games.map(::fingerprint))
     }
 
@@ -51,7 +51,7 @@ class EngineFingerprintTest {
             "a2527ee5ed906b92,726cba5dbcd438a9,46da2977a5a06e29,57997184586b9560,377c0b6e4298f594,e0dc8d11e0a6ff4f,c292d6b3962ba61b",
             "09be4f1d37ffab4a,1ca7be658a655c50,25a60c54f6de52ee,b0eb2c1c61539282,7f2efcf89d3d7d17,e55d7e3b1074d303,90563d8ef8b01042",
             "22e3f00acbbe5a79,073e074bb3514e79,0686280be93d796d,7f42010e7a547318,26964465c6577ddf,3305aa2931a4d52d,12bd9ab7fd50df95",
-            "dadcad07e501ad5b,a8b5feb2889dd7e9,1e02ae0a63c377df,67969f6dc9c49e20,80f602ddc8e087c3,d7b401f054c7193f,f358c76f391024fd",
+            "ec8a0b3e59d762fe,10fd94faaa92c09a,b00524c6f30c09a8,d6c358c349e10467,7cc7b252fe126b1e,ceed53b12883b4a5,b86b21db52cb6c5d",
         )
     }
 }

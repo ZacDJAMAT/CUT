@@ -2,14 +2,26 @@ package com.saturne.cut.domain.battle.online
 
 import kotlinx.coroutines.flow.Flow
 
+/** Salon public en attente d'un adversaire (recherche d'adversaire). */
+data class OpenLobby(val code: String, val hostUid: String, val createdAtMillis: Long)
+
 /**
  * Port du stockage des matchs en ligne (Firestore dans `data/`, une version en mémoire dans les tests). Les échecs sont
  * rendus par [Result] avec une [OnlineMatchException]. Les données lues sont déjà validées et converties ; un coup
  * adverse illisible arrive en [IncomingTurn.Malformed].
  */
 interface OnlineMatchStore {
-    /** L'hôte crée le match [code] ; [OnlineError.CODE_TAKEN] si le code existe déjà (l'appelant en tire un autre). */
-    suspend fun create(code: String, name: String, deck: List<String>, seedHash: String): Result<MatchInfo>
+    /**
+     * L'hôte crée le match [code] ; [OnlineError.CODE_TAKEN] si le code existe déjà (l'appelant en tire un autre).
+     * [public] : le salon est listé par [openLobbies], pour la recherche d'adversaire.
+     */
+    suspend fun create(code: String, name: String, deck: List<String>, seedHash: String, public: Boolean = false): Result<MatchInfo>
+
+    /**
+     * Salons publics qui attendent un adversaire, récents, de mon camp de règles et pas les miens, les plus anciens d'abord.
+     * Un salon listé peut être pris entre-temps : [join] en tranche.
+     */
+    suspend fun openLobbies(): Result<List<OpenLobby>> = Result.success(emptyList())
 
     /** L'invité prend la seconde place et apporte son secret. */
     suspend fun join(code: String, name: String, deck: List<String>, guestSecret: String): Result<MatchInfo>

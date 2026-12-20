@@ -12,6 +12,7 @@ import com.saturne.cut.domain.battle.online.OnlineMatchException
 import com.saturne.cut.domain.battle.online.OnlineMatchStore
 import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.domain.battle.online.OnlineTurn
+import com.saturne.cut.domain.battle.online.OpenLobby
 import com.saturne.cut.domain.battle.online.Seat
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -55,6 +56,8 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
     val takenCodes = mutableSetOf<String>()
     /** Le salon a dépassé sa durée de vie (règle jugée par le serveur) : rejoindre échoue avec EXPIRED. */
     var lobbyExpired = false
+    /** Salons publics que la recherche d'adversaire trouve. */
+    var openLobbies: List<OpenLobby> = emptyList()
     /** Heure de création posée par le « serveur » sur un match créé. */
     var createdAtMillis: Long? = null
 
@@ -74,7 +77,7 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
     private fun denied(): Result<Nothing> = Result.failure(OnlineMatchException(OnlineError.NETWORK))
 
     fun view(me: Seat): OnlineMatchStore = object : OnlineMatchStore {
-        override suspend fun create(code: String, name: String, deck: List<String>, seedHash: String): Result<MatchInfo> {
+        override suspend fun create(code: String, name: String, deck: List<String>, seedHash: String, public: Boolean): Result<MatchInfo> {
             if (code in takenCodes || match.value?.code == code) return Result.failure(OnlineMatchException(OnlineError.CODE_TAKEN))
             val created = MatchInfo(
                 code, uidOf(me), null, name, null, deck, null, OnlineProtocol.RULES_VERSION, CATALOG_VERSION, seedHash,
@@ -83,6 +86,8 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
             match.value = created
             return Result.success(created)
         }
+
+        override suspend fun openLobbies(): Result<List<OpenLobby>> = Result.success(openLobbies)
 
         // Mêmes refus que FirestoreOnlineMatchStore.join (lecture, puis checkJoinable)
         override suspend fun join(code: String, name: String, deck: List<String>, guestSecret: String): Result<MatchInfo> {
@@ -155,7 +160,7 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
     }
 
     companion object {
-        const val CATALOG_VERSION = 5
+        const val CATALOG_VERSION = 6
         const val NAME_A = "Hôte"
         const val NAME_B = "Invité"
     }

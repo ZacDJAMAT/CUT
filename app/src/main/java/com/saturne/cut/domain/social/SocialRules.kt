@@ -24,6 +24,9 @@ object FriendCodeRules {
      */
     const val REQUEST_RETENTION_DAYS = 30
 
+    /** Borne d'un appel réseau des amis, en secondes : au-delà, l'écran propose « Réessayer ». */
+    const val NETWORK_TIMEOUT_S = 20
+
     /** Durée de conservation d'une invitation avant suppression par la politique TTL, en minutes (règles : 1 heure au plus). */
     const val INVITE_RETENTION_MIN = 30
 

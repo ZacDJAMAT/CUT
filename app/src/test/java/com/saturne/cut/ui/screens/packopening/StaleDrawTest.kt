@@ -2,7 +2,9 @@ package com.saturne.cut.ui.screens.packopening
 
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.gacha.model.PlayerGachaState
+import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
+import com.saturne.cut.domain.model.CutCardModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -39,15 +41,21 @@ class StaleDrawTest {
         }
     }
 
+    @Test fun `sachet scelle avec son groupe en tirage il est retire aussi`() =
+        assertTrue(withdraw(state = sealed.copy(preparingBundle = true)))
+
+    @Test fun `carte suivante puis recapitulatif apres la derniere`() {
+        val twoCards = pack.copy(cards = List(2) { CutCardModel(id = "$it", name = "#$it", kind = CardKind.MOVIE, rarity = CardRarity.RARE) })
+        val reveal = PackOpeningUiState(phase = PackPhase.CARD_REVEAL, revealPack = twoCards)
+        assertEquals(1, reveal.nextCardOrSummary().currentCardIndex)
+        assertEquals(PackPhase.SUMMARY, reveal.copy(currentCardIndex = 1).nextCardOrSummary().phase)
+        assertTrue(reveal.skippedToSummary().isAutoSkipping)
+        assertEquals(PackPhase.SUMMARY, reveal.copy(phase = PackPhase.SEALED_PACK).skippedToSummary().phase)
+    }
+
     @Test fun `un autre sachet a pris la place entre-temps`() {
         val other = pack.copy(isGodPack = true)
         assertFalse(withdraw(state = sealed.copy(currentPack = other)))
-    }
-
-    @Test fun `retrait le sachet disparait et l'ecran attend le suivant`() {
-        val withdrawn = sealed.withdrawnForRedraw()
-        assertEquals(PackPhase.LOADING_POOL, withdrawn.phase)
-        assertNull(withdrawn.currentPack)
     }
 
     @Test fun `pack paye montre scelle avec son solde de depart et ses badges`() {
@@ -55,6 +63,8 @@ class StaleDrawTest {
         val shown = PackOpeningUiState().withPurchasedPack(drawn)
         assertEquals(PackPhase.SEALED_PACK, shown.phase)
         assertTrue(shown.currentPack === pack)
+        assertTrue(shown.revealPack === pack)
+        assertEquals(1, shown.bundleSize)
         assertEquals(320, shown.billetsBeforePack)
         assertEquals(setOf("1"), shown.newCardIdsInCurrentPack)
         assertEquals(mapOf("2" to 50), shown.duplicateRewards)

@@ -169,7 +169,7 @@ class DeckSearchTest {
 
     /** Liens de casting de la table `card_links` : dbId de personne -> dbIds des films et séries liés. */
     private fun dbLinks(personDbIds: List<Int>): Map<Int, Set<Int>> {
-        val sqlite = System.getenv("CINECLAP_SQLITE") ?: "sqlite3"
+        val sqlite = BalancePool.sqliteCommand()
         val db = File(System.getProperty("user.dir"), "src/main/assets/databases/cut_database.db")
         val query = "SELECT person_card_id, work_card_id FROM card_links WHERE person_card_id IN (${personDbIds.joinToString(",")})"
         val process = ProcessBuilder(sqlite, "-readonly", "-separator", "\t", db.absolutePath, query).start()
@@ -185,7 +185,7 @@ class DeckSearchTest {
     private class Detail(val dbId: Int, val title: String, val year: Int?, val mediaType: Int, val rarityId: Int, val tmdbId: Int, val image: String)
 
     private fun details(ids: List<Int>): Map<Int, Detail> {
-        val sqlite = System.getenv("CINECLAP_SQLITE") ?: "sqlite3"
+        val sqlite = BalancePool.sqliteCommand()
         val db = File(System.getProperty("user.dir"), "src/main/assets/databases/cut_database.db")
         val query = "SELECT id, title, release_year, media_type, rarity_id, tmdb_id, image_path FROM cards WHERE id IN (${ids.joinToString(",")})"
         val process = ProcessBuilder(sqlite, "-readonly", "-separator", "\t", db.absolutePath, query).start()

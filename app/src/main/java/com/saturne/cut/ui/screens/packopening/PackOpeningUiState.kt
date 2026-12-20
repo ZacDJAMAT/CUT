@@ -17,10 +17,22 @@ data class PackOpeningUiState(
     val errorMessage: String? = null,
     /** Packs ordinaires disponibles, recalculés à chaque recharge et à chaque ouverture. */
     val stock: PackStock = PackStock.Unknown,
+    /** Sachet au premier plan, celui qu'on coupe : son identité marque le pack (ou le groupe) coupé une seule fois. */
     val currentPack: BoosterPackResult? = null,
+    /** Packs ouverts à la découpe : 1, ou plus après « Ouverture ×N » à plusieurs packs (pile de sachets derrière le premier). */
+    val bundleSize: Int = 1,
+    /**
+     * Ce que montrent la lumière, la révélation et le bilan : le pack du premier plan, ou toutes les cartes du groupe
+     * fusionnées (lumière de la meilleure carte de tous les packs).
+     */
+    val revealPack: BoosterPackResult? = null,
+    /** Jeton qui avance chaque fois qu'un groupe est prêt : l'écran approche alors le sachet pour la découpe. */
+    val bundleRequest: Int = 0,
+    /** Packs supplémentaires en cours de tirage : les boutons attendent. */
+    val preparingBundle: Boolean = false,
     val currentCardIndex: Int = 0,
     val isAutoSkipping: Boolean = false,
-    /** Identifiants des cartes du pack jamais possédées (badge « NEW » de la révélation). */
+    /** Identifiants des cartes à révéler jamais possédées (badge « NEW » de la révélation). */
     val newCardIdsInCurrentPack: Set<String> = emptySet(),
     /** Billets gagnés par chaque doublon du pack (id de carte → billets) ; vide pour un pack de départ. */
     val duplicateRewards: Map<String, Int> = emptyMap(),

@@ -31,6 +31,7 @@ data class ProfileActions(
     val onOpenFriends: () -> Unit,
     val onManageRoles: () -> Unit,
     val onOpenTestTools: () -> Unit,
+    val onRefillPacks: () -> Unit,
     val onSignOut: () -> Unit,
 )
 
@@ -42,18 +43,19 @@ fun ProfileContent(
     actions: ProfileActions,
     modifier: Modifier = Modifier,
 ) {
-    ProfilePage(modifier) {
+    ProfilePage(modifier, corner = { FriendsCornerButton(state.friendRequests, actions.onOpenFriends) }) {
         ProfileIdentitySection(identity, actions.onEditName, Modifier.padding(vertical = SheetSpacing.Section), enabled = !state.busy)
         ShowcaseRow(state.showcase, actions.onEditShowcase, Modifier.padding(vertical = SheetSpacing.Section))
         ProfileStatsSection(state.stats, Modifier.padding(vertical = SheetSpacing.Section))
-        FriendsRow(state.friendRequests, actions.onOpenFriends, Modifier.padding(vertical = SheetSpacing.Section))
         AccountActionsSection(
             canManageRoles = state.canManageRoles,
             canOpenTestTools = state.canOpenTestTools,
+            canRefillPacks = state.canRefillPacks,
             busy = state.busy,
             notice = state.notice,
             onManageRoles = actions.onManageRoles,
             onOpenTestTools = actions.onOpenTestTools,
+            onRefillPacks = actions.onRefillPacks,
             onSignOut = actions.onSignOut,
             modifier = Modifier.padding(vertical = SheetSpacing.Section),
         )
@@ -74,18 +76,24 @@ fun AccountsUnavailableContent(modifier: Modifier = Modifier) {
 
 /** Page de l'onglet Profil : barre du haut fixe, puis colonne défilante centrée. */
 @Composable
-private fun ProfilePage(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun ProfilePage(modifier: Modifier = Modifier, corner: @Composable () -> Unit = {}, content: @Composable () -> Unit) {
     CutTabScaffold(modifier) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            Column(
-                Modifier.widthIn(max = PROFILE_MAX_WIDTH).fillMaxWidth().padding(horizontal = SheetSpacing.Horizontal, vertical = SheetSpacing.Section),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) { content() }
+        Box(Modifier.fillMaxSize()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                // Coin haut droit de la page : le bouton défile avec elle, il n'est pas collé à l'écran
+                Box(Modifier.widthIn(max = PROFILE_MAX_WIDTH).fillMaxWidth()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = SheetSpacing.Horizontal, vertical = SheetSpacing.Section),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) { content() }
+                    Box(Modifier.align(Alignment.TopEnd).padding(end = 8.dp, top = 4.dp)) { corner() }
+                }
+            }
         }
     }
 }

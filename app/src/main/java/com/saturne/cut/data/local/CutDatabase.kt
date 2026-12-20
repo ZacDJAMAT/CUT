@@ -18,6 +18,8 @@ import androidx.room.RoomDatabase
  * Version 4 : saga (`saga_id`, `saga_name`), spécialité des personnes (`person_role`) et table des liens de casting `card_links`.
  * Version 5 : détails d'ouverture de pack lus en local (`release_date`, `genres`, `birth_date`, `death_date`, `birth_place`),
  * remplis par `tools/data_pipeline/enrich_card_details.py`.
+ * Version 6 : Psychose, Parasite et Boyhood moins chères (le schéma ne change pas, la version monte pour que les installations
+ * existantes recopient l'asset).
  */
 @Database(entities = [CardEntity::class, RarityEntity::class, CardLinkEntity::class], version = CutDatabase.CATALOG_VERSION, exportSchema = true)
 abstract class CutDatabase : RoomDatabase() {
@@ -28,7 +30,7 @@ abstract class CutDatabase : RoomDatabase() {
          * Version du catalogue : celle de la base (`version` ci-dessus). Deux appareils ne jouent en ligne ensemble que
          * s'ils ont la même, puisque chacun reconstruit les deux decks à partir des stats de sa propre base.
          */
-        const val CATALOG_VERSION = 5
+        const val CATALOG_VERSION = 6
 
         const val ASSET_PATH = "databases/cut_database.db"
 

@@ -12,8 +12,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
@@ -32,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.data.local.BattlePrefs
@@ -82,6 +85,8 @@ fun CineClapHub(
     debugTools: Boolean,
     onFullScreenChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** Place de la barre de navigation, en bas : fixe, que la barre soit affichée ou non, pour que le menu ne bouge pas quand elle revient. */
+    contentBottomPadding: Dp = 0.dp,
     /** Pseudo du compte, nom du joueur au combat ; null : le nom du deck. */
     accountName: String? = null,
     /** « Revoir le tutoriel » sur la page Bataille ; null : pas de bouton. */
@@ -90,14 +95,14 @@ fun CineClapHub(
     pageRequest: CineClapPage? = null,
     /** Page posée (après un glissement), null quand le hub quitte l'écran : le tutoriel suit la visite ainsi. */
     onPageChange: (CineClapPage?) -> Unit = {},
+    /** La page Deck est (vraiment) affichée : l'application retire alors son en-tête. */
+    onDeckPageChange: (Boolean) -> Unit = {},
     /** La demande [pageRequest] a été servie, ou interrompue (glissement du joueur, hub quitté) : elle ne resservira pas. */
     onPageRequestHandled: (CineClapPage) -> Unit = {},
     /** Hauteur de l'en-tête de l'app, en haut : le décor passe dessous, les pages du menu commencent après. */
     contentTopPadding: Dp = 0.dp,
-    /** Le combat en ligne est proposé (comptes disponibles, hors tutoriel) ; faux : le menu reste tel quel. */
+    /** « Contre un ami » et « En ligne » sont proposés (comptes disponibles, hors tutoriel) ; faux : la page reste sans eux. */
     onlineEnabled: Boolean = false,
-    /** Invitations à un combat en ligne reçues et vivantes : pastille sur « En ligne » ; 0 : aucune. */
-    pendingInvites: Int = 0,
 ) {
     // Le même ViewModel sert au menu (choix du deck) et à la partie : le deck choisi y reste
     val battleViewModel: BattleViewModel = viewModel()
@@ -112,6 +117,10 @@ fun CineClapHub(
     var inVersus by rememberSaveable { mutableStateOf(false) }
     // Salon et partie en ligne, plein écran ; après la mort du processus, le salon propose la reprise
     var inOnline by rememberSaveable { mutableStateOf(false) }
+    // Le salon s'ouvre sur « Mes amis » quand il vient de « Ajouter »
+    var onlineOnFriends by rememberSaveable { mutableStateOf(false) }
+    var onlineSearching by rememberSaveable { mutableStateOf(false) }
+    val deckState by deckViewModel.uiState.collectAsState()
     val context = LocalContext.current
     val battlePrefs = remember { BattlePrefs(context) }
     var levelNumber by rememberSaveable { mutableIntStateOf(battlePrefs.level) }
@@ -124,6 +133,9 @@ fun CineClapHub(
     // Deck de test choisi exprès par un développeur
     var pickedTestDeck by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(inBattle, inVersus, inOnline) { onFullScreenChange(inBattle || inVersus || inOnline) }
+    // En sortant (partie, salon, Versus), l'application est prévenue dans le même geste que le changement d'écran : l'en-tête, la barre
+    // de navigation et le menu reviennent ensemble, au lieu de se remettre en place l'un après l'autre sur deux images (le flash).
+    val leaveFullScreen: () -> Unit = { onFullScreenChange(false) }
     DisposableEffect(Unit) { onDispose { onFullScreenChange(false) } }
 
     val activeDeck = playable?.active
@@ -137,6 +149,9 @@ fun CineClapHub(
     val pageChange by rememberUpdatedState(onPageChange)
     LaunchedEffect(pager) { snapshotFlow { pager.settledPage }.collect { pageChange(cineClapPageOf(it)) } }
     DisposableEffect(Unit) { onDispose { pageChange(null) } }
+    val deckPageChange by rememberUpdatedState(onDeckPageChange)
+    LaunchedEffect(pager) { snapshotFlow { pager.currentPage == DECK_PAGE }.collect { deckPageChange(it) } }
+    DisposableEffect(Unit) { onDispose { deckPageChange(false) } }
     val motion = rememberSystemMotionEnabled()
     // Animations réduites : la page demandée par le tutoriel s'affiche sans glissement
     val requestHandled by rememberUpdatedState(onPageRequestHandled)
@@ -168,17 +183,20 @@ fun CineClapHub(
                 label = "hubStage",
             ) { shown ->
                 when (shown) {
-                    HubStage.BATTLE -> BattleScreen(onExit = { inBattle = false }, viewModel = battleViewModel)
+                    HubStage.BATTLE -> BattleScreen(onExit = { inBattle = false; if (!inVersus && !inOnline) leaveFullScreen() }, viewModel = battleViewModel)
                     HubStage.ONLINE -> OnlineHubStage(
-                        onExit = { inOnline = false },
+                        onExit = { inOnline = false; if (!inBattle && !inVersus) leaveFullScreen() },
+                        startOnFriends = onlineOnFriends,
+                        startSearching = onlineSearching,
                         onEditDeck = {
                             inOnline = false
+                            if (!inBattle && !inVersus) leaveFullScreen()
                             // Le pager n'est pas affiché pendant le salon : la page Deck est posée sans glissement
                             scope.launch { pager.scrollToPage(DECK_PAGE) }
                         },
                     )
                     HubStage.VERSUS -> {
-                        BackHandler(enabled = inVersus) { inVersus = false }
+                        BackHandler(enabled = inVersus) { inVersus = false; if (!inBattle && !inOnline) leaveFullScreen() }
                         VersusScreen(
                             playerName = battleState.playerName,
                             opponentName = battleState.opponentName,
@@ -190,59 +208,57 @@ fun CineClapHub(
                         // Le décor est commun aux deux pages : il reste en place pendant qu'on glisse de l'une à l'autre
                         BattleBackdrop(Modifier.fillMaxSize())
                         BattleSmoke(Modifier.fillMaxSize())
-                        Column(Modifier.fillMaxSize().padding(top = contentTopPadding)) {
-                            HorizontalPager(pager, Modifier.weight(1f), key = { it }) { page ->
+                        Column(Modifier.fillMaxSize().padding(bottom = contentBottomPadding)) {
+                            // Les deux pages restent en place : la page Bataille ne se recharge pas quand on revient du Deck
+                            HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, key = { it }) { page ->
                                 when (page) {
                                     DECK_PAGE -> DeckScreen(deckViewModel)
-                                    else -> Box(Modifier.fillMaxSize()) {
-                                        CombatMenuScreen(
-                                            deck = activeDeck, canPlay = canPlay, background = false,
-                                            // L'écran « Versus » ne s'ouvre qu'une fois le deck adverse tiré
-                                            onPlayOnline = if (onlineEnabled) ({ inOnline = true }) else null,
-                                            onlineBadge = pendingInvites,
-                                            onPlay = {
-                                                if (!preparing) {
-                                                    preparing = true
-                                                    opponentFailed = false
-                                                    scope.launch {
-                                                        val ready = battleViewModel.prepareMatch(DifficultyLevel.of(levelNumber), OpponentDeckSetting.of(deckSettingRank))
-                                                        preparing = false
-                                                        opponentFailed = !ready
-                                                        if (ready) inVersus = true
-                                                    }
+                                    else -> CombatMenuScreen(
+                                        // Le haut (barre d'état comprise) est dans cette marge : la page ne le compte pas une seconde fois
+                                        modifier = Modifier.padding(top = contentTopPadding).consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
+                                        deck = activeDeck, decks = deckState.decks, onSelectDeck = deckViewModel::onSelectDeck,
+                                        canPlay = canPlay, background = false,
+                                        friendsSection = if (onlineEnabled) {
+                                            { onDeckMissing -> FriendsSection(onOpenOnline = { onFriends -> onlineOnFriends = onFriends; onlineSearching = false; inOnline = true }, onDeckMissing = onDeckMissing) }
+                                        } else null,
+                                        onPlayOnline = { onlineOnFriends = false; onlineSearching = true; inOnline = true },
+                                        onReplayTutorial = onReplayTutorial,
+                                        // L'écran « Versus » ne s'ouvre qu'une fois le deck adverse tiré
+                                        onPlay = {
+                                            if (!preparing) {
+                                                preparing = true
+                                                opponentFailed = false
+                                                scope.launch {
+                                                    val ready = battleViewModel.prepareMatch(DifficultyLevel.of(levelNumber), OpponentDeckSetting.of(deckSettingRank))
+                                                    preparing = false
+                                                    opponentFailed = !ready
+                                                    if (ready) inVersus = true
                                                 }
-                                            },
-                                            level = DifficultyLevel.of(levelNumber),
-                                            onLevelChange = {
-                                                levelNumber = it.number
-                                                battlePrefs.level = it.number
-                                                opponentFailed = false
-                                            },
-                                            deckSetting = OpponentDeckSetting.of(deckSettingRank),
-                                            onDeckSettingChange = {
-                                                deckSettingRank = it.ordinal
-                                                battlePrefs.deckSetting = it.ordinal
-                                                opponentFailed = false
-                                            },
-                                            preparing = preparing,
-                                            opponentFailed = opponentFailed,
-                                            onEditDeck = { goTo(DECK_PAGE) },
-                                            onTestDecks = if (debugTools) ({ testPickerOpen = true }) else null,
-                                            onTestRooms = if (debugTools) ({ roomPickerOpen = true }) else null,
-                                            testDeckName = testDeck?.let { id -> battleState.decks.firstOrNull { it.id == id }?.name },
-                                            onClearTestDeck = {
-                                                pickedTestDeck = null
-                                                playable?.activeId?.let(battleViewModel::onSelectPlayerDeck)
-                                            },
-                                        )
-                                        // Par-dessus la page, dans le coin de son en-tête (le titre est à gauche) : le menu de combat reste tel quel
-                                        onReplayTutorial?.let { replay ->
-                                            ReplayTutorialButton(
-                                                replay,
-                                                Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(top = 2.dp, end = 6.dp),
-                                            )
-                                        }
-                                    }
+                                            }
+                                        },
+                                        level = DifficultyLevel.of(levelNumber),
+                                        onLevelChange = {
+                                            levelNumber = it.number
+                                            battlePrefs.level = it.number
+                                            opponentFailed = false
+                                        },
+                                        deckSetting = OpponentDeckSetting.of(deckSettingRank),
+                                        onDeckSettingChange = {
+                                            deckSettingRank = it.ordinal
+                                            battlePrefs.deckSetting = it.ordinal
+                                            opponentFailed = false
+                                        },
+                                        preparing = preparing,
+                                        opponentFailed = opponentFailed,
+                                        onEditDeck = { goTo(DECK_PAGE) },
+                                        onTestDecks = if (debugTools) ({ testPickerOpen = true }) else null,
+                                        onTestRooms = if (debugTools) ({ roomPickerOpen = true }) else null,
+                                        testDeckName = testDeck?.let { id -> battleState.decks.firstOrNull { it.id == id }?.name },
+                                        onClearTestDeck = {
+                                            pickedTestDeck = null
+                                            playable?.activeId?.let(battleViewModel::onSelectPlayerDeck)
+                                        },
+                                    )
                                 }
                             }
                             val tabs = cineClapTabs(deckAlert = activeDeck != null && !activeDeck.ready)

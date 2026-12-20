@@ -75,7 +75,7 @@ enum class TutorialLine {
     // même nombre de salles : total des PV
     CAPTURE,
     TIEBREAK,
-    // Scène 20 : 12 cases : 8 films ou séries, 4 personnes ; le chiffre d'une case = coût maximum ; une seule mythique
+    // Scène 20 : 12 cases : 8 films ou séries, 4 personnes ; le chiffre d'une case = coût maximum ; mythiques sans limite de nombre
     TOUR_OPEN_DECK,
     DECK_SLOTS,
     DECK_COST_CAP,

@@ -6,11 +6,6 @@ import com.saturne.cut.domain.gacha.PackRefill
 sealed interface PackStock {
     val canOpen: Boolean
 
-    /** Testeurs et admins : ouverture sans limite. */
-    data object Unlimited : PackStock {
-        override val canOpen = true
-    }
-
     /** Compte connecté dont le profil n'est pas encore lu : on n'ouvre rien tant qu'on ne connaît pas son stock. */
     data object Unknown : PackStock {
         override val canOpen = false
@@ -28,10 +23,6 @@ sealed interface PackStock {
 /** D'où vient le stock du joueur courant ; le stock lui-même dépend de l'heure ([stockAt]). */
 sealed interface RefillSource {
     fun stockAt(nowMs: Long): PackStock
-
-    data object Unlimited : RefillSource {
-        override fun stockAt(nowMs: Long): PackStock = PackStock.Unlimited
-    }
 
     data object Unknown : RefillSource {
         override fun stockAt(nowMs: Long): PackStock = PackStock.Unknown
@@ -54,3 +45,6 @@ object PackOwner {
 
 /** Source du stock et son propriétaire ([PackOwner]) : deux propriétaires de même source restent distincts. */
 data class StockSource(val owner: String, val refill: RefillSource)
+
+/** Stock calculé ([stock]) et la source dont il vient : le propriétaire distingue deux stocks égaux. */
+data class StockReading(val source: StockSource, val stock: PackStock)

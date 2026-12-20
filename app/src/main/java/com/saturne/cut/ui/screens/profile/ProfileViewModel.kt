@@ -3,6 +3,7 @@ package com.saturne.cut.ui.screens.profile
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.saturne.cut.R
 import com.saturne.cut.appContainer
 import com.saturne.cut.data.account.SignOutResult
 import com.saturne.cut.data.repository.CollectionRepository
@@ -11,6 +12,7 @@ import com.saturne.cut.domain.account.DisplayNameRules
 import com.saturne.cut.domain.account.SessionState
 import com.saturne.cut.domain.account.accountErrorKind
 import com.saturne.cut.domain.collection.CollectionProgress
+import com.saturne.cut.domain.gacha.PackRefill
 import com.saturne.cut.domain.collection.ShowcasePicker
 import com.saturne.cut.ui.screens.auth.AccountErrorMessages
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -81,6 +83,14 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         runBusy { handleSignOut(sessions.signOut(force = force)) }
     }
 
+    /** Testeurs et admins : remet le stock de packs au maximum (5), sur cet appareil. */
+    fun onRefillPacks() = runBusy {
+        val refilled = container.packStock.refillFull()
+        val context = getApplication<Application>()
+        val message = if (refilled) context.getString(R.string.profile_refill_packs_done, PackRefill.MAX_STOCK) else context.getString(R.string.profile_refill_packs_failed)
+        _uiState.update { it.copy(notice = message) }
+    }
+
     fun onDismissDialog() = _uiState.update { if (it.busy) it else it.copy(dialog = null) }
 
     // ---------------------------------------------------------------------------------------------
@@ -114,6 +124,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
             identity = (session as? SessionState.SignedIn)?.toIdentity(),
             canManageRoles = access.manageRoles,
             canOpenTestTools = access.devTab,
+            canRefillPacks = access.canRefillPacks,
         )
     }
 

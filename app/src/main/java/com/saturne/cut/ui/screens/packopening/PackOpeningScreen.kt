@@ -28,7 +28,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.R
 import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
-import com.saturne.cut.domain.tutorial.TutorialTarget
 import com.saturne.cut.ui.screens.packopening.components.duplicate.DuplicateItem
 import com.saturne.cut.ui.screens.packopening.components.duplicate.DuplicateSequence
 import com.saturne.cut.ui.components.TouchBlocker
@@ -37,7 +36,6 @@ import com.saturne.cut.ui.screens.packopening.components.animations.SymbolBackdr
 import com.saturne.cut.ui.screens.packopening.components.animations.preloadHiddenRarityArt
 import com.saturne.cut.ui.screens.packopening.components.animations.preloadRevealSymbols
 import com.saturne.cut.ui.screens.packopening.components.reveal.rememberRevealBackground
-import com.saturne.cut.ui.screens.tutorial.tutorialTarget
 
 /**
  * Écran d'ouverture de pack. Orchestrateur : aucune logique complexe ici, juste l'aiguillage entre les phases.
@@ -66,8 +64,8 @@ fun PackOpeningScreen(
     val wallet by viewModel.wallet.collectAsState()
     // Centre du sticker du badge de billets de la barre du haut : là où volent les billets des doublons
     var billetsTarget by remember { mutableStateOf<Offset?>(null) }
-    val sequence = remember(state.currentPack, state.duplicateRewards, state.billetsBeforePack) {
-        val items = state.currentPack?.cards.orEmpty().mapNotNull { card ->
+    val sequence = remember(state.revealPack, state.duplicateRewards, state.billetsBeforePack) {
+        val items = state.revealPack?.cards.orEmpty().mapNotNull { card ->
             state.duplicateRewards[card.id]?.let { DuplicateItem(card.id, card.rarity, it) }
         }
         DuplicateSequence(items, state.billetsBeforePack)
@@ -80,6 +78,8 @@ fun PackOpeningScreen(
     // à remettre à faux : le pack suivant (nouvel objet, dans la même émission que la phase) n'est jamais « approché »,
     // et la révélation prend le relais sans image intermédiaire, donc la barre de navigation ne clignote pas.
     var focusedPack by remember { mutableStateOf<BoosterPackResult?>(null) }
+    // Pack dont l'approche est demandée par un bouton (ou un groupe prêt) ; remis à null au retour en lévitation
+    var focusRequestedFor by remember { mutableStateOf<BoosterPackResult?>(null) }
     val isPackFocused = state.phase == PackPhase.SEALED_PACK && focusedPack != null && focusedPack === state.currentPack
     // Sachet encore à l'écran après sa découpe, et ouverture passée d'un appui (la pile arrive alors sans entrée)
     var isPackExiting by remember { mutableStateOf(false) }
@@ -117,8 +117,12 @@ fun PackOpeningScreen(
             skippedOpening = false
         }
     }
-    LaunchedEffect(state.currentPack) {
-        state.currentPack?.let { preloadPackAssets(context, it) }
+    LaunchedEffect(state.revealPack) {
+        state.revealPack?.let { preloadPackAssets(context, it) }
+    }
+    // Groupe prêt (« Ouverture ×N ») : le sachet s'approche pour la découpe
+    LaunchedEffect(state.bundleRequest) {
+        if (state.bundleSize > 1 && state.phase == PackPhase.SEALED_PACK) focusRequestedFor = state.currentPack
     }
 
     // Mêmes gestes que les boutons « PASSER » et « Envoyer dans la collection », partagés avec « Retour »
@@ -158,11 +162,10 @@ fun PackOpeningScreen(
                 onRetry = viewModel::initializePool,
                 modifier = Modifier.align(Alignment.Center)
             )
-            PackPhase.RECHARGING -> RechargingView(state.stock, Modifier.align(Alignment.Center))
             // Le sachet est composé hors de l'aiguillage : il doit survivre au passage en révélation le temps de sortir
-            PackPhase.SEALED_PACK -> Unit
+            PackPhase.RECHARGING, PackPhase.SEALED_PACK -> Unit
             PackPhase.CARD_REVEAL -> {
-                val pack = state.currentPack ?: return@Box
+                val pack = state.revealPack ?: return@Box
                 CardStackRevealView(
                     pack = pack,
                     currentIndex = state.currentCardIndex,
@@ -177,7 +180,7 @@ fun PackOpeningScreen(
                 )
             }
             PackPhase.SUMMARY -> {
-                val pack = state.currentPack ?: return@Box
+                val pack = state.revealPack ?: return@Box
                 SummaryPhase(
                     pack = pack,
                     sequence = sequence,
@@ -201,9 +204,17 @@ fun PackOpeningScreen(
 
         // Par-dessus la pile pendant sa sortie : le corps descend pendant que la première carte monte
         val sealedPack = state.currentPack
-        if (sealedPack != null && (state.phase == PackPhase.SEALED_PACK || isPackExiting)) {
-            SealedPackLayer(
-                pack = sealedPack,
+        val actions = packActions(state.phase, state.stock, state.starterPackNumber != null, state.preparingBundle)
+        SealedStage(
+            phase = state.phase,
+            pack = sealedPack,
+            revealPack = state.revealPack,
+            bundleSize = state.bundleSize,
+            isPackExiting = isPackExiting,
+            focusRequested = sealedPack != null && focusRequestedFor === sealedPack,
+            actions = actions,
+            showBar = !isPackFocused && !isPackExiting,
+            callbacks = SealedStageCallbacks(
                 onCutTick = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove) },
                 onCut = haptic.then(HapticFeedbackType.LongPress, viewModel::onPackCut),
                 onOpened = { skipped ->
@@ -212,14 +223,20 @@ fun PackOpeningScreen(
                     viewModel.onPackTornOpen()
                 },
                 onExited = { isPackExiting = false },
-                onFocusChange = { focused -> focusedPack = sealedPack.takeIf { focused } },
-                // Le sachet montré par le tutoriel (packs de bienvenue)
-                restingPackModifier = Modifier.tutorialTarget(TutorialTarget.SEALED_PACK),
-            )
-        }
+                onFocusChange = { focused ->
+                    focusedPack = sealedPack.takeIf { focused }
+                    // Retour en lévitation sans découpe : une nouvelle demande d'approche doit être vue, le groupe est abandonné
+                    if (!focused) {
+                        focusRequestedFor = null
+                        viewModel.dropBundle()
+                    }
+                },
+                // Un pack : le sachet s'approche tout de suite ; plusieurs : il s'approche quand le groupe est prêt
+                onOpen = { if (actions.isBundle) viewModel.prepareBundle() else focusRequestedFor = state.currentPack },
+            ),
+        )
 
         val starterTitle = state.starterPackNumber?.let { stringResource(R.string.pack_starter_title, it, StarterPacks.COUNT) }
-        val stockLabel = stockHeaderLabel(state.stock)
         Overlays(
             title = starterTitle ?: hudTitle,
             // Pendant la découpe et la révélation, l'écran appartient au booster puis aux cartes : ni titre ni barre.
@@ -227,8 +244,8 @@ fun PackOpeningScreen(
             showHud = state.phase != PackPhase.CARD_REVEAL && !isPackFocused && fullScreen,
             billets = sequence.shownBillets(wallet.billets),
             onBilletsTargetChange = { billetsTarget = it },
-            // L'attente de la recharge porte déjà son compte à rebours : pas de libellé en double
-            headerLabel = if (fullScreen || state.phase == PackPhase.RECHARGING) null else starterTitle ?: stockLabel,
+            // Seul le titre des packs de bienvenue reste au-dessus du sachet : le stock est dans l'en-tête de l'app
+            starterTitle = if (fullScreen) null else starterTitle,
             showSkip = state.phase == PackPhase.CARD_REVEAL && !isPackExiting && !state.isAutoSkipping &&
                 !isInteracting && !isCardAnimating,
             onSkip = skipToSummary,

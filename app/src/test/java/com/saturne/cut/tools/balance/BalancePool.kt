@@ -153,15 +153,38 @@ class BalancePool(val rows: List<BalanceRow>, val formula: FormulaConfig, val sy
             return export.readLines().filter { it.isNotBlank() }
         }
 
+        /** Export écrit à côté puis renommé : un échec (sqlite3 absent) ne laisse pas un cache vide plus récent que la base. */
         private fun exportDatabase(db: File, out: File, query: String) {
-            val sqlite = System.getenv("CINECLAP_SQLITE") ?: "sqlite3"
-            val process = ProcessBuilder(sqlite, "-readonly", "-csv", db.absolutePath, query)
-                .redirectOutput(out)
-                .redirectErrorStream(false)
-                .start()
-            check(process.waitFor(2, TimeUnit.MINUTES) && process.exitValue() == 0) {
-                "export sqlite3 impossible : ${process.errorStream.bufferedReader().readText()}"
+            val partial = File(out.parentFile, "${out.name}.part")
+            try {
+                val process = ProcessBuilder(sqliteCommand(), "-readonly", "-csv", db.absolutePath, query)
+                    .redirectOutput(partial)
+                    .redirectErrorStream(false)
+                    .start()
+                check(process.waitFor(2, TimeUnit.MINUTES) && process.exitValue() == 0) {
+                    "export sqlite3 impossible : ${process.errorStream.bufferedReader().readText()}"
+                }
+                out.delete()
+                check(partial.renameTo(out)) { "export non écrit : $out" }
+            } finally {
+                partial.delete()
             }
+        }
+
+        /**
+         * Commande sqlite3 : CINECLAP_SQLITE, sinon celle des platform-tools du SDK Android (`sdk.dir` lu dans
+         * local.properties, ou ANDROID_HOME), sinon `sqlite3` du PATH.
+         */
+        internal fun sqliteCommand(): String {
+            System.getenv("CINECLAP_SQLITE")?.let { return it }
+            val properties = File(File(System.getProperty("user.dir")).parentFile, "local.properties")
+            val sdkDir = properties.takeIf { it.exists() }?.readLines()
+                ?.firstOrNull { it.startsWith("sdk.dir=") }?.substringAfter('=')
+                ?.replace("\\:", ":")?.replace("\\\\", "\\")
+                ?: System.getenv("ANDROID_HOME")
+                ?: return "sqlite3"
+            return listOf("sqlite3.exe", "sqlite3").map { File(sdkDir, "platform-tools/$it") }
+                .firstOrNull { it.isFile }?.absolutePath ?: "sqlite3"
         }
 
         private fun parse(line: String): BalanceRow {

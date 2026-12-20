@@ -1,11 +1,12 @@
 // Règles Firestore du combat en ligne (onlineMatches), sur l'émulateur : chaque transition autorisée et les refus clés.
 // Lancement : voir ../README.md (projet demo-cut, jamais le vrai projet).
 import { after, afterEach, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  Timestamp, collection, deleteDoc, doc, getDoc, getDocs, runTransaction, serverTimestamp, setDoc, setLogLevel, updateDoc,
+  Timestamp, collection, deleteDoc, doc, getDoc, getDocs, runTransaction, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where,
 } from 'firebase/firestore';
 
 const CODE = 'ABC234';
@@ -113,6 +114,37 @@ describe('création et lecture', () => {
     await created();
     await assertFails(getDocs(collection(host(), 'onlineMatches')));
     await assertFails(deleteDoc(matchRef(host())));
+  });
+});
+
+describe('recherche d\'adversaire (salons publics)', () => {
+  const openQuery = (store) => query(collection(store, 'onlineMatches'), where('public', '==', true), where('status', '==', 'waiting'));
+
+  test('un salon public se crée, et seul un salon public en attente se liste', async () => {
+    await assertSucceeds(setDoc(matchRef(host()), newMatch({ public: true })));
+    const found = await assertSucceeds(getDocs(openQuery(guest())));
+    assert.equal(found.size, 1);
+  });
+
+  test('un salon privé n\'est pas listé, et la requête sans filtre est refusée', async () => {
+    await created();
+    assert.equal((await assertSucceeds(getDocs(openQuery(guest())))).size, 0);
+    await assertFails(getDocs(query(collection(guest(), 'onlineMatches'), where('status', '==', 'waiting'))));
+  });
+
+  test('sans compte, pas de liste', async () => {
+    await assertSucceeds(setDoc(matchRef(host()), newMatch({ public: true })));
+    await assertFails(getDocs(openQuery(db(null))));
+  });
+
+  test('le champ public ne peut être que vrai', async () => {
+    await assertFails(setDoc(matchRef(host()), newMatch({ public: false })));
+    await assertFails(setDoc(matchRef(host()), newMatch({ public: 'oui' })));
+  });
+
+  test('un salon public se rejoint comme un autre', async () => {
+    await assertSucceeds(setDoc(matchRef(host()), newMatch({ public: true })));
+    await assertSucceeds(updateDoc(matchRef(guest()), joinFields()));
   });
 });
 

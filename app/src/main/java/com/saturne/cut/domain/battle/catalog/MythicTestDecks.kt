@@ -89,7 +89,7 @@ object MythicTestDecks {
         "Premier film d'animation de l'histoire réalisé image par image sur pellicule.", 1908,
     )
     private val boyhood = mythic(
-        20416, "Boyhood", CardKind.MOVIE, 5, 28, 24, MythicAbility.ILS_GRANDISSENT,
+        20416, "Boyhood", CardKind.MOVIE, 2, 6, 10, MythicAbility.ILS_GRANDISSENT,
         "Tourné sur 12 Ans",
         "Premier film de fiction tourné sur 12 années consécutives avec les mêmes acteurs qui grandissent et vieillissent réellement à l'écran.",
         2014,
@@ -142,7 +142,7 @@ object MythicTestDecks {
         2003,
     )
     private val psychose = mythic(
-        20402, "Psychose", CardKind.MOVIE, 6, 34, 40, MythicAbility.PORTE_FERMEE,
+        20402, "Psychose", CardKind.MOVIE, 4, 4, 22, MythicAbility.PORTE_FERMEE,
         "Séance à Heure Fixe",
         "Premier film à interdire l'entrée en salle après le début de la projection, créant la ponctualité au cinéma.",
         1960, 119674, "Psychose - Saga",
@@ -193,7 +193,7 @@ object MythicTestDecks {
         2009, 87096, "Avatar - Saga",
     )
     private val parasite = mythic(
-        20404, "Parasite", CardKind.MOVIE, 6, 40, 35, MythicAbility.INFILTRATION,
+        20404, "Parasite", CardKind.MOVIE, 4, 16, 10, MythicAbility.INFILTRATION,
         "Premier Oscar Non-Anglophone",
         "Premier film non-anglophone de l'histoire à remporter la statuette suprême du Meilleur Film.", 2019,
     )

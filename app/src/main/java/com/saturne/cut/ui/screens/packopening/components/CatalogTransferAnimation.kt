@@ -98,6 +98,13 @@ fun CatalogTransferAnimation(
 
 private class CardMotion(val center: Offset, val scale: Float, val rotation: Float, val alpha: Float)
 
+/**
+ * Cartes qui volent réellement vers l'onglet (les dernières, au-dessus de la pile) : au-delà, celles d'un groupe se
+ * rassemblent au fond de la pile et partent cachées sous la première. Le retard de chaque suiveuse (9 % du trajet par
+ * rang) reste ainsi sous la durée du vol, et rien ne change pour un pack de 5.
+ */
+private const val MAX_FLYING_CARDS = 6
+
 /** Échelle d'arrivée : la carte finit à peu près à la taille de l'icône de l'onglet. */
 private const val TARGET_SCALE = 0.12f
 
@@ -127,12 +134,14 @@ private class TransferLayout(
         exit: Float,
     ): CardMotion {
         val sourceCenter = source?.center?.minus(originInRoot) ?: fallbackCenter(index)
-        val cardsBehind = lastIndex - index
+        val firstFlying = (lastIndex + 1 - MAX_FLYING_CARDS).coerceAtLeast(0)
+        val rank = (index - firstFlying).coerceAtLeast(0)
+        val cardsBehind = lastIndex - firstFlying - rank
         val stackedCenter = stackCenter + Offset(x = -cardsBehind * depthStep.x, y = cardsBehind * depthStep.y)
         val gatheredCenter = lerpOffset(sourceCenter, stackedCenter, gathered)
 
         // La première carte entraîne le paquet ; les suivantes la suivent.
-        val followerDelay = index * 0.09f
+        val followerDelay = rank * 0.09f
         val followerProgress = ((exit - followerDelay) / (1f - followerDelay)).coerceIn(0f, 1f)
 
         val sourceScale = source?.let { (it.width / cardWidthPx).coerceAtMost(1f) } ?: 0.62f
@@ -143,7 +152,8 @@ private class TransferLayout(
             center = lerpOffset(gatheredCenter, exitCenter, followerProgress),
             scale = lerpFloat(lerpFloat(sourceScale, stackedScale, gathered), TARGET_SCALE, followerProgress),
             rotation = -cardsBehind * 1.2f * (1f - followerProgress),
-            alpha = 1f - ((followerProgress - fadeStart) / FADE_OUT_FRACTION).coerceIn(0f, 1f),
+            // Une fois la pile formée, les cartes cachées au fond ne sont plus dessinées
+            alpha = if (index < firstFlying && gathered >= 1f) 0f else 1f - ((followerProgress - fadeStart) / FADE_OUT_FRACTION).coerceIn(0f, 1f),
         )
     }
 

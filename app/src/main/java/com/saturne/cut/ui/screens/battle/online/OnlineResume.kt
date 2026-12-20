@@ -74,7 +74,7 @@ private suspend fun readResume(
     val nameB = info.guestName ?: fail(OnlineError.CODE_UNKNOWN)
     val deckA = loadDeck(info.hostDeck, DECK_A_ID, info.hostName) ?: fail(OnlineError.INVALID_DECK)
     val deckB = info.guestDeck?.let { loadDeck(it, DECK_B_ID, nameB) } ?: fail(OnlineError.INVALID_DECK)
-    val setup = OnlineBattleSetup(saved.code, saved.seat, seed, deckA, deckB, info.hostName, nameB)
+    val setup = OnlineBattleSetup(saved.code, saved.seat, seed, deckA, deckB, info.hostName, nameB, info.uidOf(saved.seat.opponent))
     return readTurns(store, setup)
 }
 

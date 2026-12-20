@@ -5,13 +5,13 @@ package com.saturne.cut.domain.account
  * @property devTab outils de test (simulateur de tirage)
  * @property battleDebugTools outils de debug de l'écran de combat
  * @property manageRoles gestion des rôles des autres comptes
- * @property unlimitedPacks ouverture de packs sans attendre la recharge (tests du tirage)
+ * @property canRefillPacks remise du stock de packs à son maximum (tests du tirage) ; le stock, lui, se vide et se recharge comme celui des joueurs
  */
 data class Access(
     val devTab: Boolean,
     val battleDebugTools: Boolean,
     val manageRoles: Boolean,
-    val unlimitedPacks: Boolean,
+    val canRefillPacks: Boolean,
 )
 
 /** Source unique des droits : un écran ne teste jamais un rôle directement, il lit [Access]. */
@@ -33,7 +33,7 @@ object AccessPolicy {
             // Changer un rôle passe par les règles Firestore, qui n'acceptent qu'un administrateur : la build n'y change rien
             manageRoles = role == Role.ADMIN,
             // Comme les outils de test : le rôle seul, jamais la build (un joueur garde la recharge en debug)
-            unlimitedPacks = privileged,
+            canRefillPacks = privileged,
         )
     }
 }

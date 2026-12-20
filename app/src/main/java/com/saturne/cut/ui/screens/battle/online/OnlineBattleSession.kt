@@ -32,9 +32,12 @@ import kotlinx.coroutines.withTimeoutOrNull
  * [OnlineProtocol.CLAIM_DELAY_S] (+ [OnlineProtocol.CLAIM_MARGIN_S]) après l'envoi de mon coup.
  *
  * [onClosed] : appelé quand le match est fini (ou quitté) pour de bon, pour oublier le match enregistré pour la reprise.
+ * [onFinished] : appelé une fois, avec la fin enregistrée dans le match (celle qui fait foi des deux côtés), pour le
+ * bilan des duels.
  */
 class OnlineBattleSession(
     private val store: OnlineMatchStore,
+    private val onFinished: (OnlineBattleSetup, MatchEnd) -> Unit = { _, _ -> },
     private val onClosed: () -> Unit = {},
 ) {
     lateinit var setup: OnlineBattleSetup
@@ -198,6 +201,7 @@ class OnlineBattleSession(
     private fun record(result: MatchEnd) {
         recorded = true
         end.value = result
+        onFinished(setup, result)
         closeClaim()
         // Libère les opérations qui attendaient « Réessayer » : il n'y a plus rien à écrire
         retryTick.update { it + 1 }

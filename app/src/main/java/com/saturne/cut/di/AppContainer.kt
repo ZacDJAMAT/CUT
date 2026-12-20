@@ -27,6 +27,10 @@ import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.data.repository.PackStockRepository
 import com.saturne.cut.data.repository.WalletRepository
 import com.saturne.cut.data.social.GameInviteWatcher
+import com.saturne.cut.data.social.PresenceBeacon
+import com.saturne.cut.domain.battle.online.MatchEnd
+import com.saturne.cut.domain.social.duelOutcome
+import com.saturne.cut.ui.screens.battle.online.OnlineBattleSetup
 import com.saturne.cut.data.sync.CollectionSyncer
 import com.saturne.cut.domain.account.AuthGateway
 import com.saturne.cut.domain.account.CredentialStateCleaner
@@ -39,6 +43,7 @@ import com.saturne.cut.domain.social.SocialEraser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 /**
  * Singleton manuel (pas de framework d'injection) : crée une seule fois les dépendances
@@ -159,6 +164,21 @@ class AppContainer(application: Application) {
         scope = applicationScope,
     )
 
+    /** Présence en ligne : un signal toutes les minutes tant que l'app est au premier plan avec un compte connecté. */
+    val presenceBeacon = PresenceBeacon(sessions = sessionRepository.activeSession, store = friends, scope = applicationScope)
+
+    /**
+     * Ajoute l'issue du match fini au bilan contre l'adversaire. Au mieux et hors de tout écran : sans Firebase, sans
+     * adversaire connu ou sans issue (match arrêté sans vainqueur), rien n'est écrit ; un refus des règles (adversaire
+     * qui n'est pas un ami) est ignoré.
+     */
+    fun recordDuel(setup: OnlineBattleSetup, end: MatchEnd) {
+        val store = friends ?: return
+        val opponent = setup.opponentUid ?: return
+        val outcome = duelOutcome(end, setup.seat) ?: return
+        applicationScope.launch { store.recordDuel(opponent, setup.code, outcome) }
+    }
+
     /** Démarre les tâches de fond (appelé une fois par [com.saturne.cut.CutApplication]). */
     fun start() {
         sessionRepository.start()
@@ -166,5 +186,6 @@ class AppContainer(application: Application) {
         initialShowcase.start()
         tutorialProgress.start()
         inviteWatcher.start()
+        presenceBeacon.start()
     }
 }

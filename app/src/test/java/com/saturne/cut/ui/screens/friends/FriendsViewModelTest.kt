@@ -1,6 +1,8 @@
 package com.saturne.cut.ui.screens.friends
 
 import com.saturne.cut.domain.social.Friend
+import com.saturne.cut.domain.social.FriendStatus
+import com.saturne.cut.domain.social.DuelRecord
 import com.saturne.cut.domain.social.FakeFriendsStore
 import com.saturne.cut.domain.social.FriendRequest
 import com.saturne.cut.domain.social.SocialError
@@ -283,5 +285,29 @@ class FriendsViewModelTest {
         vm.onOpen()
         assertEquals("", vm.ui.codeInput)
         assertNull(vm.ui.notice)
+    }
+    @Test
+    fun `le statut des amis suit la presence et le bilan`() {
+        store.friends.value = listOf(alice)
+        store.presence.value = mapOf(alice.uid to System.currentTimeMillis())
+        store.duels.value = mapOf(alice.uid to DuelRecord(wins = 2, losses = 1))
+        val vm = opened()
+        assertEquals(true, vm.ui.statusOf(alice.uid).online)
+        assertEquals(DuelRecord(wins = 2, losses = 1), vm.ui.statusOf(alice.uid).record)
+        assertEquals(FriendStatus(), vm.ui.statusOf("inconnu"))
+    }
+
+    @Test
+    fun `deux ecrans ouverts partagent l'ecoute, qui s'arrete a la fermeture du dernier`() {
+        store.friends.value = listOf(alice)
+        val vm = opened()
+        vm.onOpen()
+        vm.onClose()
+        // Le premier écran est encore ouvert : une liste mise à jour est toujours reçue
+        store.friends.value = listOf(alice, Friend("uid-bob", "Bob"))
+        assertEquals(2, vm.ui.friends.size)
+        vm.onClose()
+        store.friends.value = listOf(alice)
+        assertEquals(2, vm.ui.friends.size)
     }
 }

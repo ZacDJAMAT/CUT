@@ -47,6 +47,3 @@ internal fun shouldWithdrawStaleDraw(
     persistedPack !== shownPack &&
     drawnFrom != null &&
     drawnFrom != currentPity
-
-/** Sachet retiré pour un nouveau tirage : l'écran attend le suivant comme au chargement. */
-internal fun PackOpeningUiState.withdrawnForRedraw() = copy(phase = PackPhase.LOADING_POOL, currentPack = null)

@@ -4,21 +4,17 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,8 +25,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
@@ -48,6 +42,8 @@ import com.saturne.cut.ui.screens.packopening.components.reveal.RevealBackground
 import com.saturne.cut.ui.screens.packopening.components.reveal.RevealCardBackdrop
 import com.saturne.cut.ui.screens.packopening.components.reveal.RevealScene
 import com.saturne.cut.ui.screens.packopening.components.reveal.ReportRevealBackground
+import com.saturne.cut.ui.screens.packopening.components.reveal.RevealProgressDots
+import com.saturne.cut.ui.screens.packopening.components.reveal.RevealProgressHeight
 import com.saturne.cut.ui.screens.packopening.components.reveal.StackCard
 import com.saturne.cut.ui.screens.packopening.components.reveal.StackInteractions
 import com.saturne.cut.ui.screens.packopening.components.reveal.StackTilt
@@ -59,7 +55,6 @@ import com.saturne.cut.ui.screens.packopening.components.reveal.onPressedChange
 import com.saturne.cut.ui.screens.packopening.components.reveal.play
 import com.saturne.cut.ui.screens.packopening.components.reveal.rememberCardBackdropUrl
 import com.saturne.cut.ui.screens.packopening.components.reveal.rememberRevealHaptics
-import com.saturne.cut.ui.theme.toPalette
 
 /**
  * La pile sort par l'ouverture du sachet et monte au centre en grossissant légèrement, pendant que le corps descend :
@@ -69,6 +64,12 @@ private const val STACK_ENTRANCE_MS = 300
 private const val STACK_ENTRANCE_START_SCALE = 0.92f
 /** Départ de la montée, en fraction de la hauteur de la pile sous sa position finale. */
 private const val STACK_ENTRANCE_RISE_FRACTION = 0.6f
+
+/**
+ * Cartes dessinées sous celle du dessus : l'épaisseur d'un pack de 5, même quand un groupe en compte 25 (les cartes
+ * plus profondes, entièrement cachées, ne sont pas composées).
+ */
+private const val STACK_MAX_DEPTH = 4
 
 /**
  * Pile des cartes du pack, effeuillée une à une (appui ou glissement), avec la révélation propre à la rareté de la carte du dessus.
@@ -137,7 +138,7 @@ internal fun CardStackRevealView(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            if (!isPointerDown && !controller.isAnimating) RevealProgressDots(pack, currentIndex) else Spacer(Modifier.height(10.dp))
+            if (!isPointerDown && !controller.isAnimating) RevealProgressDots(pack, currentIndex) else Spacer(Modifier.height(RevealProgressHeight))
 
             Box(
                 contentAlignment = Alignment.Center,
@@ -155,7 +156,7 @@ internal fun CardStackRevealView(
             ) {
                 RevealBackdrops(controller)
                 // Des cartes les plus profondes à la carte actuelle ; pendant la révélation épique, seule la carte actuelle est visible
-                val deepestIndex = if (controller.isEpicRevealing) currentIndex else pack.cards.lastIndex
+                val deepestIndex = if (controller.isEpicRevealing) currentIndex else minOf(pack.cards.lastIndex, currentIndex + STACK_MAX_DEPTH)
                 for (i in deepestIndex downTo currentIndex) {
                     val card = pack.cards[i]
                     // L'état de chaque carte (halo chromé, graine aléatoire, dessin chargé) la suit quand la pile avance :
@@ -199,21 +200,5 @@ private fun BoxScope.RevealBackdrops(controller: CardRevealController) {
     val film = controller.legendary
     if (film != null && controller.isAnimating && !film.intro && film.filmActive) {
         LegendaryGoldBackdrop(state = film.revealState, modifier = Modifier.matchParentSize())
-    }
-}
-
-/** Une pastille par carte : couleur de sa rareté une fois révélée, plus grande pour la carte actuelle. */
-@Composable
-private fun RevealProgressDots(pack: BoosterPackResult, currentIndex: Int) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        pack.cards.forEachIndexed { index, card ->
-            val dotColor = if (index <= currentIndex) card.rarity.toPalette().accent else Color.White.copy(alpha = 0.2f)
-            Box(
-                modifier = Modifier
-                    .size(if (index == currentIndex) 10.dp else 7.dp)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
-        }
     }
 }

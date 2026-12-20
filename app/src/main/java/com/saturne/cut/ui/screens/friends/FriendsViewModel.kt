@@ -5,13 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.saturne.cut.appContainer
 import com.saturne.cut.domain.account.SessionState
-import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.domain.social.Friend
 import com.saturne.cut.domain.social.FriendCodeRules
 import com.saturne.cut.domain.social.FriendRequest
 import com.saturne.cut.domain.social.FriendsStore
 import com.saturne.cut.domain.social.SocialError
 import com.saturne.cut.domain.social.SocialException
+import com.saturne.cut.domain.social.observeFriendStatus
 import com.saturne.cut.domain.social.toSocialError
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -46,18 +46,40 @@ class FriendsViewModel(
     /** Dernière action qui a échoué faute de réseau, rejouée par [onRetry]. */
     private var retry: (() -> Unit)? = null
 
+    /**
+     * Écrans ouverts sur ce ViewModel (le hub « Jouer avec un ami » et la page Amis le partagent) : les écoutes s'arrêtent
+     * à la fermeture du dernier, et un nouvel écran ouvert pendant qu'un autre l'est ne repart pas d'un écran vierge.
+     */
+    private var openCount = 0
+
+    /** Compte pour lequel l'écran a été ouvert la dernière fois. */
+    private var lastOpenedFor: String? = null
+
     fun onOpen() {
+        openCount++
+        if (openCount > 1) return
         val access = when {
             store == null -> FriendsAccess.NO_ACCOUNTS
             accountName() == null -> FriendsAccess.NOT_SIGNED_IN
             else -> FriendsAccess.READY
         }
         retry = null
-        _uiState.value = FriendsUiState(access = access)
+        val name = accountName()
+        // Même compte qu'à la dernière ouverture : les listes déjà lues restent affichées pendant la relecture. Sinon, la page Bataille
+        // montrait « Chargement des amis… » à chaque retour d'une partie, un clignotement. Un autre compte retrouve un écran vierge.
+        val sameAccount = name != null && name == lastOpenedFor && _uiState.value.access == access
+        val kept = _uiState.value
+        _uiState.value = if (sameAccount) FriendsUiState(
+            access = access, myCode = kept.myCode, lists = kept.lists, friends = kept.friends, incoming = kept.incoming,
+            outgoing = kept.outgoing, status = kept.status,
+        ) else FriendsUiState(access = access)
+        lastOpenedFor = name
         if (access == FriendsAccess.READY) observe()
     }
 
     fun onClose() {
+        openCount = (openCount - 1).coerceAtLeast(0)
+        if (openCount > 0) return
         observing?.cancel()
         observing = null
     }
@@ -140,6 +162,8 @@ class FriendsViewModel(
         observing?.cancel()
         observing = viewModelScope.launch {
             launch { loadCode(store) }
+            // Présence et bilan : sans eux (réseau, règles), la liste reste montrée, hors ligne et sans duel
+            launch { store.observeFriendStatus().catch { emit(emptyMap()) }.collect { status -> _uiState.update { it.copy(status = status) } } }
             combine(store.observeFriends(), store.observeIncoming(), store.observeOutgoing()) { friends, incoming, outgoing ->
                 Triple(friends, incoming, outgoing)
             }
@@ -153,7 +177,7 @@ class FriendsViewModel(
     }
 
     private suspend fun loadCode(store: FriendsStore) {
-        val code = store.myCode().fold(
+        val code = bounded { store.myCode() }.fold(
             onSuccess = { FriendsCode.Ready(it) },
             onFailure = { FriendsCode.Failed(it.toSocialError()) },
         )
@@ -225,8 +249,8 @@ class FriendsViewModel(
          */
         const val MAX_FRIENDS = 100
 
-        /** Borne d'un appel réseau, en millisecondes : celle du jeu en ligne. */
-        internal val NETWORK_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(OnlineProtocol.NETWORK_TIMEOUT_S.toLong())
+        /** Borne d'un appel réseau, en millisecondes. */
+        internal val NETWORK_TIMEOUT_MS = TimeUnit.SECONDS.toMillis(FriendCodeRules.NETWORK_TIMEOUT_S.toLong())
 
         /** Écran Amis de l'app : magasin des amis et pseudo du compte connecté. */
         fun create(context: Context): FriendsViewModel {

@@ -66,6 +66,9 @@ internal class CutProbe(
  * Le sachet est posé en haut du conteneur (`Alignment.TopCenter`) et placé par [translationY]. Toutes les ordonnées se
  * calculent depuis le haut sur [referenceHeight], une hauteur figée mesurée sans approche : quand la barre de
  * navigation disparaît à l'approche, le conteneur grandit par le bas sans que le sachet, la ligne ou la lampe bougent.
+ *
+ * [restingBottomInsetPx] : bas du conteneur recouvert au repos (barre des boutons). Seule la position de repos s'en
+ * écarte ; l'approche, la ligne de découpe et la lampe n'en dépendent pas.
  */
 internal class PackGeometry(
     private val container: Size,
@@ -75,16 +78,24 @@ internal class PackGeometry(
     private val startTolerancePx: Float,
     private val keepTolerancePx: Float,
     private val maxExclusionHeightPx: Float,
+    private val restingBottomInsetPx: Float = 0f,
 ) {
+    /**
+     * Centre au repos : au milieu de la place laissée par la barre du bas ; sur un écran trop court, le haut du sachet
+     * reste dans le conteneur (comme centré si le sachet est plus haut que lui) et la barre ne couvre que son bas.
+     */
+    private val restingCenterY: Float =
+        maxOf((referenceHeight - restingBottomInsetPx) / 2f, minOf(pack.height, referenceHeight) / 2f)
+
     /** Sans borne basse : sur un écran très étroit, le sachet rapetisse plutôt que de déborder sur les bords. */
     val focusScale: Float = min(MAX_FOCUS_SCALE, (container.width - 2f * sideSafePx) / pack.width)
 
     fun scale(focus: Float): Float = lerpFloat(1f, focusScale, focus)
 
-    /** Ordonnée à l'écran du centre du sachet : centré dans la hauteur de référence au repos, plus haut approché. */
+    /** Ordonnée à l'écran du centre du sachet : au-dessus de la barre au repos ([restingCenterY]), plus haut approché. */
     fun centerY(focus: Float, bob: Float): Float {
         val focusedCenter = referenceHeight * FOCUS_TOP_FRACTION + pack.height * focusScale / 2f
-        return lerpFloat(referenceHeight / 2f, focusedCenter, focus) + bob
+        return lerpFloat(restingCenterY, focusedCenter, focus) + bob
     }
 
     /** Décalage vertical du sachet posé en haut du conteneur (son centre de mise en page est à la mi-hauteur du sachet). */
@@ -152,8 +163,11 @@ internal class PackGeometry(
     }
 }
 
-/** [referenceHeight] : hauteur du conteneur figée sans approche (voir [PackGeometry]). */
-internal fun Density.packGeometry(container: Size, referenceHeight: Float, sideSafe: Dp) = PackGeometry(
+/**
+ * [referenceHeight] : hauteur du conteneur figée sans approche ; [restingBottomInset] : bas recouvert au repos
+ * (voir [PackGeometry]).
+ */
+internal fun Density.packGeometry(container: Size, referenceHeight: Float, sideSafe: Dp, restingBottomInset: Dp) = PackGeometry(
     container = container,
     referenceHeight = referenceHeight,
     pack = Size(PackWidth.toPx(), PackHeight.toPx()),
@@ -161,4 +175,5 @@ internal fun Density.packGeometry(container: Size, referenceHeight: Float, sideS
     startTolerancePx = CutStartTolerance.toPx(),
     keepTolerancePx = CutKeepTolerance.toPx(),
     maxExclusionHeightPx = MaxExclusionHeight.toPx(),
+    restingBottomInsetPx = restingBottomInset.toPx(),
 )

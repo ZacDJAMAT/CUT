@@ -22,7 +22,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
 import com.saturne.cut.ui.components.EditIconButton
-import com.saturne.cut.ui.components.battle.BattleColors
+import com.saturne.cut.ui.components.social.avatarBackground
+import com.saturne.cut.ui.components.social.avatarLetter
 import com.saturne.cut.ui.components.battle.mythic.MythTitleBrush
 import com.saturne.cut.ui.components.sheet.SheetLabelValue
 import com.saturne.cut.ui.components.sheet.SheetText
@@ -42,7 +43,7 @@ fun ProfileIdentitySection(
     enabled: Boolean = true,
 ) {
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Avatar(identity.avatarInitial)
+        Avatar(identity.avatarInitial, identity.displayName)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(identity.displayName, style = SheetText.HeaderName, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // Le profil distant pas encore lu, le pseudo affiché n'est qu'une proposition : rien à modifier
@@ -62,14 +63,14 @@ fun ProfileIdentitySection(
 
 /** Avatar rond à l'initiale du pseudo, cerclé d'or comme les titres de la fiche. */
 @Composable
-private fun Avatar(initial: String) {
+private fun Avatar(initial: String, name: String) {
     Box(
         Modifier
             .size(AVATAR_SIZE)
-            .background(BattleColors.Panel, CircleShape)
+            .background(avatarBackground(name), CircleShape)
             .border(AVATAR_BORDER_WIDTH, MythTitleBrush, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
-        Text(initial, style = TextStyle(brush = MythTitleBrush, fontSize = AVATAR_INITIAL_SIZE, fontWeight = FontWeight.Black))
+        Text(initial, style = TextStyle(color = avatarLetter(name), fontSize = AVATAR_INITIAL_SIZE, fontWeight = FontWeight.Black))
     }
 }

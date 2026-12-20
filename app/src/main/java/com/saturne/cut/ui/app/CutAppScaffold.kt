@@ -1,9 +1,6 @@
 package com.saturne.cut.ui.app
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -16,8 +13,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -34,10 +34,15 @@ import com.saturne.cut.domain.wallet.Wallet
 import com.saturne.cut.ui.components.CardZoomHost
 import com.saturne.cut.ui.components.AppHeader
 import com.saturne.cut.ui.components.AppHeaderDefaults
+import com.saturne.cut.ui.components.PackStockIndicator
+import com.saturne.cut.domain.gacha.model.StockReading
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.sheet.SheetColors
 import kotlinx.coroutines.flow.StateFlow
 import com.saturne.cut.ui.components.TouchBlocker
+import com.saturne.cut.ui.components.toast.LocalToaster
+import com.saturne.cut.ui.components.toast.ToastHost
+import com.saturne.cut.ui.components.toast.Toaster
 import com.saturne.cut.ui.screens.cineclap.CineClapHub
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.packopening.PackOpeningScreen
@@ -77,10 +82,10 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
     val tutorial: TutorialViewModel = viewModel { TutorialViewModel(TutorialPrefs(context.applicationContext)) }
     val tuto by tutorial.uiState.collectAsState()
     val cineClapPages = remember { CineClapPageLink() }
+    var deckPageShown by remember { mutableStateOf(false) }
     // Combat en ligne : seulement si la build a Firebase (sinon aucun bouton)
     val onlineAvailable = remember(context) { context.appContainer.onlineMatches != null }
-    // Invitations reçues : pastille sur « En ligne » du menu Combat (0 sans Firebase, en invité ou sans session)
-    val pendingInvites by remember(context) { context.appContainer.inviteWatcher.count }.collectAsState()
+    val packStock = remember(context) { context.appContainer.packStock.stockUpdates }
     ShellSignals(tutorial, nav.currentTab.toShellTab())
     // Tutoriel en cours : la barre de navigation n'accepte que l'onglet qu'il montre (Boosters, puis Combat)
     val lockedTab = tuto.lockedTab?.toAppTab()
@@ -89,104 +94,118 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
     BackHandler(enabled = rootBackEnabled(nav.currentTab, nav.inGame)) { nav.selectTab(ROOT_BACK_TARGET) }
 
     // L'aperçu en grand d'une carte couvre tout l'écran, barre de navigation comprise
-    CardZoomHost {
-        // La visite du tutoriel couvre toute l'app, barre de navigation comprise
-        AppTutorialHost(tutorial, nav, cineClapPages) {
-            Scaffold(
-                modifier = modifier,
-                bottomBar = {
-                    // Pendant une partie, la barre de navigation glisse hors de l'écran : l'écran de partie occupe tout l'écran
-                    // et sort vers le menu CinéClap (abandon, fin de partie, « Quitter le mode combat »).
-                    // Pendant l'ouverture d'un pack, elle est retirée puis remonte pour recevoir les cartes envoyées dans la collection.
-                    AnimatedVisibility(
-                        visible = !nav.packOpeningFullScreen && !nav.inGame,
-                        enter = expandVertically(expandFrom = Alignment.Top),
-                        exit = shrinkVertically(shrinkTowards = Alignment.Top),
-                    ) {
-                        Box {
-                            CutNavigationBar(
-                                currentTab = nav.currentTab,
-                                // Garde aussi côté action : TalkBack active un onglet par la sémantique, sans passer par les gestes
-                                onTabSelected = { tab ->
-                                    if (!nav.packCardsInFlight && (lockedTab == null || tab == lockedTab)) {
-                                        nav.selectTab(tab)
-                                        // Dès le toucher : le menu CinéClap ne s'affiche pas une image avant la partie du tutoriel
-                                        tutorial.onTabOpened(tab.toShellTab())
-                                    }
-                                },
-                                chrome = chrome,
-                                onCollectionTabPositioned = { nav.collectionTabCenter = it },
-                            )
-                            // Pendant l'envoi des cartes vers la collection, un onglet touché interromprait leur vol
-                            // Packs de bienvenue ouverts librement : la barre reste inerte jusqu'au dernier
-                            if (nav.packCardsInFlight || tuto.freeContent) TouchBlocker()
-                        }
-                    }
-                }
-            ) { innerPadding ->
-                val fullScreen = nav.inGame || nav.packOpeningFullScreen
-                val bottom = if (fullScreen) 0.dp else innerPadding.calculateBottomPadding()
-                // Fond de la page sous l'en-tête transparent : celui de l'onglet, pour que rien ne sépare l'en-tête de la page
-                Box(Modifier.fillMaxSize().background(backgroundOf(nav.currentTab)).padding(bottom = bottom)) {
-                    // En-tête commun à tous les menus ; une partie et l'ouverture d'un pack le retirent (plein écran)
-                    val showHeader = !fullScreen
-                    val headerHeight = if (showHeader) AppHeaderDefaults.totalHeight else 0.dp
-                    // Combat dessine son décor jusque sous l'en-tête et place ses pages lui-même ; les autres pages commencent dessous
-                    val belowHeader = if (nav.currentTab == AppTab.COMBAT) 0.dp else headerHeight
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(top = belowHeader)
-                            // Boosters, Boutique, Collection et Profil : le bas est déjà pris par la barre, leurs pages ne le comptent pas une seconde fois
-                            .then(if (tabOwnsShellInsets(nav.currentTab)) Modifier.consumeWindowInsets(PaddingValues(bottom = bottom)) else Modifier)
-                            // Le haut (barre d'état, encoche) est déjà pris par l'en-tête : les pages ne le comptent pas une seconde fois
-                            .then(if (showHeader) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier)
-                    ) {
-                        when (val tab = nav.currentTab) {
-                            AppTab.BOOSTERS -> tabStates.SaveableStateProvider(tab.name) {
-                                PackOpeningScreen(
-                                    onCatalogTransferStateChange = { nav.packCardsInFlight = it },
-                                    onFullScreenChange = { nav.packOpeningFullScreen = it },
-                                    collectionTabCenter = nav.collectionTabCenter,
-                                    starterPacks = tuto.wantsStarterPacks,
-                                    onStarterPacksDone = tutorial::onStarterPacksOpened,
+    val toaster = remember { Toaster() }
+    InviteToasts(context.appContainer.inviteWatcher.invites, active = !tuto.active && !nav.inGame) { nav.selectTab(AppTab.COMBAT) }
+    // Les toasts passent par-dessus tout, aperçu de carte et tutoriel compris
+    ToastLayer(toaster) {
+        CardZoomHost {
+            // La visite du tutoriel couvre toute l'app, barre de navigation comprise
+            AppTutorialHost(tutorial, nav, cineClapPages) {
+                Scaffold(
+                    modifier = modifier,
+                    bottomBar = {
+                        // Pendant une partie, la barre de navigation disparaît : l'écran de partie occupe tout l'écran
+                        // et sort vers le menu CinéClap (abandon, fin de partie, « Quitter le mode combat »).
+                        // Pendant l'ouverture d'un pack, elle est retirée puis remonte pour recevoir les cartes envoyées dans la collection.
+                        // Sans animation : la page garde une taille nette, rien ne glisse ni ne saute quand la barre apparaît ou disparaît
+                        if (!nav.packOpeningFullScreen && !nav.inGame) {
+                            Box {
+                                CutNavigationBar(
+                                    currentTab = nav.currentTab,
+                                    // Garde aussi côté action : TalkBack active un onglet par la sémantique, sans passer par les gestes
+                                    onTabSelected = { tab ->
+                                        if (!nav.packCardsInFlight && (lockedTab == null || tab == lockedTab)) {
+                                            nav.selectTab(tab)
+                                            // Dès le toucher : le menu CinéClap ne s'affiche pas une image avant la partie du tutoriel
+                                            tutorial.onTabOpened(tab.toShellTab())
+                                        }
+                                    },
+                                    chrome = chrome,
+                                    onCollectionTabPositioned = { nav.collectionTabCenter = it },
                                 )
-                            }
-                            // Même plein écran et même envoi vers la collection que les Boosters, pour un pack payé
-                            AppTab.SHOP -> tabStates.SaveableStateProvider(tab.name) {
-                                ShopScreen(
-                                    onCatalogTransferStateChange = { nav.packCardsInFlight = it },
-                                    onFullScreenChange = { nav.packOpeningFullScreen = it },
-                                    collectionTabCenter = nav.collectionTabCenter,
-                                )
-                            }
-                            AppTab.COLLECTION -> tabStates.SaveableStateProvider(tab.name) { CardGalleryScreen() }
-                            // Combat hors du conteneur d'état, comme avant : son état n'est pas conservé hors de l'onglet.
-                            // Le hub signale une partie (ou l'écran Versus) en plein écran : la barre de navigation se retire.
-                            // La partie du tutoriel prend la place du hub, avec son propre combat ; le hub, lui, est appelé comme avant.
-                            AppTab.COMBAT -> if (tuto.inMatch) {
-                                TutorialBattleStage(tutorial, onFullScreenChange = { nav.inBattle = it })
-                            } else {
-                                CineClapHub(
-                                    access.battleDebugTools, onFullScreenChange = { nav.inBattle = it },
-                                    contentTopPadding = headerHeight,
-                                    accountName = chrome.displayName,
-                                    onReplayTutorial = tutorial::onReplayRequested,
-                                    pageRequest = cineClapPages.request,
-                                    onPageChange = cineClapPages::onPageChange,
-                                    onPageRequestHandled = cineClapPages::onRequestHandled,
-                                    // Pendant le tutoriel, le menu Combat reste celui qu'il présente
-                                    onlineEnabled = onlineAvailable && !tuto.active,
-                                    pendingInvites = pendingInvites,
-                                )
-                            }
-                            AppTab.PROFILE -> tabStates.SaveableStateProvider(tab.name) {
-                                ProfileScreen()
+                                // Pendant l'envoi des cartes vers la collection, un onglet touché interromprait leur vol
+                                // Packs de bienvenue ouverts librement : la barre reste inerte jusqu'au dernier
+                                if (nav.packCardsInFlight || tuto.freeContent) TouchBlocker()
                             }
                         }
                     }
-                    if (showHeader) {
-                        WalletHeader(titleOf(nav.currentTab), wallet, Modifier.align(Alignment.TopStart))
+                ) { innerPadding ->
+                    val fullScreen = nav.inGame || nav.packOpeningFullScreen
+                    val bottom = if (fullScreen) 0.dp else innerPadding.calculateBottomPadding()
+                    // Le menu CinéClap garde la place de la barre même quand elle est retirée (partie, salon) : au retour, la barre
+                    // revient par-dessus cette place déjà réservée, et le menu ne rebondit plus
+                    var barPlace by remember { mutableStateOf(bottom) }
+                    if (!fullScreen && barPlace != bottom) barPlace = bottom
+                    val hubOwnsBottom = nav.currentTab == AppTab.COMBAT && !tuto.inMatch
+                    // Fond de la page sous l'en-tête transparent : celui de l'onglet, pour que rien ne sépare l'en-tête de la page
+                    Box(Modifier.fillMaxSize().background(backgroundOf(nav.currentTab)).padding(bottom = if (hubOwnsBottom) 0.dp else bottom)) {
+                        // En-tête commun à tous les menus ; une partie et l'ouverture d'un pack le retirent (plein écran)
+                        // La page Deck de CinéClap a besoin de tout l'écran : l'en-tête s'efface quand elle est affichée
+                        val showHeader = !fullScreen && !(nav.currentTab == AppTab.COMBAT && deckPageShown && !tuto.inMatch)
+                        val headerHeight = if (showHeader) AppHeaderDefaults.totalHeight else 0.dp
+                        // Combat dessine son décor jusque sous l'en-tête et place ses pages lui-même ; les autres pages commencent dessous
+                        val belowHeader = if (nav.currentTab == AppTab.COMBAT) 0.dp else headerHeight
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(top = belowHeader)
+                                // Boosters, Boutique, Collection et Profil : le bas est déjà pris par la barre, leurs pages ne le comptent pas une seconde fois
+                                .then(if (tabOwnsShellInsets(nav.currentTab)) Modifier.consumeWindowInsets(PaddingValues(bottom = bottom)) else Modifier)
+                                // Le haut (barre d'état, encoche) est déjà pris par l'en-tête : les pages ne le comptent pas une seconde fois
+                                // Le hub CinéClap le gère lui-même, page par page : la page Deck, sans en-tête, garde la barre d'état à elle
+                                .then(
+                                    if (showHeader && !(nav.currentTab == AppTab.COMBAT && !tuto.inMatch)) {
+                                        Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                                    } else Modifier,
+                                )
+                        ) {
+                            when (val tab = nav.currentTab) {
+                                AppTab.BOOSTERS -> tabStates.SaveableStateProvider(tab.name) {
+                                    PackOpeningScreen(
+                                        onCatalogTransferStateChange = { nav.packCardsInFlight = it },
+                                        onFullScreenChange = { nav.packOpeningFullScreen = it },
+                                        collectionTabCenter = nav.collectionTabCenter,
+                                        starterPacks = tuto.wantsStarterPacks,
+                                        onStarterPacksDone = tutorial::onStarterPacksOpened,
+                                    )
+                                }
+                                // Même plein écran et même envoi vers la collection que les Boosters, pour un pack payé
+                                AppTab.SHOP -> tabStates.SaveableStateProvider(tab.name) {
+                                    ShopScreen(
+                                        onCatalogTransferStateChange = { nav.packCardsInFlight = it },
+                                        onFullScreenChange = { nav.packOpeningFullScreen = it },
+                                        collectionTabCenter = nav.collectionTabCenter,
+                                    )
+                                }
+                                AppTab.COLLECTION -> tabStates.SaveableStateProvider(tab.name) { CardGalleryScreen() }
+                                // Combat hors du conteneur d'état, comme avant : son état n'est pas conservé hors de l'onglet.
+                                // Le hub signale une partie (ou l'écran Versus) en plein écran : la barre de navigation se retire.
+                                // La partie du tutoriel prend la place du hub, avec son propre combat ; le hub, lui, est appelé comme avant.
+                                AppTab.COMBAT -> if (tuto.inMatch) {
+                                    TutorialBattleStage(tutorial, onFullScreenChange = { nav.inBattle = it })
+                                } else {
+                                    CineClapHub(
+                                        access.battleDebugTools, onFullScreenChange = { nav.inBattle = it },
+                                        contentBottomPadding = if (fullScreen) barPlace else bottom,
+                                        contentTopPadding = AppHeaderDefaults.totalHeight,
+                                        onDeckPageChange = { deckPageShown = it },
+                                        accountName = chrome.displayName,
+                                        onReplayTutorial = tutorial::onReplayRequested,
+                                        pageRequest = cineClapPages.request,
+                                        onPageChange = cineClapPages::onPageChange,
+                                        onPageRequestHandled = cineClapPages::onRequestHandled,
+                                        // Pendant le tutoriel, le menu Combat reste celui qu'il présente
+                                        onlineEnabled = onlineAvailable && !tuto.active,
+                                    )
+                                }
+                                AppTab.PROFILE -> tabStates.SaveableStateProvider(tab.name) {
+                                    ProfileScreen()
+                                }
+                            }
+                        }
+                        if (showHeader) {
+                            WalletHeader(titleOf(nav.currentTab), wallet, packStock, Modifier.align(Alignment.TopStart))
+                        }
                     }
                 }
             }
@@ -194,11 +213,32 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
     }
 }
 
-/** En-tête commun : seul à lire le portefeuille, les changements de solde ne recomposent donc pas la coque. */
+/** Pose le [toaster] pour les écrans et l'affiche en haut, par-dessus [content]. */
 @Composable
-private fun WalletHeader(title: String, wallet: StateFlow<Wallet>, modifier: Modifier = Modifier) {
+private fun ToastLayer(toaster: Toaster, content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalToaster provides toaster) {
+        Box(Modifier.fillMaxSize()) {
+            content()
+            ToastHost(toaster, Modifier.align(Alignment.TopCenter))
+        }
+    }
+}
+
+/**
+ * En-tête commun : seul à lire le portefeuille et le stock de packs, leurs changements ne recomposent donc pas la coque.
+ * Le stock est lu dans sa section ([PackStockHeader]) : son compte à rebours ne recompose que lui.
+ */
+@Composable
+private fun WalletHeader(title: String, wallet: StateFlow<Wallet>, packStock: StateFlow<StockReading>, modifier: Modifier = Modifier) {
     val current by wallet.collectAsState()
-    AppHeader(title, current, modifier)
+    AppHeader(title, current, modifier, packs = { PackStockHeader(packStock) })
+}
+
+/** Packs du joueur dans l'en-tête, sur tous les onglets. */
+@Composable
+private fun PackStockHeader(packStock: StateFlow<StockReading>) {
+    val reading by packStock.collectAsState()
+    PackStockIndicator(reading.stock)
 }
 
 @Composable

@@ -24,14 +24,19 @@ object PackRefill {
     fun stockAt(anchorMs: Long?, nowMs: Long): PackStock.Limited {
         val start = effectiveAnchor(anchorMs, nowMs)
         val available = ((nowMs - start) / REFILL_INTERVAL_MS).toInt()
-        val nextPackAtMs = if (available >= MAX_STOCK) null else start + (available + 1) * REFILL_INTERVAL_MS
+        val full = available >= MAX_STOCK
+        val nextPackAtMs = if (full) null else start + (available + 1) * REFILL_INTERVAL_MS
         return PackStock.Limited(available, nextPackAtMs)
     }
 
-    /** Nouvelle ancre après l'ouverture d'un pack à [nowMs] ; null si le stock est vide (ouverture refusée). */
-    fun afterOpening(anchorMs: Long?, nowMs: Long): Long? {
+    /**
+     * Nouvelle ancre après l'ouverture de [count] packs à [nowMs] : l'ancre avance d'autant d'intervalles. Null si le stock
+     * n'en couvre pas autant (ouverture refusée, rien n'est retiré).
+     */
+    fun afterOpening(anchorMs: Long?, nowMs: Long, count: Int = 1): Long? {
+        require(count > 0) { "Au moins un pack à ouvrir : $count" }
         val start = effectiveAnchor(anchorMs, nowMs)
-        return if (nowMs - start >= REFILL_INTERVAL_MS) start + REFILL_INTERVAL_MS else null
+        return if ((nowMs - start) / REFILL_INTERVAL_MS >= count) start + count * REFILL_INTERVAL_MS else null
     }
 
     /** Ancre ramenée entre `now - FULL_WINDOW_MS` (stock plein) et `now` (stock vide). */

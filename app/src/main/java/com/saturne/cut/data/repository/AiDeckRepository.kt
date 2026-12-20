@@ -15,6 +15,7 @@ import com.saturne.cut.domain.deck.DeckCard
 import com.saturne.cut.domain.battle.model.CardDef
 import com.saturne.cut.domain.deck.DeckGenerator
 import com.saturne.cut.domain.deck.DeckRating
+import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.deck.OpponentDeckSetting
 import com.saturne.cut.domain.deck.DeckPool
 import com.saturne.cut.domain.deck.PoolEntry
@@ -37,10 +38,12 @@ class AiDeckRepository(context: Context) : OpponentDeckSource {
         // Un deck qui ne vient pas de la base (deck de test) n'a pas de note : l'adversaire vise alors le niveau moyen
         val own = playerDeck.mapNotNull { def -> def.id.takeIf { it.startsWith("c") }?.drop(1)?.toIntOrNull()?.let(pool::find) }
         val base = if (own.size == playerDeck.size && own.isNotEmpty()) DeckRating.of(own) else 0.0
+        val playerMythics = playerDeck.count { it.rarity == CardRarity.MYTHIC }
+        val maxMythics = if (setting == OpponentDeckSetting.STRONG) DeckStructure.FILM_MAX_COSTS.size else playerMythics
         val chosen = DeckGenerator.generateNear(
             pool, base + setting.offset, TOLERANCE, random,
-            // Pas de mythique contre un deck qui n'en a pas
-            allowMythic = playerDeck.any { it.rarity == CardRarity.MYTHIC },
+            // Contre un deck cheaté, autant de mythiques que de cases ; sinon jamais plus que le joueur (aucune s'il n'en a pas)
+            allowMythic = maxMythics > 0, maxMythics = maxMythics,
         )
         val ids = chosen.map { it.id }
         val byId = dao.byIds(ids).associateBy { it.id }

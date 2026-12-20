@@ -21,13 +21,18 @@ class BoosterGachaEngine(private val random: Random = Random.Default) {
         private const val KEEP_DUPLICATE_CHANCE = 0.05f
     }
 
+    /**
+     * Tire un booster. [excludedIds] ne sortent jamais (cartes des autres packs d'une ouverture groupée) ; vide, le tirage
+     * est exactement celui d'un pack seul, à graine égale.
+     */
     suspend fun openBoosterFromSqlPool(
         state: PlayerGachaState,
         idPoolByRarity: Map<CardRarity, List<Int>>,
+        excludedIds: Set<Int> = emptySet(),
         hydrateCards: suspend (List<Int>) -> List<CutCardModel>
     ): BoosterPackResult {
         val rarities = drawRarities(state)
-        val selectedIds = pickIds(rarities, idPoolByRarity, state.ownedCardIds)
+        val selectedIds = pickIds(rarities, idPoolByRarity, state.ownedCardIds, excludedIds)
         val cards = hydrateCards(selectedIds)
 
         val highestRarity = cards.maxOfOrNull { it.rarity } ?: CardRarity.COMMON
@@ -68,26 +73,31 @@ class BoosterGachaEngine(private val random: Random = Random.Default) {
         else -> RarityTable.STANDARD.roll(random)
     }
 
-    /** Une carte distincte par rareté demandée, avec repli si la rareté est vide. */
+    /** Une carte distincte par rareté demandée, hors de [excludedIds], avec repli si la rareté est vide. */
     private fun pickIds(
         rarities: List<CardRarity>,
         pool: Map<CardRarity, List<Int>>,
-        ownedIds: Set<Int>
+        ownedIds: Set<Int>,
+        excludedIds: Set<Int>,
     ): List<Int> {
         val selectedIds = mutableListOf<Int>()
         for (rarity in rarities) {
-            val candidates = pool[rarity].orEmpty().filterNot { it in selectedIds }
-            selectedIds += pickCardId(candidates, ownedIds) ?: fallbackId(rarity, pool)
+            val candidates = pool[rarity].orEmpty().filterNot { it in selectedIds || it in excludedIds }
+            selectedIds += pickCardId(candidates, ownedIds) ?: fallbackId(rarity, pool, excludedIds + selectedIds)
         }
         return selectedIds
     }
 
-    /** Fallback intelligent : on évite de prendre une Commune si on demande une Épique+. */
-    internal fun fallbackId(rarity: CardRarity, pool: Map<CardRarity, List<Int>>): Int {
+    /**
+     * Fallback intelligent : on évite de prendre une Commune si on demande une Épique+. Les cartes de [taken] (déjà dans
+     * le pack ou exclues) sont évitées tant qu'il en reste d'autres : sans [taken], le tirage est celui d'origine.
+     */
+    internal fun fallbackId(rarity: CardRarity, pool: Map<CardRarity, List<Int>>, taken: Set<Int> = emptySet()): Int {
         val highTier = if (rarity >= CardRarity.EPIC) {
-            pool.filterKeys { it >= CardRarity.EPIC }.values.flatten().randomOrNull(random)
+            pool.filterKeys { it >= CardRarity.EPIC }.values.flatten().filterNot { it in taken }.randomOrNull(random)
         } else null
-        return highTier ?: pool.values.flatten().random(random)
+        val all = pool.values.flatten()
+        return highTier ?: all.filterNot { it in taken }.randomOrNull(random) ?: all.random(random)
     }
 
     private fun PlayerGachaState.afterPack(bestRarity: CardRarity, drawnIds: List<Int>) = copy(

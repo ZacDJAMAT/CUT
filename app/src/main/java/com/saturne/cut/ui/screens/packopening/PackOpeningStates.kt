@@ -19,10 +19,16 @@ internal suspend fun CollectionRepository.packOwnership(pack: BoosterPackResult,
     return PackOwnership(newCardIds = unknown.mapTo(HashSet()) { it.id }, duplicateRewards = rewards)
 }
 
-/** Plus de pack à ouvrir : pas de sachet, seulement l'attente de la recharge. */
+/**
+ * Plus de pack à ouvrir : aucune carte n'est tirée. L'écran garde un sachet décoratif, sans contenu, avec les boutons
+ * grisés et le temps avant le prochain pack.
+ */
 internal fun PackOpeningUiState.recharging() = copy(
     phase = PackPhase.RECHARGING,
     currentPack = null,
+    revealPack = null,
+    bundleSize = 1,
+    preparingBundle = false,
     currentCardIndex = 0,
     isAutoSkipping = false,
     starterPackNumber = null,
@@ -33,8 +39,40 @@ internal fun PackOpeningUiState.withNewPack(pack: BoosterPackResult, ownership: 
     currentPack = pack,
     currentCardIndex = 0,
     isAutoSkipping = false,
-    newCardIdsInCurrentPack = ownership.newCardIds,
-    duplicateRewards = ownership.duplicateRewards,
     billetsBeforePack = 0,
     starterPackNumber = starterPackNumber,
+).withSinglePack(pack, ownership)
+
+/** Le sachet du premier plan s'ouvre seul (pack neuf, ou groupe abandonné avant la découpe). */
+internal fun PackOpeningUiState.withSinglePack(pack: BoosterPackResult, ownership: PackOwnership) = copy(
+    bundleSize = 1,
+    revealPack = pack,
+    preparingBundle = false,
+    newCardIdsInCurrentPack = ownership.newCardIds,
+    duplicateRewards = ownership.duplicateRewards,
 )
+
+/** Groupe prêt : la découpe ouvrira tous ses packs ; le jeton demande à l'écran d'approcher le sachet. */
+internal fun PackOpeningUiState.withBundle(bundle: PreparedBundle) = copy(
+    bundleSize = bundle.size,
+    revealPack = bundle.revealPack,
+    preparingBundle = false,
+    bundleRequest = bundleRequest + 1,
+    newCardIdsInCurrentPack = bundle.ownership.newCardIds,
+    duplicateRewards = bundle.ownership.duplicateRewards,
+)
+
+/** Carte suivante de la pile, ou le récapitulatif après la dernière. */
+internal fun PackOpeningUiState.nextCardOrSummary(): PackOpeningUiState {
+    val pack = revealPack ?: return this
+    val nextIndex = currentCardIndex + 1
+    return if (nextIndex < pack.cards.size) {
+        copy(currentCardIndex = nextIndex)
+    } else {
+        copy(phase = PackPhase.SUMMARY, isAutoSkipping = false)
+    }
+}
+
+/** Saut au récapitulatif : pendant la révélation, les cartes restantes sont éjectées (animation) ; sinon, tout de suite. */
+internal fun PackOpeningUiState.skippedToSummary(): PackOpeningUiState =
+    if (phase == PackPhase.CARD_REVEAL) copy(isAutoSkipping = true) else copy(phase = PackPhase.SUMMARY)

@@ -19,7 +19,7 @@ enum class TutorialPart { PACKS, MATCH, TOUR }
 enum class TutorialStage { NOT_STARTED, PACKS_DONE, MATCH_DONE, DONE }
 
 /** Onglets de l'app vus du tutoriel (l'interface y fait correspondre les siens). */
-enum class ShellTab { BOOSTERS, COLLECTION, COMBAT, PROFILE }
+enum class ShellTab { BOOSTERS, SHOP, COLLECTION, COMBAT, PROFILE }
 
 /** Pages de l'onglet CinéClap. */
 enum class CineClapPage { DECK, BATTLE }

@@ -42,6 +42,7 @@ import com.saturne.cut.ui.screens.cineclap.CineClapHub
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.packopening.PackOpeningScreen
 import com.saturne.cut.ui.screens.profile.ProfileScreen
+import com.saturne.cut.ui.screens.shop.ShopScreen
 import com.saturne.cut.ui.screens.tutorial.ShellSignals
 import com.saturne.cut.ui.screens.tutorial.TutorialBattleStage
 import com.saturne.cut.ui.screens.tutorial.TutorialViewModel
@@ -61,7 +62,7 @@ fun CutAppScaffold(
 }
 
 /**
- * Coque de l'app : en-tête de monnaie, barre de navigation à quatre onglets et contenu de l'onglet courant.
+ * Coque de l'app : en-tête de monnaie, barre de navigation à cinq onglets et contenu de l'onglet courant.
  * Chaque onglet, hors Combat, garde son état sauvegardé (défilement, filtres, sous-page) quand on le quitte
  * et à la rotation. Après la mort du processus, les sous-pages réservées du Profil ne sont pas rétablies :
  * le rôle est rechargé et, faute de droit au premier affichage, le Profil revient à son accueil.
@@ -136,7 +137,7 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(top = belowHeader)
-                            // Boosters, Collection et Profil : le bas est déjà pris par la barre, leurs pages ne le comptent pas une seconde fois
+                            // Boosters, Boutique, Collection et Profil : le bas est déjà pris par la barre, leurs pages ne le comptent pas une seconde fois
                             .then(if (tabOwnsShellInsets(nav.currentTab)) Modifier.consumeWindowInsets(PaddingValues(bottom = bottom)) else Modifier)
                             // Le haut (barre d'état, encoche) est déjà pris par l'en-tête : les pages ne le comptent pas une seconde fois
                             .then(if (showHeader) Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier)
@@ -149,6 +150,14 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                                     collectionTabCenter = nav.collectionTabCenter,
                                     starterPacks = tuto.wantsStarterPacks,
                                     onStarterPacksDone = tutorial::onStarterPacksOpened,
+                                )
+                            }
+                            // Même plein écran et même envoi vers la collection que les Boosters, pour un pack payé
+                            AppTab.SHOP -> tabStates.SaveableStateProvider(tab.name) {
+                                ShopScreen(
+                                    onCatalogTransferStateChange = { nav.packCardsInFlight = it },
+                                    onFullScreenChange = { nav.packOpeningFullScreen = it },
+                                    collectionTabCenter = nav.collectionTabCenter,
                                 )
                             }
                             AppTab.COLLECTION -> tabStates.SaveableStateProvider(tab.name) { CardGalleryScreen() }
@@ -196,6 +205,7 @@ private fun WalletHeader(title: String, wallet: StateFlow<Wallet>, modifier: Mod
 private fun titleOf(tab: AppTab): String = stringResource(
     when (tab) {
         AppTab.BOOSTERS -> R.string.tab_boosters
+        AppTab.SHOP -> R.string.tab_shop
         AppTab.COLLECTION -> R.string.tab_collection
         AppTab.COMBAT -> R.string.tab_combat
         AppTab.PROFILE -> R.string.tab_profile
@@ -204,7 +214,7 @@ private fun titleOf(tab: AppTab): String = stringResource(
 
 /** Fond de la page de l'onglet : celui que l'écran dessine lui-même, repris derrière l'en-tête. */
 private fun backgroundOf(tab: AppTab): Color = when (tab) {
-    AppTab.BOOSTERS -> BOOSTERS_BACKGROUND
+    AppTab.BOOSTERS, AppTab.SHOP -> BOOSTERS_BACKGROUND
     AppTab.COMBAT -> BattleColors.Ink
     AppTab.COLLECTION, AppTab.PROFILE -> SheetColors.Background
 }

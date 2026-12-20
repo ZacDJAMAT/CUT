@@ -2,10 +2,12 @@ package com.saturne.cut.data.repository
 
 import com.saturne.cut.domain.account.ProfileStore
 import com.saturne.cut.domain.account.SessionState
+import com.saturne.cut.domain.gacha.model.PackOwner
 import com.saturne.cut.domain.wallet.Currency
 import com.saturne.cut.domain.wallet.InsufficientFundsException
 import com.saturne.cut.domain.wallet.LocalWalletStore
 import com.saturne.cut.domain.wallet.Wallet
+import com.saturne.cut.domain.wallet.WalletOwnerChangedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -51,8 +53,29 @@ class WalletRepository(
         return change(currency, -amount)
     }
 
-    private suspend fun change(currency: Currency, delta: Int): Result<Unit> = mutex.withLock {
+    /**
+     * Dépense d'un achat de [owner] (`PackOwner`) : refusée avec [WalletOwnerChangedException] si la session a changé,
+     * et rendue dès que le débit est appliqué sur l'appareil (l'accusé du serveur n'est pas attendu).
+     */
+    suspend fun spendFor(owner: String, currency: Currency, amount: Int): Result<Unit> {
+        require(amount >= 0) { "Une dépense est positive ou nulle : $amount" }
+        return change(currency, -amount, Purchase(owner))
+    }
+
+    /** Gain lié à un achat de [owner] (remboursement, doublons) : mêmes garanties que [spendFor]. */
+    suspend fun creditFor(owner: String, currency: Currency, amount: Int): Result<Unit> {
+        require(amount >= 0) { "Un gain est positif ou nul : $amount" }
+        return change(currency, amount, Purchase(owner))
+    }
+
+    /** Écriture liée à un achat : propriétaire attendu, sans attente du serveur. */
+    private class Purchase(val owner: String)
+
+    private suspend fun change(currency: Currency, delta: Int, purchase: Purchase? = null): Result<Unit> = mutex.withLock {
         val state = session.value
+        if (purchase != null && ownerOf(state) != purchase.owner) {
+            return Result.failure(WalletOwnerChangedException(purchase.owner))
+        }
         val current = walletOf(state)
         if (delta < 0 && !current.canAfford(currency, -delta)) {
             return Result.failure(InsufficientFundsException(currency, -delta - current[currency]))
@@ -63,11 +86,18 @@ class WalletRepository(
         val billets = if (currency == Currency.BILLET) applied else 0
         val statuettes = if (currency == Currency.STATUETTE) applied else 0
         if (state is SessionState.SignedIn) {
-            profiles.adjustWallet(state.user.uid, billets, statuettes)
+            if (purchase != null) {
+                profiles.adjustWalletLocally(state.user.uid, billets, statuettes)
+            } else {
+                profiles.adjustWallet(state.user.uid, billets, statuettes)
+            }
         } else {
             runCatching { local.adjust(billets, statuettes) }
         }
     }
+
+    private fun ownerOf(state: SessionState): String =
+        if (state is SessionState.SignedIn) PackOwner.account(state.user.uid) else PackOwner.GUEST
 
     private fun walletOf(state: SessionState): Wallet = when (state) {
         is SessionState.SignedIn -> state.profile?.wallet ?: Wallet.EMPTY

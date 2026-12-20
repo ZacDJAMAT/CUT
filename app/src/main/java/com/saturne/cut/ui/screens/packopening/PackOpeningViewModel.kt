@@ -8,11 +8,11 @@ import com.saturne.cut.data.local.GachaStatePrefs
 import com.saturne.cut.data.local.TutorialPrefs
 import com.saturne.cut.data.repository.CollectionRepository
 import com.saturne.cut.data.repository.LocalCardRepository
-import com.saturne.cut.domain.gacha.BoosterGachaEngine
 import com.saturne.cut.domain.gacha.StarterPackDraw
 import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.gacha.model.PackStock
+import com.saturne.cut.domain.gacha.model.PlayerGachaState
 import com.saturne.cut.domain.gacha.model.StockSource
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.wallet.Currency
@@ -27,18 +27,26 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-/** [random] : hasard des packs de départ, injectable pour les tests. */
-class PackOpeningViewModel @JvmOverloads constructor(
+/**
+ * [random] : hasard des packs de départ, injectable pour les tests.
+ *
+ * [purchases] : mode boutique. L'écran montre alors les packs payés qui y arrivent, déjà écrits dans la collection par
+ * l'achat : ni stock, ni tirage, ni écriture ici, et rien après le bilan (l'appelant reprend la main).
+ */
+class PackOpeningViewModel internal constructor(
     application: Application,
-    random: Random = Random.Default,
+    random: Random,
+    private val purchases: StateFlow<DrawnPack?>?,
 ) : AndroidViewModel(application) {
+
+    @JvmOverloads constructor(application: Application, random: Random = Random.Default) : this(application, random, null)
 
     private val localRepository = LocalCardRepository(application)
     private val collectionRepository = CollectionRepository(application)
-    private val engine = BoosterGachaEngine()
     private val starterPacks = StarterPackSource(localRepository, collectionRepository, StarterPackDraw(random))
     private val tutorialPrefs = TutorialPrefs(application)
     private val gachaPrefs = GachaStatePrefs(application)
+    private val ordinaryDraw = OrdinaryPackDraw(localRepository, collectionRepository, gachaPrefs)
     private val walletRepository = application.appContainer.walletRepository
     private val packStock = application.appContainer.packStock
 
@@ -66,12 +74,39 @@ class PackOpeningViewModel @JvmOverloads constructor(
     private var currentPackOwner: String? = null
     private var preparingOwner: String? = null
 
+    /** Pity dont le sachet ordinaire affiché est parti ; null pour un pack de bienvenue. */
+    private var currentDrawnFrom: PlayerGachaState? = null
+
     /** Dernier pack écrit dans la collection, pour ne jamais l'écrire deux fois. */
     private var persistedPack: BoosterPackResult? = null
 
     init {
-        observeStock()
-        initializePool()
+        if (purchases != null) {
+            viewModelScope.followPurchases(purchases, ::showPurchased)
+        } else {
+            observeStock()
+            viewModelScope.watchPityWrites(gachaPrefs, ::onPityWritten)
+            initializePool()
+        }
+    }
+
+    private fun showPurchased(drawn: DrawnPack) {
+        if (persistedPack === drawn.pack) return
+        // Déjà écrit par l'achat : la découpe n'écrit, ne crédite ni ne consomme plus rien
+        persistedPack = drawn.pack
+        _uiState.update { it.withPurchasedPack(drawn) }
+    }
+
+    /** Pity écrite ailleurs (achat en boutique) : une préparation en cours est relancée, un sachet périmé est retiré puis tiré à nouveau. */
+    private suspend fun onPityWritten() {
+        if (prepareJob?.isActive == true) return prepareNextPack()
+        val pack = _uiState.value.currentPack ?: return
+        val owner = currentPackOwner ?: return
+        val pity = gachaPrefs.load(owner)
+        // Relu après la lecture : un sachet coupé entre-temps va à son terme
+        if (!shouldWithdrawStaleDraw(_uiState.value, pack, persistedPack, currentDrawnFrom, pity)) return
+        _uiState.update { it.withdrawnForRedraw() }
+        prepareNextPack()
     }
 
     fun initializePool() {
@@ -104,6 +139,7 @@ class PackOpeningViewModel @JvmOverloads constructor(
 
     /** Retour sur l'écran (appli remise au premier plan) : l'attente a pu être suspendue avec l'appareil. */
     fun refreshStock() {
+        if (purchases != null) return
         applyStock(packStock.source.value)
     }
 
@@ -140,7 +176,7 @@ class PackOpeningViewModel @JvmOverloads constructor(
      * préparation en cours : jamais deux sachets tirés pour un seul affiché.
      */
     fun prepareNextPack() {
-        if (idPoolByRarity.isEmpty()) return
+        if (purchases != null || idPoolByRarity.isEmpty()) return
         prepareJob?.cancel()
         val owner = packStock.source.value.owner
         preparingOwner = owner
@@ -155,20 +191,16 @@ class PackOpeningViewModel @JvmOverloads constructor(
                 _uiState.update { it.recharging() }
                 return@launch
             }
-            val gachaState = gachaPrefs.load(owner)
-            val pack = if (starterRecipe != null) {
-                starterPacks.pack(starterRecipe, gachaState, idPoolByRarity)
+            // Anti-doublon sur la vraie collection, pity reprise de l'appareil
+            val drawn = if (starterRecipe != null) {
+                val pack = starterPacks.pack(starterRecipe, gachaPrefs.load(owner), idPoolByRarity)
+                DrawnPack(pack, pack.updatedState, collectionRepository.packOwnership(pack, isStarter = true))
             } else {
-                engine.openBoosterFromSqlPool(
-                    // Anti-doublon sur la vraie collection, pity reprise de l'appareil
-                    state = gachaState.copy(ownedCardIds = collectionRepository.ownedSqlIds()),
-                    idPoolByRarity = idPoolByRarity,
-                    hydrateCards = localRepository::getCardsBySqlIds
-                )
+                ordinaryDraw.draw(owner, idPoolByRarity)
             }
-            val ownership = collectionRepository.packOwnership(pack, isStarter = starterRecipe != null)
             currentPackOwner = owner
-            _uiState.update { it.withNewPack(pack, ownership, starterPackNumber = starterRecipe?.let { opened + 1 }) }
+            currentDrawnFrom = drawn.drawnFrom.takeIf { starterRecipe == null }
+            _uiState.update { it.withNewPack(drawn.pack, drawn.ownership, starterPackNumber = starterRecipe?.let { opened + 1 }) }
         }
     }
 

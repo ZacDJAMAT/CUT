@@ -12,11 +12,26 @@ internal class RarityTable(
     private val fallback: CardRarity
 ) {
     fun roll(random: Random): CardRarity {
-        val roll = random.nextFloat() * 100f
+        val roll = random.nextFloat() * FULL_ROLL_PERCENT
         return thresholds.firstOrNull { (limit, _) -> roll < limit }?.second ?: fallback
     }
 
+    /** Chance de chaque rareté en pourcentage, déduite des seuils : ce que [roll] donne réellement, pour l'affichage. */
+    fun chancesPercent(): Map<CardRarity, Float> {
+        val chances = LinkedHashMap<CardRarity, Float>()
+        var previousLimit = 0f
+        thresholds.forEach { (limit, rarity) ->
+            chances[rarity] = (chances[rarity] ?: 0f) + (limit - previousLimit)
+            previousLimit = limit
+        }
+        chances[fallback] = (chances[fallback] ?: 0f) + (FULL_ROLL_PERCENT - previousLimit)
+        return chances
+    }
+
     companion object {
+        /** Étendue d'un jet : les seuils sont des pourcentages cumulés. */
+        private const val FULL_ROLL_PERCENT = 100f
+
         /** Emplacement normal : 0,1 % Mythique, 0,9 % Légendaire, 7,75 % Épique, 21,25 % Rare. */
         val STANDARD = RarityTable(
             thresholds = listOf(

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.LocalActivity
 import androidx.compose.material.icons.filled.MovieFilter
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.NavigationBar
@@ -31,7 +32,7 @@ import com.saturne.cut.domain.tutorial.TutorialTarget
 import com.saturne.cut.ui.screens.tutorial.tutorialTarget
 
 /** Onglets de l'app, dans l'ordre de la barre (fixe : les outils de test sont dans le Profil). */
-enum class AppTab { BOOSTERS, COLLECTION, COMBAT, PROFILE }
+enum class AppTab { BOOSTERS, SHOP, COLLECTION, COMBAT, PROFILE }
 
 /** Couleurs de la barre de navigation. */
 private object NavigationBarColors {
@@ -44,7 +45,7 @@ private val AVATAR_SIZE_DP = 24.dp
 private val AVATAR_TEXT_SIZE_SP = 13.sp
 
 /**
- * Barre de navigation principale, à quatre onglets fixes. Chaque icône est accompagnée de son libellé :
+ * Barre de navigation principale, à cinq onglets fixes. Chaque icône est accompagnée de son libellé :
  * elle n'a donc pas de description propre (le lecteur d'écran lirait le nom deux fois).
  * @param onCollectionTabPositioned centre de l'onglet Collection, cible des cartes envoyées depuis un pack
  */
@@ -68,6 +69,12 @@ fun CutNavigationBar(
             modifier = Modifier.tutorialTarget(TutorialTarget.BOOSTERS_TAB),
             icon = { Icon(Icons.Default.LocalActivity, contentDescription = null) },
             label = { Text(stringResource(R.string.tab_boosters)) },
+        )
+        NavigationBarItem(
+            selected = currentTab == AppTab.SHOP,
+            onClick = { onTabSelected(AppTab.SHOP) },
+            icon = { Icon(Icons.Default.Storefront, contentDescription = null) },
+            label = { Text(stringResource(R.string.tab_shop)) },
         )
         NavigationBarItem(
             selected = currentTab == AppTab.COLLECTION,

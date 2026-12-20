@@ -71,9 +71,10 @@ fun rootBackEnabled(tab: AppTab, inGame: Boolean): Boolean = tab != ROOT_BACK_TA
  * Onglets dont la coque de l'app consomme l'inset du bas, déjà occupé par la barre de navigation : leurs pages ne le
  * comptent pas une seconde fois. Collection et Profil posent leur propre coque (`CutTabScaffold`) ; Boosters garde sa
  * marge de barre système, qui tombe ainsi à zéro sous la barre de navigation et reprend l'inset complet en plein écran
- * (la coque ne consomme alors plus rien). Combat gère ses insets lui-même et ne reçoit rien de plus.
+ * (la coque ne consomme alors plus rien). La Boutique fait de même : son ouverture de pack est celle des Boosters.
+ * Combat gère ses insets lui-même et ne reçoit rien de plus.
  */
 fun tabOwnsShellInsets(tab: AppTab): Boolean = when (tab) {
-    AppTab.BOOSTERS, AppTab.COLLECTION, AppTab.PROFILE -> true
+    AppTab.BOOSTERS, AppTab.SHOP, AppTab.COLLECTION, AppTab.PROFILE -> true
     AppTab.COMBAT -> false
 }

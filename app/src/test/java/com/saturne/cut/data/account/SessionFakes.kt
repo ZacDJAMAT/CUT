@@ -113,6 +113,10 @@ internal class FakeProfiles : ProfileStore {
         walletChanges += Triple(uid, billets, statuettes)
         return Result.success(Unit)
     }
+    /** Écritures d'achat (sans attente du serveur) parmi [walletChanges], dans l'ordre. */
+    val localWalletChanges = mutableListOf<Triple<String, Int, Int>>()
+    override suspend fun adjustWalletLocally(uid: String, billets: Int, statuettes: Int): Result<Unit> =
+        adjustWallet(uid, billets, statuettes).onSuccess { localWalletChanges += Triple(uid, billets, statuettes) }
     /** Ancres de recharge des packs reçues, dans l'ordre : (compte, ancre). */
     val packRefills = mutableListOf<Pair<String, Long>>()
     var packRefillWriteFails = false

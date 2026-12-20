@@ -8,8 +8,8 @@ import org.junit.Test
 class AppNavigationStateTest {
 
     @Test
-    fun `la barre a quatre onglets fixes dans l'ordre`() {
-        assertEquals(listOf(AppTab.BOOSTERS, AppTab.COLLECTION, AppTab.COMBAT, AppTab.PROFILE), AppTab.entries.toList())
+    fun `la barre a cinq onglets fixes dans l'ordre`() {
+        assertEquals(listOf(AppTab.BOOSTERS, AppTab.SHOP, AppTab.COLLECTION, AppTab.COMBAT, AppTab.PROFILE), AppTab.entries.toList())
     }
 
     @Test
@@ -19,7 +19,7 @@ class AppNavigationStateTest {
 
     @Test
     fun `retour ramene aux boosters depuis les autres onglets hors partie`() {
-        listOf(AppTab.COLLECTION, AppTab.COMBAT, AppTab.PROFILE).forEach { tab ->
+        listOf(AppTab.SHOP, AppTab.COLLECTION, AppTab.COMBAT, AppTab.PROFILE).forEach { tab ->
             assertTrue("onglet $tab", rootBackEnabled(tab, inGame = false))
         }
         assertEquals(AppTab.BOOSTERS, ROOT_BACK_TARGET)
@@ -44,6 +44,7 @@ class AppNavigationStateTest {
     @Test
     fun `la coque consomme l'inset du bas pour boosters, collection et profil`() {
         assertTrue(tabOwnsShellInsets(AppTab.BOOSTERS))
+        assertTrue(tabOwnsShellInsets(AppTab.SHOP))
         assertTrue(tabOwnsShellInsets(AppTab.COLLECTION))
         assertTrue(tabOwnsShellInsets(AppTab.PROFILE))
     }

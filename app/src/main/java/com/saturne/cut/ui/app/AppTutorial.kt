@@ -49,6 +49,7 @@ class CineClapPageLink {
 /** Onglet de l'app vu du tutoriel, et inversement. */
 internal fun AppTab.toShellTab(): ShellTab = when (this) {
     AppTab.BOOSTERS -> ShellTab.BOOSTERS
+    AppTab.SHOP -> ShellTab.SHOP
     AppTab.COLLECTION -> ShellTab.COLLECTION
     AppTab.COMBAT -> ShellTab.COMBAT
     AppTab.PROFILE -> ShellTab.PROFILE
@@ -56,6 +57,7 @@ internal fun AppTab.toShellTab(): ShellTab = when (this) {
 
 internal fun ShellTab.toAppTab(): AppTab = when (this) {
     ShellTab.BOOSTERS -> AppTab.BOOSTERS
+    ShellTab.SHOP -> AppTab.SHOP
     ShellTab.COLLECTION -> AppTab.COLLECTION
     ShellTab.COMBAT -> AppTab.COMBAT
     ShellTab.PROFILE -> AppTab.PROFILE

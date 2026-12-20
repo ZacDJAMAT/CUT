@@ -112,6 +112,12 @@ interface ProfileStore {
      */
     suspend fun adjustWallet(uid: String, billets: Int, statuettes: Int): Result<Unit>
 
+    /**
+     * Enregistre l'ancre de recharge des packs ([anchorMs], voir `PackRefill`). Comme [adjustWallet], n'attend pas
+     * l'accusé du serveur hors ligne : l'ouverture d'un pack ne dépend pas du réseau.
+     */
+    suspend fun updatePackRefill(uid: String, anchorMs: Long): Result<Unit>
+
     /** Comptes triés par e-mail, par pages ; [afterCursor] vient de [UserPage.nextCursor]. */
     suspend fun listUsers(afterCursor: UserCursor?): Result<UserPage>
     suspend fun deleteProfile(uid: String): Result<Unit>

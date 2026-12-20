@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,11 +42,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.ui.screens.packopening.components.animations.drawCutFlash
 import com.saturne.cut.ui.screens.packopening.components.animations.drawCutScrim
 import com.saturne.cut.ui.screens.packopening.components.animations.drawPackSpotlight
 import com.saturne.cut.ui.screens.packopening.components.animations.PackSpotlight
+import com.saturne.cut.ui.screens.packopening.components.sealed.BundleStack
 import com.saturne.cut.ui.screens.packopening.components.sealed.FloatingPack
+import com.saturne.cut.ui.screens.packopening.components.sealed.drawBundleFlashes
+import com.saturne.cut.ui.screens.packopening.components.sealed.PackMotion
 import com.saturne.cut.ui.screens.packopening.components.sealed.OpeningTimeline
 import com.saturne.cut.ui.screens.packopening.components.sealed.PackHeight
 import com.saturne.cut.ui.screens.packopening.components.sealed.PackStage
@@ -54,7 +57,6 @@ import com.saturne.cut.ui.screens.packopening.components.sealed.SealedPackCallba
 import com.saturne.cut.ui.screens.packopening.components.sealed.SealedPackState
 import com.saturne.cut.ui.screens.packopening.components.sealed.detectPackGestures
 import com.saturne.cut.ui.screens.packopening.components.sealed.packGeometry
-import com.saturne.cut.ui.screens.packopening.components.sealed.rememberPackMotion
 import com.saturne.cut.ui.screens.packopening.components.sealed.spotlightUniforms
 import com.saturne.cut.ui.screens.packopening.components.sealed.watchTouch
 import kotlin.math.roundToInt
@@ -80,6 +82,12 @@ private val InstructionFontSize = 14.sp
  * @param onOpened place aux cartes ; `skipped` vrai si l'ouverture a été passée d'un appui.
  * @param onExited le sachet a fini de sortir : il peut quitter la composition.
  * @param onFocusChange vrai tant que le sachet est approché pour la découpe.
+ * @param focusRequested l'écran demande l'approche (bouton « Ouverture ×N » ou groupe prêt), comme un appui sur le
+ * sachet ; repasse à faux quand le sachet retourne en lévitation, pour qu'une nouvelle demande soit vue.
+ * @param packCount packs ouverts par la découpe : au-delà d'un, les autres s'empilent derrière ([BundleStack]) et
+ * cèdent à leur tour ; la lumière, unique, attend la dernière découpe.
+ * @param motion horloges de la lévitation, partagées avec le sachet décoratif pour qu'un pack qui revient ne saute pas.
+ * @param restingBottomInset bas du conteneur recouvert au repos (barre des boutons) : seule la position de repos s'en écarte.
  */
 @Composable
 internal fun SealedBoosterPackView(
@@ -90,16 +98,23 @@ internal fun SealedBoosterPackView(
     onOpened: (skipped: Boolean) -> Unit,
     onExited: () -> Unit,
     onFocusChange: (Boolean) -> Unit,
+    focusRequested: Boolean,
+    packCount: Int,
+    motion: PackMotion,
+    restingBottomInset: Dp,
     modifier: Modifier = Modifier,
     restingPackModifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
     val callbacks = SealedPackCallbacks(onCutTick, onCut, onOpened, onExited, onFocusChange)
     val state = remember { SealedPackState(scope, callbacks) }
-    SideEffect { state.callbacks = callbacks }
+    SideEffect {
+        state.callbacks = callbacks
+        state.updatePackCount(packCount)
+    }
+    LaunchedEffect(focusRequested) { if (focusRequested) state.requestFocus() }
     // Mêmes uniformes pour mythique et légendaire : la lumière ne trahit pas laquelle est dans le pack
     val spotlightColors = remember(bestRarity) { spotlightUniforms(bestRarity) }
-    val motion = rememberPackMotion()
     val density = LocalDensity.current
     val sideSafe = rememberSideSafe()
     var touching by remember { mutableStateOf(false) }
@@ -111,9 +126,9 @@ internal fun SealedBoosterPackView(
         // Figée à la première mesure (sachet en lévitation, barre de navigation visible) : la barre qui disparaît à
         // l'approche agrandit le conteneur par le bas sans déplacer le sachet. Une rotation (largeur) la remesure.
         val referenceHeight = remember(constraints.maxWidth) { constraints.maxHeight.toFloat() }
-        val geometry = remember(constraints, referenceHeight, density, sideSafe) {
+        val geometry = remember(constraints, referenceHeight, density, sideSafe, restingBottomInset) {
             val container = Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat())
-            density.packGeometry(container, referenceHeight, sideSafe)
+            density.packGeometry(container, referenceHeight, sideSafe, restingBottomInset)
         }
         val bob: () -> Float = { with(density) { motion.bobPx(this) } * (1f - state.focus.value) }
         // En sortie, les appuis passent à la pile dessous : la première carte est déjà révélable
@@ -131,23 +146,18 @@ internal fun SealedBoosterPackView(
                 .drawBehind { drawCutScrim(state.cutDim) }
                 .drawWithContent {
                     drawContent()
-                    val ms = state.openingMs
+                    val lightMs = state.lightMs
                     drawPackSpotlight(
                         spotlight = spotlight,
                         uniforms = spotlightColors,
-                        time = ms / MS_PER_SECOND,
-                        strength = OpeningTimeline.spotStrength(ms),
-                        rise = OpeningTimeline.spotRise(ms),
+                        time = lightMs / MS_PER_SECOND,
+                        strength = OpeningTimeline.spotStrength(lightMs),
+                        rise = OpeningTimeline.spotRise(lightMs),
                         lamp = geometry.lamp,
                         target = geometry.spotTarget,
                         halfWidth = geometry.mouthWidth(focus = 1f) / 2f,
                     )
-                    drawCutFlash(
-                        lineY = geometry.lineScreenY(state.focus.value, bob()),
-                        packWidth = geometry.mouthWidth(state.focus.value),
-                        grow = OpeningTimeline.flashGrow(ms),
-                        thin = OpeningTimeline.flashThin(ms),
-                    )
+                    drawBundleFlashes(state, geometry, bob())
                 }
         ) {
             // La ligne longe presque toute la largeur : le geste « retour » ne doit pas la voler depuis les bords
@@ -166,6 +176,15 @@ internal fun SealedBoosterPackView(
                     .offset { IntOffset(0, geometry.translationY(focus = 0f, bob = 0f).roundToInt()) }
                     .size(PackWidth, PackHeight)
                     .then(if (state.stage == PackStage.IDLE) Modifier.packSemantics(packDescription, openAction, state::openWithoutGesture) else Modifier)
+            )
+            BundleStack(
+                state = state,
+                geometry = geometry,
+                motion = motion,
+                bob = bob,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .size(PackWidth, PackHeight),
             )
             FloatingPack(
                 state = state,

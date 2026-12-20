@@ -34,6 +34,8 @@ import com.saturne.cut.domain.wallet.Wallet
 import com.saturne.cut.ui.components.CardZoomHost
 import com.saturne.cut.ui.components.AppHeader
 import com.saturne.cut.ui.components.AppHeaderDefaults
+import com.saturne.cut.ui.components.PackStockIndicator
+import com.saturne.cut.domain.gacha.model.StockReading
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.sheet.SheetColors
 import kotlinx.coroutines.flow.StateFlow
@@ -82,6 +84,7 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
     var deckPageShown by remember { mutableStateOf(false) }
     // Combat en ligne : seulement si la build a Firebase (sinon aucun bouton)
     val onlineAvailable = remember(context) { context.appContainer.onlineMatches != null }
+    val packStock = remember(context) { context.appContainer.packStock.stockUpdates }
     ShellSignals(tutorial, nav.currentTab.toShellTab())
     // Tutoriel en cours : la barre de navigation n'accepte que l'onglet qu'il montre (Boosters, puis Combat)
     val lockedTab = tuto.lockedTab?.toAppTab()
@@ -192,7 +195,7 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                             }
                         }
                         if (showHeader) {
-                            WalletHeader(titleOf(nav.currentTab), wallet, Modifier.align(Alignment.TopStart))
+                            WalletHeader(titleOf(nav.currentTab), wallet, packStock, Modifier.align(Alignment.TopStart))
                         }
                     }
                 }
@@ -212,11 +215,21 @@ private fun ToastLayer(toaster: Toaster, content: @Composable () -> Unit) {
     }
 }
 
-/** En-tête commun : seul à lire le portefeuille, les changements de solde ne recomposent donc pas la coque. */
+/**
+ * En-tête commun : seul à lire le portefeuille et le stock de packs, leurs changements ne recomposent donc pas la coque.
+ * Le stock est lu dans sa section ([PackStockHeader]) : son compte à rebours ne recompose que lui.
+ */
 @Composable
-private fun WalletHeader(title: String, wallet: StateFlow<Wallet>, modifier: Modifier = Modifier) {
+private fun WalletHeader(title: String, wallet: StateFlow<Wallet>, packStock: StateFlow<StockReading>, modifier: Modifier = Modifier) {
     val current by wallet.collectAsState()
-    AppHeader(title, current, modifier)
+    AppHeader(title, current, modifier, packs = { PackStockHeader(packStock) })
+}
+
+/** Packs du joueur dans l'en-tête, sur tous les onglets. */
+@Composable
+private fun PackStockHeader(packStock: StateFlow<StockReading>) {
+    val reading by packStock.collectAsState()
+    PackStockIndicator(reading.stock)
 }
 
 @Composable

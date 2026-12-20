@@ -83,6 +83,11 @@ class CollectionRepository(context: Context) {
         userDao.getCollectedCardsByIds(cardIds).associateBy { it.id }
     }
     
+    /** Identifiants SQL des cartes possédées : l'anti-doublon du tirage lit la vraie collection. */
+    suspend fun ownedSqlIds(): Set<Int> = withContext(Dispatchers.IO) {
+        userDao.getAllIds().mapNotNullTo(HashSet(), String::toIntOrNull)
+    }
+
     // =========================================================================
     // REQUÊTES GALERIE (OBSERVABLES VIA FLOW)
     // =========================================================================

@@ -22,6 +22,8 @@ data class AuthUser(
  *   Elle distingue deux comptes de même e-mail dans l'administration des rôles.
  * @property tutorial avancement du tutoriel enregistré sur le compte (zéro pour un profil créé avant ce champ)
  * @property wallet billets et statuettes du compte (vide pour un profil créé avant ces champs)
+ * @property packsRefillAtMillis ancre de recharge des packs (voir `PackRefill`) ; null tant qu'aucun pack ordinaire
+ *   n'a été ouvert sur le compte (stock plein)
  */
 data class UserProfile(
     val uid: String,
@@ -33,6 +35,7 @@ data class UserProfile(
     val authMethod: AuthMethod? = null,
     val tutorial: AccountTutorialProgress = AccountTutorialProgress.NONE,
     val wallet: Wallet = Wallet.EMPTY,
+    val packsRefillAtMillis: Long? = null,
 )
 
 /** État de la session sur l'appareil. */

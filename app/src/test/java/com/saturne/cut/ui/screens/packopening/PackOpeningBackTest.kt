@@ -57,8 +57,13 @@ class PackOpeningBackTest {
     }
 
     @Test
+    fun `attente de la recharge le retour quitte l'ecran comme ailleurs`() {
+        assertNull(action(PackPhase.RECHARGING))
+    }
+
+    @Test
     fun `hors revelation et bilan le retour n'est pas intercepte`() {
-        listOf(PackPhase.LOADING_POOL, PackPhase.ERROR, PackPhase.SEALED_PACK).forEach { phase ->
+        listOf(PackPhase.LOADING_POOL, PackPhase.ERROR, PackPhase.RECHARGING, PackPhase.SEALED_PACK).forEach { phase ->
             assertNull("phase $phase", action(phase))
             assertNull("phase $phase, drapeaux levés", action(phase, true, true, true))
         }

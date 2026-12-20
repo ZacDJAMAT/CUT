@@ -81,6 +81,7 @@ fun ProfileScreen(
                     onOpenFriends = { page = ProfilePage.FRIENDS },
                     onManageRoles = { page = ProfilePage.ROLE_ADMIN },
                     onOpenTestTools = { page = ProfilePage.TEST_TOOLS },
+                    onRefillPacks = viewModel::onRefillPacks,
                     onSignOut = viewModel::onSignOutClick,
                 ),
                 dialogActions = AccountDialogActions(

@@ -61,6 +61,7 @@ sealed interface ProfileDialog {
  * @property busy une opération de compte est en cours : les actions sont figées
  * @property notice confirmation ou erreur d'une action, à afficher sous les actions du compte
  * @property canOpenTestTools accès aux outils de test (testeurs et administrateurs)
+ * @property canRefillPacks option « Recharger mes packs » (testeurs et administrateurs)
  * @property friendRequests demandes d'ami reçues en attente de réponse, pour la ligne « Amis »
  */
 data class ProfileUiState(
@@ -70,6 +71,7 @@ data class ProfileUiState(
     val showcase: ProfileShowcase = ProfileShowcase(),
     val canManageRoles: Boolean = false,
     val canOpenTestTools: Boolean = false,
+    val canRefillPacks: Boolean = false,
     val friendRequests: Int = 0,
     val dialog: ProfileDialog? = null,
     val busy: Boolean = false,

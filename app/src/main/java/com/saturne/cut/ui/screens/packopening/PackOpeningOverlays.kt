@@ -49,15 +49,15 @@ private val SKIP_BOTTOM_PADDING_DP = 18.dp
  */
 private val SKIP_MIN_TOUCH_HEIGHT_DP = 48.dp
 
-private val STARTER_LABEL_TOP_PADDING_DP = 4.dp
+private val HEADER_LABEL_TOP_PADDING_DP = 4.dp
 private val SKIP_ICON_SPACING_DP = 4.dp
 private val SKIP_ICON_HEIGHT_DP = 16.dp
 private val SKIP_FONT_SIZE_SP = 12.sp
 
 /**
  * Barre du haut et bouton « PASSER », affichés par-dessus le contenu principal. La barre (logo, titre) ne sert qu'en plein écran,
- * quand l'en-tête de l'app est retiré ; sinon l'en-tête porte déjà le logo et le titre, et [starterLabel] ajoute seulement
- * la progression des packs de bienvenue. La barre porte le badge de billets seul : c'est sa cible quand les billets des
+ * quand l'en-tête de l'app est retiré ; sinon l'en-tête porte déjà le logo et le titre, et [starterTitle] ajoute seulement
+ * la progression des packs de bienvenue (le stock de packs est dans l'en-tête de l'app). La barre porte le badge de billets seul : c'est sa cible quand les billets des
  * doublons y volent ([onBilletsTargetChange] reçoit le centre de son sticker dans la racine).
  */
 @Composable
@@ -66,16 +66,16 @@ internal fun BoxScope.Overlays(
     showHud: Boolean,
     billets: Int,
     onBilletsTargetChange: (Offset) -> Unit,
-    starterLabel: String?,
+    starterTitle: String?,
     showSkip: Boolean,
     onSkip: () -> Unit,
 ) {
     FadingHud(title, visible = showHud, billets, onBilletsTargetChange, modifier = Modifier.align(Alignment.TopCenter))
-    if (starterLabel != null) {
+    if (starterTitle != null) {
         Text(
-            starterLabel,
+            starterTitle,
             style = SheetText.HeaderLabel,
-            modifier = Modifier.align(Alignment.TopCenter).padding(top = STARTER_LABEL_TOP_PADDING_DP),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = HEADER_LABEL_TOP_PADDING_DP),
         )
     }
     SkipToSummaryButton(

@@ -42,6 +42,16 @@ class AccessPolicyTest {
     }
 
     @Test
+    fun `seuls testeur et admin peuvent recharger leurs packs, quelle que soit la build`() {
+        roles.forEach { role ->
+            builds.forEach { debuggable ->
+                val expected = role == Role.TESTER || role == Role.ADMIN
+                assertEquals("rôle $role, debug $debuggable", expected, AccessPolicy.resolve(role, debuggable).canRefillPacks)
+            }
+        }
+    }
+
+    @Test
     fun `seul l'admin gere les roles, quelle que soit la build`() {
         roles.forEach { role ->
             builds.forEach { debuggable ->
@@ -52,15 +62,15 @@ class AccessPolicyTest {
 
     @Test
     fun `droits complets attendus par role en release`() {
-        assertEquals(Access(devTab = false, battleDebugTools = false, manageRoles = false), AccessPolicy.resolve(null, false))
-        assertEquals(Access(devTab = false, battleDebugTools = false, manageRoles = false), AccessPolicy.resolve(Role.PLAYER, false))
-        assertEquals(Access(devTab = true, battleDebugTools = true, manageRoles = false), AccessPolicy.resolve(Role.TESTER, false))
-        assertEquals(Access(devTab = true, battleDebugTools = true, manageRoles = true), AccessPolicy.resolve(Role.ADMIN, false))
+        assertEquals(Access(devTab = false, battleDebugTools = false, manageRoles = false, canRefillPacks = false), AccessPolicy.resolve(null, false))
+        assertEquals(Access(devTab = false, battleDebugTools = false, manageRoles = false, canRefillPacks = false), AccessPolicy.resolve(Role.PLAYER, false))
+        assertEquals(Access(devTab = true, battleDebugTools = true, manageRoles = false, canRefillPacks = true), AccessPolicy.resolve(Role.TESTER, false))
+        assertEquals(Access(devTab = true, battleDebugTools = true, manageRoles = true, canRefillPacks = true), AccessPolicy.resolve(Role.ADMIN, false))
     }
 
     @Test
     fun `en debug un joueur garde les outils du combat sans les outils de test`() {
-        assertEquals(Access(devTab = false, battleDebugTools = true, manageRoles = false), AccessPolicy.resolve(null, true))
-        assertEquals(Access(devTab = false, battleDebugTools = true, manageRoles = false), AccessPolicy.resolve(Role.PLAYER, true))
+        assertEquals(Access(devTab = false, battleDebugTools = true, manageRoles = false, canRefillPacks = false), AccessPolicy.resolve(null, true))
+        assertEquals(Access(devTab = false, battleDebugTools = true, manageRoles = false, canRefillPacks = false), AccessPolicy.resolve(Role.PLAYER, true))
     }
 }

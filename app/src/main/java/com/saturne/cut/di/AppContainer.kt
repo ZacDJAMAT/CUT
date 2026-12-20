@@ -9,6 +9,7 @@ import com.saturne.cut.data.account.InitialShowcaseSnapshot
 import com.saturne.cut.data.account.LocalAccountPurge
 import com.saturne.cut.data.account.SessionRepository
 import com.saturne.cut.data.account.TutorialProgressPublisher
+import com.saturne.cut.data.local.PackRefillPrefs
 import com.saturne.cut.data.local.TutorialPrefs
 import com.saturne.cut.data.local.WalletPrefs
 import com.saturne.cut.data.account.UnavailableAccountGateway
@@ -23,6 +24,7 @@ import com.saturne.cut.data.remote.firebase.FirestoreProfileStore
 import com.saturne.cut.data.remote.firebase.GoogleSignInConfig
 import com.saturne.cut.data.repository.CollectionSyncRepository
 import com.saturne.cut.data.repository.LocalCardRepository
+import com.saturne.cut.data.repository.PackStockRepository
 import com.saturne.cut.data.repository.WalletRepository
 import com.saturne.cut.data.social.GameInviteWatcher
 import com.saturne.cut.data.social.PresenceBeacon
@@ -119,6 +121,15 @@ class AppContainer(application: Application) {
         session = sessionRepository.state,
         profiles = profileStore,
         local = WalletPrefs(application),
+        scope = applicationScope,
+    )
+
+    /** Packs ordinaires disponibles (recharge) : ceux du compte connecté, ceux de l'appareil sans compte. */
+    val packStock = PackStockRepository(
+        session = sessionRepository.state,
+        profiles = profileStore,
+        local = PackRefillPrefs(application),
+        debuggableBuild = debuggableBuild,
         scope = applicationScope,
     )
 

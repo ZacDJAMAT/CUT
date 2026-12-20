@@ -9,10 +9,9 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.saturne.cut.ui.screens.packopening.components.sealed.OpeningTimeline.BODY_DROP_START_MS
-import com.saturne.cut.ui.screens.packopening.components.sealed.OpeningTimeline.OPENING_MS
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -34,8 +33,6 @@ private const val CUT_RETRACT_MS = 260
 private const val GUIDE_FADE_MS = 200
 /** Seuil franchi : la découpe file seule jusqu'à l'autre bord, à peu près à la vitesse d'un geste franc. */
 private const val CUT_AUTO_FINISH_MS = 160
-/** Part de l'ouverture à laquelle les cartes prennent la main. */
-private const val OPENED_FRACTION = BODY_DROP_START_MS.toFloat() / OPENING_MS
 
 /** Réactions attendues par l'écran ; mises à jour à chaque composition. */
 internal class SealedPackCallbacks(
@@ -59,7 +56,7 @@ internal class SealedPackState(private val scope: CoroutineScope, var callbacks:
         private set
     val focus = Animatable(0f)
     val tilt = Animatable(0f)
-    /** Ouverture de 0 à 1, linéaire en temps sur [OPENING_MS] : lire plutôt [openingMs] pour les fenêtres. */
+    /** Ouverture de 0 à 1, linéaire en temps sur [BundleTimeline.totalMs] : lire plutôt [openingMs] pour les fenêtres. */
     val opening = Animatable(0f)
     /** Présence de la découpe en cours (voile, gondolage) : 1 pendant la découpe, 0 une fois le rabat refermé. */
     val cutAlpha = Animatable(0f)
@@ -74,19 +71,33 @@ internal class SealedPackState(private val scope: CoroutineScope, var callbacks:
     var cutFromRight by mutableStateOf(false)
         private set
 
+    /**
+     * Chronologie de la pile : suit le nombre de packs du groupe jusqu'à la découpe, puis figée (un groupe abandonné
+     * ou annulé après coup ne change plus les temps d'une ouverture en cours).
+     */
+    var timeline by mutableStateOf(BundleTimeline(1))
+        private set
+
     private val tracker = CutTracker()
     private var openingJob: Job? = null
     /** Seuil franchi, la découpe finit seule : plus de geste, d'appui ni de retour jusqu'à l'ouverture. */
     private var isFinishingCut = false
     private var opened = false
     private var exited = false
-    /** Temps écoulé depuis la découpe, en ms, à passer aux fenêtres de [OpeningTimeline]. */
-    val openingMs: Float get() = opening.value * OPENING_MS
+    /** Temps écoulé depuis la découpe, en ms : à passer aux fenêtres de [OpeningTimeline] via [timeline]. */
+    val openingMs: Float get() = opening.value * timeline.totalMs
+    /** Temps du projecteur et de la chute des corps, décalé après la dernière découpe de la pile. */
+    val lightMs: Float get() = timeline.lightMs(openingMs)
     /** Voile sombre de la découpe : suit la progression, puis retombe juste après le pic de l'éclair. */
     val cutDim: Float get() = cutProgress * cutAlpha.value * (1f - OpeningTimeline.dimRelease(openingMs))
 
     /** Rotation ramenée à -1..1. */
     val tiltFraction: Float get() = tilt.value / MAX_TILT_DEGREES
+
+    /** Nombre de packs ouverts par la découpe (pile de derrière comprise) ; ignoré une fois la découpe engagée. */
+    fun updatePackCount(count: Int) {
+        if (!isFinishingCut && count != timeline.packCount) timeline = BundleTimeline(count)
+    }
 
     fun onTap(insidePack: Boolean) {
         when (stage) {
@@ -109,6 +120,14 @@ internal class SealedPackState(private val scope: CoroutineScope, var callbacks:
         scope.launch { cutAlpha.snapTo(1f) }
         fadeGuide(visible = false)
         finishCut()
+    }
+
+    /**
+     * Approche demandée par l'écran (bouton « Ouverture ×N », groupe prêt) : le même chemin qu'un appui sur le sachet.
+     * Point d'accroche de l'animation de la pile (approche groupée) ; sans effet hors de la lévitation.
+     */
+    fun requestFocus() {
+        if (stage == PackStage.IDLE) focusIn()
     }
 
     /** Retour système pendant l'approche : le sachet repart en lévitation au lieu de quitter l'écran. */
@@ -188,15 +207,29 @@ internal class SealedPackState(private val scope: CoroutineScope, var callbacks:
 
     private fun completeCut() {
         stage = PackStage.OPENING
+        val times = timeline
         openingJob = scope.launch {
-            opening.animateTo(OPENED_FRACTION, tween(BODY_DROP_START_MS, easing = LinearEasing))
+            // Enfant de l'ouverture : un saut l'annule avec elle, aucune vibration ne survit aux découpes évitées
+            launch { tickBehindCuts(times) }
+            opening.animateTo(times.openedMs.toFloat() / times.totalMs, tween(times.openedMs, easing = LinearEasing))
             open(skipped = false)
-            opening.animateTo(1f, tween(OPENING_MS - BODY_DROP_START_MS, easing = LinearEasing))
+            opening.animateTo(1f, tween(times.totalMs - times.openedMs, easing = LinearEasing))
             exit()
         }
     }
 
-    /** Un appui pendant l'ouverture passe directement aux cartes, sans montrer la suite. */
+    /** Une impulsion par pack de derrière, au moment où il cède (le devant a eu la sienne à la découpe). */
+    private suspend fun tickBehindCuts(times: BundleTimeline) {
+        var elapsedMs = 0
+        for (rank in 1 until times.packCount) {
+            val cutMs = BundleTimeline.behindDelayMs(rank)
+            delay((cutMs - elapsedMs).toLong())
+            elapsedMs = cutMs
+            callbacks.onCutTick()
+        }
+    }
+
+    /** Un appui pendant l'ouverture passe directement aux cartes, sans montrer la suite (toute la pile comprise). */
     private fun skipOpening() {
         openingJob?.cancel()
         open(skipped = true)

@@ -12,6 +12,7 @@ import com.saturne.cut.domain.gacha.BoosterGachaEngine
 import com.saturne.cut.domain.gacha.StarterPackDraw
 import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
+import com.saturne.cut.domain.gacha.model.PlayerGachaState
 import com.saturne.cut.domain.gacha.model.StockReading
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.wallet.Wallet
@@ -23,11 +24,17 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.random.Random
 
-/** [random] : hasard des packs de départ, injectable pour les tests. */
-class PackOpeningViewModel @JvmOverloads constructor(
+/**
+ * [random] : hasard des packs de départ, injectable pour les tests. [purchases] : mode boutique (voir `followPurchases`),
+ * l'écran montre les packs payés, déjà écrits par l'achat : ni stock, ni tirage, ni écriture ici.
+ */
+class PackOpeningViewModel internal constructor(
     application: Application,
-    random: Random = Random.Default,
+    random: Random,
+    private val purchases: StateFlow<DrawnPack?>?,
 ) : AndroidViewModel(application) {
+
+    @JvmOverloads constructor(application: Application, random: Random = Random.Default) : this(application, random, null)
 
     private val localRepository = LocalCardRepository(application)
     private val collectionRepository = CollectionRepository(application)
@@ -36,6 +43,7 @@ class PackOpeningViewModel @JvmOverloads constructor(
     private val bundles = PackBundleSource(engine, localRepository, collectionRepository)
     private val tutorialPrefs = TutorialPrefs(application)
     private val gachaPrefs = GachaStatePrefs(application)
+    private val ordinaryDraw = OrdinaryPackDraw(localRepository, collectionRepository, gachaPrefs, engine)
     private val walletRepository = application.appContainer.walletRepository
     private val packStock = application.appContainer.packStock
     private val commit = PackCommit(collectionRepository, gachaPrefs, packStock, walletRepository)
@@ -62,6 +70,9 @@ class PackOpeningViewModel @JvmOverloads constructor(
     private var currentPackOwner: String? = null
     private var preparingOwner: String? = null
 
+    /** Pity dont le sachet affiché est parti : un achat qui l'a changée depuis le rend périmé. */
+    private var currentDrawnFrom: PlayerGachaState? = null
+
     /** Dernier sachet coupé (pack du premier plan), pour ne jamais écrire deux fois ses cartes. */
     private var persistedPack: BoosterPackResult? = null
 
@@ -69,8 +80,31 @@ class PackOpeningViewModel @JvmOverloads constructor(
     private var singleOwnership: PackOwnership? = null
 
     init {
-        observeStock()
-        initializePool()
+        if (purchases != null) {
+            viewModelScope.followPurchases(purchases, ::showPurchased)
+        } else {
+            observeStock()
+            viewModelScope.watchPityWrites(gachaPrefs, ::onPityWritten)
+            initializePool()
+        }
+    }
+
+    private fun showPurchased(drawn: DrawnPack) {
+        if (persistedPack === drawn.pack) return
+        // Déjà écrit par l'achat : la découpe n'écrit, ne crédite ni ne consomme plus rien
+        persistedPack = drawn.pack
+        _uiState.update { it.withPurchasedPack(drawn) }
+    }
+
+    /** Pity écrite ailleurs (achat en boutique) : préparation relancée, sachet périmé (et son groupe) remplacé. */
+    private suspend fun onPityWritten() {
+        if (prepareJob?.isActive == true) return prepareNextPack()
+        val pack = _uiState.value.currentPack ?: return
+        val pity = gachaPrefs.load(currentPackOwner ?: return)
+        // Relu après la lecture : un sachet coupé entre-temps va à son terme
+        if (!shouldWithdrawStaleDraw(_uiState.value, pack, persistedPack, currentDrawnFrom, pity)) return
+        withdraw()
+        prepareNextPack()
     }
 
     fun initializePool() {
@@ -92,6 +126,7 @@ class PackOpeningViewModel @JvmOverloads constructor(
 
     /** Retour sur l'écran (appli remise au premier plan) : l'attente a pu être suspendue avec l'appareil. */
     fun refreshStock() {
+        if (purchases != null) return
         applyStock(packStock.readingNow())
     }
 
@@ -134,7 +169,7 @@ class PackOpeningViewModel @JvmOverloads constructor(
      * préparation en cours : jamais deux sachets tirés pour un seul affiché.
      */
     fun prepareNextPack() {
-        if (idPoolByRarity.isEmpty()) return
+        if (purchases != null || idPoolByRarity.isEmpty()) return
         prepareJob?.cancel()
         bundleJob?.cancel()
         val owner = packStock.source.value.owner
@@ -149,21 +184,13 @@ class PackOpeningViewModel @JvmOverloads constructor(
                 _uiState.update { it.recharging() }
                 return@launch
             }
-            val gachaState = gachaPrefs.load(owner)
-            val pack = if (starterRecipe != null) {
-                starterPacks.pack(starterRecipe, gachaState, idPoolByRarity)
-            } else {
-                engine.openBoosterFromSqlPool(
-                    // Anti-doublon sur la vraie collection, pity reprise de l'appareil
-                    state = gachaState.copy(ownedCardIds = collectionRepository.ownedSqlIds()),
-                    idPoolByRarity = idPoolByRarity,
-                    hydrateCards = localRepository::getCardsBySqlIds
-                )
-            }
-            val ownership = collectionRepository.packOwnership(pack, isStarter = starterRecipe != null)
+            // Anti-doublon sur la vraie collection, pity reprise de l'appareil
+            val drawn = starterRecipe?.let { starterPacks.drawn(it, gachaPrefs.load(owner), idPoolByRarity) }
+                ?: ordinaryDraw.draw(owner, idPoolByRarity)
             currentPackOwner = owner
-            singleOwnership = ownership
-            _uiState.update { it.withNewPack(pack, ownership, starterPackNumber = starterRecipe?.let { opened + 1 }) }
+            currentDrawnFrom = drawn.drawnFrom
+            singleOwnership = drawn.ownership
+            _uiState.update { it.withNewPack(drawn.pack, drawn.ownership, starterPackNumber = starterRecipe?.let { opened + 1 }) }
         }
     }
 
@@ -248,24 +275,10 @@ class PackOpeningViewModel @JvmOverloads constructor(
     }
 
     /** Passe à la carte suivante de la pile (ou au récapitulatif après la dernière). */
-    fun nextCardOrSummary() {
-        val state = _uiState.value
-        val pack = state.revealPack ?: return
-        val nextIndex = state.currentCardIndex + 1
-        _uiState.value = if (nextIndex < pack.cards.size) {
-            state.copy(currentCardIndex = nextIndex)
-        } else {
-            state.copy(phase = PackPhase.SUMMARY, isAutoSkipping = false)
-        }
-    }
+    fun nextCardOrSummary() = _uiState.update { it.nextCardOrSummary() }
 
     /** Bouton Skip Rapide : va directement au récapitulatif des cartes avec une animation d'éjection. */
-    fun skipToSummary() {
-        _uiState.update { state ->
-            if (state.phase == PackPhase.CARD_REVEAL) state.copy(isAutoSkipping = true)
-            else state.copy(phase = PackPhase.SUMMARY)
-        }
-    }
+    fun skipToSummary() = _uiState.update { it.skippedToSummary() }
 
     private fun showError(error: Throwable) {
         _uiState.update {

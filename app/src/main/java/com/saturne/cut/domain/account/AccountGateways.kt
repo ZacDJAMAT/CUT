@@ -113,6 +113,14 @@ interface ProfileStore {
     suspend fun adjustWallet(uid: String, billets: Int, statuettes: Int): Result<Unit>
 
     /**
+     * Comme [adjustWallet], mais rend la main dès que l'écriture est appliquée sur l'appareil, sans attendre le serveur :
+     * un achat écrit ses cartes aussitôt débité, même hors ligne. Un refus du serveur corrige ensuite le solde affiché.
+     * Par défaut, identique à [adjustWallet] (passerelles sans cache local).
+     */
+    suspend fun adjustWalletLocally(uid: String, billets: Int, statuettes: Int): Result<Unit> =
+        adjustWallet(uid, billets, statuettes)
+
+    /**
      * Enregistre l'ancre de recharge des packs ([anchorMs], voir `PackRefill`). Comme [adjustWallet], n'attend pas
      * l'accusé du serveur hors ligne : l'ouverture d'un pack ne dépend pas du réseau.
      */

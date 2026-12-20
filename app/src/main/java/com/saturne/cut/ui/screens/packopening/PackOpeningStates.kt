@@ -61,3 +61,18 @@ internal fun PackOpeningUiState.withBundle(bundle: PreparedBundle) = copy(
     newCardIdsInCurrentPack = bundle.ownership.newCardIds,
     duplicateRewards = bundle.ownership.duplicateRewards,
 )
+
+/** Carte suivante de la pile, ou le récapitulatif après la dernière. */
+internal fun PackOpeningUiState.nextCardOrSummary(): PackOpeningUiState {
+    val pack = revealPack ?: return this
+    val nextIndex = currentCardIndex + 1
+    return if (nextIndex < pack.cards.size) {
+        copy(currentCardIndex = nextIndex)
+    } else {
+        copy(phase = PackPhase.SUMMARY, isAutoSkipping = false)
+    }
+}
+
+/** Saut au récapitulatif : pendant la révélation, les cartes restantes sont éjectées (animation) ; sinon, tout de suite. */
+internal fun PackOpeningUiState.skippedToSummary(): PackOpeningUiState =
+    if (phase == PackPhase.CARD_REVEAL) copy(isAutoSkipping = true) else copy(phase = PackPhase.SUMMARY)

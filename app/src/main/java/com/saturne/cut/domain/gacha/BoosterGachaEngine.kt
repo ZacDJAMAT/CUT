@@ -13,7 +13,10 @@ class BoosterGachaEngine(private val random: Random = Random.Default) {
 
     companion object {
         const val CARDS_PER_PACK = 5
-        private const val GOD_PACK_CHANCE = 0.01f
+        /** Chance qu'un pack soit un god pack (toutes ses cartes tirées dans [RarityTable.GOD_PACK]). */
+        internal const val GOD_PACK_CHANCE = 0.01f
+        /** Rareté minimale garantie dans chaque pack (la dernière carte la reçoit si besoin). */
+        internal val GUARANTEED_RARITY = CardRarity.RARE
         /** Chance de garder une carte déjà possédée au premier tirage (anti-doublon léger). */
         private const val KEEP_DUPLICATE_CHANCE = 0.05f
     }
@@ -52,7 +55,7 @@ class BoosterGachaEngine(private val random: Random = Random.Default) {
         return candidates.random(random)
     }
 
-    /** Raretés du pack, triées ; un pack 100 % communes reçoit une Rare garantie en dernière carte. */
+    /** Raretés du pack, triées ; un pack sans [GUARANTEED_RARITY] ou mieux la reçoit en dernière carte. */
     private fun drawRarities(state: PlayerGachaState): List<CardRarity> {
         val isGodPack = random.nextFloat() < GOD_PACK_CHANCE
         val rarities = if (isGodPack) {
@@ -61,7 +64,7 @@ class BoosterGachaEngine(private val random: Random = Random.Default) {
             List(CARDS_PER_PACK - 1) { RarityTable.STANDARD.roll(random) } + rollClimaxSlot(state)
         }.sortedBy { it.ordinal }
 
-        return if (rarities.all { it == CardRarity.COMMON }) rarities.dropLast(1) + CardRarity.RARE else rarities
+        return if (rarities.none { it >= GUARANTEED_RARITY }) rarities.dropLast(1) + GUARANTEED_RARITY else rarities
     }
 
     private fun rollClimaxSlot(state: PlayerGachaState): CardRarity = when {

@@ -9,6 +9,7 @@ import com.saturne.cut.domain.wallet.Currency
 import com.saturne.cut.domain.wallet.InsufficientFundsException
 import com.saturne.cut.domain.wallet.LocalWalletStore
 import com.saturne.cut.domain.wallet.Wallet
+import com.saturne.cut.domain.wallet.WalletOwnerChangedException
 import com.saturne.cut.domain.wallet.WalletRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -120,5 +121,35 @@ class WalletRepositoryTest {
         assertEquals(Wallet(1, 1), repository.wallet.value)
         session.value = SessionState.Guest
         assertEquals(Wallet(billets = 9), repository.wallet.value)
+    }
+
+    @Test fun achat_duCompteAttendu_ecritSansAttendreLeServeur() = runBlocking {
+        signIn(Wallet(billets = 1_500, statuettes = 0))
+        assertTrue(repository.spendFor("uid:uid-a", Currency.BILLET, 1_000).isSuccess)
+        assertTrue(repository.creditFor("uid:uid-a", Currency.BILLET, 50).isSuccess)
+        assertEquals(listOf(Triple("uid-a", -1_000, 0), Triple("uid-a", 50, 0)), profiles.localWalletChanges)
+        // Les autres écritures gardent l'attente bornée de l'accusé
+        repository.credit(Currency.BILLET, 1)
+        assertEquals(2, profiles.localWalletChanges.size)
+        assertEquals(3, profiles.walletChanges.size)
+    }
+
+    @Test fun achat_dUnAutreProprietaire_estRefuseSansRienEcrire() = runBlocking {
+        repository.credit(Currency.BILLET, 2_000)
+        signIn(Wallet(billets = 5_000, statuettes = 0))
+        // Achat lancé en invité, session passée au compte entre-temps
+        val spent = repository.spendFor("guest", Currency.BILLET, 1_000)
+        assertTrue(spent.exceptionOrNull() is WalletOwnerChangedException)
+        assertTrue(repository.creditFor("guest", Currency.BILLET, 1_000).exceptionOrNull() is WalletOwnerChangedException)
+        assertTrue(profiles.walletChanges.isEmpty())
+        session.value = SessionState.Guest
+        assertEquals(Wallet(billets = 2_000), repository.wallet.value)
+    }
+
+    @Test fun achat_enInvite_debiteLAppareil() = runBlocking {
+        repository.credit(Currency.BILLET, 1_200)
+        assertTrue(repository.spendFor("guest", Currency.BILLET, 1_000).isSuccess)
+        assertEquals(Wallet(billets = 200), repository.wallet.value)
+        assertTrue(repository.spendFor("guest", Currency.BILLET, 1_000).exceptionOrNull() is InsufficientFundsException)
     }
 }

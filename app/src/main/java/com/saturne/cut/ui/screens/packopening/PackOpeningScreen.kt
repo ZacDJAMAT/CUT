@@ -46,6 +46,8 @@ import com.saturne.cut.ui.screens.packopening.components.reveal.rememberRevealBa
  * @param collectionTabCenter centre de l'onglet Collection dans la racine, cible de l'envoi des cartes (null s'il n'est pas mesuré).
  * @param starterPacks vrai quand le tutoriel demande les packs de départ (cartes imposées) à la place des packs ordinaires.
  * @param onStarterPacksDone appelé quand les cartes du dernier pack de départ (premier lancement) sont parties dans la collection.
+ * @param hudTitle titre de la barre du bilan en plein écran (celui de l'onglet qui ouvre le pack).
+ * @param onPackFinished appelé quand les cartes d'un pack sont parties dans la collection (la boutique reprend alors la main).
  */
 @Composable
 fun PackOpeningScreen(
@@ -54,6 +56,8 @@ fun PackOpeningScreen(
     collectionTabCenter: Offset? = null,
     starterPacks: Boolean = false,
     onStarterPacksDone: () -> Unit = {},
+    hudTitle: String = stringResource(R.string.tab_boosters),
+    onPackFinished: () -> Unit = {},
     viewModel: PackOpeningViewModel = viewModel(),
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -192,6 +196,7 @@ fun PackOpeningScreen(
                         onCatalogTransferStateChange(false)
                         if (state.starterPackNumber == StarterPacks.COUNT) onStarterPacksDone()
                         viewModel.prepareNextPack()
+                        onPackFinished()
                     },
                 )
             }
@@ -233,7 +238,7 @@ fun PackOpeningScreen(
 
         val starterTitle = state.starterPackNumber?.let { stringResource(R.string.pack_starter_title, it, StarterPacks.COUNT) }
         Overlays(
-            title = starterTitle ?: stringResource(R.string.tab_boosters),
+            title = starterTitle ?: hudTitle,
             // Pendant la découpe et la révélation, l'écran appartient au booster puis aux cartes : ni titre ni barre.
             // Hors plein écran, l'en-tête de l'app porte le logo et le titre : la barre ne sert qu'au bilan en plein écran.
             showHud = state.phase != PackPhase.CARD_REVEAL && !isPackFocused && fullScreen,

@@ -69,16 +69,24 @@ class FirestoreProfileStore(private val firestore: FirebaseFirestore) : ProfileS
     }
 
     override suspend fun adjustWallet(uid: String, billets: Int, statuettes: Int): Result<Unit> = firebaseCall {
-        val changes = buildMap<String, Any> {
-            if (billets != 0) put(UserFields.BILLETS, FieldValue.increment(billets.toLong()))
-            if (statuettes != 0) put(UserFields.STATUETTES, FieldValue.increment(statuettes.toLong()))
-            put(UserFields.UPDATED_AT, FieldValue.serverTimestamp())
-        }
+        val changes = walletChanges(billets, statuettes)
         // Le cache local applique l'écriture tout de suite (l'écoute du profil l'émet) : hors ligne, l'accusé du serveur
         // n'arrive qu'à la reconnexion, on n'attend donc pas plus que [WRITE_ACK_TIMEOUT_MS]. Un refus du serveur reste
         // une exception ici ; passé le délai, l'écriture reste en attente et le solde affiché se corrige si elle est refusée.
         withTimeoutOrNull(WRITE_ACK_TIMEOUT_MS) { users.document(uid).update(changes).await() }
         Unit
+    }
+
+    override suspend fun adjustWalletLocally(uid: String, billets: Int, statuettes: Int): Result<Unit> = firebaseCall {
+        // Appliquée au cache local dès l'appel ; l'accusé du serveur n'est pas attendu
+        users.document(uid).update(walletChanges(billets, statuettes))
+        Unit
+    }
+
+    private fun walletChanges(billets: Int, statuettes: Int): Map<String, Any> = buildMap {
+        if (billets != 0) put(UserFields.BILLETS, FieldValue.increment(billets.toLong()))
+        if (statuettes != 0) put(UserFields.STATUETTES, FieldValue.increment(statuettes.toLong()))
+        put(UserFields.UPDATED_AT, FieldValue.serverTimestamp())
     }
 
     override suspend fun updatePackRefill(uid: String, anchorMs: Long): Result<Unit> = firebaseCall {

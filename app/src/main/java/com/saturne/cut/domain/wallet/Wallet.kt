@@ -41,6 +41,10 @@ data class Wallet(val billets: Int = 0, val statuettes: Int = 0) {
     }
 }
 
+/** Opération refusée : le portefeuille courant n'est plus celui de [expectedOwner] (connexion, déconnexion). */
+class WalletOwnerChangedException(val expectedOwner: String) :
+    Exception("Le portefeuille n'appartient plus à $expectedOwner")
+
 /** Dépense refusée : il manque [missing] unités de [currency]. */
 class InsufficientFundsException(val currency: Currency, val missing: Int) :
     Exception("Solde insuffisant en $currency : il manque $missing")

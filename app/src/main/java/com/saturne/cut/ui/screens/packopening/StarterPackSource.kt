@@ -28,6 +28,12 @@ internal class StarterPackSource(
         )
     }
 
+    /** Pack de départ prêt à montrer, avec ses cartes nouvelles (un pack de départ ne rapporte jamais de billets). */
+    suspend fun drawn(recipe: List<StarterSlot>, state: PlayerGachaState, idPoolByRarity: Map<CardRarity, List<Int>>): DrawnPack {
+        val pack = pack(recipe, state, idPoolByRarity)
+        return DrawnPack(pack, state, collectionRepository.packOwnership(pack, isStarter = true))
+    }
+
     /**
      * Cartes d'un pack de départ. Une carte déjà possédée (tirée par un pack de départ précédent) est écartée et le pack
      * retiré : les trois packs réunis doivent garder des cartes distinctes pour suffire au premier deck.

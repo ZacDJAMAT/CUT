@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -54,7 +55,7 @@ import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.screens.tutorial.tutorialTarget
 
 /** Onglets de l'app, dans l'ordre de la barre (fixe : les outils de test sont dans le Profil). */
-enum class AppTab { BOOSTERS, COLLECTION, COMBAT, PROFILE }
+enum class AppTab { BOOSTERS, SHOP, COLLECTION, COMBAT, PROFILE }
 
 /** Couleurs de la barre de navigation : fond sombre, onglet actif en or, les autres en gris-mauve. */
 private object NavigationBarColors {
@@ -66,15 +67,18 @@ private object NavigationBarColors {
     val AvatarBackground = Color(0xFF3A3150)
 }
 
-private val TILE_WIDTH = 64.dp
+// Cinq onglets sur 360 dp : tuile et libellé assez étroits pour que « COLLECTION » tienne dans sa part de largeur
+private val TILE_WIDTH = 58.dp
 private val TILE_HEIGHT = 38.dp
 private val TILE_SHAPE = RoundedCornerShape(12.dp)
 private val ICON_SIZE = 22.dp
+private val LABEL_SIZE_SP = 10.sp
+private val LABEL_SPACING_SP = 0.5.sp
 private val AVATAR_SIZE_DP = 24.dp
 private val AVATAR_TEXT_SIZE_SP = 13.sp
 
 /**
- * Barre de navigation principale, à quatre onglets fixes : une tuile par onglet (icône) et son libellé en capitales dessous ;
+ * Barre de navigation principale, à cinq onglets fixes : une tuile par onglet (icône) et son libellé en capitales dessous ;
  * l'onglet actif passe en or, bordure lumineuse comprise. Chaque onglet est annoncé comme tel (rôle, sélection) avec son libellé :
  * l'icône n'a donc pas de description propre (le lecteur d'écran lirait le nom deux fois).
  * @param onCollectionTabPositioned centre de l'onglet Collection, cible des cartes envoyées depuis un pack
@@ -104,6 +108,11 @@ fun CutNavigationBar(
                 // Montré par le tutoriel (packs de bienvenue)
                 modifier = Modifier.weight(1f).tutorialTarget(TutorialTarget.BOOSTERS_TAB),
             ) { tint -> TabIcon(Icons.Default.ConfirmationNumber, tint) }
+            NavigationItem(
+                selected = currentTab == AppTab.SHOP, onClick = { onTabSelected(AppTab.SHOP) },
+                label = stringResource(R.string.tab_shop),
+                modifier = Modifier.weight(1f),
+            ) { tint -> TabIcon(Icons.Default.Storefront, tint) }
             NavigationItem(
                 selected = currentTab == AppTab.COLLECTION, onClick = { onTabSelected(AppTab.COLLECTION) },
                 label = stringResource(R.string.tab_collection),
@@ -155,7 +164,7 @@ private fun NavigationItem(
             contentAlignment = Alignment.Center,
         ) { icon(tint) }
         Text(
-            label.uppercase(), color = tint, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp,
+            label.uppercase(), color = tint, fontSize = LABEL_SIZE_SP, fontWeight = FontWeight.Black, letterSpacing = LABEL_SPACING_SP,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Clip, modifier = Modifier.padding(top = 6.dp),
         )
     }

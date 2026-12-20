@@ -10,6 +10,9 @@
 
     <!-- Profil -->
     <string name="profile_test_tools">Outils de test</string>
+    <string name="profile_refill_packs">Recharger mes packs</string>
+    <string name="profile_refill_packs_done">Packs rechargés : %1$d en réserve.</string>
+    <string name="profile_refill_packs_failed">Impossible de recharger les packs.</string>
 
     <!-- Composants partagés -->
     <string name="top_bar_back">Retour</string>
@@ -33,11 +36,14 @@
     <!-- Boosters -->
     <string name="pack_skip">PASSER</string>
     <string name="pack_starter_title">Pack de bienvenue %1$d/%2$d</string>
-    <string name="pack_refill_next">Prochain pack dans %1$d min</string>
-    <string name="pack_refill_count">%1$d/%2$d</string>
-    <string name="pack_refill_header">Packs %1$d/%2$d · prochain dans %3$d min</string>
-    <string name="pack_refill_header_full">Packs %1$d/%2$d</string>
-    <string name="pack_refill_reading_account">Lecture du compte…</string>
+    <string name="pack_open_count">OUVERTURE ×%1$d</string>
+    <string name="pack_open_next_in">Prochain pack dans %1$s</string>
+    <string name="pack_stock_next_in">%1$s, prochain pack dans %2$s</string>
+    <plurals name="pack_stock_description">
+        <item quantity="one">%1$d pack</item>
+        <item quantity="many">%1$d packs</item>
+        <item quantity="other">%1$d packs</item>
+    </plurals>
     <string name="pack_send_to_collection">ENVOYER DANS LA COLLECTION</string>
     <string name="pack_duplicate_badge">DOUBLON</string>
 

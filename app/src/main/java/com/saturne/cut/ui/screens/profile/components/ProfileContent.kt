@@ -31,6 +31,7 @@ data class ProfileActions(
     val onOpenFriends: () -> Unit,
     val onManageRoles: () -> Unit,
     val onOpenTestTools: () -> Unit,
+    val onRefillPacks: () -> Unit,
     val onSignOut: () -> Unit,
 )
 
@@ -50,10 +51,12 @@ fun ProfileContent(
         AccountActionsSection(
             canManageRoles = state.canManageRoles,
             canOpenTestTools = state.canOpenTestTools,
+            canRefillPacks = state.canRefillPacks,
             busy = state.busy,
             notice = state.notice,
             onManageRoles = actions.onManageRoles,
             onOpenTestTools = actions.onOpenTestTools,
+            onRefillPacks = actions.onRefillPacks,
             onSignOut = actions.onSignOut,
             modifier = Modifier.padding(vertical = SheetSpacing.Section),
         )

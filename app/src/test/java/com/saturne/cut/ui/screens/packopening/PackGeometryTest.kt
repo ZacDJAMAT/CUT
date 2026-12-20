@@ -19,6 +19,7 @@ class PackGeometryTest {
         gestureInsetDp: Float,
         heightDp: Float = 800f,
         referenceHeightDp: Float = heightDp,
+        restingBottomInsetDp: Float = 0f,
     ): Pair<PackGeometry, Float> {
         // Même règle que la vue : max(geste, 32 dp) + 16 dp
         val sideSafe = maxOf(gestureInsetDp, 32f) + 16f
@@ -30,6 +31,7 @@ class PackGeometryTest {
             startTolerancePx = 40f,
             keepTolerancePx = 70f,
             maxExclusionHeightPx = 200f,
+            restingBottomInsetPx = restingBottomInsetDp,
         )
         return geometry to sideSafe
     }
@@ -156,9 +158,30 @@ class PackGeometryTest {
         assertFalse(geometry.contains(Offset(20f, 400f), focus = 0f, bob = 0f))
     }
 
+    @Test
+    fun barMovesOnlyTheRestingPosition() {
+        val (plain) = geometry(widthDp = 411f, gestureInsetDp = 24f)
+        val (withBar) = geometry(widthDp = 411f, gestureInsetDp = 24f, restingBottomInsetDp = BAR_DP)
+        // Au repos : centré dans la place laissée au-dessus de la barre
+        assertEquals((800f - BAR_DP) / 2f, withBar.centerY(focus = 0f, bob = 0f), EPS)
+        // Approché : ligne, lampe et bande d'exclusion strictement identiques
+        assertEquals(plain.lineScreenY(focus = 1f, bob = 0f), withBar.lineScreenY(focus = 1f, bob = 0f), EPS)
+        assertEquals(plain.lamp, withBar.lamp)
+        assertEquals(plain.spotTarget, withBar.spotTarget)
+        assertEquals(plain.exclusionBand(), withBar.exclusionBand())
+    }
+
+    @Test
+    fun restingPackTopStaysInsideAShortContainer() {
+        // 360 × 640 dp : environ 480 dp sous l'en-tête, la barre ne peut pas pousser le sachet au-dessus du haut
+        val (geometry) = geometry(widthDp = 360f, gestureInsetDp = 24f, heightDp = 480f, restingBottomInsetDp = BAR_DP)
+        assertEquals(0f, geometry.translationY(focus = 0f, bob = 0f), EPS)
+    }
+
     private companion object {
         const val PACK_W = 270f
         const val PACK_H = 465f
         const val EPS = 0.01f
+        const val BAR_DP = 76f
     }
 }

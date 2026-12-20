@@ -15,11 +15,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
+import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.screens.packopening.components.SealedBoosterPackView
 import com.saturne.cut.ui.screens.packopening.components.animations.rememberPackSpotlight
+import com.saturne.cut.ui.screens.packopening.components.sealed.PackMotion
 
 internal object PackOpeningColors {
     val Background = Color(0xFF0A090F)
@@ -31,10 +34,20 @@ internal object PackOpeningColors {
  * Sachet scellé, recréé à chaque nouveau pack ([key]) pour repartir d'un état neuf (lévitation, découpe, ouverture).
  * Voir [SealedBoosterPackView] pour les rappels. Le projecteur est obtenu au-dessus de la clé et partagé : son shader
  * n'est compilé qu'une fois pour tous les packs.
+ *
+ * @param bestRarity couleur de la lumière : la meilleure carte du pack, ou de tous les packs d'un groupe
+ * @param packCount packs ouverts par la découpe (pile derrière le premier plan)
+ * @param motion horloges de la lévitation, partagées avec le sachet décoratif
+ * @param restingBottomInset bas recouvert par la barre des boutons au repos
  */
 @Composable
 internal fun SealedPackLayer(
     pack: BoosterPackResult,
+    bestRarity: CardRarity,
+    focusRequested: Boolean,
+    packCount: Int,
+    motion: PackMotion,
+    restingBottomInset: Dp,
     onCutTick: () -> Unit,
     onCut: () -> Unit,
     onOpened: (skipped: Boolean) -> Unit,
@@ -45,13 +58,17 @@ internal fun SealedPackLayer(
     val spotlight = rememberPackSpotlight()
     key(pack) {
         SealedBoosterPackView(
-            bestRarity = pack.packGlowRarity,
+            bestRarity = bestRarity,
             spotlight = spotlight,
             onCutTick = onCutTick,
             onCut = onCut,
             onOpened = onOpened,
             onExited = onExited,
             onFocusChange = onFocusChange,
+            focusRequested = focusRequested,
+            packCount = packCount,
+            motion = motion,
+            restingBottomInset = restingBottomInset,
             modifier = Modifier.fillMaxSize(),
             restingPackModifier = restingPackModifier,
         )

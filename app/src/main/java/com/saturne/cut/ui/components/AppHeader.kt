@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -22,14 +21,12 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.R
 import com.saturne.cut.domain.wallet.Wallet
 import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
-import com.saturne.cut.ui.components.sheet.SheetText
 
 /** Valeurs de [AppHeader]. */
 object AppHeaderDefaults {
@@ -43,16 +40,19 @@ object AppHeaderDefaults {
 
 private val EDGE_PADDING = 16.dp
 private val LOGO_HEIGHT = 34.dp
-private val LOGO_TITLE_SPACING = 10.dp
+private val LOGO_PACKS_SPACING = 12.dp
 private val BADGE_SPACING = 6.dp
 
 /**
- * En-tête commun à tous les menus de l'app : logo CUT, titre de la page et, à droite, les billets et les statuettes du joueur.
+ * En-tête commun à tous les menus de l'app : logo CUT (qui porte le titre de la page pour TalkBack, sans l'afficher), les packs
+ * du joueur juste à côté et, à droite, ses billets et ses statuettes.
  * Transparent : il se pose sur le fond de la page, sans bande ni séparation. Il réserve lui-même la barre d'état et l'encoche ;
  * l'appelant consomme l'inset du haut pour ce qui se trouve dessous et commence la page à [AppHeaderDefaults.totalHeight].
+ *
+ * @param packs section facultative à droite du logo (packs du joueur) ; la hauteur de l'en-tête ne change pas.
  */
 @Composable
-fun AppHeader(title: String, wallet: Wallet, modifier: Modifier = Modifier) {
+fun AppHeader(title: String, wallet: Wallet, modifier: Modifier = Modifier, packs: (@Composable () -> Unit)? = null) {
     val motion = rememberSystemMotionEnabled()
     val billets = pluralStringResource(R.plurals.wallet_billets_description, wallet.billets, wallet.billets)
     val statuettes = pluralStringResource(R.plurals.wallet_statuettes_description, wallet.statuettes, wallet.statuettes)
@@ -64,16 +64,13 @@ fun AppHeader(title: String, wallet: Wallet, modifier: Modifier = Modifier) {
             .padding(horizontal = EDGE_PADDING),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Décoratif : le titre voisin annonce déjà la page
-        CutLogo(height = LOGO_HEIGHT, contentDescription = null)
-        Spacer(Modifier.width(LOGO_TITLE_SPACING))
-        Text(
-            title,
-            style = SheetText.HeaderName,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f).semantics { heading() },
-        )
+        // Le titre n'est plus affiché : le logo l'annonce à TalkBack comme titre de la page
+        CutLogo(height = LOGO_HEIGHT, contentDescription = title, modifier = Modifier.semantics { heading() })
+        if (packs != null) {
+            Spacer(Modifier.width(LOGO_PACKS_SPACING))
+            packs()
+        }
+        Spacer(Modifier.weight(1f))
         // Une seule phrase pour TalkBack : « 12 billets, 3 statuettes »
         Row(
             Modifier.semantics(mergeDescendants = true) { contentDescription = "$billets, $statuettes" },

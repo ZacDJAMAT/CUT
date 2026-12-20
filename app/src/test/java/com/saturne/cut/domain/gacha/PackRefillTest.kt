@@ -89,4 +89,26 @@ class PackRefillTest {
         }
         assertTrue(opened <= MAX_STOCK + (clock - now) / REFILL_INTERVAL_MS)
     }
+
+    @Test fun `ouvrir plusieurs packs avance l'ancre d'autant d'intervalles`() {
+        val anchor = now - 3 * REFILL_INTERVAL_MS
+        assertEquals(anchor + 3 * REFILL_INTERVAL_MS, PackRefill.afterOpening(anchor, now, count = 3))
+        assertEquals(PackStock.Limited(0, now + REFILL_INTERVAL_MS), PackRefill.stockAt(anchor + 3 * REFILL_INTERVAL_MS, now))
+    }
+
+    @Test fun `ouvrir plus de packs que le stock est refuse sans rien retirer`() {
+        assertNull(PackRefill.afterOpening(now - 3 * REFILL_INTERVAL_MS, now, count = 4))
+        assertNull(PackRefill.afterOpening(null, now, count = MAX_STOCK + 1))
+    }
+
+    @Test fun `tout le stock plein d'un coup laisse un stock vide`() {
+        val anchor = PackRefill.afterOpening(null, now, count = MAX_STOCK)
+        assertEquals(now, anchor)
+        assertEquals(0, PackRefill.stockAt(anchor, now).available)
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `ouvrir zero pack est une erreur`() {
+        PackRefill.afterOpening(null, now, count = 0)
+    }
 }

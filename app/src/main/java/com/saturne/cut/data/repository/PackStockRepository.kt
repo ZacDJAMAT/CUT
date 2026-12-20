@@ -8,19 +8,24 @@ import com.saturne.cut.domain.gacha.PackRefill
 import com.saturne.cut.domain.gacha.model.PackOwner
 import com.saturne.cut.domain.gacha.model.PackStock
 import com.saturne.cut.domain.gacha.model.RefillSource
+import com.saturne.cut.domain.gacha.model.StockReading
 import com.saturne.cut.domain.gacha.model.StockSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
  * Stock de packs ordinaires du joueur (voir [PackRefill]) : celui de son compte ou, sans compte, celui de l'appareil.
- * Testeurs et admins n'ont pas de limite.
+ * Testeurs et admins ont le même stock, mais ancré sur l'appareil seul : le profil n'est jamais écrit, pour que
+ * « Recharger » ([refillFull]) puisse reculer l'ancre, ce que les règles du serveur refusent.
  *
  * L'ancre d'un compte est la plus récente entre celle du profil et celle retenue sur l'appareil ([local]) : une ouverture
  * compte même si le serveur refuse l'écriture, et un profil illisible (hors ligne, cache vidé) n'empêche pas de jouer
@@ -40,6 +45,23 @@ class PackStockRepository(
     val source: StateFlow<StockSource> = combine(session, local.anchors, ::sourceOf)
         .stateIn(scope, SharingStarted.Eagerly, currentSource())
 
+    /**
+     * Stock courant et sa source, recalculés à chaque changement de source (compte, ouverture) et à l'heure exacte du
+     * prochain pack. Partagé par l'écran d'ouverture et l'en-tête : une seule attente pour toute l'app. L'attente est
+     * découpée ([STOCK_RECHECK_MAX_MS]) : après une mise en veille, le stock se remet à l'heure sans tarder.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val stockUpdates: StateFlow<StockReading> = source
+        .transformLatest { current ->
+            while (true) {
+                val stock = current.refill.stockAt(clock())
+                emit(StockReading(current, stock))
+                val nextPackAtMs = (stock as? PackStock.Limited)?.nextPackAtMs ?: break
+                delay((nextPackAtMs - clock()).coerceIn(0L, STOCK_RECHECK_MAX_MS))
+            }
+        }
+        .stateIn(scope, SharingStarted.WhileSubscribed(), readingNow())
+
     /** Lecture, calcul et écriture à la suite : deux ouvertures simultanées ne partent pas de la même ancre. */
     private val mutex = Mutex()
 
@@ -50,27 +72,46 @@ class PackStockRepository(
 
     fun stockNow(): PackStock = currentSource().refill.stockAt(clock())
 
+    /** Stock et source à l'instant, sans attendre la prochaine émission de [stockUpdates] (retour de veille). */
+    fun readingNow(): StockReading = currentSource().let { StockReading(it, it.refill.stockAt(clock())) }
+
     /**
-     * Retire un pack du stock. Vrai si le pack était dû (toujours en illimité, sans rien écrire) ; faux seulement si le
-     * stock est vide ou inconnu. L'écriture sur le compte n'est pas attendue au-delà de sa passerelle et son échec ne
-     * rend pas le pack : l'ancre est déjà retenue sur l'appareil.
+     * Retire jusqu'à [count] packs du stock en une seule écriture d'ancre ; renvoie le nombre retiré : 0 si le stock est
+     * vide ou inconnu, sinon autant que le stock en couvre. L'écriture sur le compte n'est pas attendue au-delà de sa
+     * passerelle et son échec ne rend pas les packs : l'ancre est déjà retenue sur l'appareil.
      */
-    suspend fun consume(): Boolean = mutex.withLock {
+    suspend fun consume(count: Int = 1): Int = mutex.withLock {
+        require(count > 0) { "Au moins un pack à retirer : $count" }
         val state = session.value
         val current = sourceOf(state, local.anchors.value)
         val anchor = when (val refill = current.refill) {
-            RefillSource.Unlimited -> return true
-            RefillSource.Unknown -> return false
+            RefillSource.Unknown -> return 0
             is RefillSource.Anchored -> refill.anchorMs
         }
-        val next = PackRefill.afterOpening(anchor, clock()) ?: return false
+        val now = clock()
+        val taken = minOf(count, PackRefill.stockAt(anchor, now).available)
+        if (taken == 0) return 0
+        val next = PackRefill.afterOpening(anchor, now, taken) ?: return 0
         runCatching { local.save(current.owner, next) }
-        if (state is SessionState.SignedIn) profiles.updatePackRefill(state.user.uid, next)
-        true
+        if (state is SessionState.SignedIn && !state.canRefillPacks()) profiles.updatePackRefill(state.user.uid, next)
+        taken
+    }
+
+    /**
+     * Testeurs et admins : remet le stock au maximum en posant l'ancre locale à `now - FULL_WINDOW_MS`. Renvoie faux,
+     * sans rien changer, pour tout autre compte ou tant que le profil (donc le rôle) n'est pas lu.
+     */
+    suspend fun refillFull(): Boolean = mutex.withLock {
+        val state = session.value as? SessionState.SignedIn ?: return false
+        if (!state.canRefillPacks()) return false
+        runCatching { local.save(PackOwner.account(state.user.uid), clock() - PackRefill.FULL_WINDOW_MS) }.isSuccess
     }
 
     private suspend fun rememberProfileAnchor(state: SessionState) {
-        val profile = (state as? SessionState.SignedIn)?.profile ?: return
+        val signedIn = state as? SessionState.SignedIn ?: return
+        val profile = signedIn.profile ?: return
+        // Testeurs et admins : l'ancre du profil ramènerait le stock qu'ils viennent de recharger
+        if (signedIn.canRefillPacks()) return
         val anchor = profile.packsRefillAtMillis ?: return
         val owner = PackOwner.account(profile.uid)
         mutex.withLock {
@@ -81,6 +122,10 @@ class PackStockRepository(
 
     private fun currentSource(): StockSource = sourceOf(session.value, local.anchors.value)
 
+    /** Testeur ou admin dont le profil est lu : son stock ne dépend que de l'appareil. */
+    private fun SessionState.SignedIn.canRefillPacks(): Boolean =
+        profile?.let { AccessPolicy.resolve(it.role, debuggableBuild).canRefillPacks } == true
+
     private fun sourceOf(state: SessionState, anchors: Map<String, Long>): StockSource {
         if (state !is SessionState.SignedIn) return StockSource(PackOwner.GUEST, RefillSource.Anchored(anchors[PackOwner.GUEST]))
         val owner = PackOwner.account(state.user.uid)
@@ -88,9 +133,12 @@ class PackStockRepository(
         val profile = state.profile
         val refill = when {
             profile == null -> known?.let(RefillSource::Anchored) ?: RefillSource.Unknown
-            AccessPolicy.resolve(profile.role, debuggableBuild).unlimitedPacks -> RefillSource.Unlimited
+            state.canRefillPacks() -> RefillSource.Anchored(known)
             else -> RefillSource.Anchored(listOfNotNull(profile.packsRefillAtMillis, known).maxOrNull())
         }
         return StockSource(owner, refill)
     }
 }
+
+/** Attente maximale entre deux calculs du stock, en ms : borne le retard après une mise en veille de l'appareil. */
+private const val STOCK_RECHECK_MAX_MS = 30_000L

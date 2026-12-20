@@ -13,6 +13,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
@@ -33,8 +34,8 @@ import kotlin.math.sin
 
 private const val CAMERA_DISTANCE = 12f
 
-/** Le rabat tourne de cet angle en s'envolant vers la droite. */
-private const val FLAP_SPIN_DEGREES = 20f
+/** Le rabat tourne de cet angle en s'envolant vers la droite (pile de derrière comprise). */
+internal const val FLAP_SPIN_DEGREES = 20f
 
 /** La main du geste à faire se pose sous le milieu du sachet, à l'écart de la ligne de découpe. */
 private val TapHintDrop = 80.dp
@@ -72,17 +73,7 @@ internal fun FloatingPack(
     val scissors = rememberVectorPainter(Icons.Filled.ContentCut)
     // Le maillage prend le relais dès que la capture est prête, sauf en lévitation où le reflet doit couvrir tout le sachet
     val meshed = { snapshot.bitmap != null && state.stage != PackStage.IDLE }
-    Box(
-        modifier.graphicsLayer {
-            val focus = state.focus.value
-            scaleX = geometry.scale(focus)
-            scaleY = scaleX
-            translationY = geometry.translationY(focus, bob())
-            rotationY = state.tilt.value
-            rotationZ = motion.swayDegrees() * (1f - focus)
-            cameraDistance = CAMERA_DISTANCE * density
-        }
-    ) {
+    Box(modifier.graphicsLayer { applyPackTransform(state, geometry, motion, bob()) }) {
         PackBody(state, geometry)
         PackFlap(state, geometry, mesh, snapshot, meshed)
         Spacer(
@@ -120,6 +111,20 @@ internal fun FloatingPack(
     }
 }
 
+/**
+ * Place du sachet à l'écran (lévitation, inclinaison, approche), partagée avec la pile de derrière ([BundleStack]) pour
+ * qu'elle suive exactement le pack de devant.
+ */
+internal fun GraphicsLayerScope.applyPackTransform(state: SealedPackState, geometry: PackGeometry, motion: PackMotion, bob: Float) {
+    val focus = state.focus.value
+    scaleX = geometry.scale(focus)
+    scaleY = scaleX
+    translationY = geometry.translationY(focus, bob)
+    rotationY = state.tilt.value
+    rotationZ = motion.swayDegrees() * (1f - focus)
+    cameraDistance = CAMERA_DISTANCE * density
+}
+
 /** Corps du sachet : voile de la découpe, liseré du bord ouvert, ondulation puis chute (accélérée) hors de l'écran. */
 @Composable
 private fun PackBody(state: SealedPackState, geometry: PackGeometry) {
@@ -127,11 +132,8 @@ private fun PackBody(state: SealedPackState, geometry: PackGeometry) {
         style = BoosterStyle.Silver,
         modifier = Modifier
             .graphicsLayer {
-                val ms = state.openingMs
-                val drop = OpeningTimeline.bodyDrop(ms)
-                translationY = drop * drop * drop * geometry.exitDistance(state.focus.value)
-                val wobble = OpeningTimeline.bodyWobble(ms)
-                scaleY = 1f + WOBBLE_AMPLITUDE * sin(wobble * WOBBLE_OSCILLATIONS * TWO_PI_F) * (1f - wobble)
+                translationY = bodyDropY(state.lightMs, geometry.exitDistance(state.focus.value))
+                scaleY = bodyWobbleScale(state.openingMs)
                 transformOrigin = TransformOrigin(0.5f, 1f)
                 compositingStrategy = CompositingStrategy.Offscreen
             }
@@ -145,6 +147,18 @@ private fun PackBody(state: SealedPackState, geometry: PackGeometry) {
                 drawPackRimGlow(lineY, OpeningTimeline.rimGlow(state.openingMs))
             },
     )
+}
+
+/** Chute (accélérée) du corps hors de l'écran, au temps [lightMs] de la lumière, commun à toute la pile. */
+internal fun bodyDropY(lightMs: Float, exitDistance: Float): Float {
+    val drop = OpeningTimeline.bodyDrop(lightMs)
+    return drop * drop * drop * exitDistance
+}
+
+/** Hauteur relative du corps qui ondule, au temps [packMs] propre à sa découpe. */
+internal fun bodyWobbleScale(packMs: Float): Float {
+    val wobble = OpeningTimeline.bodyWobble(packMs)
+    return 1f + WOBBLE_AMPLITUDE * sin(wobble * WOBBLE_OSCILLATIONS * TWO_PI_F) * (1f - wobble)
 }
 
 /**

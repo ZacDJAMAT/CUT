@@ -12,14 +12,10 @@ import com.saturne.cut.domain.gacha.BoosterGachaEngine
 import com.saturne.cut.domain.gacha.StarterPackDraw
 import com.saturne.cut.domain.gacha.StarterPacks
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
-import com.saturne.cut.domain.gacha.model.PackStock
-import com.saturne.cut.domain.gacha.model.StockSource
+import com.saturne.cut.domain.gacha.model.StockReading
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.domain.wallet.Currency
 import com.saturne.cut.domain.wallet.Wallet
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,10 +33,12 @@ class PackOpeningViewModel @JvmOverloads constructor(
     private val collectionRepository = CollectionRepository(application)
     private val engine = BoosterGachaEngine()
     private val starterPacks = StarterPackSource(localRepository, collectionRepository, StarterPackDraw(random))
+    private val bundles = PackBundleSource(engine, localRepository, collectionRepository)
     private val tutorialPrefs = TutorialPrefs(application)
     private val gachaPrefs = GachaStatePrefs(application)
     private val walletRepository = application.appContainer.walletRepository
     private val packStock = application.appContainer.packStock
+    private val commit = PackCommit(collectionRepository, gachaPrefs, packStock, walletRepository)
 
     /** Portefeuille du compte (ou de l'invité) : le bilan y lit le solde de billets. */
     val wallet: StateFlow<Wallet> = walletRepository.wallet
@@ -53,21 +51,22 @@ class PackOpeningViewModel @JvmOverloads constructor(
     /** Le tutoriel a demandé les packs de départ : tant qu'il ne l'a pas fait, les packs restent ordinaires. */
     private var starterRequested = false
 
-    /** Écriture en cours des cartes (et de la pity) du dernier pack déchiré. */
+    /** Écritures en cours du dernier sachet coupé (cartes, pity, stock). */
     private var persistJob: Job? = null
 
-    /** Retrait en cours du dernier pack ordinaire déchiré dans le stock. */
-    private var consumeJob: Job? = null
-
-    /** Préparation en cours du prochain sachet. */
+    /** Préparation en cours du prochain sachet, et du groupe de « Ouverture ×N ». */
     private var prepareJob: Job? = null
+    private var bundleJob: Job? = null
 
     /** Propriétaires (`PackOwner`) pour qui le sachet affiché et celui en préparation ont été tirés. */
     private var currentPackOwner: String? = null
     private var preparingOwner: String? = null
 
-    /** Dernier pack écrit dans la collection, pour ne jamais l'écrire deux fois. */
+    /** Dernier sachet coupé (pack du premier plan), pour ne jamais écrire deux fois ses cartes. */
     private var persistedPack: BoosterPackResult? = null
+
+    /** Nouveautés et doublons du pack du premier plan seul : rétablis quand un groupe est abandonné. */
+    private var singleOwnership: PackOwnership? = null
 
     init {
         observeStock()
@@ -86,30 +85,19 @@ class PackOpeningViewModel @JvmOverloads constructor(
         }
     }
 
-    /**
-     * Stock de packs suivi en continu : recalculé à chaque changement de source (compte, ouverture) et à l'heure exacte
-     * du prochain pack, pour que l'écran de recharge laisse place au sachet sans attendre.
-     */
+    /** Stock suivi en continu (voir `PackStockRepository.stockUpdates`) : l'attente laisse place au sachet sans tarder. */
     private fun observeStock() {
-        viewModelScope.launch {
-            packStock.source.collectLatest { source ->
-                while (true) {
-                    val stock = applyStock(source)
-                    val nextPackAtMs = (stock as? PackStock.Limited)?.nextPackAtMs ?: break
-                    delay((nextPackAtMs - packStock.clock()).coerceAtLeast(0L))
-                }
-            }
-        }
+        viewModelScope.launch { packStock.stockUpdates.collect(::applyStock) }
     }
 
     /** Retour sur l'écran (appli remise au premier plan) : l'attente a pu être suspendue avec l'appareil. */
     fun refreshStock() {
-        applyStock(packStock.source.value)
+        applyStock(packStock.readingNow())
     }
 
-    /** Affiche le stock de [source] et y adapte le sachet (voir [stockReaction]) ; renvoie le stock calculé. */
-    private fun applyStock(source: StockSource): PackStock {
-        val stock = source.refill.stockAt(packStock.clock())
+    /** Affiche le stock lu et y adapte le sachet (voir [stockReaction]). */
+    private fun applyStock(reading: StockReading) {
+        val (source, stock) = reading
         _uiState.update { it.copy(stock = stock) }
         val state = _uiState.value
         val preparing = prepareJob?.isActive == true
@@ -117,6 +105,7 @@ class PackOpeningViewModel @JvmOverloads constructor(
             phase = state.phase,
             ordinaryUncut = state.starterPackNumber == null && persistedPack !== state.currentPack,
             canOpen = stock.canOpen,
+            coversBundle = stock.covers(state.bundleSize),
             ownerChanged = (state.phase == PackPhase.SEALED_PACK && currentPackOwner != source.owner) ||
                 (preparing && preparingOwner != source.owner),
             preparing = preparing,
@@ -124,17 +113,22 @@ class PackOpeningViewModel @JvmOverloads constructor(
         when (reaction) {
             StockReaction.NONE -> Unit
             StockReaction.PREPARE -> prepareNextPack()
-            StockReaction.WITHDRAW -> _uiState.update { it.recharging() }
+            StockReaction.DROP_BUNDLE -> dropBundle()
+            StockReaction.WITHDRAW -> withdraw()
             StockReaction.WITHDRAW_AND_PREPARE -> {
-                _uiState.update { it.recharging() }
+                withdraw()
                 prepareNextPack()
             }
         }
-        return stock
+    }
+
+    private fun withdraw() {
+        bundleJob?.cancel()
+        _uiState.update { it.recharging() }
     }
 
     /**
-     * Tire les 5 cartes instantanément en mémoire et prépare le sachet scellé. Les cartes ne sont PAS encore dans la
+     * Tire les cartes du sachet instantanément en mémoire et prépare le sachet scellé. Les cartes ne sont PAS encore dans la
      * collection : elles n'y entrent qu'à la découpe du sachet ([onPackCut]). Un pack préparé ne consomme rien ; sans
      * pack ordinaire en réserve, rien n'est tiré et l'écran attend la recharge. La dernière demande remplace une
      * préparation en cours : jamais deux sachets tirés pour un seul affiché.
@@ -142,12 +136,12 @@ class PackOpeningViewModel @JvmOverloads constructor(
     fun prepareNextPack() {
         if (idPoolByRarity.isEmpty()) return
         prepareJob?.cancel()
+        bundleJob?.cancel()
         val owner = packStock.source.value.owner
         preparingOwner = owner
         prepareJob = viewModelScope.launch {
-            // Le pack précédent doit être entièrement écrit (cartes, pity, stock) avant de tirer celui-ci
+            // Le sachet précédent doit être entièrement écrit (cartes, pity, stock) avant de tirer celui-ci
             persistJob?.join()
-            consumeJob?.join()
             // Premier lancement : les packs de départ, tirés selon leur recette, passent avant le moteur de tirage, hors stock
             val opened = tutorialPrefs.starterPacksOpened
             val starterRecipe = StarterPacks.PACKS.getOrNull(opened)?.takeIf { starterRequested && StarterPacks.isDue(tutorialPrefs.stage, opened) }
@@ -168,8 +162,41 @@ class PackOpeningViewModel @JvmOverloads constructor(
             }
             val ownership = collectionRepository.packOwnership(pack, isStarter = starterRecipe != null)
             currentPackOwner = owner
+            singleOwnership = ownership
             _uiState.update { it.withNewPack(pack, ownership, starterPackNumber = starterRecipe?.let { opened + 1 }) }
         }
+    }
+
+    /**
+     * « Ouverture ×N » : le sachet affiché et autant de packs de plus que le stock en couvre (au plus
+     * `PackRefill.MAX_STOCK`), tirés en mémoire. Rien n'est écrit ni montré avant la découpe ; prêt, le groupe fait
+     * avancer `bundleRequest` pour que l'écran approche le sachet.
+     */
+    fun prepareBundle() {
+        val state = _uiState.value
+        val first = state.currentPack ?: return
+        val actions = packActions(state.phase, state.stock, state.starterPackNumber != null, state.preparingBundle)
+        if (!actions.enabled || !actions.isBundle || persistedPack === first) return
+        _uiState.update { it.copy(preparingBundle = true) }
+        bundleJob = viewModelScope.launch {
+            val prepared = bundles.bundle(first, actions.openCount, idPoolByRarity)
+            // Sachet coupé seul ou remplacé pendant le tirage : le groupe est abandonné sans avoir été montré
+            if (_uiState.value.currentPack !== first || persistedPack === first) return@launch
+            _uiState.update { it.withBundle(prepared) }
+        }
+    }
+
+    /**
+     * Groupe abandonné avant la découpe (sachet renvoyé en lévitation, stock baissé) : le sachet redevient un pack seul.
+     * Les packs supplémentaires n'ont jamais été montrés ni écrits. Sans effet une fois le sachet coupé.
+     */
+    fun dropBundle() {
+        val state = _uiState.value
+        val pack = state.currentPack ?: return
+        if (persistedPack === pack || (state.bundleSize == 1 && !state.preparingBundle)) return
+        bundleJob?.cancel()
+        val ownership = singleOwnership ?: return
+        _uiState.update { it.withSinglePack(pack, ownership) }
     }
 
     /**
@@ -185,7 +212,7 @@ class PackOpeningViewModel @JvmOverloads constructor(
 
     /**
      * Appelé dès que le joueur a coupé le booster, avant la lumière qui annonce la meilleure carte : c'est ici que les
-     * cartes entrent dans la collection, une seule fois par pack.
+     * cartes (toutes celles du groupe) entrent dans la collection, une seule fois par sachet.
      */
     fun onPackCut() {
         val state = _uiState.value
@@ -194,19 +221,21 @@ class PackOpeningViewModel @JvmOverloads constructor(
         persistedPack = pack
         // Une préparation en cours (packs de bienvenue demandés) ne remplace jamais le pack qui s'ouvre
         prepareJob?.cancel()
-        val isStarter = state.starterPackNumber != null
-        val owner = currentPackOwner
-        persistJob = viewModelScope.launch {
-            collectionRepository.addCardsToCollection(pack.cards)
-            // Seul un pack ordinaire fait avancer la pity, celle du propriétaire pour qui il a été tiré
-            if (!isStarter && owner != null) gachaPrefs.save(pack.updatedState, owner)
+        // Un groupe encore en tirage est abandonné : c'est le pack seul affiché qui a été coupé
+        if (state.preparingBundle) {
+            bundleJob?.cancel()
+            _uiState.update { it.copy(preparingBundle = false) }
         }
-        // Un pack ordinaire coupé sort du stock ; sans attendre : l'animation ne dépend pas du réseau
-        if (!isStarter) consumeJob = viewModelScope.launch { packStock.consume() }
-        // Les billets des doublons sont crédités maintenant, comme les cartes : quitter en plein bilan ne fait rien perdre
-        val billets = state.duplicateRewards.values.sum()
+        val reveal = state.revealPack ?: pack
+        val order = PackCommitOrder(
+            pack = reveal,
+            packCount = state.bundleSize,
+            owner = currentPackOwner,
+            isStarter = state.starterPackNumber != null,
+            duplicateBillets = state.duplicateRewards.values.sum(),
+        )
         _uiState.update { it.copy(billetsBeforePack = walletRepository.wallet.value.billets) }
-        if (billets > 0) viewModelScope.launch { walletRepository.credit(Currency.BILLET, billets) }
+        persistJob = commit.launch(viewModelScope, order)
         // Compté à la découpe, comme l'entrée en collection : le pack suivant est le prochain de la liste
         state.starterPackNumber?.let { tutorialPrefs.starterPacksOpened = it }
     }
@@ -218,10 +247,10 @@ class PackOpeningViewModel @JvmOverloads constructor(
         _uiState.update { it.copy(phase = PackPhase.CARD_REVEAL, currentCardIndex = 0, isAutoSkipping = false) }
     }
 
-    /** Passe à la carte suivante de la pile (ou au récapitulatif après la 5ème). */
+    /** Passe à la carte suivante de la pile (ou au récapitulatif après la dernière). */
     fun nextCardOrSummary() {
         val state = _uiState.value
-        val pack = state.currentPack ?: return
+        val pack = state.revealPack ?: return
         val nextIndex = state.currentCardIndex + 1
         _uiState.value = if (nextIndex < pack.cards.size) {
             state.copy(currentCardIndex = nextIndex)
@@ -230,7 +259,7 @@ class PackOpeningViewModel @JvmOverloads constructor(
         }
     }
 
-    /** Bouton Skip Rapide : va directement au récapitulatif des 5 cartes avec une animation d'éjection. */
+    /** Bouton Skip Rapide : va directement au récapitulatif des cartes avec une animation d'éjection. */
     fun skipToSummary() {
         _uiState.update { state ->
             if (state.phase == PackPhase.CARD_REVEAL) state.copy(isAutoSkipping = true)

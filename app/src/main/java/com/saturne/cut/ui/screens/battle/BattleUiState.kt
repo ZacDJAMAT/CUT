@@ -93,6 +93,8 @@ data class CombatFrame(
     val piracy: PiracyUi? = null,
     /** Cinéma Ambulant : les cartes qui volent de leur ancien siège au nouveau à cette image. */
     val flights: List<TravelFlight> = emptyList(),
+    /** Une légendaire est sacrée à cet instant (sans mythique) : secousse plus douce au claquement. */
+    val crown: Boolean = false,
 )
 
 /** Image en cours du déroulé : l'écran attend [holdMillis] puis demande la suivante. */
@@ -110,6 +112,7 @@ data class CombatUi(
     val roomEffect: Boolean = false,
     val piracy: PiracyUi? = null,
     val flights: List<TravelFlight> = emptyList(),
+    val crown: Boolean = false,
 )
 
 enum class GameResult { VICTORY, DEFEAT, DRAW }

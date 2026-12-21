@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.ui.components.battle.effects.CROWN_IMPACT_MILLIS
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.LinearEasing
@@ -83,6 +84,9 @@ private const val IGNITE_IMPACT_MILLIS = 120L
 private const val IGNITE_SHAKE_DP = 12f
 private const val IGNITE_SHAKE_MS = 1100
 private const val IGNITE_DECAY = 3.6f
+private const val CROWN_SHAKE_DP = 6f
+private const val CROWN_SHAKE_MS = 450
+private const val CROWN_DECAY = 6f
 /** Vibration légère qui suit le choc quand l'onde traverse l'écran : le choc « roule ». */
 private const val IGNITE_ECHO_MILLIS = 260L
 /** Claquement du cadenas de Porte fermée : amplitude de la secousse (dp). */
@@ -140,7 +144,8 @@ internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: Hap
         else -> null
     }
     val slamming = slamAt != null
-    LaunchedEffect(combat?.index, attacking, igniting, slamming, motion) {
+    val crowning = combat?.crown == true
+    LaunchedEffect(combat?.index, attacking, igniting, crowning, slamming, motion) {
         if (slamming && motion) {
             // Porte fermée : le cadenas claque, l'écran tressaute et le téléphone vibre
             delay(slamAt)
@@ -166,6 +171,15 @@ internal fun rememberImpactShake(combat: CombatUi?, motion: Boolean, haptic: Hap
                 }
                 shake.progress.animateTo(1f, tween(IGNITE_SHAKE_MS, easing = LinearEasing))
             }
+        } else if (crowning && motion) {
+            // Sacre d'une légendaire : un seul choc au claquement, plus doux et plus court qu'un embrasement
+            delay(CROWN_IMPACT_MILLIS.toLong())
+            shake.amplitudeDp = CROWN_SHAKE_DP
+            shake.durationMs = CROWN_SHAKE_MS
+            shake.decay = CROWN_DECAY
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            shake.progress.snapTo(0f)
+            shake.progress.animateTo(1f, tween(CROWN_SHAKE_MS, easing = LinearEasing))
         } else if (attacking && motion && combat != null) {
             shake.durationMs = IMPACT_SHAKE_MS
             shake.decay = IMPACT_DECAY

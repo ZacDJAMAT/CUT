@@ -9,6 +9,8 @@ import com.saturne.cut.ui.components.battle.effects.UNDERSTUDY_MILLIS
 const val REVEAL_MILLIS = 1200L
 /** Révélation d'une mythique : le temps de l'embrasement (flash, ondes de choc, braises). */
 const val REVEAL_MYTHIC_MILLIS = 2200L
+/** Révélation d'une légendaire : le sacre, plus bref que l'embrasement d'une mythique. */
+const val REVEAL_LEGENDARY_MILLIS = 1600L
 /** Effets d'une capacité sur le plateau, après la présentation de sa carte. */
 const val ABILITY_EFFECT_MILLIS = 1600L
 /** Effets d'une capacité qui a son animation sur mesure (voir [sceneOf]) : le temps de la voir en entier. */

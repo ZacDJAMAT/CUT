@@ -7,7 +7,8 @@ Plan validé par l'utilisateur le 2026-12-17. Gel du combat levé le même jour 
 - Lockstep déterministe via Firestore, sans serveur de jeu. Chaque appareil calcule la partie à partir d'une graine commune, des deux decks et des coups échangés.
 - Matchs entre amis sur invitation (code de 6 caractères), sans classement ni récompense en v1. Réservé aux comptes connectés.
 - L'hôte joue toujours le camp A, l'invité le camp B ; l'invité voit la partie en miroir.
-- Délai de réclamation : 120 s sans coup adverse (bouton ouvert 5 s plus tard, `CLAIM_MARGIN_S`).
+- Délai de réclamation : 120 s sans coup adverse : réclamée toute seule 5 s plus tard (`CLAIM_MARGIN_S`), pour une app fermée ou sans réseau.
+- Inactivité (`IdleForfeit.kt`) : 90 s sans action de jeu (carte posée ou reprise, « ACTION ! »), puis, au lancement du chrono du tour suivant, compte à rebours de 15 s, puis abandon de l'inactif.
 - Quitter avant le reveal (salon seul, ou hôte qui ne révèle pas son secret) ferme le match sans vainqueur, qui que ce soit qui parte ; ensuite, quitter donne la victoire à l'adversaire.
 - Écritures et lectures ponctuelles bornées à `NETWORK_TIMEOUT_S` (20 s) : au-delà, erreur réseau et « Réessayer ». L'attente du coup adverse n'a pas de borne, la réclamation y répond.
 - Règles Firestore testées sur l'émulateur (`tools/firestore_rules_tests`). Leur déploiement et les politiques TTL se font dans la console Firebase, par l'utilisateur.
@@ -21,7 +22,7 @@ Plan validé par l'utilisateur le 2026-12-17. Gel du combat levé le même jour 
 3. `RULES_VERSION` gardée par un test d'empreinte de référence (partie scriptée sur une graine fixe, digest figé) ; si le test casse, incrémenter la constante. `CATALOG_VERSION` vérifiée aussi.
 4. Rushes : le choix voyage dans le coup du tour et s'applique à l'état canonique avant `resolveTurn` (A puis B, ordre sans effet). L'empreinte se calcule à l'ouverture du tour, avant les choix.
 5. Graine tirée à deux : `seedHash` (SHA-256 de l'id du match et du secret de l'hôte) à la création, `guestSecret` au join, `hostSecret` révélé ensuite ; graine = combinaison des deux secrets, vérifiée par les deux clients.
-6. Pas de présence dans Firestore : délais et victoire réclamable, jugés par `request.time` côté règles.
+6. Pas de présence dans Firestore : délais et victoire réclamée, jugés par `request.time` côté règles.
 7. Un coup n'est « envoyé » qu'une fois confirmé par le serveur (`hasPendingWrites == false`).
 8. TTL : `expiresAt` sur le match et sur chaque coup (le TTL ne supprime pas les sous-collections).
 9. Coup adverse non fiable : décodage strict à la frontière `data`, puis `resolveTurn` dans un try/catch. `Rejected(adverse)` ou une exception donne une fin « coup invalide », calculée pareil des deux côtés.
@@ -69,7 +70,7 @@ Règle d'or : le moteur ne résout jamais un état en miroir (pose A puis B, `si
 - `BattleTurnRunner.startOnline` et `resolveOnline` (miroir, `LockstepResolver`, miroir) qui rendent le même `TurnOutcome.Done` que le solo.
 - `ui/screens/battle/online/RemoteOpponent.kt` (empreinte, envoi, attente, comparaison, décodage) et `OnlineBattleSession.kt` (écoute du match, réclamation, fin, reprise).
 - `BattleViewModel` : `startOnline`, `resumeOnline`, Rushes mémorisés, redémarrage et changement de deck ignorés en ligne, quitter = abandonner.
-- `BattleUiState.online: OnlineBattleUi?` (null en solo) et `OnlineBattleOverlay.kt` : bandeau d'attente, « Réclamer la victoire », dialogue des fins spéciales.
+- `BattleUiState.online: OnlineBattleUi?` (null en solo) et `OnlineBattleOverlay.kt` : erreur réseau et dialogue des fins spéciales.
 - `OnlineBattleSetup` (code, siège, graine, decks et pseudos des camps A et B) fourni par le salon ; `prepareResume` (relecture du match et des coups) puis `resumeOnline` pour la reprise.
 - Instance dédiée `viewModel(key = "online-battle")` dans le hub (lot 4, avec la navigation).
 - Tests à temps virtuel : `kotlinx-coroutines-test` en dépendance de test.

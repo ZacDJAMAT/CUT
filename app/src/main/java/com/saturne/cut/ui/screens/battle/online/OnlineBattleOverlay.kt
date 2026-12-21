@@ -29,30 +29,25 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
 import com.saturne.cut.domain.battle.online.EndReason
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.SlantedButton
-import com.saturne.cut.ui.components.battle.SlantedVariant
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetSoft
 import com.saturne.cut.ui.components.sheet.SheetText
 
-/** Largeur maximale du bloc central (réclamation, erreur), pour rester lisible sur tablette. */
+/** Largeur maximale du bloc central (erreur), pour rester lisible sur tablette. */
 private val OverlayMaxWidth = 340.dp
 
 /**
- * Ce que l'écran de combat ajoute en ligne, au centre du plateau : le bouton « Réclamer la victoire » une fois le délai
- * passé, l'erreur réseau avec « Réessayer », et le dialogue des fins sans vainqueur. Les autres fins passent par le
+ * Ce que l'écran de combat ajoute en ligne, au centre du plateau : l'erreur réseau avec « Réessayer », et le dialogue des fins sans vainqueur. Les autres fins passent par le
  * panneau de fin du combat ; l'attente de l'adversaire se lit sur le bouton ACTION.
  */
 @Composable
 internal fun OnlineBattleOverlay(
     online: OnlineBattleUi,
-    onClaim: () -> Unit,
     onRetry: () -> Unit,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
@@ -65,29 +60,9 @@ internal fun OnlineBattleOverlay(
         if (online.networkError) {
             NetworkErrorCard(onRetry)
         }
-        if (online.claimable) ClaimBlock(online.opponentName, online.claiming, onClaim)
     }
     // Victoire et défaite ont leur panneau de fin ; il ne reste ici que les fins sans vainqueur
     online.ending?.takeIf { it.result == OnlineResult.NO_WINNER }?.let { OnlineEndDialog(it, onExit) }
-}
-
-@Composable
-private fun ClaimBlock(opponentName: String, claiming: Boolean, onClaim: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().background(BattleColors.Ink.copy(alpha = 0.85f), RoundedCornerShape(14.dp)).padding(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            stringResource(R.string.online_claim_hint, opponentName), color = BattleColors.OnDark, fontSize = 14.sp,
-            textAlign = TextAlign.Center, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-        SlantedButton(
-            stringResource(if (claiming) R.string.online_claiming else R.string.online_claim_victory),
-            onClick = onClaim, variant = SlantedVariant.ACTION, leaning = false, enabled = !claiming,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
-        )
-    }
 }
 
 /** Erreur réseau : le message, et « Réessayer » qui relance l'échange en échec. */

@@ -191,6 +191,8 @@ data class BattleUiState(
     val isResolving: Boolean = false,
     /** L'adversaire réfléchit encore à son coup : le joueur a fini son tour et attend. */
     val opponentThinking: Boolean = false,
+    /** Compte les actions de jeu du joueur : chaque changement remet son inactivité à zéro. */
+    val plays: Int = 0,
     /** Non nul pendant que les salles se battent une par une. */
     val combat: CombatUi? = null,
     val endGame: EndGameUi? = null,

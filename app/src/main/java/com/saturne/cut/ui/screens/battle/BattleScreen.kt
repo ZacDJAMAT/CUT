@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.ui.screens.battle.online.IdleForfeit
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -115,7 +116,7 @@ fun BattleScreen(
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() },
             onChooseStat = viewModel::onChooseStat, onChooseRushes = viewModel::onChooseRushes, onExit = exit, onRoomTestStep = viewModel::onRoomTestStep,
-            onClaimVictory = viewModel::onClaimVictory, onRetryOnline = viewModel::onRetryOnline,
+            onIdleForfeit = viewModel::onIdleForfeit, onActionPressed = viewModel::onActionPressed, onRetryOnline = viewModel::onRetryOnline,
         )
     }
     PreloadPosters(state.posterPaths)
@@ -418,7 +419,7 @@ fun BattleContent(
         // Le joueur a fini son tour, l'adversaire réfléchit encore : une pastille le dit, le plateau reste figé dessous
         if (state.opponentThinking) OpponentThinkingBadge(Modifier.align(Alignment.Center))
         // En ligne : attente nommée, réclamation, erreur réseau et fins spéciales, au-dessus du plateau figé
-        online?.let { OnlineBattleOverlay(it, actions.onClaimVictory, actions.onRetryOnline, actions.onExit, Modifier.align(Alignment.Center)) }
+        online?.let { OnlineBattleOverlay(it, actions.onRetryOnline, actions.onExit, Modifier.align(Alignment.Center)) }
         // Choisis ton histoire : le panneau noir du choix monte du bas, par-dessus le plateau et la main
         state.choicePrompt?.let { title -> StoryChoiceLayer(title, onChoose = actions.onChooseStat) }
         // Cinéma Ambulant : la carte glissée suit le doigt, puis les vols à la révélation
@@ -458,6 +459,19 @@ fun BattleContent(
                     autoDismissMillis = if (online != null) ONLINE_INTRO_AUTO_MILLIS else INTRO_AUTO_MILLIS,
                 )
             }
+        }
+        // En ligne, trop longtemps sans action de jeu : compte à rebours puis défaite
+        online?.let { match ->
+            IdleForfeit(
+                watching = !match.waiting, over = match.over, turn = state.turn,
+                // Le chrono du bouton « ACTION ! » court : annonces passées, aucun déroulé ni choix en attente
+                clockRunning = !match.waiting && !state.isResolving && !state.isFinished && announcement == null &&
+                    shownTurn == state.turn && state.rushes.isEmpty() && state.choicePrompt == null,
+                plays = state.plays,
+                // Les fenêtres passeraient devant l'alerte : elles se ferment
+                onWarning = { confirmAbandon = false; roomInfo = -1; actions.onDismissDetail() },
+                onForfeit = actions.onIdleForfeit,
+            )
         }
         shownAnnouncement?.let { BattleAnnouncementOverlay(it) }
         // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers

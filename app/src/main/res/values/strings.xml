@@ -148,9 +148,7 @@
     <string name="sign_up_intro">Votre collection commence avec votre compte\u00A0: vos premiers packs vous attendent.</string>
 
     <!-- Combat en ligne -->
-    <string name="online_claim_hint">%1$s n\'a pas joué depuis deux minutes.</string>
-    <string name="online_claim_victory">Réclamer la victoire</string>
-    <string name="online_claiming">Réclamation en cours…</string>
+    <string name="online_idle_countdown">Abandon pour inactivité dans %1$d…</string>
     <string name="online_network_error">Connexion au match perdue.</string>
     <string name="online_retry">Réessayer</string>
     <string name="online_end_cancelled">Partie annulée</string>

@@ -206,6 +206,15 @@ class BattleViewModel(
     }
 
     /** Alternative au glisser : toucher une salle pose la carte sélectionnée. Sans sélection, ou si la pose est refusée, rien ne se passe. */
+    /** Actions de jeu faites à la main (carte posée, déplacée, reprise, « ACTION ! ») : elles prouvent que le joueur est là. */
+    private var plays = 0
+
+    /** Le joueur appuie sur « ACTION ! » (un tour parti tout seul au bout du chrono ne passe pas par ici). */
+    fun onActionPressed() {
+        plays++
+        publish()
+    }
+
     fun onPlaceInRoom(roomIndex: Int) {
         if (!canAct) return
         val id = selectedId ?: return
@@ -222,11 +231,13 @@ class BattleViewModel(
     /** Pose la carte si le moteur l'accepte ; un refus ne change rien (ni pose, ni message). */
     private fun place(id: Int, roomIndex: Int, replaces: Int? = null) {
         if (isOnBoard(id)) {
+            plays++
             move(id, roomIndex)
             return
         }
         val candidate = draft.withPlacement(PlaceCard(id, roomIndex, replaces))
         if (!isLegal(candidate)) return
+        plays++
         // Une carte à choix (Bandersnatch) ouvre son panneau de choix tout de suite
         val placed = engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def as? FilmDef
         draft = if (placed?.ability == MythicAbility.CHOISIS_TON_HISTOIRE) candidate.copy(choiceFor = id) else candidate
@@ -302,6 +313,7 @@ class BattleViewModel(
     fun onUndoCard(cardId: String) {
         val id = cardId.toIntOrNull()
         if (canAct && id != null && draft.moves.any { it.instanceId == id }) {
+            plays++
             draft = draft.withoutMove(id)
             dropUnfitting()
             selectedId = null
@@ -309,6 +321,7 @@ class BattleViewModel(
             return
         }
         if (!canAct || draft.placements.isEmpty()) return
+        plays++
         draft = if (id != null) draft.withoutPlacement(id) else draft.withoutLastPlacement()
         selectedId = null
         errorText = null
@@ -644,9 +657,9 @@ class BattleViewModel(
         session.attach(setup, viewModelScope, ::publish)
     }
 
-    /** Réclamer la victoire : l'adversaire n'a pas joué dans le délai. */
-    fun onClaimVictory() {
-        online?.claim()
+    /** Le joueur n'a plus touché l'écran et le compte à rebours est passé : défaite pour lui. */
+    fun onIdleForfeit() {
+        online?.forfeitIdle()
     }
 
     /** Réessayer l'échange réseau qui a échoué (coup, fin, écoute du match). */
@@ -691,7 +704,8 @@ class BattleViewModel(
             // En ligne, le bandeau d'attente nomme l'adversaire (voir online)
             opponentThinking = opponent.isWaiting && online == null,
             online = onlineUi,
-            endGame = forfeit?.let { forfeitEndGame(it, online?.setup?.opponentName.orEmpty()) } ?: base.endGame,
+            plays = plays,
+            endGame = forfeit?.let { forfeitEndGame(it, online?.setup?.opponentName.orEmpty(), idle = online?.idleForfeit == true) } ?: base.endGame,
             combat = if (shown == null || frame == null) null else CombatUi(
                 shown.index, shown.frames.size, frame.holdMillis, frame.focusRoom, frame.attack, frame.damage, frame.intro,
                 frame.ignite, frame.scene, frame.roomEffect, frame.piracy, frame.flights,

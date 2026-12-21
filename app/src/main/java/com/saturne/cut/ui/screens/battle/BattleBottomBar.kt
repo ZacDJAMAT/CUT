@@ -66,6 +66,7 @@ internal fun BottomBar(
         EndTurnButton(
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                actions.onActionPressed()
                 actions.onEndTurn()
             },
             enabled = usable,

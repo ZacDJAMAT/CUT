@@ -28,8 +28,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * combat la branche ([attach]) et ne fait que publier son état ([ui]) ; tout tourne sur le thread principal.
  *
  * Chaque écriture et chaque lecture ponctuelle est bornée à [OnlineProtocol.NETWORK_TIMEOUT_S] : au-delà, l'écran
- * signale l'erreur et attend « Réessayer » ([retry]). L'attente du coup adverse n'a pas de borne : la réclamation s'ouvre
- * [OnlineProtocol.CLAIM_DELAY_S] (+ [OnlineProtocol.CLAIM_MARGIN_S]) après l'envoi de mon coup.
+ * signale l'erreur et attend « Réessayer » ([retry]). L'adversaire inactif abandonne de lui-même ; s'il ne le peut pas
+ * (app fermée, réseau coupé), la victoire est réclamée toute seule [OnlineProtocol.CLAIM_DELAY_S]
+ * (+ [OnlineProtocol.CLAIM_MARGIN_S]) après l'envoi de mon coup.
  *
  * [onClosed] : appelé quand le match est fini (ou quitté) pour de bon, pour oublier le match enregistré pour la reprise.
  * [onFinished] : appelé une fois, avec la fin enregistrée dans le match (celle qui fait foi des deux côtés), pour le
@@ -49,7 +50,6 @@ class OnlineBattleSession(
     private var onChange: () -> Unit = {}
     private var watchJob: Job? = null
     private var claimTimer: Job? = null
-    private var claimJob: Job? = null
 
     /** Fin du match : calculée ici ([conclude]) en attendant celle que le serveur a enregistrée, qui la remplace. */
     private val end = MutableStateFlow<MatchEnd?>(null)
@@ -59,9 +59,9 @@ class OnlineBattleSession(
     private val retryTick = MutableStateFlow(0)
     /** Opérations en échec qui attendent « Réessayer ». */
     private var failing = 0
-    private var claimTurn = 0
-    private var claimable = false
-    private var claiming = false
+    /** Vrai une fois que j'ai abandonné pour inactivité. */
+    var idleForfeit = false
+        private set
 
     /** Vrai dès que la fin du match est connue (calculée ou lue) : plus aucun coup ne se joue. */
     val isOver: Boolean get() = end.value != null
@@ -88,8 +88,6 @@ class OnlineBattleSession(
         return OnlineBattleUi(
             opponentName = setup.opponentName,
             waiting = waiting && ended == null,
-            claimable = claimable && ended == null,
-            claiming = claiming,
             networkError = failing > 0,
             // L'écran de fin du combat présente déjà une partie finie aux points, quelle que soit la fin enregistrée ensuite
             ending = ended?.takeIf { it.reason != EndReason.SCORE && !scoreReached }?.let { OnlineEnding(it.reason, resultOf(it)) },
@@ -144,6 +142,13 @@ class OnlineBattleSession(
         }
     }
 
+    /** Inactivité : abandon relancé par « Réessayer » s'il échoue, la défaite s'affiche quand le match l'a enregistré. */
+    fun forfeitIdle() {
+        if (end.value != null || idleForfeit) return
+        idleForfeit = true
+        scope?.launch { reliably { store.abandon(code) } }
+    }
+
     /** « Réessayer » : relance toutes les opérations en échec. */
     fun retry() {
         retryTick.update { it + 1 }
@@ -151,32 +156,19 @@ class OnlineBattleSession(
 
     // --- Réclamation -----------------------------------------------------------------------
 
-    /** Mon coup du tour [turn] est confirmé : la réclamation s'ouvrira si l'adversaire ne joue pas dans le délai. */
+    /** Mon coup du tour [turn] est confirmé : la victoire sera réclamée si l'adversaire ne joue pas dans le délai. */
     internal fun armClaim(turn: Int) {
         claimTimer?.cancel()
         claimTimer = scope?.launch {
             delay(CLAIM_OPEN_MS)
-            if (end.value != null) return@launch
-            claimTurn = turn
-            claimable = true
-            onChange()
+            // Les règles le vérifient à l'heure du serveur
+            if (end.value == null) reliably { store.claim(code, turn) }
         }
     }
 
-    /** Le coup adverse est arrivé (ou la partie s'arrête) : plus de réclamation possible pour ce tour. */
+    /** Le coup adverse est arrivé (ou la partie s'arrête) : plus de réclamation pour ce tour. */
     internal fun closeClaim() {
         claimTimer?.cancel()
-        claimJob?.cancel()
-        claimable = false
-        claiming = false
-    }
-
-    /** « Réclamer la victoire » : l'adversaire n'a pas joué dans le délai ; les règles le vérifient à l'heure du serveur. */
-    fun claim() {
-        if (!claimable || claiming || end.value != null) return
-        claiming = true
-        onChange()
-        claimJob = scope?.launch { reliably { store.claim(code, claimTurn) } }
     }
 
     // --- Écoute du match -------------------------------------------------------------------

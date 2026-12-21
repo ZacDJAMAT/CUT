@@ -184,7 +184,8 @@ class BattleViewModelOnlineTest {
         playTurns(m, 2)
         // L'invité joue le tour 3, puis son processus meurt avant la réponse de l'hôte
         m.guest.playTurn(Seat.GUEST)
-        advanceUntilIdle()
+        advanceTimeBy(30_000) // avant la réclamation automatique
+        runCurrent()
         assertTrue(m.server.hasMove(3, Seat.GUEST))
         val saved = SavedOnlineMatch(m.server.code, Seat.GUEST, hostSecret = null)
         val decks = listOf(m.server.deckA, m.server.deckB)
@@ -193,7 +194,8 @@ class BattleViewModelOnlineTest {
         }.getOrThrow()
         val revived = viewModel()
         revived.resumeOnline(resume, m.session(Seat.GUEST))
-        advanceUntilIdle()
+        advanceTimeBy(30_000) // avant la réclamation automatique
+        runCurrent()
         assertEquals(3, revived.ui.turn)
         assertTrue("le coup déjà envoyé attend celui de l'hôte", revived.ui.online!!.waiting)
         m.host.playTurn(Seat.HOST)
@@ -254,22 +256,14 @@ class BattleViewModelOnlineTest {
     }
 
     @Test
-    fun reclamation_ouverteApresLeDelai_puisVictoire() = runTest(dispatcher) {
+    fun adversaireMuet_victoireReclameeToutSeul() = runTest(dispatcher) {
         val m = Match()
         m.host.playTurn(Seat.HOST)
         runCurrent()
         assertTrue(m.host.ui.online!!.waiting)
-        val claimOpensMs = (OnlineProtocol.CLAIM_DELAY_S + OnlineProtocol.CLAIM_MARGIN_S) * 1000L
-        advanceTimeBy(claimOpensMs - 1_000)
+        advanceTimeBy((OnlineProtocol.CLAIM_DELAY_S + OnlineProtocol.CLAIM_MARGIN_S) * 1000L - 1_000)
         runCurrent()
-        assertFalse(m.host.ui.online!!.claimable)
-        m.host.onClaimVictory()
-        runCurrent()
-        assertNull("réclamation impossible avant le délai", m.server.end)
-        advanceTimeBy(2_000)
-        runCurrent()
-        assertTrue(m.host.ui.online!!.claimable)
-        m.host.onClaimVictory()
+        assertNull("pas de réclamation avant le délai", m.server.end)
         advanceUntilIdle()
         assertEquals(OnlineEnding(EndReason.CLAIM, OnlineResult.WON), m.host.ui.online?.ending)
         assertEquals(OnlineEnding(EndReason.CLAIM, OnlineResult.LOST), m.guest.ui.online?.ending)
@@ -277,15 +271,36 @@ class BattleViewModelOnlineTest {
     }
 
     @Test
-    fun coupDeLAdversaireArrive_laReclamationNeSOuvrePas() = runTest(dispatcher) {
+    fun coupDeLAdversaireArrive_pasDeReclamation() = runTest(dispatcher) {
         val m = Match()
         m.host.playTurn(Seat.HOST)
         runCurrent()
         advanceTimeBy(60_000)
         m.guest.playTurn(Seat.GUEST)
         advanceUntilIdle()
-        assertFalse(m.host.ui.online!!.claimable)
+        assertNull(m.server.end)
         assertEquals(2, m.host.ui.turn)
+    }
+
+    @Test
+    fun boutonAction_compteCommeUneActionDeJeu_pasLeDepartAutomatique() = runTest(dispatcher) {
+        val m = Match()
+        val before = m.host.ui.plays
+        m.host.onEndTurn() // le chrono arrivé à zéro
+        runCurrent()
+        assertEquals(before, m.host.ui.plays)
+        m.guest.onActionPressed()
+        assertEquals(before + 1, m.guest.ui.plays)
+    }
+
+    @Test
+    fun inactivite_defaitePourLInactif_victoirePourLAutre() = runTest(dispatcher) {
+        val m = Match()
+        m.host.onIdleForfeit()
+        advanceUntilIdle()
+        assertEquals(OnlineEnding(EndReason.ABANDON, OnlineResult.LOST), m.host.ui.online?.ending)
+        assertEquals(OnlineEnding(EndReason.ABANDON, OnlineResult.WON), m.guest.ui.online?.ending)
+        assertEquals("Abandon pour inactivité.", m.host.ui.endGame?.forfeitText)
     }
 
     @Test

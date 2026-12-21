@@ -149,7 +149,7 @@ data class RoomInfo(
             )
             RoomEffect.POPCORN_BAR -> RoomInfo(
                 effect, "Bar à Popcorn",
-                "Bar à Popcorn : au début de chaque tour, +${values.popcornEnergy} énergie si vous avez moins de PV ici que l'adversaire.", "🍿",
+                "Bar à Popcorn : au début de chaque tour, +${values.popcornEnergy} énergie si vous avez moins de PV ici que l'adversaire, sans être à 0 PV.", "🍿",
                 "Moins de PV : +${values.popcornEnergy} énergie/tour",
             )
             RoomEffect.CRITIC -> RoomInfo(

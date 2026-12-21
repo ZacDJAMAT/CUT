@@ -42,7 +42,7 @@ class EngineFingerprintTest {
     }
 
     @Test fun referenceGames_keepTheirFingerprints() {
-        assertEquals("changer les empreintes impose d'incrémenter RULES_VERSION", 2, OnlineProtocol.RULES_VERSION)
+        assertEquals("changer les empreintes impose d'incrémenter RULES_VERSION", 3, OnlineProtocol.RULES_VERSION)
         assertEquals(EXPECTED, games.map(::fingerprint))
     }
 

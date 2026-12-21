@@ -5,6 +5,7 @@ import com.saturne.cut.data.repository.CollectionRepository
 import com.saturne.cut.data.repository.LocalCardRepository
 import com.saturne.cut.data.repository.PackStockRepository
 import com.saturne.cut.data.repository.WalletRepository
+import com.saturne.cut.domain.shop.PurchaseOrder
 import com.saturne.cut.domain.shop.PurchaseSteps
 import com.saturne.cut.domain.shop.ShopPrice
 import com.saturne.cut.domain.wallet.Currency
@@ -31,8 +32,9 @@ internal class ShopPurchaseSteps(
 
     override fun buyer(): String = packStock.source.value.owner
 
-    override suspend fun draw(buyer: String): DrawnPack =
-        ordinaryDraw.draw(buyer, localRepository.getOrLoadRarityIdPool().getOrThrow())
+    /** Les packs sont tirés dans le pool du type commandé, avec les règles de leur niveau, l'un après l'autre. */
+    override suspend fun draw(buyer: String, order: PurchaseOrder): DrawnPack =
+        ordinaryDraw.draw(buyer, localRepository.getOrLoadRarityIdPool(order.family).getOrThrow(), order.tier, order.quantity)
 
     override suspend fun spend(price: ShopPrice, buyer: String): Result<Unit> {
         billetsAfterSpend = balance(Currency.BILLET) - if (price.currency == Currency.BILLET) price.amount else 0
@@ -40,10 +42,10 @@ internal class ShopPurchaseSteps(
     }
 
     override suspend fun store(pack: DrawnPack, buyer: String): DrawnPack {
-        // Seule étape qui rend le prix si elle échoue : les cartes sont ce que le joueur a payé
-        collectionRepository.addCardsToCollection(pack.pack.cards)
-        // Comme un pack de l'onglet Boosters : la pity avance, les doublons rapportent leurs billets
-        runCatching { gachaPrefs.save(pack.pack.updatedState, buyer) }
+        // Seule étape qui rend le prix si elle échoue : les cartes sont ce que le joueur a payé (tout le lot)
+        collectionRepository.addCardsToCollection(pack.revealPack.cards)
+        // Comme un pack de l'onglet Boosters : l'état du dernier pack du lot est gardé, les doublons rapportent leurs billets
+        runCatching { gachaPrefs.save(pack.revealPack.updatedState, buyer) }
         // Point de départ du compteur du bilan : le plus bas des deux, le solde affiché pouvant précéder le débit
         val billetsBefore = minOf(walletRepository.wallet.value.billets, billetsAfterSpend).coerceAtLeast(0)
         val rewards = pack.ownership.duplicateRewards.values.sum()

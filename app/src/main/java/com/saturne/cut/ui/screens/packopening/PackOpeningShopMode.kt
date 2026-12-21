@@ -21,9 +21,15 @@ internal fun CoroutineScope.followPurchases(purchases: StateFlow<DrawnPack?>, sh
     launch { purchases.collect { drawn -> if (drawn != null) show(drawn) } }
 }
 
-/** Pack payé montré scellé : déjà écrit par l'achat, son solde de départ est celui d'avant le crédit des doublons. */
+/**
+ * Lot payé montré scellé : déjà écrit par l'achat, son solde de départ est celui d'avant le crédit des doublons. Les
+ * sachets s'empilent tout de suite ([PackOpeningUiState.bundleSize]) sans faire avancer `bundleRequest` : c'est le bouton
+ * « Ouverture ×N » qui approche le sachet, pas l'arrivée du lot.
+ */
 internal fun PackOpeningUiState.withPurchasedPack(drawn: DrawnPack) =
-    withNewPack(drawn.pack, drawn.ownership, starterPackNumber = null).copy(billetsBeforePack = drawn.billetsBefore)
+    withNewPack(drawn.pack, drawn.ownership, starterPackNumber = null)
+        .withBundleContents(drawn.packCount, drawn.revealPack, drawn.ownership)
+        .copy(billetsBeforePack = drawn.billetsBefore, purchasedCount = drawn.packCount, packTier = drawn.tier)
 
 /** Appelle [onWrite] après chaque écriture de la pity sur l'appareil (pack acheté en boutique, notamment). */
 internal fun CoroutineScope.watchPityWrites(prefs: GachaStatePrefs, onWrite: suspend () -> Unit) {

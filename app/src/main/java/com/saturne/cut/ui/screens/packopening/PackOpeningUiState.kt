@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.packopening
 
+import com.saturne.cut.domain.gacha.PackTier
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.gacha.model.PackStock
 
@@ -40,4 +41,8 @@ data class PackOpeningUiState(
     val billetsBeforePack: Int = 0,
     /** Rang (à partir de 1) du pack de départ du premier lancement affiché ; null pour un pack ordinaire. */
     val starterPackNumber: Int? = null,
+    /** Packs du lot payé en boutique (mode boutique) ; null dans l'onglet Boosters, où le stock décide. */
+    val purchasedCount: Int? = null,
+    /** Niveau du sachet montré : Standard pour les packs gratuits, le niveau acheté en boutique (couleur du logo). */
+    val packTier: PackTier = PackTier.STANDARD,
 )

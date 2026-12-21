@@ -42,6 +42,7 @@ private val SimulationAmounts = listOf(100, 1000, 10000, 100000)
 @Composable
 fun GachaSimulatorScreen(viewModel: GachaSimulatorViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
+    val selection by viewModel.selection.collectAsState()
 
     Column(
         modifier = Modifier
@@ -53,6 +54,8 @@ fun GachaSimulatorScreen(viewModel: GachaSimulatorViewModel = viewModel()) {
     ) {
         Text(text = "⚙️ SIMULATEUR DE DROP CUT", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black)
         Spacer(modifier = Modifier.height(24.dp))
+        SimulatorPackPicker(selection, viewModel::onTierSelected, viewModel::onFamilySelected)
+        Spacer(modifier = Modifier.height(16.dp))
         SimulatorContent(state = state, onSimulate = viewModel::runSimulation)
     }
 }

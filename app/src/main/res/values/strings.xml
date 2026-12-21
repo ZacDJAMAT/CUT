@@ -17,17 +17,32 @@
         <item quantity="many">%1$d cartes · au moins 1 %2$s</item>
         <item quantity="other">%1$d cartes · au moins 1 %2$s</item>
     </plurals>
-    <string name="shop_pack_upcoming">Contenu à venir</string>
     <string name="shop_pay">Payer %1$s</string>
-    <string name="shop_soon">Bientôt disponible</string>
+    <string name="shop_family_movies">Films</string>
+    <string name="shop_family_series">Séries</string>
+    <string name="shop_family_people">Personnages</string>
+    <string name="simulator_family_all">Tous</string>
+    <string name="shop_quantity_label">Quantité</string>
+    <string name="shop_quantity_option">×%1$d</string>
+    <plurals name="shop_quantity_option_description">
+        <item quantity="one">%1$d pack</item>
+        <item quantity="many">%1$d packs</item>
+        <item quantity="other">%1$d packs</item>
+    </plurals>
+    <string name="shop_preview_total">Total</string>
+    <string name="shop_rates_no_mythic">Aucune carte Mythique pour ce type</string>
     <string name="shop_rates_link">Voir les taux et garanties</string>
     <string name="shop_preview_price">Prix</string>
     <string name="shop_preview_balance">Solde actuel</string>
     <string name="shop_preview_balance_after">Solde après</string>
     <string name="shop_amount_billets">%1$s billets</string>
     <string name="shop_amount_statuettes">%1$s statuettes</string>
-    <string name="shop_preview_missing">Il manque %1$s pour ce pack.</string>
-    <string name="shop_preview_opens_now">Le pack s\'ouvre dès le paiement\u00A0; ses cartes entrent dans la collection.</string>
+    <string name="shop_preview_missing">Il manque %1$s pour cet achat.</string>
+    <plurals name="shop_preview_opens_now">
+        <item quantity="one">Le pack s\'ouvre dès le paiement\u00A0; ses cartes entrent dans la collection.</item>
+        <item quantity="many">Les %1$d packs s\'ouvrent dès le paiement\u00A0; leurs cartes entrent dans la collection.</item>
+        <item quantity="other">Les %1$d packs s\'ouvrent dès le paiement\u00A0; leurs cartes entrent dans la collection.</item>
+    </plurals>
     <string name="shop_cancel">Annuler</string>
     <string name="shop_cancel_close">Fermer</string>
     <string name="shop_error_refunded">L\'achat n\'a pas abouti. Aucun billet n\'a été retiré.</string>
@@ -37,11 +52,6 @@
     <string name="shop_rates_percent">%1$s\u00A0%%</string>
     <string name="shop_rates_guarantees">Garanties</string>
     <string name="shop_rates_guaranteed">Au moins 1 %1$s ou mieux dans chaque pack.</string>
-    <plurals name="shop_rates_pity">
-        <item quantity="one">Après %1$d pack sans %2$s ou mieux, le suivant en contient une.</item>
-        <item quantity="many">Après %1$d packs d\'affilée sans %2$s ou mieux, le suivant en contient une.</item>
-        <item quantity="other">Après %1$d packs d\'affilée sans %2$s ou mieux, le suivant en contient une.</item>
-    </plurals>
     <string name="shop_rates_god_pack">God pack\u00A0: %1$s\u00A0%% des packs</string>
     <string name="shop_rates_god_pack_detail">Toutes ses cartes sont %1$s ou mieux. Chances de chaque carte\u00A0:</string>
 
@@ -65,6 +75,12 @@
         <item quantity="many">%1$d statuettes</item>
         <item quantity="other">%1$d statuettes</item>
     </plurals>
+    <string name="wallet_edit_action">Modifier le solde</string>
+    <string name="wallet_edit_title">Modifier mon solde</string>
+    <string name="wallet_edit_billets">Billets</string>
+    <string name="wallet_edit_statuettes">Statuettes</string>
+    <string name="wallet_edit_hint">Entre 0 et %1$s pour chaque monnaie.</string>
+    <string name="wallet_edit_save">Valider</string>
     <string name="action_retry">Réessayer</string>
     <string name="toast_dismiss">Fermer le message</string>
     <string name="action_busy">En cours</string>

@@ -8,6 +8,7 @@ import com.saturne.cut.domain.wallet.InsufficientFundsException
 import com.saturne.cut.domain.wallet.LocalWalletStore
 import com.saturne.cut.domain.wallet.Wallet
 import com.saturne.cut.domain.wallet.WalletOwnerChangedException
+import com.saturne.cut.domain.wallet.WalletRules
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
@@ -71,7 +72,20 @@ class WalletRepository(
     /** Écriture liée à un achat : propriétaire attendu, sans attente du serveur. */
     private class Purchase(val owner: String)
 
-    private suspend fun change(currency: Currency, delta: Int, purchase: Purchase? = null): Result<Unit> = mutex.withLock {
+    /**
+     * Fixe le solde de [currency] à [amount] (ramené entre 0 et le plafond) : outil de test réservé aux administrateurs.
+     * La variation est calculée sous le même verrou que les autres écritures, pour ne pas écraser un gain ou une dépense en cours.
+     */
+    suspend fun setBalance(currency: Currency, amount: Int): Result<Unit> = mutex.withLock {
+        val target = amount.coerceIn(0, WalletRules.MAX_BALANCE)
+        apply(currency, target - walletOf(session.value)[currency], purchase = null)
+    }
+
+    private suspend fun change(currency: Currency, delta: Int, purchase: Purchase? = null): Result<Unit> =
+        mutex.withLock { apply(currency, delta, purchase) }
+
+    /** À appeler verrou pris : lecture, vérification et écriture d'une variation. */
+    private suspend fun apply(currency: Currency, delta: Int, purchase: Purchase?): Result<Unit> {
         val state = session.value
         if (purchase != null && ownerOf(state) != purchase.owner) {
             return Result.failure(WalletOwnerChangedException(purchase.owner))
@@ -85,7 +99,7 @@ class WalletRepository(
         if (applied == 0) return Result.success(Unit)
         val billets = if (currency == Currency.BILLET) applied else 0
         val statuettes = if (currency == Currency.STATUETTE) applied else 0
-        if (state is SessionState.SignedIn) {
+        return if (state is SessionState.SignedIn) {
             if (purchase != null) {
                 profiles.adjustWalletLocally(state.user.uid, billets, statuettes)
             } else {

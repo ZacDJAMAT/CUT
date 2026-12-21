@@ -35,7 +35,7 @@ sealed interface RefillSource {
 }
 
 /**
- * Propriétaire d'un stock de packs et d'une pity : l'invité de l'appareil ou un compte. Un sachet préparé pour l'un
+ * Propriétaire d'un stock de packs et d'un état de tirage : l'invité de l'appareil ou un compte. Un sachet préparé pour l'un
  * n'est jamais ouvert pour l'autre.
  */
 object PackOwner {

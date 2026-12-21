@@ -5,7 +5,7 @@ import kotlin.random.Random
 
 /**
  * Tirage d'un pack de départ ([StarterPacks]) : pour chaque case, une carte au hasard parmi celles qui la respectent. Hors du
- * moteur de raretés, la pity n'avance pas.
+ * moteur de raretés, le compteur de packs n'avance pas.
  */
 class StarterPackDraw(private val random: Random = Random.Default) {
 

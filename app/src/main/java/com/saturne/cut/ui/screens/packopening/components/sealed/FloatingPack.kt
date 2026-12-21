@@ -54,6 +54,7 @@ private const val TWO_PI_F = (2 * PI).toFloat()
  * Dès que le sachet est approché, le rabat est une image capturée ([FlapSnapshot]) déformée par [FlapMesh] : il gondole
  * pendant la découpe puis se tord en s'envolant. Avant la capture (ou en lévitation), c'est un simple découpage.
  *
+ * @param style logo du pack acheté (le sachet lui-même ne change jamais)
  * @param showTapHint sachet au repos et écran non touché : une main ([TapHint]) montre qu'il faut l'approcher d'un appui.
  */
 @Composable
@@ -62,6 +63,7 @@ internal fun FloatingPack(
     geometry: PackGeometry,
     motion: PackMotion,
     bob: () -> Float,
+    style: BoosterStyle,
     showTapHint: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -74,8 +76,8 @@ internal fun FloatingPack(
     // Le maillage prend le relais dès que la capture est prête, sauf en lévitation où le reflet doit couvrir tout le sachet
     val meshed = { snapshot.bitmap != null && state.stage != PackStage.IDLE }
     Box(modifier.graphicsLayer { applyPackTransform(state, geometry, motion, bob()) }) {
-        PackBody(state, geometry)
-        PackFlap(state, geometry, mesh, snapshot, meshed)
+        PackBody(state, geometry, style)
+        PackFlap(state, geometry, style, mesh, snapshot, meshed)
         Spacer(
             Modifier
                 .matchParentSize()
@@ -127,9 +129,9 @@ internal fun GraphicsLayerScope.applyPackTransform(state: SealedPackState, geome
 
 /** Corps du sachet : voile de la découpe, liseré du bord ouvert, ondulation puis chute (accélérée) hors de l'écran. */
 @Composable
-private fun PackBody(state: SealedPackState, geometry: PackGeometry) {
+private fun PackBody(state: SealedPackState, geometry: PackGeometry, style: BoosterStyle) {
     BoosterPackTemplate(
-        style = BoosterStyle.Silver,
+        style = style,
         modifier = Modifier
             .graphicsLayer {
                 translationY = bodyDropY(state.lightMs, geometry.exitDistance(state.focus.value))
@@ -166,9 +168,9 @@ internal fun bodyWobbleScale(packMs: Float): Float {
  * ombrée par sommet (le voile y passe par la luminosité des sommets) ; sinon, découpage du haut du sachet.
  */
 @Composable
-private fun PackFlap(state: SealedPackState, geometry: PackGeometry, mesh: FlapMesh, snapshot: FlapSnapshot, meshed: () -> Boolean) {
+private fun PackFlap(state: SealedPackState, geometry: PackGeometry, style: BoosterStyle, mesh: FlapMesh, snapshot: FlapSnapshot, meshed: () -> Boolean) {
     BoosterPackTemplate(
-        style = BoosterStyle.Silver,
+        style = style,
         modifier = Modifier
             .graphicsLayer {
                 val flight = easeInOutCubic(OpeningTimeline.flapFlight(state.openingMs))

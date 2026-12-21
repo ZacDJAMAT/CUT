@@ -115,6 +115,31 @@ class WalletRepositoryTest {
         assertTrue(profiles.walletChanges.isEmpty())
     }
 
+    @Test fun fixerLeSolde_ecritLaVariation_aLaHausseEtALaBaisse() = runBlocking {
+        signIn(Wallet(billets = 10, statuettes = 4))
+        assertTrue(repository.setBalance(Currency.BILLET, 250).isSuccess)
+        assertTrue(repository.setBalance(Currency.STATUETTE, 1).isSuccess)
+        assertEquals(listOf(Triple("uid-a", 240, 0), Triple("uid-a", 0, -3)), profiles.walletChanges)
+    }
+
+    @Test fun fixerLeSolde_estBorneEntreZeroEtLePlafond() = runBlocking {
+        signIn(Wallet(billets = 10, statuettes = 0))
+        repository.setBalance(Currency.BILLET, WalletRules.MAX_BALANCE + 500)
+        repository.setBalance(Currency.STATUETTE, -5)
+        assertEquals(listOf(Triple("uid-a", WalletRules.MAX_BALANCE - 10, 0)), profiles.walletChanges)
+    }
+
+    @Test fun fixerLeSolde_sansCompte_ecritSurLAppareil() = runBlocking {
+        assertTrue(repository.setBalance(Currency.BILLET, 70).isSuccess)
+        assertEquals(Wallet(billets = 70), repository.wallet.value)
+    }
+
+    @Test fun fixerLeSolde_aLaMemeValeur_neFaitRien() = runBlocking {
+        signIn(Wallet(billets = 10, statuettes = 0))
+        assertTrue(repository.setBalance(Currency.BILLET, 10).isSuccess)
+        assertTrue(profiles.walletChanges.isEmpty())
+    }
+
     @Test fun lePortefeuilleSuitLeChangementDeCompte() = runBlocking {
         repository.credit(Currency.BILLET, 9)
         signIn(Wallet(billets = 1, statuettes = 1))

@@ -35,11 +35,16 @@ class AccessPolicyTest {
     }
 
     @Test
+    fun `seul l'admin edite son solde`() {
+        roles.forEach { assertEquals(it == Role.ADMIN, AccessPolicy.resolve(it).editWallet) }
+    }
+
+    @Test
     fun `droits complets attendus par role`() {
-        val none = Access(devTab = false, battleDebugTools = false, manageRoles = false, canRefillPacks = false)
+        val none = Access(devTab = false, battleDebugTools = false, manageRoles = false, editWallet = false, canRefillPacks = false)
         assertEquals(none, AccessPolicy.resolve(null))
         assertEquals(none, AccessPolicy.resolve(Role.PLAYER))
-        assertEquals(Access(devTab = true, battleDebugTools = false, manageRoles = false, canRefillPacks = true), AccessPolicy.resolve(Role.TESTER))
-        assertEquals(Access(devTab = true, battleDebugTools = true, manageRoles = true, canRefillPacks = true), AccessPolicy.resolve(Role.ADMIN))
+        assertEquals(Access(devTab = true, battleDebugTools = false, manageRoles = false, editWallet = false, canRefillPacks = true), AccessPolicy.resolve(Role.TESTER))
+        assertEquals(Access(devTab = true, battleDebugTools = true, manageRoles = true, editWallet = true, canRefillPacks = true), AccessPolicy.resolve(Role.ADMIN))
     }
 }

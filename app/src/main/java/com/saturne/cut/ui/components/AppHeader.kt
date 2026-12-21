@@ -1,6 +1,8 @@
 package com.saturne.cut.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,6 +20,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +46,7 @@ private val EDGE_PADDING = 16.dp
 private val LOGO_HEIGHT = 34.dp
 private val LOGO_PACKS_SPACING = 12.dp
 private val BADGE_SPACING = 6.dp
+private val MIN_TOUCH_TARGET = 48.dp
 
 /**
  * En-tête commun à tous les menus de l'app : logo CUT (qui porte le titre de la page pour TalkBack, sans l'afficher), les packs
@@ -50,9 +55,12 @@ private val BADGE_SPACING = 6.dp
  * l'appelant consomme l'inset du haut pour ce qui se trouve dessous et commence la page à [AppHeaderDefaults.totalHeight].
  *
  * @param packs section facultative à droite du logo (packs du joueur) ; la hauteur de l'en-tête ne change pas.
+ * @param onWalletClick touche des monnaies (réservée aux administrateurs) ; null : les monnaies ne sont pas cliquables.
  */
 @Composable
-fun AppHeader(title: String, wallet: Wallet, modifier: Modifier = Modifier, packs: (@Composable () -> Unit)? = null) {
+fun AppHeader(title: String, wallet: Wallet, modifier: Modifier = Modifier, packs: (@Composable () -> Unit)? = null,
+    onWalletClick: (() -> Unit)? = null,
+) {
     val motion = rememberSystemMotionEnabled()
     val billets = pluralStringResource(R.plurals.wallet_billets_description, wallet.billets, wallet.billets)
     val statuettes = pluralStringResource(R.plurals.wallet_statuettes_description, wallet.statuettes, wallet.statuettes)
@@ -73,7 +81,14 @@ fun AppHeader(title: String, wallet: Wallet, modifier: Modifier = Modifier, pack
         Spacer(Modifier.weight(1f))
         // Une seule phrase pour TalkBack : « 12 billets, 3 statuettes »
         Row(
-            Modifier.semantics(mergeDescendants = true) { contentDescription = "$billets, $statuettes" },
+            Modifier
+                .defaultMinSize(minHeight = MIN_TOUCH_TARGET)
+                .then(
+                    if (onWalletClick != null) {
+                        Modifier.clickable(onClickLabel = stringResource(R.string.wallet_edit_action), role = Role.Button, onClick = onWalletClick)
+                    } else Modifier,
+                )
+                .semantics(mergeDescendants = true) { contentDescription = "$billets, $statuettes" },
             horizontalArrangement = Arrangement.spacedBy(BADGE_SPACING),
             verticalAlignment = Alignment.CenterVertically,
         ) {

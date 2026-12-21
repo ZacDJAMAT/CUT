@@ -18,7 +18,7 @@ data class PackBundle(val packs: List<BoosterPackResult>) {
     /** Une seule lumière à l'ouverture : celle de la meilleure carte de tous les packs. */
     val glowRarity: CardRarity = packs.maxOf { it.packGlowRarity }
 
-    /** État du joueur après le dernier pack : pity et possession de tout le groupe. */
+    /** État du joueur après le dernier pack : packs ouverts et possession de tout le groupe. */
     val finalState: PlayerGachaState = packs.last().updatedState
 
     /** Le groupe vu comme un seul pack ; un groupe d'un pack est ce pack, inchangé. */

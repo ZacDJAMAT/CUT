@@ -20,10 +20,11 @@ import com.saturne.cut.ui.components.BoosterStyle
  * flotte à la place exacte du vrai sachet au repos (même géométrie, mêmes horloges [motion]) : quand un pack revient,
  * le vrai sachet le remplace sans le moindre saut. Muet pour TalkBack, les boutons grisés annoncent l'attente.
  *
+ * @param style logo du dernier pack ouvert
  * @param restingBottomInset bas du conteneur recouvert par la barre des boutons, comme pour le vrai sachet
  */
 @Composable
-internal fun DecorativeSealedPack(motion: PackMotion, restingBottomInset: Dp, modifier: Modifier = Modifier) {
+internal fun DecorativeSealedPack(motion: PackMotion, restingBottomInset: Dp, style: BoosterStyle, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     BoxWithConstraints(modifier.fillMaxSize().clearAndSetSemantics {}) {
         // Même hauteur figée que le vrai sachet : la position de repos ne dépend que d'elle et de la barre
@@ -34,7 +35,7 @@ internal fun DecorativeSealedPack(motion: PackMotion, restingBottomInset: Dp, mo
             density.packGeometry(container, referenceHeight, sideSafe = 0.dp, restingBottomInset)
         }
         BoosterPackTemplate(
-            style = BoosterStyle.Silver,
+            style = style,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .graphicsLayer {

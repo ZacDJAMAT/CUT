@@ -1,5 +1,7 @@
 package com.saturne.cut.domain.shop
 
+import com.saturne.cut.domain.gacha.PackFamily
+import com.saturne.cut.domain.gacha.PackTier
 import com.saturne.cut.domain.wallet.Currency
 import com.saturne.cut.domain.wallet.InsufficientFundsException
 import com.saturne.cut.domain.wallet.WalletOwnerChangedException
@@ -13,12 +15,16 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PackPurchaseTest {
-    private val standard = ShopCatalog.offer(ShopPackId.STANDARD)
-    private val price = 1_000
+    /** Standard Films : 500 billets. */
+    private val standard = PurchaseOrder(PackTier.STANDARD, PackFamily.MOVIES, quantity = 1)
+    private val price = 500
 
     /** Portefeuille et collection en mémoire ; [log] garde l'ordre des étapes. */
     private class FakeSteps(var billets: Int) : PurchaseSteps<String> {
         val log = mutableListOf<String>()
+        val orders = mutableListOf<PurchaseOrder>()
+        val spent = mutableListOf<Int>()
+        val refunded = mutableListOf<Int>()
         val stored = mutableListOf<String>()
         var owner = "guest"
         var drawGate: CompletableDeferred<Unit>? = null
@@ -33,14 +39,16 @@ class PackPurchaseTest {
 
         override fun balance(currency: Currency) = billets
         override fun buyer() = owner
-        override suspend fun draw(buyer: String): String {
+        override suspend fun draw(buyer: String, order: PurchaseOrder): String {
             log += "draw"
+            orders += order
             drawGate?.await()
             drawError?.let { throw it }
             return "pack-$buyer"
         }
         override suspend fun spend(price: ShopPrice, buyer: String): Result<Unit> {
             log += "spend"
+            spent += price.amount
             onSpend()
             spendError?.let { return Result.failure(it) }
             if ((walletOwner ?: owner) != buyer) return Result.failure(WalletOwnerChangedException(buyer))
@@ -57,6 +65,7 @@ class PackPurchaseTest {
         }
         override suspend fun refund(price: ShopPrice, buyer: String): Result<Unit> {
             log += "refund"
+            refunded += price.amount
             if (refundFails) return Result.failure(IllegalStateException("hors ligne"))
             if ((walletOwner ?: owner) != buyer) return Result.failure(WalletOwnerChangedException(buyer))
             billets += price.amount
@@ -69,7 +78,7 @@ class PackPurchaseTest {
         val outcome = PackPurchase(steps).buy(standard)
         assertEquals(PurchaseOutcome.Bought("pack-guest"), outcome)
         assertEquals(listOf("draw", "spend", "store"), steps.log)
-        assertEquals(500, steps.billets)
+        assertEquals(1_000, steps.billets)
         assertEquals(listOf("pack-guest"), steps.stored)
     }
 
@@ -86,10 +95,45 @@ class PackPurchaseTest {
         assertEquals(0, steps.billets)
     }
 
-    @Test fun `pack pas en vente rien ne se passe`() = runTest {
-        val steps = FakeSteps(billets = 5_000)
-        assertEquals(PurchaseOutcome.NotForSale, PackPurchase(steps).buy(ShopCatalog.offer(ShopPackId.GOLD)))
+    @Test fun `plusieurs packs un seul debit du total et un seul tirage du lot`() = runTest {
+        val steps = FakeSteps(billets = 4_000)
+        val order = standard.copy(tier = PackTier.GOLD, quantity = 3) // 3 x 1 200
+        assertTrue(PackPurchase(steps).buy(order) is PurchaseOutcome.Bought)
+        assertEquals(listOf("draw", "spend", "store"), steps.log)
+        assertEquals(listOf(3_600), steps.spent)
+        assertEquals(listOf(order), steps.orders)
+    }
+
+    @Test fun `cinq packs au prix exact du total`() = runTest {
+        val steps = FakeSteps(billets = 2_500)
+        assertTrue(PackPurchase(steps).buy(standard.copy(quantity = 5)) is PurchaseOutcome.Bought)
+        assertEquals(0, steps.billets)
+        assertEquals(listOf(2_500), steps.spent)
+    }
+
+    @Test fun `solde insuffisant pour le total le manque est celui du total`() = runTest {
+        val steps = FakeSteps(billets = 1_000)
+        val outcome = PackPurchase(steps).buy(standard.copy(quantity = 3)) // 1 500
+        assertEquals(PurchaseOutcome.InsufficientFunds(500), outcome)
         assertTrue(steps.log.isEmpty())
+    }
+
+    @Test fun `quantite hors de un a cinq refusee sans rien tirer ni debiter`() = runTest {
+        val steps = FakeSteps(billets = 100_000)
+        listOf(0, -1, 6, 100).forEach { quantity ->
+            assertEquals(PurchaseOutcome.InvalidQuantity, PackPurchase(steps).buy(standard.copy(quantity = quantity)))
+        }
+        assertTrue(steps.log.isEmpty())
+        assertEquals(100_000, steps.billets)
+    }
+
+    @Test fun `ecriture du lot en echec le total est rendu en une fois`() = runTest {
+        val steps = FakeSteps(billets = 5_000).apply { storeError = IllegalStateException("disque plein") }
+        val outcome = PackPurchase(steps).buy(standard.copy(quantity = 4))
+        assertEquals(false, (outcome as PurchaseOutcome.Failed).charged)
+        assertEquals(listOf(2_000), steps.spent)
+        assertEquals(listOf(2_000), steps.refunded)
+        assertEquals(5_000, steps.billets)
     }
 
     @Test fun `echec du tirage rien n'est debite`() = runTest {
@@ -104,7 +148,7 @@ class PackPurchaseTest {
         // Le solde baisse entre la vérification et le paiement (autre dépense)
         val steps = FakeSteps(billets = 1_200)
         steps.onSpend = { steps.billets = 300 }
-        assertEquals(PurchaseOutcome.InsufficientFunds(700), PackPurchase(steps).buy(standard))
+        assertEquals(PurchaseOutcome.InsufficientFunds(200), PackPurchase(steps).buy(standard))
         assertTrue(steps.stored.isEmpty())
     }
 
@@ -172,7 +216,7 @@ class PackPurchaseTest {
         val outcome = PackPurchase(steps).buy(standard)
         assertEquals(true, (outcome as PurchaseOutcome.Failed).charged)
         assertTrue(steps.stored.isEmpty())
-        assertEquals(4_000, steps.billets)
+        assertEquals(4_500, steps.billets)
     }
 
     @Test fun `double confirmation un seul achat`() = runTest {
@@ -184,12 +228,12 @@ class PackPurchaseTest {
         assertEquals(PurchaseOutcome.AlreadyBuying, purchase.buy(standard))
         gate.complete(Unit)
         assertTrue(first.await() is PurchaseOutcome.Bought)
-        assertEquals(4_000, steps.billets)
+        assertEquals(4_500, steps.billets)
         assertEquals(1, steps.stored.size)
         // Le verrou est rendu : un nouvel achat passe
         steps.drawGate = null
         assertTrue(purchase.buy(standard) is PurchaseOutcome.Bought)
-        assertEquals(3_000, steps.billets)
+        assertEquals(4_000, steps.billets)
     }
 
     @Test fun `ecran ferme pendant le tirage rien n'est debite`() = runTest {
@@ -211,6 +255,6 @@ class PackPurchaseTest {
         job.join()
         assertEquals(listOf("draw", "spend", "store"), steps.log)
         assertEquals(listOf("pack-guest"), steps.stored)
-        assertEquals(4_000, steps.billets)
+        assertEquals(4_500, steps.billets)
     }
 }

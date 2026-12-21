@@ -16,7 +16,6 @@ import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -31,21 +30,19 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
+import com.saturne.cut.domain.gacha.PackTier
 
 /**
- * Configuration visuelle d'un Booster Pack.
- * Teinte le cadre 3D aluminium, le logo et l'aura lumineuse.
+ * Configuration visuelle d'un Booster Pack : seul le dégradé du logo « CUT » change.
+ * Le sachet (fond cinéma et cadre aluminium) est identique pour tous les packs.
  */
 data class BoosterStyle(
     val name: String,
-    val tintColor: Color?,           // Teinte appliquée au cadre 3D aluminium (null = Argenté d'origine)
-    val metallicBrush: Brush,        // Pinceau dégradé appliqué au logo CUT
-    val glowColor: Color             // Couleur de l'aura lumineuse derrière le paquet
+    val metallicBrush: Brush // Pinceau dégradé appliqué au logo CUT et au sous-titre
 ) {
     companion object {
         val Silver = BoosterStyle(
             name = "Silver Standard",
-            tintColor = null, // Argent brut d'origine
             metallicBrush = Brush.linearGradient(
                 colors = listOf(
                     Color(0xFFFFFFFF),
@@ -54,54 +51,56 @@ data class BoosterStyle(
                     Color(0xFFA0A0A0),
                     Color(0xFFE5E5E5)
                 )
-            ),
-            glowColor = Color(0xFF8A9EA7)
+            )
         )
 
         val Gold = BoosterStyle(
             name = "Gold Edition",
-            tintColor = Color(0xFFFFC107), // Teinte dorée appliquée sur l'aluminium 3D
             metallicBrush = Brush.linearGradient(
                 colors = listOf(
                     Color(0xFFFFF8E1),
                     Color(0xFFFFD54F),
                     Color(0xFFFFB300),
                     Color(0xFFFFECB3),
-                    Color(0xFFFF8F00)
+                    Color(0xFFFFB300)
                 )
-            ),
-            glowColor = Color(0xFFFFC107)
+            )
         )
 
         val Diamond = BoosterStyle(
             name = "Diamond Pass",
-            tintColor = Color(0xFF00E5FF), // Cyan Diamant Holographique
             metallicBrush = Brush.linearGradient(
                 colors = listOf(
                     Color(0xFFE0F7FA),
                     Color(0xFF80DEEA),
                     Color(0xFF00E5FF),
-                    Color(0xFFE1BEE7),
-                    Color(0xFF80DEEA)
+                    Color(0xFF80DEEA),
+                    Color(0xFFE0F7FA)
                 )
-            ),
-            glowColor = Color(0xFF00E5FF)
+            )
         )
 
         val Ruby = BoosterStyle(
             name = "Ruby Collector",
-            tintColor = Color(0xFFFF1744), // Rouge Rubis Intense
             metallicBrush = Brush.linearGradient(
                 colors = listOf(
                     Color(0xFFFF8A80),
-                    Color(0xFFFF5252),
-                    Color(0xFFFF1744),
+                    Color(0xFFFF2E63),
+                    Color(0xFFE91E63),
+                    Color(0xFFFF2E63),
                     Color(0xFFFF8A80)
                 )
-            ),
-            glowColor = Color(0xFFFF1744)
+            )
         )
     }
+}
+
+/** Style du logo du pack de ce niveau ; source unique partagée par la boutique et l'ouverture. */
+fun PackTier.boosterStyle(): BoosterStyle = when (this) {
+    PackTier.STANDARD -> BoosterStyle.Silver
+    PackTier.GOLD -> BoosterStyle.Gold
+    PackTier.DIAMOND -> BoosterStyle.Diamond
+    PackTier.RUBY -> BoosterStyle.Ruby
 }
 
 // Limites (fraction de la hauteur du cadre) des bandes de fermeture sans fond : ajuster au besoin
@@ -157,14 +156,11 @@ fun BoosterPackTemplate(
                 }
         )
 
-        // --- COUCHE 2 : Cadre 3D Aluminium unique dessiné PAR-DESSUS en BlendMode.Multiply ---
+        // --- COUCHE 2 : Cadre 3D Aluminium (jamais teinté) dessiné PAR-DESSUS en BlendMode.Multiply ---
         Image(
             painter = painterResource(id = R.drawable.frame_booster_3d),
             contentDescription = "Cadre 3D Aluminium",
             contentScale = ContentScale.FillBounds,
-            colorFilter = style.tintColor?.let { color ->
-                ColorFilter.tint(color, BlendMode.Modulate)
-            },
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {

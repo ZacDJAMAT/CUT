@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.util.lerp
 import com.saturne.cut.domain.shop.ShopOffer
-import com.saturne.cut.ui.screens.shop.boosterStyle
+import com.saturne.cut.ui.components.boosterStyle
 import com.saturne.cut.ui.screens.shop.nameRes
 import kotlin.math.absoluteValue
 
@@ -49,9 +49,9 @@ internal fun ShopCarousel(offers: List<ShopOffer>, pagerState: PagerState, modif
         ) { page ->
             val offer = offers[page]
             ShopPackImage(
-                style = offer.id.boosterStyle(),
+                style = offer.tier.boosterStyle(),
                 width = packWidth,
-                description = stringResource(offer.id.nameRes()),
+                description = stringResource(offer.tier.nameRes()),
                 modifier = Modifier
                     .wrapContentSize()
                     // Lu au dessin : le balayage ne recompose pas les sachets à chaque image

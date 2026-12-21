@@ -234,6 +234,7 @@
     <string name="online_invite_error_too_soon">Patientez quelques secondes avant d\'envoyer une autre invitation.</string>
     <string name="online_invite_error_not_friends">Vous n\'êtes plus amis.</string>
     <string name="online_invite_error_lobby_closed">Ce salon n\'accepte plus d\'invitation.</string>
+    <string name="online_invite_error_friend_busy">Cet ami est déjà dans une partie.</string>
     <string name="online_invite_error_other">Action impossible pour le moment.</string>
     <plurals name="online_invites_badge">
         <item quantity="one">%1$d invitation à un combat en ligne</item>

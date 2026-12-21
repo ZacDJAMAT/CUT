@@ -71,7 +71,7 @@ internal class FakeFriendsStore(var uid: String = "moi", var code: String = "ABC
     override fun observePresence(friendUids: Collection<String>): Flow<Map<String, Long>> =
         presence.map { seen -> seen.filterKeys { it in friendUids } }
 
-    override suspend fun touchPresence(): Result<Unit> = run("touchPresence") { }
+    override suspend fun touchPresence(busy: Boolean): Result<Unit> = run("touchPresence") { }
 
     override suspend fun clearPresence(): Result<Unit> = run("clearPresence") { }
 
@@ -100,6 +100,10 @@ internal class FakeFriendsStore(var uid: String = "moi", var code: String = "ABC
 }
 
 internal class FakeGameInviteStore(var uid: String = "moi") : GameInviteStore {
+    /** Amis en partie. */
+    val busy = mutableSetOf<String>()
+    override suspend fun isBusy(uid: String): Boolean = uid in busy
+
     val incoming = MutableStateFlow<List<GameInvite>>(emptyList())
 
     /** Amis ayant une invitation vivante de ma part. */

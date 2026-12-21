@@ -27,6 +27,13 @@ class PresenceBeacon(
 ) {
     private val foreground = MutableStateFlow(false)
 
+    private val busy = MutableStateFlow(false)
+
+    /** Une partie est affichée ([inMatch]) : le signal le dit aux amis, tout de suite. */
+    fun setBusy(inMatch: Boolean) {
+        busy.value = inMatch
+    }
+
     /** L'app passe au premier plan ([visible] vrai) ou en arrière-plan. */
     fun setForeground(visible: Boolean) {
         foreground.value = visible
@@ -36,13 +43,13 @@ class PresenceBeacon(
         val store = store ?: return
         scope.launch {
             var wasBeating = false
-            combine(sessions.map { it?.uid }.distinctUntilChanged(), foreground) { uid, visible -> uid != null && visible }
+            combine(sessions.map { it?.uid }.distinctUntilChanged(), foreground, busy) { uid, visible, inMatch -> (uid != null && visible) to inMatch }
                 .distinctUntilChanged()
-                .collectLatest { beating ->
+                .collectLatest { (beating, inMatch) ->
                     if (beating) {
                         wasBeating = true
                         while (true) {
-                            store.touchPresence()
+                            store.touchPresence(inMatch)
                             delay(heartbeatMs)
                         }
                     } else if (wasBeating) {

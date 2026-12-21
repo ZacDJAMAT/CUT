@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.app
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -106,18 +107,27 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
     }.collectAsState(initial = false)
     var onlineMatchShown by remember { mutableStateOf(false) }
     var openOnline by remember { mutableStateOf(false) }
-    InviteToasts(
-        context.appContainer.inviteWatcher.invites,
-        active = !tuto.active && !onlineMatchShown && !joining && !nav.packCardsInFlight,
-        onJoin = {
-            lobby.onAcceptInvite(it)
-            nav.selectTab(AppTab.COMBAT)
-            openOnline = true
-        },
-        onDecline = lobby::onDeclineInvite,
-    )
+    var soloMatchShown by remember { mutableStateOf(false) }
+    // En partie : les amis le voient, et aucun défi ne m'est envoyé
+    val inMatch = soloMatchShown || onlineMatchShown || tuto.inMatch
+    val presence = context.appContainer.presenceBeacon
+    DisposableEffect(presence, inMatch) {
+        presence.setBusy(inMatch)
+        onDispose { presence.setBusy(false) }
+    }
     // Les toasts passent par-dessus tout, aperçu de carte et tutoriel compris
     ToastLayer(toaster) {
+        // Sous le fournisseur : hors de lui, les invitations partiraient dans un toaster que rien n'affiche
+        InviteToasts(
+            context.appContainer.inviteWatcher.invites,
+            active = !tuto.active && !onlineMatchShown && !joining && !nav.packCardsInFlight,
+            onJoin = {
+                lobby.onAcceptInvite(it)
+                nav.selectTab(AppTab.COMBAT)
+                openOnline = true
+            },
+            onDecline = lobby::onDeclineInvite,
+        )
         CardZoomHost {
             // La visite du tutoriel couvre toute l'app, barre de navigation comprise
             AppTutorialHost(tutorial, nav, cineClapPages) {
@@ -217,6 +227,7 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                                         openOnline = openOnline,
                                         onOnlineOpened = { openOnline = false },
                                         onOnlineMatchChange = { onlineMatchShown = it },
+                                        onSoloMatchChange = { soloMatchShown = it },
                                         // Pendant le tutoriel, le menu Combat reste celui qu'il présente
                                         onlineEnabled = onlineAvailable && !tuto.active,
                                     )

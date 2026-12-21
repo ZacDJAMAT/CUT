@@ -104,6 +104,8 @@ fun CineClapHub(
     onOnlineOpened: () -> Unit = {},
     /** Un match en ligne occupe l'écran : les invitations attendent. */
     onOnlineMatchChange: (Boolean) -> Unit = {},
+    /** Une partie contre l'IA (ou son écran « Versus ») est affichée. */
+    onSoloMatchChange: (Boolean) -> Unit = {},
     /** Hauteur de l'en-tête de l'app, en haut : le décor passe dessous, les pages du menu commencent après. */
     contentTopPadding: Dp = 0.dp,
     /** « Contre un ami » et « En ligne » sont proposés (comptes disponibles, hors tutoriel) ; faux : la page reste sans eux. */
@@ -138,6 +140,11 @@ fun CineClapHub(
     // Deck de test choisi exprès par un développeur
     var pickedTestDeck by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(inBattle, inVersus, inOnline) { onFullScreenChange(inBattle || inVersus || inOnline) }
+    val soloMatchChange by rememberUpdatedState(onSoloMatchChange)
+    DisposableEffect(inBattle || inVersus) {
+        soloMatchChange(inBattle || inVersus)
+        onDispose { soloMatchChange(false) }
+    }
     val onlineOpened by rememberUpdatedState(onOnlineOpened)
     LaunchedEffect(openOnline) {
         if (!openOnline) return@LaunchedEffect

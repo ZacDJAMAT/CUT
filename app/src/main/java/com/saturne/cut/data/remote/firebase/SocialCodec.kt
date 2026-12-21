@@ -38,6 +38,7 @@ internal object SocialFields {
     const val LAST_REQUEST_AT = "lastRequestAt"
     const val LAST_INVITE_AT = "lastInviteAt"
     const val AT = "at"
+    const val BUSY = "busy"
     const val WINS = "wins"
     const val LOSSES = "losses"
     const val DRAWS = "draws"
@@ -111,6 +112,9 @@ internal fun decodeMyCode(data: Map<String, Any?>?): String? =
 
 /** Dernier signal de présence `presence/{uid}` en millisecondes ; null si le document est absent ou illisible. */
 internal fun decodePresence(data: Map<String, Any?>?): Long? = millis(data?.get(SocialFields.AT))
+
+/** Signal de présence d'un joueur en partie. */
+internal fun decodeBusy(data: Map<String, Any?>?): Boolean = data?.get(SocialFields.BUSY) == true
 
 /** Bilan `users/{uid}/duels/{friendUid}` ; null si illisible (compteur absent, négatif ou au-delà de la borne). */
 internal fun decodeDuel(data: Map<String, Any?>?): DuelRecord? {

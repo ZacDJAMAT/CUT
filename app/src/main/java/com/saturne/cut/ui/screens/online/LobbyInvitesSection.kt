@@ -34,6 +34,7 @@ private fun inviteErrorMessage(error: SocialError): Int = when (error) {
     SocialError.TOO_SOON -> R.string.online_invite_error_too_soon
     SocialError.NOT_FRIENDS -> R.string.online_invite_error_not_friends
     SocialError.LOBBY_CLOSED -> R.string.online_invite_error_lobby_closed
+    SocialError.FRIEND_BUSY -> R.string.online_invite_error_friend_busy
     SocialError.NETWORK -> R.string.online_error_network
     SocialError.NOT_SIGNED_IN -> R.string.online_error_not_signed_in
     SocialError.CODE_UNKNOWN, SocialError.OWN_CODE, SocialError.ALREADY_FRIENDS, SocialError.ALREADY_SENT,

@@ -94,7 +94,8 @@ internal fun FriendsSection(onOpenOnline: (startOnFriends: Boolean) -> Unit, onD
             onDiscard = lobbyViewModel::onDiscardSaved,
             onDismissInviteNotice = lobbyViewModel::onDismissInviteNotice,
             onCreate = { lobbyViewModel.onCreateLobby(); open(false) },
-            onChallenge = { lobbyViewModel.onChallenge(it); open(false) },
+            // Le salon ne s'ouvre que si le défi part (ami pas déjà en partie)
+            onChallenge = { lobbyViewModel.onChallenge(it) { open(false) } },
         )
     }
     // Vérification en cours : la carte tient déjà sa place, pour que les autres ne descendent pas d'un coup quand elle apparaît

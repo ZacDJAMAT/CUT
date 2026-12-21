@@ -58,5 +58,5 @@ internal fun friendsErrorMessage(error: SocialError): Int = when (error) {
     SocialError.NOT_FRIENDS -> R.string.friends_error_not_friends
     SocialError.NETWORK -> R.string.friends_error_network
     SocialError.DENIED -> R.string.friends_error_denied
-    SocialError.LOBBY_CLOSED -> R.string.friends_error_other
+    SocialError.LOBBY_CLOSED, SocialError.FRIEND_BUSY -> R.string.friends_error_other
 }

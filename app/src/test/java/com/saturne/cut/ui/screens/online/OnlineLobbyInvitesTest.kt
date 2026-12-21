@@ -136,6 +136,21 @@ class OnlineLobbyInvitesTest {
     }
 
     @Test
+    fun `défier un ami déjà en partie prévient, sans salon ni invitation`() = runTest(dispatcher) {
+        val host = lobby(Seat.HOST, hostInvites)
+        host.onOpen()
+        runCurrent()
+        hostInvites.busy += GUEST_UID
+        var started = false
+        host.onChallenge(GUEST_UID) { started = true }
+        runCurrent()
+        assertFalse(started)
+        assertEquals(LobbyStep.Home, host.ui.step)
+        assertEquals(InviteNotice.Failed(SocialError.FRIEND_BUSY), host.ui.inviteNotice)
+        assertTrue(hostInvites.sent.isEmpty())
+    }
+
+    @Test
     fun `défier est sans effet quand le salon n'est pas à l'accueil`() = runTest(dispatcher) {
         val (host, _) = hosting()
         host.onChallenge("autre")

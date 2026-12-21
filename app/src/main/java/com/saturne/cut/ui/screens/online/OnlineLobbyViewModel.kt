@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.online
 
+import com.saturne.cut.domain.social.SocialError
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.saturne.cut.data.local.SavedMatchSlot
@@ -117,12 +118,24 @@ class OnlineLobbyViewModel(
     /** Ami à inviter dès que le salon qu'on crée pour lui est en attente (« Défier »). */
     private var challenge: String? = null
 
-    /** « Défier » l'ami [uid] : crée un salon et l'y invite tout de suite ; sans effet si le salon ne peut pas être créé maintenant. */
-    fun onChallenge(uid: String) {
+    /**
+     * « Défier » l'ami [uid] : crée un salon et l'y invite tout de suite ; sans effet si le salon ne peut pas être créé
+     * maintenant. Ami déjà en partie : un message, ni salon ni invitation. [onStart] : appelé quand le salon se crée.
+     */
+    fun onChallenge(uid: String, onStart: () -> Unit = {}) {
         val state = _uiState.value
         if (state.access != LobbyAccess.READY || state.step != LobbyStep.Home || job?.isActive == true) return
-        challenge = uid
-        onCreateLobby()
+        val store = store ?: return
+        job = viewModelScope.launch {
+            if (invitations?.isBusy(uid) == true) {
+                _uiState.update { it.copy(inviteNotice = InviteNotice.Failed(SocialError.FRIEND_BUSY)) }
+                return@launch
+            }
+            challenge = uid
+            _uiState.update { it.copy(step = LobbyStep.Creating, error = null) }
+            onStart()
+            host(store)
+        }
     }
 
     /**

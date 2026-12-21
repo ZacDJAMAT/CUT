@@ -51,8 +51,11 @@ import com.saturne.cut.ui.components.battle.mythic.LocalStageSeat
 import com.saturne.cut.ui.components.battle.mythic.MythicEmbers
 import com.saturne.cut.ui.components.battle.mythic.MythicFlames
 import com.saturne.cut.ui.components.battle.mythic.MythicLightning
-import com.saturne.cut.ui.components.battle.effects.drawCelestialBack
-import com.saturne.cut.ui.components.battle.effects.drawCelestialFront
+import com.saturne.cut.ui.components.battle.effects.CROWN_CARD_MILLIS
+import com.saturne.cut.ui.components.battle.effects.crownScale
+import com.saturne.cut.ui.components.battle.effects.drawCrownFallback
+import com.saturne.cut.ui.components.battle.effects.drawCrownFlash
+import com.saturne.cut.ui.components.battle.effects.drawCrownSheen
 import com.saturne.cut.ui.components.battle.mythic.drawIgnite
 import com.saturne.cut.ui.components.battle.mythic.emberCount
 import com.saturne.cut.ui.components.battle.mythic.ignitePunch
@@ -276,18 +279,19 @@ fun BattleCard(
     // Chaque carte a ses propres flammes : la graine décale le bruit d'une carte à l'autre
     val auraSeed = remember(card.id) { (card.id.hashCode() and 0xFFFF) / 65535f }
     // Révélation d'une mythique : embrasement (la carte gonfle brièvement), et onde de choc plein écran quand l'écran en fournit une.
-    // Une légendaire descend dans une lumière céleste dorée (CelestialReveal.kt), sans onde de choc.
+    // Une légendaire est sacrée (Coronation.kt) : elle s'élève, claque, et un anneau couronne doré traverse l'écran.
     val igniting = card.igniting && motion
-    val celestial = igniting && card.rarity == CardRarity.LEGENDARY
+    val crown = igniting && card.rarity == CardRarity.LEGENDARY
     val igniteT = remember(card.id, igniting) { Animatable(if (igniting) 0f else 1f) }
-    LaunchedEffect(card.id, igniting) { if (igniting) igniteT.animateTo(1f, tween(IGNITE_MILLIS, easing = LinearEasing)) }
+    LaunchedEffect(card.id, igniting) { if (igniting) igniteT.animateTo(1f, tween(if (crown) CROWN_CARD_MILLIS else IGNITE_MILLIS, easing = LinearEasing)) }
     val blast = LocalIgniteBlast.current
-    val shaderBlast = blast?.shaderOk == true
+    val shaderBlast = (if (crown) blast?.crownOk else blast?.shaderOk) == true
     var blastCenter by remember { mutableStateOf(Offset.Unspecified) }
+    var blastRadius by remember { mutableStateOf(0f) }
     LaunchedEffect(card.id, igniting) {
-        if (igniting && !celestial && blast != null && shaderBlast) {
+        if (igniting && blast != null && shaderBlast) {
             snapshotFlow { blastCenter }.first { it.isSpecified }
-            blast.fire(blastCenter)
+            if (crown) blast.fireCrown(blastCenter, blastRadius) else blast.fire(blastCenter)
         }
     }
 
@@ -296,7 +300,12 @@ fun BattleCard(
     Box(
         modifier = modifier
             .size(width, height)
-            .onGloballyPositioned { if (igniting) blastCenter = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f) }
+            .onGloballyPositioned {
+                if (igniting) {
+                    blastRadius = it.size.height / 2f
+                    blastCenter = it.positionInRoot() + Offset(it.size.width / 2f, it.size.height / 2f)
+                }
+            }
             // Carte présentée : elle annonce sa place et laisse son siège vide (la présentation la dessine)
             .then(if (card.onStage && stageSeat != null) Modifier.onGloballyPositioned { stageSeat.report(card.id, it) } else Modifier)
             .then(if (card.onStage || card.inFlight) Modifier.graphicsLayer { alpha = 0f } else Modifier)
@@ -306,7 +315,11 @@ fun BattleCard(
                     if (card.spawned) { scaleX = 0.2f + 0.8f * t; scaleY = scaleX; alpha = (t * 3f).coerceIn(0f, 1f) }
                     translationX = (1f - t) * card.movedFrom * slideDp.dp.toPx()
                 }
-                val punch = if (igniteT.value < 1f) ignitePunch(igniteT.value) else 1f
+                val punch = when {
+                    igniteT.value >= 1f -> 1f
+                    crown -> crownScale(igniteT.value)
+                    else -> ignitePunch(igniteT.value)
+                }
                 if (punch != 1f) { scaleX *= punch; scaleY *= punch }
             }
             .then(if (greyed) Modifier.greyscale() else Modifier)
@@ -314,9 +327,6 @@ fun BattleCard(
     ) {
         // Flammes de l'aura : derrière la carte, elles débordent autour d'elle (surtout vers le haut)
         if (aura) MythicFlames(auraSeed, m.corner, auraTime, Modifier.matchParentSize().graphicsLayer { alpha = auraStrength })
-
-        // Colonne de lumière et rayons d'une légendaire révélée, derrière la carte
-        if (celestial) Box(Modifier.matchParentSize().drawBehind { drawCelestialBack(igniteT.value) })
 
         // --- COUCHE 1 : Corps de la carte (découpé avec coins arrondis) ---
         Box(
@@ -457,6 +467,8 @@ fun BattleCard(
                 },
             )
             if (card.spotlight) SpotlightHalo(motion, m.corner, m.border)
+            // Reflet doré du sacre, découpé avec le corps de la carte
+            if (crown) Box(Modifier.matchParentSize().drawBehind { drawCrownSheen(igniteT.value) })
         }
         // Braises de l'aura, devant la carte
         if (aura && motion) MythicEmbers(auraSeed, emberCount(size), auraTime, Modifier.matchParentSize().graphicsLayer { alpha = auraStrength })
@@ -467,7 +479,10 @@ fun BattleCard(
         // Embrasement de la révélation : flash, ondes de choc et braises, dessinés bien au-delà de la carte
         if (igniting) Box(
             Modifier.matchParentSize().drawBehind {
-                if (celestial) drawCelestialFront(igniteT.value, m.corner)
+                if (crown) {
+                    drawCrownFlash(igniteT.value, m.corner)
+                    if (!shaderBlast) drawCrownFallback(igniteT.value)
+                }
                 else if (igniteT.value < 1f) drawIgnite(igniteT.value, m.corner, full = !shaderBlast)
             },
         )

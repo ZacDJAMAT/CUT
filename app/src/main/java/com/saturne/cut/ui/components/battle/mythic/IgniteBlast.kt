@@ -26,6 +26,10 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import com.saturne.cut.ui.components.battle.effects.CROWN_IMPACT_MILLIS
+import com.saturne.cut.ui.components.battle.effects.CROWN_RING_MILLIS
+import com.saturne.cut.ui.components.battle.effects.CROWN_WAVE_AGSL
+import com.saturne.cut.ui.components.battle.effects.CROWN_WAVE_MILLIS
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.pow
@@ -37,6 +41,7 @@ private const val BLAST_SECONDS = BLAST_MILLIS / 1000f
 private const val REFRACT_END = 0.85f
 /** Déformation maximale de l'image au front de l'onde, en px. */
 private const val REFRACT_AMPLITUDE_PX = 34f
+private const val CROWN_REFRACT_PX = 12f
 
 /**
  * Ondes de choc enflammées en cours : une carte mythique révélée en déclenche une ([fire]) depuis son centre.
@@ -45,7 +50,8 @@ private const val REFRACT_AMPLITUDE_PX = 34f
  */
 @Stable
 class IgniteBlastState {
-    class Blast(val origin: Offset) {
+    /** [crownRadius] non nul : couronne dorée d'une légendaire, de cette demi-hauteur de carte ; sinon onde de feu d'une mythique. */
+    class Blast(val origin: Offset, val crownRadius: Float? = null) {
         val progress = Animatable(0f)
     }
 
@@ -58,11 +64,20 @@ class IgniteBlastState {
     internal val blastBrush: ShaderBrush? by lazy { createMythicBrush(blastShader) }
     internal val heatShader: RuntimeShader? by lazy { createMythicShader(HEAT_REFRACT_AGSL) }
 
+    internal val crownShader: RuntimeShader? by lazy { createMythicShader(CROWN_WAVE_AGSL) }
+    internal val crownBrush: ShaderBrush? by lazy { createMythicBrush(crownShader) }
+
     val shaderOk: Boolean get() = blastBrush != null
+    val crownOk: Boolean get() = crownBrush != null
 
     /** Lance une onde depuis [origin] (centre de la carte, repère fenêtre). */
     fun fire(origin: Offset) {
         if (shaderOk) blasts += Blast(origin)
+    }
+
+    /** Lance la couronne d'une légendaire (voir `Coronation.kt`), de demi-hauteur de carte [cardRadius]. */
+    fun fireCrown(origin: Offset, cardRadius: Float) {
+        if (crownOk) blasts += Blast(origin, cardRadius)
     }
 }
 
@@ -84,19 +99,26 @@ fun IgniteBlastOverlay(state: IgniteBlastState, modifier: Modifier = Modifier) {
 @Composable
 private fun BlastLayer(state: IgniteBlastState, blast: IgniteBlastState.Blast) {
     LaunchedEffect(blast) {
-        blast.progress.animateTo(1f, tween(BLAST_MILLIS, easing = LinearEasing))
+        val millis = if (blast.crownRadius == null) BLAST_MILLIS else CROWN_WAVE_MILLIS
+        blast.progress.animateTo(1f, tween(millis, easing = LinearEasing))
         state.blasts.remove(blast)
     }
     Box(
         Modifier.fillMaxSize().drawBehind {
-            val shader = state.blastShader
-            val brush = state.blastBrush
+            val crown = blast.crownRadius
+            val shader = if (crown == null) state.blastShader else state.crownShader
+            val brush = if (crown == null) state.blastBrush else state.crownBrush
             val p = blast.progress.value
             if (Build.VERSION.SDK_INT < 33 || shader == null || brush == null || p <= 0f || p >= 1f) return@drawBehind
             val origin = blast.origin - state.containerOrigin
             shader.setFloatUniform("origin", origin.x, origin.y)
-            shader.setFloatUniform("progress", p)
-            shader.setFloatUniform("time", p * BLAST_SECONDS)
+            if (crown == null) {
+                shader.setFloatUniform("progress", p)
+                shader.setFloatUniform("time", p * BLAST_SECONDS)
+            } else {
+                shader.setFloatUniform("cardR", crown)
+                shader.setFloatUniform("time", p * CROWN_WAVE_MILLIS / 1000f)
+            }
             shader.setFloatUniform("maxR", farthestCorner(origin, size.width, size.height))
             drawRect(brush)
         },
@@ -113,8 +135,12 @@ fun Modifier.heatRefraction(state: IgniteBlastState): Modifier {
         val shader = state.heatShader
         val blast = state.blasts.firstOrNull()
         val p = blast?.progress?.value ?: 1f
-        renderEffect = if (shader == null || blast == null || p <= 0f || p >= REFRACT_END) null else {
-            heatEffect(shader, blast.origin - state.containerOrigin, p, size.width, size.height)
+        val crown = blast?.crownRadius
+        renderEffect = when {
+            shader == null || blast == null || p <= 0f -> null
+            crown != null -> crownRefraction(shader, blast.origin - state.containerOrigin, p, crown, size.width, size.height)
+            p >= REFRACT_END -> null
+            else -> heatEffect(shader, blast.origin - state.containerOrigin, p, size.width, size.height)
         }
     }
 }
@@ -128,5 +154,18 @@ private fun heatEffect(shader: RuntimeShader, origin: Offset, p: Float, w: Float
     shader.setFloatUniform("R", ease * maxR)
     shader.setFloatUniform("w", (0.13f + (0.06f - 0.13f) * p) * maxR + 10f)
     shader.setFloatUniform("amp", REFRACT_AMPLITUDE_PX * fade)
+    return RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
+}
+
+/** La même réfraction, bien plus légère, au passage de l'anneau d'une légendaire. */
+@RequiresApi(33)
+private fun crownRefraction(shader: RuntimeShader, origin: Offset, p: Float, cardRadius: Float, w: Float, h: Float): androidx.compose.ui.graphics.RenderEffect? {
+    val q = (p * CROWN_WAVE_MILLIS - CROWN_IMPACT_MILLIS) / CROWN_RING_MILLIS
+    if (q <= 0f || q >= 1f) return null
+    shader.setFloatUniform("origin", origin.x, origin.y)
+    val start = cardRadius * 1.15f
+    shader.setFloatUniform("R", start + (farthestCorner(origin, w, h) - start) * (1f - (1f - q).pow(3)))
+    shader.setFloatUniform("w", cardRadius * 0.5f)
+    shader.setFloatUniform("amp", CROWN_REFRACT_PX * (1f - q))
     return RenderEffect.createRuntimeShaderEffect(shader, "content").asComposeRenderEffect()
 }

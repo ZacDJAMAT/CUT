@@ -708,7 +708,7 @@ class BattleViewModel(
             endGame = forfeit?.let { forfeitEndGame(it, online?.setup?.opponentName.orEmpty(), idle = online?.idleForfeit == true) } ?: base.endGame,
             combat = if (shown == null || frame == null) null else CombatUi(
                 shown.index, shown.frames.size, frame.holdMillis, frame.focusRoom, frame.attack, frame.damage, frame.intro,
-                frame.ignite, frame.scene, frame.roomEffect, frame.piracy, frame.flights,
+                frame.ignite, frame.scene, frame.roomEffect, frame.piracy, frame.flights, frame.crown,
             ),
             energyLeft = frame?.energy ?: base.energyLeft,
             energyTotal = frame?.energy ?: base.energyTotal,

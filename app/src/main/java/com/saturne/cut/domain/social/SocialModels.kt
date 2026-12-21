@@ -37,6 +37,7 @@ enum class SocialError {
     TOO_SOON,
     NOT_FRIENDS,
     LOBBY_CLOSED,
+    FRIEND_BUSY,
     NETWORK,
     DENIED,
 }

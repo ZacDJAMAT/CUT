@@ -69,7 +69,7 @@ internal fun HubContent(state: OnlineLobbyUiState, actions: LobbyActions, friend
                 SheetBody(stringResource(R.string.online_lobby_deck_not_ready), fontSize = 16.sp)
                 SheetPrimaryButton(stringResource(R.string.online_lobby_edit_deck), actions.onEditDeck)
             }
-            LobbyInvitesSection(state, actions)
+            InviteNoticeToast(state.inviteNotice, actions.onDismissInviteNotice)
             HubFriends(ready, actions, friends, friendActions)
         }
     }

@@ -67,7 +67,6 @@
     </plurals>
     <string name="action_retry">Réessayer</string>
     <string name="toast_dismiss">Fermer le message</string>
-    <string name="toast_invite_view">Voir</string>
     <string name="action_busy">En cours</string>
     <string name="owned_badge_new">NEW</string>
     <string name="card_zoom_open">Agrandir la carte</string>
@@ -149,23 +148,12 @@
     <string name="sign_up_intro">Votre collection commence avec votre compte\u00A0: vos premiers packs vous attendent.</string>
 
     <!-- Combat en ligne -->
-    <string name="online_waiting_for">En attente de %1$s…</string>
-    <string name="online_claim_hint">%1$s n\'a pas joué depuis deux minutes.</string>
-    <string name="online_claim_victory">Réclamer la victoire</string>
-    <string name="online_claiming">Réclamation en cours…</string>
+    <string name="online_idle_countdown">Abandon pour inactivité dans %1$d…</string>
     <string name="online_network_error">Connexion au match perdue.</string>
     <string name="online_retry">Réessayer</string>
-    <string name="online_end_victory">Victoire</string>
-    <string name="online_end_defeat">Défaite</string>
     <string name="online_end_cancelled">Partie annulée</string>
     <string name="online_end_stopped">Partie arrêtée</string>
-    <string name="online_end_opponent_left">%1$s a quitté la partie.</string>
-    <string name="online_end_i_left">Vous avez quitté la partie.</string>
     <string name="online_end_left_before_start">La partie s\'est arrêtée avant de commencer, sans vainqueur.</string>
-    <string name="online_end_claim_won">%1$s n\'a pas joué à temps.</string>
-    <string name="online_end_claim_lost">Vous n\'avez pas joué à temps\u00A0: %1$s a réclamé la victoire.</string>
-    <string name="online_end_invalid_won">%1$s a envoyé un coup invalide.</string>
-    <string name="online_end_invalid_lost">Votre coup a été refusé par le moteur du jeu.</string>
     <string name="online_end_invalid_none">Un tour n\'a pas pu être résolu\u00A0: la partie s\'arrête sans vainqueur.</string>
     <string name="online_end_desync">Les deux appareils ne voient plus la même partie\u00A0: elle s\'arrête sans vainqueur.</string>
     <string name="online_end_view_board">Voir le plateau</string>
@@ -233,10 +221,7 @@
     <string name="online_invites_title">Invitations reçues</string>
     <string name="online_invite_from">%1$s t\'invite à un combat.</string>
     <string name="online_invite_join">Rejoindre</string>
-    <string name="online_invite_join_description">Rejoindre le salon de %1$s</string>
-    <string name="online_invite_decline">Refuser</string>
     <string name="online_invite_decline_description">Refuser l\'invitation de %1$s</string>
-    <string name="online_invite_deck_not_ready">Complétez votre deck pour rejoindre un ami.</string>
     <string name="online_invite_friends_title">Inviter un ami</string>
     <string name="online_invite_send">Inviter</string>
     <string name="online_invite_send_description">Inviter %1$s dans le salon</string>
@@ -247,6 +232,7 @@
     <string name="online_invite_error_too_soon">Patientez quelques secondes avant d\'envoyer une autre invitation.</string>
     <string name="online_invite_error_not_friends">Vous n\'êtes plus amis.</string>
     <string name="online_invite_error_lobby_closed">Ce salon n\'accepte plus d\'invitation.</string>
+    <string name="online_invite_error_friend_busy">Cet ami est déjà dans une partie.</string>
     <string name="online_invite_error_other">Action impossible pour le moment.</string>
     <plurals name="online_invites_badge">
         <item quantity="one">%1$d invitation à un combat en ligne</item>

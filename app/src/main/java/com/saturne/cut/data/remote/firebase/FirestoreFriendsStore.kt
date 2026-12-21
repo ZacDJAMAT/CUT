@@ -162,8 +162,10 @@ class FirestoreFriendsStore(
         awaitClose { registration.remove() }
     }
 
-    override suspend fun touchPresence(): Result<Unit> = socialCall(denied = SocialError.DENIED) {
-        presenceDoc(requireUid()).set(mapOf(SocialFields.AT to FieldValue.serverTimestamp())).await()
+    override suspend fun touchPresence(busy: Boolean): Result<Unit> = socialCall(denied = SocialError.DENIED) {
+        // « busy » écrit seulement en partie : hors partie, le signal reste celui des versions précédentes
+        val signal = mapOf(SocialFields.AT to FieldValue.serverTimestamp()) + if (busy) mapOf(SocialFields.BUSY to true) else emptyMap()
+        presenceDoc(requireUid()).set(signal).await()
     }
 
     override suspend fun clearPresence(): Result<Unit> = socialCall(denied = SocialError.DENIED) {

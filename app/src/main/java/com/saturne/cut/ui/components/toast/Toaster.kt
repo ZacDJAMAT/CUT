@@ -12,6 +12,8 @@ enum class ToastKind { INFO, SUCCESS, ERROR, INVITE }
 /**
  * Un message passager. [action] : un seul bouton possible (« Réessayer », « Voir »). [onDismiss] : appelé quand le toast
  * se termine de lui-même ou par un geste du joueur, ni quand il est remplacé par un autre, ni après [action].
+ * [persistent] : pas de minuterie. [avatarName] : l'avatar de ce joueur remplace l'icône. [dismissLabel] : ce que dit la
+ * croix quand elle fait plus que fermer.
  */
 class Toast(
     val text: String,
@@ -19,6 +21,9 @@ class Toast(
     val actionLabel: String? = null,
     val onAction: (() -> Unit)? = null,
     val onDismiss: (() -> Unit)? = null,
+    val persistent: Boolean = false,
+    val avatarName: String? = null,
+    val dismissLabel: String? = null,
 ) {
     /** Durée d'affichage de base : plus longue pour une erreur ou quand un bouton est proposé. */
     val durationMillis: Long
@@ -54,6 +59,11 @@ class Toaster {
     }
 
     fun show(text: String, kind: ToastKind = ToastKind.INFO) = show(Toast(text, kind))
+
+    /** Retire [toast] sans [Toast.onDismiss] : ce qu'il annonçait n'a plus cours. */
+    fun hide(toast: Toast) {
+        if (current === toast) current = null
+    }
 
     /** Fin par le temps ou par le joueur. */
     fun dismiss(toast: Toast) {

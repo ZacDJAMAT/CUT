@@ -14,6 +14,8 @@ class BattleActions(
     val onClearError: () -> Unit = {},
     val onUndoCard: (String) -> Unit = {},
     val onEndTurn: () -> Unit = {},
+    /** « ACTION ! » touché par le joueur, avant [onEndTurn]. */
+    val onActionPressed: () -> Unit = {},
     val onCombatAdvance: () -> Unit = {},
     val onTurnAnnounced: () -> Unit = {},
     val onShowDetail: (String) -> Unit = {},
@@ -25,7 +27,7 @@ class BattleActions(
     val onExit: () -> Unit = {},
     val onChooseRushes: (String) -> Unit = {},
     val onRoomTestStep: (Int) -> Unit = {},
-    /** Partie en ligne : réclamer la victoire, réessayer l'échange réseau en échec. */
-    val onClaimVictory: () -> Unit = {},
+    /** Partie en ligne : abandonner pour inactivité, réessayer l'échange réseau en échec. */
+    val onIdleForfeit: () -> Unit = {},
     val onRetryOnline: () -> Unit = {},
 )

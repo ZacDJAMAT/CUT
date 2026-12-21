@@ -318,13 +318,18 @@ service cloud.firestore {
     }
     // Présence : un signal horodaté par le serveur, lisible par moi et par mes amis (fiche d'ami des deux côtés), jamais
     // listé. L'app l'écrit toutes les 60 s au premier plan et l'efface en passant en arrière-plan ; 30 s au plus
-    // souvent (anti-spam), pas de signal futur ni de champ en plus.
+    // souvent (anti-spam), sauf pour dire qu'une partie commence ou finit ; pas de signal futur ni de champ en plus de
+    // « busy » (en partie).
+    function presenceOk(d) {
+      return d.keys().hasOnly(['at', 'busy']) && d.at == request.time && (!('busy' in d) || d.busy is bool);
+    }
     match /presence/{uid} {
       allow get: if isSelf(uid) || (signedIn() && exists(friendPath(request.auth.uid, uid)));
       allow list: if false;
-      allow create: if isSelf(uid) && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time;
-      allow update: if isSelf(uid) && request.resource.data.keys().hasOnly(['at']) && request.resource.data.at == request.time
-        && request.time >= resource.data.at + duration.value(30, 's');
+      allow create: if isSelf(uid) && presenceOk(request.resource.data);
+      allow update: if isSelf(uid) && presenceOk(request.resource.data)
+        && (request.time >= resource.data.at + duration.value(30, 's')
+          || request.resource.data.get('busy', false) != resource.data.get('busy', false));
       allow delete: if isSelf(uid);
     }
     // Bilan de mes duels en ligne contre un ami, lisible par moi seul. Chaque écriture ajoute exactement un match,

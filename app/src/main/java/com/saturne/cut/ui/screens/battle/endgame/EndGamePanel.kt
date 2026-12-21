@@ -126,7 +126,8 @@ fun EndGamePanel(
                 word, color = tint, fontSize = 32.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
                 modifier = Modifier.reveal(reveal, 0.40f, 0.55f, rise = 8f).semantics { heading(); liveRegion = LiveRegionMode.Assertive },
             )
-            Text(
+            // Forfait : pas de score, les salles n'ont pas été départagées
+            if (end.forfeitText == null) Text(
                 "${end.roomsMine} – ${end.roomsTheirs}", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
                 modifier = Modifier.reveal(reveal, 0.46f, 0.61f, rise = 8f),
             )

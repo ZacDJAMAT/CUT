@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.app
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -44,6 +45,10 @@ import com.saturne.cut.ui.components.toast.LocalToaster
 import com.saturne.cut.ui.components.toast.ToastHost
 import com.saturne.cut.ui.components.toast.Toaster
 import com.saturne.cut.ui.screens.cineclap.CineClapHub
+import com.saturne.cut.ui.screens.online.LobbyStep
+import com.saturne.cut.ui.screens.online.onlineLobbyViewModel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.saturne.cut.ui.screens.gallery.CardGalleryScreen
 import com.saturne.cut.ui.screens.packopening.PackOpeningScreen
 import com.saturne.cut.ui.screens.profile.ProfileScreen
@@ -95,9 +100,34 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
 
     // L'aperçu en grand d'une carte couvre tout l'écran, barre de navigation comprise
     val toaster = remember { Toaster() }
-    InviteToasts(context.appContainer.inviteWatcher.invites, active = !tuto.active && !nav.inGame) { nav.selectTab(AppTab.COMBAT) }
+    val lobby = onlineLobbyViewModel()
+    // Seulement ce dont le toast a besoin : le reste du salon ne recompose pas la coque
+    val joining by remember(lobby) {
+        lobby.uiState.map { it.step.let { step -> step != LobbyStep.Home && step != LobbyStep.Searching && step !is LobbyStep.Hosting } }.distinctUntilChanged()
+    }.collectAsState(initial = false)
+    var onlineMatchShown by remember { mutableStateOf(false) }
+    var openOnline by remember { mutableStateOf(false) }
+    var soloMatchShown by remember { mutableStateOf(false) }
+    // En partie : les amis le voient, et aucun défi ne m'est envoyé
+    val inMatch = soloMatchShown || onlineMatchShown || tuto.inMatch
+    val presence = context.appContainer.presenceBeacon
+    DisposableEffect(presence, inMatch) {
+        presence.setBusy(inMatch)
+        onDispose { presence.setBusy(false) }
+    }
     // Les toasts passent par-dessus tout, aperçu de carte et tutoriel compris
     ToastLayer(toaster) {
+        // Sous le fournisseur : hors de lui, les invitations partiraient dans un toaster que rien n'affiche
+        InviteToasts(
+            context.appContainer.inviteWatcher.invites,
+            active = !tuto.active && !onlineMatchShown && !joining && !nav.packCardsInFlight,
+            onJoin = {
+                lobby.onAcceptInvite(it)
+                nav.selectTab(AppTab.COMBAT)
+                openOnline = true
+            },
+            onDecline = lobby::onDeclineInvite,
+        )
         CardZoomHost {
             // La visite du tutoriel couvre toute l'app, barre de navigation comprise
             AppTutorialHost(tutorial, nav, cineClapPages) {
@@ -194,6 +224,10 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                                         pageRequest = cineClapPages.request,
                                         onPageChange = cineClapPages::onPageChange,
                                         onPageRequestHandled = cineClapPages::onRequestHandled,
+                                        openOnline = openOnline,
+                                        onOnlineOpened = { openOnline = false },
+                                        onOnlineMatchChange = { onlineMatchShown = it },
+                                        onSoloMatchChange = { soloMatchShown = it },
                                         // Pendant le tutoriel, le menu Combat reste celui qu'il présente
                                         onlineEnabled = onlineAvailable && !tuto.active,
                                     )

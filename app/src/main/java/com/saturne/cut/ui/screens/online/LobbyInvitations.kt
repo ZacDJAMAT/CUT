@@ -22,6 +22,8 @@ internal class LobbyInvitations(
     /** Vrai tant que mon invitation à [toUid] est vivante. */
     fun sent(toUid: String): Flow<Boolean> = store.observeSent(toUid)
 
+    suspend fun isBusy(uid: String): Boolean = withTimeoutOrNull(timeoutMs) { store.isBusy(uid) } ?: false
+
     suspend fun send(toUid: String, code: String, myName: String): Result<Unit> = bounded { store.send(toUid, code, myName) }
 
     /** Retire une invitation reçue (refusée, ou acceptée : elle a servi). */

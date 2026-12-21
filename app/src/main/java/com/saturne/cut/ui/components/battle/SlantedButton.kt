@@ -1,5 +1,8 @@
 package com.saturne.cut.ui.components.battle
 
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -77,6 +80,8 @@ fun SlantedButton(
     pulse: Boolean = false,
     /** Secoue et envoie une onde bleue (invite à appuyer, p. ex. aucune carte jouable). */
     attention: Boolean = false,
+    /** Libellé en petits, sur deux lignes au plus (séparées par « \n ») : le bouton garde sa taille. */
+    small: Boolean = false,
 ) {
     val motion = rememberMotionEnabled()
     val slantPx = with(LocalDensity.current) { 20.dp.toPx() }
@@ -124,7 +129,8 @@ fun SlantedButton(
                 rotationY = if (leaning) 8f else -8f // Effet 3D isométrique orienté vers l'écran
                 cameraDistance = 16f * density
             }
-            .alpha(if (enabled) 1f else 0.45f),
+            // Libellé d'attente : moins éteint, pour que le texte et le temps restent lisibles
+            .alpha(if (enabled) 1f else if (small) 0.75f else 0.45f),
         contentAlignment = Alignment.Center,
     ) {
         // Fond et voiles découpés à la forme du bouton
@@ -134,9 +140,8 @@ fun SlantedButton(
         }
         // Non découpée : l'onde sort du bouton et passe par-dessus les bords
         if (attentionMotion != null) AttentionWave(attentionMotion.wave, shape, borderColor)
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            val titleSize = if (variant == SlantedVariant.ACTION) 18.sp else 16.sp
-            OutlinedLabel(text, titleSize, Color.White)
+        Column(Modifier.padding(horizontal = if (small) 4.dp else 16.dp, vertical = 7.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (small) FittedLabel(text) else OutlinedLabel(text, if (variant == SlantedVariant.ACTION) 18.sp else 16.sp, Color.White)
             if (subtitle != null) {
                 // Sous-titre doré, comme les descriptions des salles
                 OutlinedLabel(subtitle, 12.sp, BattleColors.CinemaAmberGlow)
@@ -149,6 +154,22 @@ fun SlantedButton(
                 .clip(shape)
                 .clickable(interactionSource = source, indication = androidx.compose.material3.ripple(), enabled = enabled, role = Role.Button, onClick = onClick),
         )
+    }
+}
+
+/** Libellé sur deux lignes, à la plus grande taille (17 dp au plus) qui tient dans la largeur du bouton. */
+@Composable
+private fun FittedLabel(text: String) {
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        val density = LocalDensity.current
+        val width = constraints.maxWidth
+        val size = remember(text, width, density) {
+            val max = with(density) { 17.dp.toSp() }
+            val natural = measurer.measure(text, TextStyle(fontSize = max, fontWeight = FontWeight.Black), softWrap = false).size.width
+            if (natural <= width) max else max * (width.toFloat() / natural)
+        }
+        OutlinedLabel(text, size, Color.White, lines = 2)
     }
 }
 
@@ -290,26 +311,27 @@ private fun OutlinedLabel(
     text: String,
     fontSize: TextUnit,
     fill: Color,
+    lines: Int = 1,
 ) {
     Box(contentAlignment = Alignment.Center) {
         // Contour noir
         Text(
             text, color = Color.Black, fontSize = fontSize, lineHeight = fontSize, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
-            maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+            maxLines = lines, softWrap = false, overflow = TextOverflow.Visible,
             style = TextStyle(drawStyle = Stroke(width = 4f, join = StrokeJoin.Round)),
         )
         // Texte rempli
         Text(
             text, color = fill, fontSize = fontSize, lineHeight = fontSize, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
-            maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+            maxLines = lines, softWrap = false, overflow = TextOverflow.Visible,
         )
     }
 }
 
 /** Bouton rouge « ABANDON » (à relier à une confirmation côté écran). */
 @Composable
-fun AbandonButton(onClick: () -> Unit, modifier: Modifier = Modifier) =
-    SlantedButton("ABANDON", onClick, SlantedVariant.DANGER, modifier, leaning = true)
+fun AbandonButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) =
+    SlantedButton("ABANDON", onClick, SlantedVariant.DANGER, modifier, enabled = enabled, leaning = true)
 
 /** Bouton « ACTION ! » avec numéro de tour en sous-titre (style Marvel Snap). */
 @Composable
@@ -323,14 +345,17 @@ fun EndTurnButton(
     urgent: Boolean = false,
     pulse: Boolean = false,
     attention: Boolean = false,
+    /** Ce qui empêche de jouer (deux lignes) : le bouton le dit à la place de « ACTION ! » et se désactive. */
+    busyLabel: String? = null,
 ) {
     SlantedButton(
-        text = "ACTION !",
+        text = busyLabel ?: "ACTION !",
         onClick = onClick,
         variant = SlantedVariant.ACTION,
         modifier = modifier,
-        subtitle = "TOUR $turn/$maxTurns",
-        enabled = enabled,
+        subtitle = "TOUR $turn/$maxTurns".takeIf { busyLabel == null },
+        enabled = enabled && busyLabel == null,
+        small = busyLabel != null,
         leaning = false,
         progress = progress,
         urgent = urgent,

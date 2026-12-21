@@ -3,7 +3,7 @@ package com.saturne.cut.domain.account
 /**
  * Accès donnés à l'utilisateur courant.
  * @property devTab outils de test (simulateur de tirage)
- * @property battleDebugTools outils de debug de l'écran de combat
+ * @property battleDebugTools outils de test du combat (« Decks de test », « Salles de test ») : administrateurs seulement
  * @property manageRoles gestion des rôles des autres comptes
  * @property canRefillPacks remise du stock de packs à son maximum (tests du tirage) ; le stock, lui, se vide et se recharge comme celui des joueurs
  */
@@ -18,21 +18,19 @@ data class Access(
 object AccessPolicy {
     /**
      * @param role rôle du compte connecté ; null en invité ou tant que le profil n'est pas chargé
-     * @param debuggableBuild build debuggable : seuls les outils de debug du combat en dépendent
      */
-    fun resolve(role: Role?, debuggableBuild: Boolean): Access {
+    fun resolve(role: Role?): Access {
         val privileged = when (role) {
             Role.TESTER, Role.ADMIN -> true
             Role.PLAYER, null -> false
         }
         return Access(
-            // Les outils de test suivent le rôle seul : un joueur ne les voit jamais, même sur une build debug
+            // Les droits suivent le rôle seul, jamais la build : une build debug n'ouvre rien de plus
             devTab = privileged,
-            // Une build debuggable garde les outils de debug du combat, quel que soit le rôle
-            battleDebugTools = debuggableBuild || privileged,
-            // Changer un rôle passe par les règles Firestore, qui n'acceptent qu'un administrateur : la build n'y change rien
+            battleDebugTools = role == Role.ADMIN,
+            // Changer un rôle passe par les règles Firestore, qui n'acceptent qu'un administrateur
             manageRoles = role == Role.ADMIN,
-            // Comme les outils de test : le rôle seul, jamais la build (un joueur garde la recharge en debug)
+            // Comme l'onglet de test : testeurs et administrateurs
             canRefillPacks = privileged,
         )
     }

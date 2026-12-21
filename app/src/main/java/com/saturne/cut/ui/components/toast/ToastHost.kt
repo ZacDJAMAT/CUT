@@ -54,6 +54,7 @@ import com.saturne.cut.R
 import com.saturne.cut.ui.components.battle.card.BattlePreviewSurface
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetLinkButton
+import com.saturne.cut.ui.components.social.PlayerAvatar
 import kotlinx.coroutines.delay
 
 private val TOAST_CORNER = 14.dp
@@ -73,7 +74,7 @@ fun ToastHost(toaster: Toaster, modifier: Modifier = Modifier) {
     val accessibility = LocalAccessibilityManager.current
     // Toast puis minuterie relancée à chaque affichage (même texte deux fois de suite)
     LaunchedEffect(toast, toaster.shown) {
-        val shown = toast ?: return@LaunchedEffect
+        val shown = toast?.takeUnless { it.persistent } ?: return@LaunchedEffect
         val base = shown.durationMillis
         delay(accessibility?.calculateRecommendedTimeoutMillis(base, containsIcons = false, containsText = true, containsControls = shown.actionLabel != null) ?: base)
         toaster.dismiss(shown)
@@ -109,7 +110,7 @@ private fun ToastCard(toast: Toast, onTap: () -> Unit, onAction: () -> Unit, mod
         ToastKind.INFO -> Icons.Filled.Info
     }
     val shape = RoundedCornerShape(TOAST_CORNER)
-    val dismissLabel = stringResource(R.string.toast_dismiss)
+    val dismissLabel = toast.dismissLabel ?: stringResource(R.string.toast_dismiss)
     Row(
         modifier.widthIn(max = TOAST_MAX_WIDTH).fillMaxWidth()
             .background(TOAST_BACKGROUND, shape).border(BorderStroke(1.dp, accent), shape)
@@ -118,7 +119,8 @@ private fun ToastCard(toast: Toast, onTap: () -> Unit, onAction: () -> Unit, mod
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         // Icône décorative : le texte dit déjà la nature du message
-        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
+        val avatar = toast.avatarName
+        if (avatar != null) PlayerAvatar(avatar, size = 36.dp) else Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(22.dp))
         // Seul le texte est annoncé : une erreur tout de suite, le reste poliment
         Text(
             toast.text, color = SheetColors.OnDark, fontSize = 15.sp, fontWeight = FontWeight.Medium,
@@ -141,7 +143,7 @@ private fun ToastCardsPreview() = BattlePreviewSurface {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ToastCard(Toast("Demande envoyée.", ToastKind.SUCCESS), {}, {})
         ToastCard(Toast("Pas de connexion. Réessaie dans un instant.", ToastKind.ERROR, "Réessayer"), {}, {})
-        ToastCard(Toast("Margot t'invite à un combat.", ToastKind.INVITE, "Voir"), {}, {})
+        ToastCard(Toast("Jean-Baptiste Cinéma t'invite à un combat.", ToastKind.INVITE, "Rejoindre", avatarName = "Jean-Baptiste Cinéma"), {}, {})
         ToastCard(Toast("Salon annulé.", ToastKind.INFO), {}, {})
     }
 }

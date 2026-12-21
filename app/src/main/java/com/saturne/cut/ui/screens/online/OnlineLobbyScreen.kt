@@ -1,5 +1,7 @@
 package com.saturne.cut.ui.screens.online
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +41,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.R
 import com.saturne.cut.domain.battle.online.OnlineError
 import com.saturne.cut.domain.social.Friend
-import com.saturne.cut.domain.social.GameInvite
 import com.saturne.cut.ui.components.AppTopBar
 import com.saturne.cut.ui.components.AppTopBarNavigation
 import com.saturne.cut.ui.components.CutTabScaffold
@@ -100,6 +101,13 @@ fun OnlineLobbyScreen(
     LaunchedEffect(startSearching) {
         if (startSearching && !searchStarted) { searchStarted = true; viewModel.onFindMatch() }
     }
+    // Recherche d'adversaire et application quittée : personne ne jouerait la partie trouvée
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        if (viewModel.uiState.value.step == LobbyStep.Searching) {
+            viewModel.onLeave()
+            onExit()
+        }
+    }
     val launched by rememberUpdatedState(onLaunch)
     LaunchedEffect(state.launch) {
         val launch = state.launch ?: return@LaunchedEffect
@@ -113,7 +121,6 @@ fun OnlineLobbyScreen(
             // Le salon s'ouvre depuis la page Bataille : l'annuler y ramène, sans repasser par l'ancien accueil
             onCancel = { viewModel.onLeave(); onExit() },
             onDismissError = viewModel::onDismissError,
-            onAcceptInvite = viewModel::onAcceptInvite, onDeclineInvite = viewModel::onDeclineInvite,
             onInviteFriend = viewModel::onInviteFriend, onDismissInviteNotice = viewModel::onDismissInviteNotice,
             onChallenge = viewModel::onChallenge,
             onBack = { viewModel.onLeave(); onExit() },
@@ -158,8 +165,6 @@ internal class LobbyActions(
     val onDismissError: () -> Unit = {},
     val onBack: () -> Unit = {},
     val onEditDeck: () -> Unit = {},
-    val onAcceptInvite: (GameInvite) -> Unit = {},
-    val onDeclineInvite: (GameInvite) -> Unit = {},
     val onInviteFriend: (uid: String) -> Unit = {},
     val onDismissInviteNotice: () -> Unit = {},
     val onChallenge: (uid: String) -> Unit = {},

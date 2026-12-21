@@ -118,7 +118,7 @@ class ProfileViewModel(application: Application) : AndroidViewModel(application)
         val phase = session.toPhase()
         val reset = if (phase != state.phase) state.copy(dialog = null, notice = null) else state
         // La politique reste la seule source des droits, même si ceux du profil ne dépendent pas de la build
-        val access = AccessPolicy.resolve((session as? SessionState.SignedIn)?.profile?.role, container.debuggableBuild)
+        val access = AccessPolicy.resolve((session as? SessionState.SignedIn)?.profile?.role)
         reset.copy(
             phase = phase,
             identity = (session as? SessionState.SignedIn)?.toIdentity(),

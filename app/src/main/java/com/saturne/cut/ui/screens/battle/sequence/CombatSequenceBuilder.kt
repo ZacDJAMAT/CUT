@@ -158,12 +158,15 @@ object CombatSequenceBuilder {
         val playedIds = resolution.filterIsInstance<CardPlaced>().filter { it.side == Side.A }.mapTo(HashSet()) { it.instanceId }
         var handCards = before.playerA.hand.filter { it.instanceId !in playedIds }
         fun handFaces(): List<CardFaceUi>? = if (drawsCards) handCards.map(::handFace) else null
-        // Mythiques révélées (hors Cassette cachée, dont l'identité reste secrète) : embrasement, et la révélation dure plus longtemps
+        // Mythiques (embrasement) et légendaires (lumière céleste) révélées, hors Cassette cachée dont l'identité reste
+        // secrète : la révélation dure plus longtemps
         val ignited = resolution.filterIsInstance<CardPlaced>().mapNotNull { p ->
             val card = before.player(p.side).hand.firstOrNull { it.instanceId == p.instanceId } ?: return@mapNotNull null
             val seat = current.rooms.first { it.index == p.roomIndex }.seats(p.side).firstOrNull { it.card.instanceId == p.instanceId }
-            p.instanceId.takeIf { card.def.rarity == CardRarity.MYTHIC && (seat == null || p.side == Side.A || !PlayerView.isCassetteHidden(before.turn, seat)) }
+            p.instanceId.takeIf { card.def.rarity >= CardRarity.LEGENDARY && (seat == null || p.side == Side.A || !PlayerView.isCassetteHidden(before.turn, seat)) }
         }.toSet()
+        // L'écran ne tremble que pour une mythique
+        val mythicIgnited = ignited.any { id -> current.rooms.any { room -> Side.entries.any { side -> room.seats(side).any { it.card.instanceId == id && it.card.def.rarity == CardRarity.MYTHIC } } } }
         if (revealEvents.isNotEmpty()) {
             var revealed = roomsUi(current, config, fx = CardFx(ignited = ignited))
             var hold = if (ignited.isEmpty()) REVEAL_MILLIS else REVEAL_MYTHIC_MILLIS
@@ -175,7 +178,7 @@ object CombatSequenceBuilder {
             frames.add(
                 CombatFrame(
                     revealed, hold,
-                    hand = handFaces(), ignite = ignited.isNotEmpty(),
+                    hand = handFaces(), ignite = mythicIgnited,
                 ),
             )
         }

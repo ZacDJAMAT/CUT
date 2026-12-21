@@ -29,10 +29,14 @@ internal fun BottomBar(
     compact: Boolean,
     tight: Boolean,
     turnClockRunning: Boolean,
+    /** Annonce en cours : aucun toucher n'aboutit. */
+    busy: Boolean,
     confirmAbandon: () -> Unit,
     actions: BattleActions,
 ) {
-    val clock = rememberTurnClock(key = state.seed to state.turn, running = turnClockRunning, onExpire = actions.onEndTurn)
+    // Coup envoyé, le temps continue : il montre ce qu'il reste à l'adversaire
+    val clock = rememberTurnClock(key = state.seed to state.turn, running = turnClockRunning || state.online?.waiting == true, onExpire = actions.onEndTurn)
+    val usable = !busy && !state.isResolving && !state.isFinished
     val haptic = LocalHapticFeedback.current
     // Aucune carte jouable (énergie de départ trop basse ou épuisée par les poses) : le bouton ACTION ! appelle à appuyer
     val noPlayableCard = !state.isResolving && !state.isFinished && state.hand.none { (it.playCost ?: it.cost) <= state.energyLeft }
@@ -46,6 +50,7 @@ internal fun BottomBar(
     ) {
         AbandonButton(
             onClick = confirmAbandon,
+            enabled = usable,
             modifier = Modifier.weight(1f),
         )
         Box(
@@ -61,15 +66,21 @@ internal fun BottomBar(
         EndTurnButton(
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                actions.onActionPressed()
                 actions.onEndTurn()
             },
-            enabled = !state.isResolving && !state.isFinished,
+            enabled = usable,
             turn = maxOf(shownTurn, 1),
             maxTurns = state.maxTurns,
             progress = clock.fraction,
             urgent = clock.urgent.value,
             pulse = clock.pulsing.value,
             attention = noPlayableCard,
+            busyLabel = when {
+                state.online?.waiting == true -> "En attente de\nl'adversaire..."
+                state.combat != null -> "Partie en\ncours..."
+                else -> null
+            },
             modifier = Modifier.weight(1f),
         )
     }

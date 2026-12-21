@@ -68,7 +68,7 @@ interface FriendsStore : SocialEraser {
     fun observePresence(friendUids: Collection<String>): Flow<Map<String, Long>>
 
     /** Écrit mon signal de présence (heure du serveur) : mes amis me voient en ligne. */
-    suspend fun touchPresence(): Result<Unit>
+    suspend fun touchPresence(busy: Boolean): Result<Unit>
 
     /** Efface mon signal de présence : mes amis me voient hors ligne tout de suite. */
     suspend fun clearPresence(): Result<Unit>
@@ -82,6 +82,9 @@ interface FriendsStore : SocialEraser {
 
 /** Invitations à un combat en ligne entre amis ; mêmes conventions que [FriendsStore]. */
 interface GameInviteStore {
+    /** Vrai si l'ami [uid] est en partie en ce moment ; faux quand on ne le sait pas (hors ligne, échec). */
+    suspend fun isBusy(uid: String): Boolean = false
+
     /**
      * Invite l'ami [toUid] dans le salon [code] du compte connecté (plusieurs invitations par salon possibles).
      * [myName] : pseudo de l'hôte tel qu'écrit dans le salon. Échecs : NOT_FRIENDS, TOO_SOON, LOBBY_CLOSED.

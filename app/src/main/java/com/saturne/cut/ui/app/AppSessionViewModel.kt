@@ -27,7 +27,7 @@ import kotlinx.coroutines.launch
  * @property sessionKey session affichée (voir [AccountGate.sessionKeyOf]) ; l'état des écrans lui appartient
  */
 data class AppChromeState(
-    val access: Access = AccessPolicy.resolve(role = null, debuggableBuild = false),
+    val access: Access = AccessPolicy.resolve(role = null),
     val avatarInitial: String? = null,
     val displayName: String? = null,
     val gate: AppGate = AppGate.LOADING,
@@ -37,8 +37,6 @@ data class AppChromeState(
 /** Traduit la session de compte en droits d'accès, en habillage et en aiguillage de connexion pour [CutAppScaffold]. */
 class AppSessionViewModel(application: Application) : AndroidViewModel(application) {
 
-    /** Build debuggable (source unique : l'AppContainer), entrée de [AccessPolicy]. */
-    private val debuggableBuild = application.appContainer.debuggableBuild
     private val sessions = application.appContainer.sessionRepository
 
     /** Billets et statuettes affichés dans l'en-tête commun ; hors de [uiState] pour que leurs changements ne recomposent pas la coque. */
@@ -61,12 +59,12 @@ class AppSessionViewModel(application: Application) : AndroidViewModel(applicati
         val key = AccountGate.sessionKeyOf(session, active)
         return when (session) {
             SessionState.Unavailable, SessionState.Guest -> AppChromeState(
-                access = AccessPolicy.resolve(role = null, debuggableBuild),
+                access = AccessPolicy.resolve(role = null),
                 gate = gate,
                 sessionKey = key,
             )
             is SessionState.SignedIn -> AppChromeState(
-                access = AccessPolicy.resolve(session.profile?.role, debuggableBuild),
+                access = AccessPolicy.resolve(session.profile?.role),
                 avatarInitial = DisplayNameRules.initialOf(session.shownDisplayName),
                 displayName = session.shownDisplayName,
                 gate = gate,

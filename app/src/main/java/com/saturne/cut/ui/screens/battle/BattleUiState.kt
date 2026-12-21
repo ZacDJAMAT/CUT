@@ -146,16 +146,18 @@ data class EndGameUi(
     val totalPvTheirs: Int,
     /** Même nombre de salles mais victoire ou défaite : c'est le total des PV qui a tranché. */
     val decidedByPv: Boolean,
+    /** En ligne, partie gagnée ou perdue sans aller aux points (abandon, délai, coup invalide) : ce qui s'est passé. */
+    val forfeitText: String? = null,
 ) {
     val title: String
         get() = when (result) {
             GameResult.VICTORY -> "VICTOIRE"
             GameResult.DEFEAT -> "DÉFAITE"
             GameResult.DRAW -> "ÉGALITÉ"
-        } + " $roomsMine–$roomsTheirs"
+        } + if (forfeitText == null) " $roomsMine–$roomsTheirs" else ""
 
     val tiebreakText: String?
-        get() = when {
+        get() = forfeitText ?: when {
             decidedByPv -> "Autant de salles de chaque côté : le total des PV départage ($totalPvMine contre $totalPvTheirs)."
             else -> null
         }
@@ -189,6 +191,8 @@ data class BattleUiState(
     val isResolving: Boolean = false,
     /** L'adversaire réfléchit encore à son coup : le joueur a fini son tour et attend. */
     val opponentThinking: Boolean = false,
+    /** Compte les actions de jeu du joueur : chaque changement remet son inactivité à zéro. */
+    val plays: Int = 0,
     /** Non nul pendant que les salles se battent une par une. */
     val combat: CombatUi? = null,
     val endGame: EndGameUi? = null,

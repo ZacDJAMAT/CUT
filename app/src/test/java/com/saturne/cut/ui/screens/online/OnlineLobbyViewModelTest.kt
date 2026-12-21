@@ -14,6 +14,7 @@ import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.domain.battle.online.OpenLobby
 import com.saturne.cut.domain.battle.online.Seat
 import com.saturne.cut.ui.screens.battle.online.FakeMatchServer
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -387,6 +388,25 @@ class OnlineLobbyViewModelTest {
         advanceTimeBy(2_000)
         runCurrent()
         assertEquals(LobbyStep.AwaitingHost("ABC234", FakeMatchServer.NAME_A), guest.ui.step)
+    }
+
+    @Test
+    fun `une lecture en cache d'avant l'arrivée ne ferme pas le match rejoint par la recherche`() = runTest(dispatcher) {
+        val other = FakeMatchServer("ABC234", deckA, deckB)
+        val waiting = other.match.value!!.copy(guestUid = null, guestName = null, guestDeck = null, guestSecret = null, hostSecret = null, status = MatchStatus.WAITING, createdAtMillis = 0L)
+        other.match.value = waiting
+        other.openLobbies = listOf(OpenLobby("ABC234", "uid-host", 0L))
+        val server = other.view(Seat.GUEST)
+        // Comme Firestore : la première valeur écoutée est le salon tel que la recherche l'a lu
+        val cached = object : OnlineMatchStore by server {
+            override fun observe(code: String) = server.observe(code).onStart { emit(waiting) }
+        }
+        val guest = lobby(Seat.GUEST, store = cached)
+        guest.onFindMatch()
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(LobbyStep.AwaitingHost("ABC234", FakeMatchServer.NAME_A), guest.ui.step)
+        assertEquals(null, guest.ui.error)
     }
 
     @Test

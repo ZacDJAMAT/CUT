@@ -50,7 +50,7 @@ half4 main(float2 coord) {
 
 /**
  * Lueur dorée qui jaillit de l'emplacement quand une carte s'y pose (ajout d'un id entre deux compositions).
- * Pas de lueur au premier affichage, ni quand une carte est retirée. Repli en dégradé radial sous Android 13.
+ * Pas de lueur au premier affichage ; retirer la carte l'éteint aussitôt. Repli en dégradé radial sous Android 13.
  */
 @Composable
 internal fun placementGlowModifier(cardId: String?, quiet: Boolean = false): Modifier {
@@ -65,6 +65,9 @@ internal fun placementGlowModifier(cardId: String?, quiet: Boolean = false): Mod
         if (cardId != null && motion && !quiet) {
             progress.snapTo(0f)
             progress.animateTo(1f, tween(900, easing = FastOutSlowInEasing))
+        } else {
+            // Carte retirée en pleine lueur : l'animation annulée ne doit pas rester figée à l'écran
+            progress.snapTo(1f)
         }
     }
     val shader = remember { if (Build.VERSION.SDK_INT >= 33) RuntimeShader(PlacementGlowSkSL) else null }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -40,7 +41,6 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
@@ -57,13 +57,13 @@ import com.saturne.cut.ui.screens.friends.friendsViewModel
 import com.saturne.cut.ui.screens.online.CodeSheet
 import com.saturne.cut.ui.screens.online.LobbyAccess
 import com.saturne.cut.ui.screens.online.LobbyActions
-import com.saturne.cut.ui.screens.online.LobbyInvitesSection
+import com.saturne.cut.ui.screens.online.InviteNoticeToast
 import com.saturne.cut.ui.screens.online.OnlineLobbyUiState
 import com.saturne.cut.ui.screens.online.ResumeCard
 import com.saturne.cut.ui.screens.online.onlineLobbyViewModel
 
 /**
- * « Contre un ami » sur la page Bataille : le match à reprendre et les invitations reçues, puis mes amis (touche-en un, « Défier »),
+ * « Contre un ami » sur la page Bataille : le match à reprendre, puis mes amis (touche-en un, « Défier »),
  * « Créer un salon » et « Entrer un code ». Tout part d'ici sans ouvrir de page : la salle d'attente, elle, s'ouvre par
  * [onOpenOnline] (true : sur « Mes amis », pour « Ajouter »). Même ViewModel de salon et même ViewModel d'amis que le reste
  * de l'app. Rien sans compte connecté.
@@ -92,11 +92,10 @@ internal fun FriendsSection(onOpenOnline: (startOnFriends: Boolean) -> Unit, onD
             onJoin = { lobbyViewModel.onJoin(); open(false) },
             onResume = { lobbyViewModel.onResumeMatch(); open(false) },
             onDiscard = lobbyViewModel::onDiscardSaved,
-            onAcceptInvite = { lobbyViewModel.onAcceptInvite(it); open(false) },
-            onDeclineInvite = lobbyViewModel::onDeclineInvite,
             onDismissInviteNotice = lobbyViewModel::onDismissInviteNotice,
             onCreate = { lobbyViewModel.onCreateLobby(); open(false) },
-            onChallenge = { lobbyViewModel.onChallenge(it); open(false) },
+            // Le salon ne s'ouvre que si le défi part (ami pas déjà en partie)
+            onChallenge = { lobbyViewModel.onChallenge(it) { open(false) } },
         )
     }
     // Vérification en cours : la carte tient déjà sa place, pour que les autres ne descendent pas d'un coup quand elle apparaît
@@ -110,7 +109,7 @@ internal fun FriendsSection(onOpenOnline: (startOnFriends: Boolean) -> Unit, onD
     if (!usable || friends.access != FriendsAccess.READY) return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         lobby.resumable?.let { ResumeCard(it, actions) }
-        LobbyInvitesSection(lobby, actions)
+        InviteNoticeToast(lobby.inviteNotice, actions.onDismissInviteNotice)
         FriendsCard(lobby, friends, actions, onAdd = { open(true) }, onDeckMissing = onDeckMissing)
     }
 }
@@ -157,17 +156,20 @@ private fun FriendsCard(lobby: OnlineLobbyUiState, friends: FriendsUiState, acti
 private fun FriendChip(friend: Friend, online: Boolean, selected: Boolean, onClick: () -> Unit) {
     val spoken = if (online) stringResource(R.string.friend_online_description, friend.name) else friend.name
     Column(
-        Modifier.width(CHIP_WIDTH).clickable(role = Role.RadioButton, onClick = onClick).semantics(mergeDescendants = true) {
+        // Largeur libre au-delà du minimum : un pseudo de 20 caractères tient en entier, la rangée défile
+        Modifier.widthIn(min = CHIP_WIDTH).clickable(role = Role.RadioButton, onClick = onClick).semantics(mergeDescendants = true) {
             contentDescription = spoken
             this.selected = selected
         },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(Modifier.size(AVATAR_RING).then(if (selected) Modifier.border(2.dp, BattleColors.Gold, CircleShape) else Modifier).padding(4.dp)) {
+        Box(Modifier.size(AVATAR_RING), contentAlignment = Alignment.Center) {
+            // L'anneau est dessiné avant l'avatar : le point de présence passe par-dessus
+            if (selected) Box(Modifier.matchParentSize().border(2.dp, BattleColors.Gold, CircleShape))
             PlayerAvatar(friend.name, online = online, size = AVATAR_RING - 8.dp)
         }
-        Text(friend.name, color = BattleColors.OnDark, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(friend.name, color = BattleColors.OnDark, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1)
     }
 }
 

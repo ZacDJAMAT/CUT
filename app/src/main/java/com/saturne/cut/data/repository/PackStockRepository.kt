@@ -38,7 +38,6 @@ class PackStockRepository(
     private val session: StateFlow<SessionState>,
     private val profiles: ProfileStore,
     private val local: LocalPackRefillStore,
-    private val debuggableBuild: Boolean,
     val clock: () -> Long = System::currentTimeMillis,
     scope: CoroutineScope,
 ) {
@@ -124,7 +123,7 @@ class PackStockRepository(
 
     /** Testeur ou admin dont le profil est lu : son stock ne dépend que de l'appareil. */
     private fun SessionState.SignedIn.canRefillPacks(): Boolean =
-        profile?.let { AccessPolicy.resolve(it.role, debuggableBuild).canRefillPacks } == true
+        profile?.let { AccessPolicy.resolve(it.role).canRefillPacks } == true
 
     private fun sourceOf(state: SessionState, anchors: Map<String, Long>): StockSource {
         if (state !is SessionState.SignedIn) return StockSource(PackOwner.GUEST, RefillSource.Anchored(anchors[PackOwner.GUEST]))

@@ -1,5 +1,6 @@
 package com.saturne.cut.data.remote.firebase
 
+import com.saturne.cut.domain.social.PresenceRules
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -47,6 +48,7 @@ class FirestoreGameInviteStore(
         ) {
             throw SocialException(SocialError.NOT_FRIENDS)
         }
+        if (isBusy(toUid)) throw SocialException(SocialError.FRIEND_BUSY)
         val invite = mapOf(
             SocialFields.FROM to me,
             SocialFields.TO to toUid,
@@ -69,6 +71,11 @@ class FirestoreGameInviteStore(
             throw e
         }
     }
+
+    override suspend fun isBusy(uid: String): Boolean = socialCall {
+        val data = firestore.collection(PRESENCE_COLLECTION).document(uid).get(Source.SERVER).await().data
+        decodeBusy(data) && decodePresence(data)?.let { PresenceRules.isOnline(it, now()) } == true
+    }.getOrDefault(false)
 
     override fun observeIncoming(): Flow<List<GameInvite>> {
         val uid = currentUid() ?: return flowOf(emptyList())

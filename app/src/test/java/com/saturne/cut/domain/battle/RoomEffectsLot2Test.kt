@@ -116,6 +116,14 @@ class RoomEffectsLot2Test {
         assertEquals(4, s.playerB.energy)
     }
 
+    @Test fun popcornBar_aCampAtZeroPvGivesNothing() {
+        for ((pvA, pvB) in listOf(10 to 0, 0 to 10)) {
+            val s = energyRoom(RoomEffect.POPCORN_BAR, pvA, pvB)
+            assertEquals(3, s.playerA.energy)
+            assertEquals(3, s.playerB.energy)
+        }
+    }
+
     @Test fun vipAndPopcorn_tieGivesNothing() {
         for (effect in listOf(RoomEffect.VIP, RoomEffect.POPCORN_BAR)) {
             val s = energyRoom(effect, 7, 7)

@@ -103,7 +103,7 @@ internal object RoomResolver {
 
     /**
      * Carré VIP et Bar à Popcorn : énergie en plus au début du tour, selon les PV restants de chaque camp dans la salle
-     * (rien à égalité). Renvoie le bonus de chaque camp, indexé par [Side.ordinal].
+     * (rien à égalité ; au Bar à Popcorn, rien non plus si un camp est à 0 PV). Renvoie le bonus de chaque camp, indexé par [Side.ordinal].
      */
     fun energyBonus(state: BattleState, config: BattleConfig, sink: EventSink): IntArray {
         val bonus = IntArray(Side.entries.size)
@@ -112,7 +112,7 @@ internal object RoomResolver {
             if (effect != RoomEffect.VIP && effect != RoomEffect.POPCORN_BAR) continue
             val a = remainingPv(state, room, Side.A, config)
             val b = remainingPv(state, room, Side.B, config)
-            if (a == b) continue
+            if (a == b || (effect == RoomEffect.POPCORN_BAR && minOf(a, b) == 0)) continue
             val leader = if (a > b) Side.A else Side.B
             val side = if (effect == RoomEffect.VIP) leader else leader.opponent
             sink.emitLazy { RoomTriggered(room.index, effect, side) }

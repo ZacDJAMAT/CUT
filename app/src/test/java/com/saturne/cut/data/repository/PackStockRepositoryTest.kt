@@ -42,7 +42,7 @@ class PackStockRepositoryTest {
     private val local = FakeLocalRefill()
     private val session = MutableStateFlow<SessionState>(SessionState.Guest)
     private var now = 1_800_000_000_000L
-    private val repository = PackStockRepository(session, profiles, local, debuggableBuild = false, clock = { now }, scope = scope)
+    private val repository = PackStockRepository(session, profiles, local, clock = { now }, scope = scope)
     private val account = PackOwner.account("uid-a")
 
     @After
@@ -178,7 +178,7 @@ class PackStockRepositoryTest {
     }
 
     @Test fun joueurEnBuildDebug_resteLimite() = runBlocking {
-        val debugRepository = PackStockRepository(session, profiles, local, debuggableBuild = true, clock = { now }, scope = scope)
+        val debugRepository = PackStockRepository(session, profiles, local, clock = { now }, scope = scope)
         signIn(anchorMs = now)
         assertEquals(0, debugRepository.consume())
     }
@@ -214,7 +214,7 @@ class PackStockRepositoryTest {
     }
 
     @Test fun appelsSimultanes_jamaisPlusQueLeStock() = runBlocking {
-        val concurrent = PackStockRepository(session, profiles, local, debuggableBuild = false, clock = { now }, scope = scope)
+        val concurrent = PackStockRepository(session, profiles, local, clock = { now }, scope = scope)
         val taken = (1..20).map { async(Dispatchers.Default) { concurrent.consume(3) } }.awaitAll().sum()
         assertEquals(PackRefill.MAX_STOCK, taken)
         assertEquals(0, available())

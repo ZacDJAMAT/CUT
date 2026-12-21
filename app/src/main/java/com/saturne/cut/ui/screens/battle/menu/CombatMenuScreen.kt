@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,15 +22,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Public
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,7 +93,7 @@ fun CombatMenuScreen(
     friendsSection: (@Composable (onDeckMissing: () -> Unit) -> Unit)? = null,
     /** « Jouer » en ligne : recherche d'un adversaire (fournie par le hub). */
     onPlayOnline: () -> Unit = {},
-    /** « Revoir le tutoriel », en bas de page ; null : pas de bouton. */
+    /** « Revoir le tutoriel », en haut à droite ; null : pas de bouton. */
     onReplayTutorial: (() -> Unit)? = null,
 ) {
     var noDeckShown by rememberSaveable { mutableStateOf(false) }
@@ -98,10 +102,14 @@ fun CombatMenuScreen(
         if (background) BattleBackdrop(Modifier.fillMaxSize())
         Column(
             Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState())
-                .padding(horizontal = PAGE_MARGIN, vertical = 8.dp),
+                .padding(start = PAGE_MARGIN, end = PAGE_MARGIN, top = 2.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (testDeckName == null) DeckBar(deck, decks, onSelectDeck, onEditDeck) else TestDeckTile(testDeckName, onClearTestDeck)
+            // Les icônes restent collées au deck : un petit coin, sans l'écart des blocs de la page
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                MenuActions(onReplayTutorial, onTestDecks, onTestRooms)
+                if (testDeckName == null) DeckBar(deck, decks, onSelectDeck, onEditDeck) else TestDeckTile(testDeckName, onClearTestDeck)
+            }
             friendsSection?.invoke { noDeckShown = true }
             ModeCard(
                 title = stringResource(R.string.home_local_title), icon = Icons.Filled.SmartToy, tint = LocalTint,
@@ -115,26 +123,6 @@ fun CombatMenuScreen(
             if (friendsSection != null) {
                 ModeCard(title = stringResource(R.string.home_online_title), icon = Icons.Filled.Public, tint = OnlineTint) {
                     HomeButton(stringResource(R.string.home_online_play), onClick = { if (canPlay) onPlayOnline() else noDeckShown = true })
-                }
-            }
-            if (onTestDecks != null) {
-                Row(Modifier.align(Alignment.CenterHorizontally), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TextButton(onClick = onTestDecks) {
-                        Text("Decks de test", color = BattleColors.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    }
-                    if (onTestRooms != null) {
-                        TextButton(onClick = onTestRooms) {
-                            Text("Salles de test", color = BattleColors.Gold, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-                }
-            }
-            onReplayTutorial?.let { replay ->
-                IconButton(onClick = replay, Modifier.align(Alignment.CenterHorizontally)) {
-                    Icon(
-                        Icons.AutoMirrored.Outlined.HelpOutline,
-                        contentDescription = stringResource(R.string.tuto_replay), tint = BattleColors.OnDarkMuted,
-                    )
                 }
             }
         }
@@ -156,6 +144,36 @@ fun CombatMenuScreen(
 }
 
 private val PAGE_MARGIN = 14.dp
+private val ACTION_SIZE = 32.dp
+
+/** En haut à droite : « ? » relance le tutoriel ; l'engrenage ouvre les outils de développement (absent d'une version publiée). */
+@Composable
+private fun MenuActions(onReplayTutorial: (() -> Unit)?, onTestDecks: (() -> Unit)?, onTestRooms: (() -> Unit)?) {
+    if (onReplayTutorial == null && onTestDecks == null && onTestRooms == null) return
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        onReplayTutorial?.let { replay ->
+            IconButton(onClick = replay, Modifier.size(ACTION_SIZE)) {
+                Icon(
+                    Icons.AutoMirrored.Outlined.HelpOutline,
+                    contentDescription = stringResource(R.string.tuto_replay), tint = BattleColors.OnDarkMuted,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+        }
+        if (onTestDecks != null || onTestRooms != null) {
+            Box {
+                IconButton(onClick = { open = true }, Modifier.size(ACTION_SIZE)) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Outils de test", tint = BattleColors.OnDarkMuted, modifier = Modifier.size(20.dp))
+                }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    onTestDecks?.let { show -> DropdownMenuItem(text = { Text("Decks de test") }, onClick = { open = false; show() }) }
+                    onTestRooms?.let { show -> DropdownMenuItem(text = { Text("Salles de test") }, onClick = { open = false; show() }) }
+                }
+            }
+        }
+    }
+}
 
 /** Fenêtre affichée quand on veut jouer sans deck valide : ce qui manque, et le chemin vers la page Deck. */
 @Composable

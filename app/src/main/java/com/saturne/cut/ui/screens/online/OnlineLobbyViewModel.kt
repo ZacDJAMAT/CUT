@@ -166,6 +166,8 @@ class OnlineLobbyViewModel(
         challenge = null
         lobbyMatch?.let(::closeMatch)
         lobbyMatch = null
+        // Match lancé que l'écran n'a jamais ouvert : abandonné, pour que l'adversaire ne joue pas contre personne
+        if (_uiState.value.launch != null) saved.current?.let(::closeMatch)
         endInvites()
         _uiState.update { it.copy(step = LobbyStep.Home, launch = null, resumable = saved.current?.code, hostName = null, hostingExpiresAtMillis = null, playerName = null, searchOpponent = null) }
     }
@@ -207,8 +209,16 @@ class OnlineLobbyViewModel(
      */
     fun onAcceptInvite(invite: GameInvite) {
         val invitations = invitations ?: return
-        start(LobbyStep.Joining) { store -> join(store, invite.code) }
-        if (_uiState.value.step != LobbyStep.Joining) return
+        val store = store ?: return
+        // Acceptée depuis le toast, n'importe où : un salon ouvert ou une recherche en cours sont quittés d'abord
+        if (_uiState.value.step != LobbyStep.Home) onCancel()
+        // Une vérification des droits encore en cours (onOpen) est attendue, comme pour la recherche
+        val checking = job
+        _uiState.update { it.copy(step = LobbyStep.Joining, error = null) }
+        job = viewModelScope.launch {
+            checking?.join()
+            join(store, invite.code)
+        }
         viewModelScope.launch {
             val after = _uiState.first { it.step != LobbyStep.Joining && it.step !is LobbyStep.AwaitingHost }
             // Gardée après une annulation, un deck pas prêt ou une erreur réseau : elle peut encore servir (l'hôte la
@@ -374,7 +384,7 @@ class OnlineLobbyViewModel(
         val revealed = info.copy(hostSecret = secret, status = MatchStatus.PLAYING)
         val setup = setupOf(revealed, Seat.HOST) ?: return close(match, OnlineError.INVALID_DECK)
         bounded { store.reveal(match.code, secret) }.exceptionOrNull()?.let { return fail(errorOf(it)) }
-        launch(LobbyLaunch.Start(setup, newSession(store), afterSearch = _uiState.value.searchOpponent != null))
+        launch(LobbyLaunch.Start(setup, newSession(store, setup.code), afterSearch = _uiState.value.searchOpponent != null))
     }
 
     /** Invité : prend la place libre, vérifie le deck de l'hôte, puis attend que l'hôte révèle son secret. */
@@ -394,7 +404,9 @@ class OnlineLobbyViewModel(
     private suspend fun awaitHost(store: OnlineMatchStore, match: SavedOnlineMatch, info: MatchInfo) {
         _uiState.update { it.copy(step = LobbyStep.AwaitingHost(match.code, info.hostName)) }
         loadDeck(info.hostDeck, DECK_A_ID, info.hostName) ?: return close(match, OnlineError.INVALID_DECK)
-        val seen = watchUntil(store, match.code, HOST_REVEAL_MS) { it == null || it.status != MatchStatus.JOINED }
+        // La première lecture peut venir du cache, d'avant mon arrivée (salon encore « en attente », lu par la recherche) :
+        // seuls la partie lancée ou le match fini comptent
+        val seen = watchUntil(store, match.code, HOST_REVEAL_MS) { it == null || it.status == MatchStatus.PLAYING || it.status == MatchStatus.FINISHED }
             ?: return fail(OnlineError.NETWORK)
         val playing = when (seen) {
             Seen.Late -> return close(match, OnlineError.HOST_SILENT)
@@ -404,7 +416,7 @@ class OnlineLobbyViewModel(
         // Engagement de l'hôte non tenu ou règles différentes : la partie ne peut pas se jouer à l'identique
         if (playing.agreedSeed() == null) return close(match, OnlineError.VERSION_MISMATCH)
         val setup = setupOf(playing, Seat.GUEST) ?: return close(match, OnlineError.INVALID_DECK)
-        launch(LobbyLaunch.Start(setup, newSession(store), afterSearch = _uiState.value.searchOpponent != null))
+        launch(LobbyLaunch.Start(setup, newSession(store, setup.code), afterSearch = _uiState.value.searchOpponent != null))
     }
 
     /** Reprise : selon l'état du match, retour à l'attente du salon, ou relecture de la partie ([prepareResume]). */
@@ -422,7 +434,7 @@ class OnlineLobbyViewModel(
             info.status == MatchStatus.JOINED -> startAsHost(store, match, info)
             else -> {
                 prepareResume(store, match, loadDeck).fold(
-                    onSuccess = { launch(LobbyLaunch.Resume(it, newSession(store))) },
+                    onSuccess = { launch(LobbyLaunch.Resume(it, newSession(store, match.code))) },
                     onFailure = { error ->
                         val online = errorOf(error)
                         // Partie impossible à rejouer ici : quittée, pour ne pas laisser l'adversaire attendre
@@ -453,9 +465,10 @@ class OnlineLobbyViewModel(
         return OnlineBattleSetup(info.code, seat, seed, deckA, deckB, info.hostName, guestName, info.uidOf(seat.opponent))
     }
 
-    private fun newSession(store: OnlineMatchStore) = OnlineBattleSession(
+    private fun newSession(store: OnlineMatchStore, code: String) = OnlineBattleSession(
         store,
-        onClosed = ::onMatchClosed,
+        // La fin d'un ancien match n'oublie pas celui enregistré depuis
+        onClosed = { if (saved.current?.code == code) onMatchClosed() },
         onFinished = recordDuel,
     )
 

@@ -99,6 +99,11 @@ fun CineClapHub(
     onDeckPageChange: (Boolean) -> Unit = {},
     /** La demande [pageRequest] a été servie, ou interrompue (glissement du joueur, hub quitté) : elle ne resservira pas. */
     onPageRequestHandled: (CineClapPage) -> Unit = {},
+    /** Une invitation vient d'être acceptée depuis son toast : le salon s'ouvre, quoi que montre le hub. */
+    openOnline: Boolean = false,
+    onOnlineOpened: () -> Unit = {},
+    /** Un match en ligne occupe l'écran : les invitations attendent. */
+    onOnlineMatchChange: (Boolean) -> Unit = {},
     /** Hauteur de l'en-tête de l'app, en haut : le décor passe dessous, les pages du menu commencent après. */
     contentTopPadding: Dp = 0.dp,
     /** « Contre un ami » et « En ligne » sont proposés (comptes disponibles, hors tutoriel) ; faux : la page reste sans eux. */
@@ -133,6 +138,16 @@ fun CineClapHub(
     // Deck de test choisi exprès par un développeur
     var pickedTestDeck by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(inBattle, inVersus, inOnline) { onFullScreenChange(inBattle || inVersus || inOnline) }
+    val onlineOpened by rememberUpdatedState(onOnlineOpened)
+    LaunchedEffect(openOnline) {
+        if (!openOnline) return@LaunchedEffect
+        inBattle = false
+        inVersus = false
+        onlineOnFriends = false
+        onlineSearching = false
+        inOnline = true
+        onlineOpened()
+    }
     // En sortant (partie, salon, Versus), l'application est prévenue dans le même geste que le changement d'écran : l'en-tête, la barre
     // de navigation et le menu reviennent ensemble, au lieu de se remettre en place l'un après l'autre sur deux images (le flash).
     val leaveFullScreen: () -> Unit = { onFullScreenChange(false) }
@@ -188,6 +203,7 @@ fun CineClapHub(
                         onExit = { inOnline = false; if (!inBattle && !inVersus) leaveFullScreen() },
                         startOnFriends = onlineOnFriends,
                         startSearching = onlineSearching,
+                        onMatchChange = onOnlineMatchChange,
                         onEditDeck = {
                             inOnline = false
                             if (!inBattle && !inVersus) leaveFullScreen()

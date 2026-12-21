@@ -159,6 +159,9 @@ private val MEASURED_SCENES = setOf(
 /** I3 : l'erreur disparaît seule, elle ne s'accumule pas. */
 private const val ERROR_VISIBLE_MILLIS = 4000L
 
+/** Une présentation de mythique ne bloque jamais la partie : elle se referme seule (15 s au plus, entrée comprise). */
+private const val INTRO_AUTO_MILLIS = 12_000L
+
 /** En ligne, la présentation d'une mythique se referme seule après ce délai : l'adversaire n'attend pas un toucher. */
 private const val ONLINE_INTRO_AUTO_MILLIS = 4000L
 
@@ -232,6 +235,14 @@ fun BattleContent(
     var introDone by remember(end) { mutableStateOf(false) }
     // Panneau de fin apparu : la barre du bas disparaît et le titre de fin remplace la main
     val endPanelShown = end != null && introDone
+
+    // Partie finie : les fenêtres ouvertes se ferment sous le panneau de fin
+    LaunchedEffect(end != null && state.endGameVisible) {
+        if (end != null && state.endGameVisible) {
+            confirmAbandon = false
+            roomInfo = -1
+        }
+    }
 
     // En ligne, quitter un match en cours l'abandonne : toujours confirmé ; un match fini se quitte sans confirmation
     val online = state.online
@@ -317,7 +328,9 @@ fun BattleContent(
                 val interactive = !state.isResolving && !state.isFinished
                 // Le chrono du tour ne court que pendant que le joueur joue : pas pendant une annonce, un déroulé ou une fenêtre ouverte
                 // En pause aussi pendant le choix des Rushes
-                val turnClockRunning = interactive && announcement == null && state.detail == null && !confirmAbandon && state.rushes.isEmpty()
+                // En ligne, lire une fiche ou hésiter à abandonner n'arrête pas le temps : l'adversaire attend
+                val windowOpen = online == null && (state.detail != null || confirmAbandon)
+                val turnClockRunning = interactive && announcement == null && !windowOpen && state.rushes.isEmpty() && state.choicePrompt == null
                 // Pose d'une carte choisie au toucher (le dépôt par glisser a son propre retour, dans la main)
                 val placeInRoom = { room: Int ->
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -371,7 +384,7 @@ fun BattleContent(
                         HandArea(state, dropState, density, actions, showEndMessage = endPanelShown, spots = handSpots, hiddenCardId = lentCardId)
                     }
                 }
-                if (!endPanelShown) BottomBar(state, shownTurn, compact, tight, turnClockRunning, confirmAbandon = askAbandon, actions)
+                if (!endPanelShown) BottomBar(state, shownTurn, compact, tight, turnClockRunning, busy = announcement != null, confirmAbandon = askAbandon, actions)
             }
         }
 
@@ -395,7 +408,9 @@ fun BattleContent(
             }
         }
         // Pendant une annonce ou un déroulé de combat, aucun toucher n'atteint le plateau, la main ni la barre du bas
-        if (announcement != null || state.isResolving) {
+        // Match en ligne terminé pendant une annonce : elle disparaît, le panneau de fin reste touchable
+        val shownAnnouncement = announcement.takeIf { online?.over != true }
+        if (shownAnnouncement != null || state.isResolving) {
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
                 awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } }
             })
@@ -407,7 +422,7 @@ fun BattleContent(
         // Choisis ton histoire : le panneau noir du choix monte du bas, par-dessus le plateau et la main
         state.choicePrompt?.let { title -> StoryChoiceLayer(title, onChoose = actions.onChooseStat) }
         // Cinéma Ambulant : la carte glissée suit le doigt, puis les vols à la révélation
-        dropState.boardCard?.let { DraggedBoardCard(it) { dropState.boardAt.copy(y = dropState.boardAt.y - containerTop) } }
+        dropState.boardCard?.takeUnless { state.isFinished }?.let { DraggedBoardCard(it) { dropState.boardAt.copy(y = dropState.boardAt.y - containerTop) } }
         combat?.flights?.takeIf { motion && it.isNotEmpty() }?.let { flights ->
             key(combat.index) { TravelOverlay(flights, spot = { seatSpots[it]?.translate(0f, -containerTop) }, Modifier.fillMaxSize()) }
         }
@@ -440,11 +455,11 @@ fun BattleContent(
             key(combat.index) {
                 MythicIntroOverlay(
                     intro, onDone = { onAdvance() }, frozenProgress = scenePreviewProgress,
-                    autoDismissMillis = ONLINE_INTRO_AUTO_MILLIS.takeIf { online != null },
+                    autoDismissMillis = if (online != null) ONLINE_INTRO_AUTO_MILLIS else INTRO_AUTO_MILLIS,
                 )
             }
         }
-        announcement?.let { BattleAnnouncementOverlay(it) }
+        shownAnnouncement?.let { BattleAnnouncementOverlay(it) }
         // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers
         ClapBurstOverlay(trigger = clapBurst, origin = clapCenter)
     }

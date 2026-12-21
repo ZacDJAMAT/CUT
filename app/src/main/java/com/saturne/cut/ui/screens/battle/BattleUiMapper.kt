@@ -1,5 +1,8 @@
 package com.saturne.cut.ui.screens.battle
 
+import com.saturne.cut.domain.battle.online.EndReason
+import com.saturne.cut.ui.screens.battle.online.OnlineEnding
+import com.saturne.cut.ui.screens.battle.online.OnlineResult
 import com.saturne.cut.domain.battle.catalog.CardVisuals
 import com.saturne.cut.domain.battle.catalog.NamedDeck
 import com.saturne.cut.domain.battle.catalog.RoomInfo
@@ -130,6 +133,20 @@ fun buildEndGame(outcome: GameOutcome, rooms: List<RoomUi>): EndGameUi {
         totalPvMine = c.totalPvA,
         totalPvTheirs = c.totalPvB,
         decidedByPv = outcome is GameOutcome.Win && mine == theirs,
+    )
+}
+
+/** Fin d'un match en ligne sans décompte des salles : victoire ou défaite par forfait, avec sa raison. */
+internal fun forfeitEndGame(ending: OnlineEnding, opponentName: String): EndGameUi {
+    val won = ending.result == OnlineResult.WON
+    val text = when (ending.reason) {
+        EndReason.CLAIM -> if (won) "$opponentName n'a pas joué à temps." else "Vous n'avez pas joué à temps : $opponentName a réclamé la victoire."
+        EndReason.INVALID_MOVE -> if (won) "$opponentName a envoyé un coup invalide." else "Votre coup a été refusé par le moteur du jeu."
+        else -> if (won) "$opponentName a quitté la partie." else "Vous avez quitté la partie."
+    }
+    return EndGameUi(
+        result = if (won) GameResult.VICTORY else GameResult.DEFEAT,
+        roomsMine = 0, roomsTheirs = 0, rooms = emptyList(), totalPvMine = 0, totalPvTheirs = 0, decidedByPv = false, forfeitText = text,
     )
 }
 

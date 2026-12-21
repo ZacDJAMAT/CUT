@@ -2,6 +2,8 @@ package com.saturne.cut.ui.screens.cineclap
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -27,12 +29,22 @@ private const val ONLINE_BATTLE_KEY = "online-battle"
  * et le salon propose de reprendre le match enregistré.
  */
 @Composable
-internal fun OnlineHubStage(onExit: () -> Unit, onEditDeck: () -> Unit, modifier: Modifier = Modifier, startOnFriends: Boolean = false, startSearching: Boolean = false) {
+internal fun OnlineHubStage(onExit: () -> Unit, onEditDeck: () -> Unit, modifier: Modifier = Modifier, startOnFriends: Boolean = false, startSearching: Boolean = false, onMatchChange: (Boolean) -> Unit = {}) {
     val battleViewModel: BattleViewModel = viewModel(key = ONLINE_BATTLE_KEY)
     val battleState by battleViewModel.uiState.collectAsState()
+    val matchShown = battleState.online != null
+    val matchChange by rememberUpdatedState(onMatchChange)
+    DisposableEffect(matchShown) {
+        matchChange(matchShown)
+        onDispose { matchChange(false) }
+    }
     // « Versus » seulement pour un match neuf : une reprise retourne directement au plateau
     var inVersus by remember { mutableStateOf(false) }
     var versusSettled by remember { mutableStateOf(false) }
+    // Une partie a occupé cette étape : le salon ne s'y réaffiche plus. Pendant la sortie, sa recomposition relançait une
+    // recherche d'adversaire invisible, qui lançait ensuite des parties sans personne
+    val matchPlayed = remember { BooleanArray(1) }
+    if (battleState.online != null) matchPlayed[0] = true
     val launch: (LobbyLaunch) -> Unit = { ready ->
         when (ready) {
             is LobbyLaunch.Start -> battleViewModel.startOnline(ready.setup, ready.session)
@@ -43,6 +55,7 @@ internal fun OnlineHubStage(onExit: () -> Unit, onEditDeck: () -> Unit, modifier
         versusSettled = ready is LobbyLaunch.Start && ready.afterSearch
     }
     when {
+        battleState.online == null && matchPlayed[0] -> Unit
         battleState.online == null -> OnlineLobbyScreen(onLaunch = launch, onExit = onExit, onEditDeck = onEditDeck, modifier = modifier, startOnFriends = startOnFriends, startSearching = startSearching)
         inVersus -> {
             // La partie est engagée : « Retour » attend la fin de l'écran (quelques secondes) plutôt que d'abandonner

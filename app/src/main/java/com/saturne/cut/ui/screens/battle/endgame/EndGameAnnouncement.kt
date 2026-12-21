@@ -132,7 +132,7 @@ internal fun EndGameAnnouncement(end: EndGameUi, motion: Boolean, onDone: () -> 
             .background(Color.Black.copy(alpha = 0.78f))
             .pointerInput(Unit) { detectTapGestures { onDoneNow() } }
             .semantics(mergeDescendants = true) {
-                contentDescription = "Résultat : $title, ${end.roomsMine} salles à ${end.roomsTheirs}"
+                contentDescription = "Résultat : $title" + (end.forfeitText?.let { ", $it" } ?: ", ${end.roomsMine} salles à ${end.roomsTheirs}")
                 liveRegion = LiveRegionMode.Assertive
             },
     ) {
@@ -182,7 +182,7 @@ internal fun EndGameAnnouncement(end: EndGameUi, motion: Boolean, onDone: () -> 
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        "${end.roomsMine} – ${end.roomsTheirs}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic,
+                        if (end.forfeitText != null) "FORFAIT" else "${end.roomsMine} – ${end.roomsTheirs}", color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.Black, fontStyle = FontStyle.Italic,
                     )
                     Text("SALLES GAGNÉES", color = Color.White.copy(alpha = 0.7f), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                 }

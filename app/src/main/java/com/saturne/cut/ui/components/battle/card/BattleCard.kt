@@ -51,6 +51,8 @@ import com.saturne.cut.ui.components.battle.mythic.LocalStageSeat
 import com.saturne.cut.ui.components.battle.mythic.MythicEmbers
 import com.saturne.cut.ui.components.battle.mythic.MythicFlames
 import com.saturne.cut.ui.components.battle.mythic.MythicLightning
+import com.saturne.cut.ui.components.battle.effects.drawCelestialBack
+import com.saturne.cut.ui.components.battle.effects.drawCelestialFront
 import com.saturne.cut.ui.components.battle.mythic.drawIgnite
 import com.saturne.cut.ui.components.battle.mythic.emberCount
 import com.saturne.cut.ui.components.battle.mythic.ignitePunch
@@ -273,15 +275,17 @@ fun BattleCard(
     val auraTime = rememberMythicTime(aura, motion)
     // Chaque carte a ses propres flammes : la graine décale le bruit d'une carte à l'autre
     val auraSeed = remember(card.id) { (card.id.hashCode() and 0xFFFF) / 65535f }
-    // Révélation d'une mythique : embrasement (la carte gonfle brièvement), et onde de choc plein écran quand l'écran en fournit une
+    // Révélation d'une mythique : embrasement (la carte gonfle brièvement), et onde de choc plein écran quand l'écran en fournit une.
+    // Une légendaire descend dans une lumière céleste dorée (CelestialReveal.kt), sans onde de choc.
     val igniting = card.igniting && motion
+    val celestial = igniting && card.rarity == CardRarity.LEGENDARY
     val igniteT = remember(card.id, igniting) { Animatable(if (igniting) 0f else 1f) }
     LaunchedEffect(card.id, igniting) { if (igniting) igniteT.animateTo(1f, tween(IGNITE_MILLIS, easing = LinearEasing)) }
     val blast = LocalIgniteBlast.current
     val shaderBlast = blast?.shaderOk == true
     var blastCenter by remember { mutableStateOf(Offset.Unspecified) }
     LaunchedEffect(card.id, igniting) {
-        if (igniting && blast != null && shaderBlast) {
+        if (igniting && !celestial && blast != null && shaderBlast) {
             snapshotFlow { blastCenter }.first { it.isSpecified }
             blast.fire(blastCenter)
         }
@@ -310,6 +314,9 @@ fun BattleCard(
     ) {
         // Flammes de l'aura : derrière la carte, elles débordent autour d'elle (surtout vers le haut)
         if (aura) MythicFlames(auraSeed, m.corner, auraTime, Modifier.matchParentSize().graphicsLayer { alpha = auraStrength })
+
+        // Colonne de lumière et rayons d'une légendaire révélée, derrière la carte
+        if (celestial) Box(Modifier.matchParentSize().drawBehind { drawCelestialBack(igniteT.value) })
 
         // --- COUCHE 1 : Corps de la carte (découpé avec coins arrondis) ---
         Box(
@@ -458,7 +465,12 @@ fun BattleCard(
             MythicLightning(auraSeed, m.corner, lightningMotion, Modifier.matchParentSize())
         }
         // Embrasement de la révélation : flash, ondes de choc et braises, dessinés bien au-delà de la carte
-        if (igniting) Box(Modifier.matchParentSize().drawBehind { if (igniteT.value < 1f) drawIgnite(igniteT.value, m.corner, full = !shaderBlast) })
+        if (igniting) Box(
+            Modifier.matchParentSize().drawBehind {
+                if (celestial) drawCelestialFront(igniteT.value, m.corner)
+                else if (igniteT.value < 1f) drawIgnite(igniteT.value, m.corner, full = !shaderBlast)
+            },
+        )
         // Sans pellicule : le champ de force de la carte, dessiné un peu au-delà de ses bords
         if (card.shielded) ForceField(motion, m.corner, card.shieldDelayMillis, Modifier.matchParentSize())
         // Anneau rouge qui s'élargit autour d'un jeton qui surgit ou d'une carte qui arrive (dessiné hors du clip de la carte)

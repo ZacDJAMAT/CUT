@@ -63,6 +63,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val STAGGER_MILLIS = 220L
+/** Sans choix après ce délai, la première carte est gardée : la partie n'attend pas. */
+private const val AUTO_CHOICE_MILLIS = 15_000L
 private const val EXIT_MILLIS = 620
 /** La carte gardée est à sa place : la vraie carte de la main revient dessous un instant avant la fin. */
 private const val LANDING_AT = 0.8f
@@ -127,6 +129,11 @@ fun RushesOverlay(
             offered = emptyList()
             chosen = null
         }
+    }
+
+    LaunchedEffect(offered) {
+        delay(AUTO_CHOICE_MILLIS.milliseconds)
+        offered.firstOrNull()?.let { choose(it.id) }
     }
 
     BoxWithConstraints(

@@ -49,7 +49,7 @@ enum class RoomEffect {
     RECALL,
     /** Carré VIP : énergie au camp qui a le plus de PV ici. */
     VIP,
-    /** Bar à Popcorn : énergie au camp qui a le moins de PV ici. */
+    /** Bar à Popcorn : énergie au camp qui a le moins de PV ici, hors camp à 0. */
     POPCORN_BAR,
     /** Critique Assassine : la carte au plus de PV de chaque camp en perd la moitié au dernier tour. */
     CRITIC,

@@ -7,7 +7,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.res.imageResource
@@ -33,12 +35,16 @@ import com.saturne.cut.R
 import com.saturne.cut.domain.gacha.PackTier
 
 /**
- * Configuration visuelle d'un Booster Pack : seul le dégradé du logo « CUT » change.
- * Le sachet (fond cinéma et cadre aluminium) est identique pour tous les packs.
+ * Configuration visuelle d'un Booster Pack : dégradé du logo « CUT » et, pour les niveaux précieux, la matière
+ * complète du sachet.
+ *
+ * @property material matière du sachet (fond, cadre, bandes de fermeture et reflet réglés ensemble) ; null = sachet
+ * d'origine (fond cinéma et aluminium sans filtre), celui du pack Standard.
  */
 data class BoosterStyle(
     val name: String,
-    val metallicBrush: Brush // Pinceau dégradé appliqué au logo CUT et au sous-titre
+    val metallicBrush: Brush, // Pinceau dégradé appliqué au logo CUT et au sous-titre
+    val material: PackMaterial? = null
 ) {
     companion object {
         val Silver = BoosterStyle(
@@ -54,48 +60,73 @@ data class BoosterStyle(
             )
         )
 
+        /** Or poli : jaune doré franc, contre-reflet sombre qui alterne avec le reflet, bandes de fermeture dorées. */
         val Gold = BoosterStyle(
             name = "Gold Edition",
             metallicBrush = Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFFFFF8E1),
-                    Color(0xFFFFD54F),
-                    Color(0xFFFFB300),
-                    Color(0xFFFFECB3),
-                    Color(0xFFFFB300)
+                    Color(0xFFFFFFF2),
+                    Color(0xFFFFD84D),
+                    Color(0xFFFFFFFF),
+                    Color(0xFFB87E0C),
+                    Color(0xFFFFE58A)
                 )
+            ),
+            material = PackMaterial(
+                backgroundShadow = Color(0xFF3A1C00),
+                backgroundMid = Color(0xFFEAAE20),
+                frameShadow = Color(0xFF4A2A00),
+                frameLight = Color(0xFFFFE48A),
+                sheen = Color(0xFFFFF8DC).copy(alpha = 0.30f),
+                shade = Color(0xFF3A1C00).copy(alpha = 0.55f)
             )
         )
 
+        /** Glace : sachet clair et froid, chrome bleuté, reflet plus franc. */
         val Diamond = BoosterStyle(
             name = "Diamond Pass",
             metallicBrush = Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFFE0F7FA),
-                    Color(0xFF80DEEA),
-                    Color(0xFF00E5FF),
-                    Color(0xFF80DEEA),
-                    Color(0xFFE0F7FA)
+                    Color(0xFFFFFFFF),
+                    Color(0xFFD8F3FF),
+                    Color(0xFF9ED8F2),
+                    Color(0xFFFFFFFF),
+                    Color(0xFFB8D6F0)
                 )
+            ),
+            material = PackMaterial(
+                backgroundShadow = Color(0xFF0A1826),
+                backgroundMid = Color(0xFF92C4DC),
+                frameShadow = Color(0xFF163040),
+                frameLight = Color(0xFFE6F7FF),
+                sheen = Color(0xFFE8F8FF).copy(alpha = 0.28f)
             )
         )
 
+        /** Rubis : cramoisi profond (pas la brique de la rareté Mythique), bandes rosées, reflet le plus vif. */
         val Ruby = BoosterStyle(
             name = "Ruby Collector",
             metallicBrush = Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFFFF8A80),
-                    Color(0xFFFF2E63),
-                    Color(0xFFE91E63),
-                    Color(0xFFFF2E63),
-                    Color(0xFFFF8A80)
+                    Color(0xFFFFE3E8),
+                    Color(0xFFFF9AAE),
+                    Color(0xFFFFFFFF),
+                    Color(0xFFE0566F),
+                    Color(0xFFFFD0DA)
                 )
+            ),
+            material = PackMaterial(
+                backgroundShadow = Color(0xFF1A0008),
+                backgroundMid = Color(0xFFB0103A),
+                frameShadow = Color(0xFF4A0614),
+                frameLight = Color(0xFFFFB8C6),
+                sheen = Color(0xFFFFB0C4).copy(alpha = 0.32f)
             )
         )
     }
 }
 
-/** Style du logo du pack de ce niveau ; source unique partagée par la boutique et l'ouverture. */
+/** Style du pack (logo et fond) de ce niveau ; source unique partagée par la boutique et l'ouverture. */
 fun PackTier.boosterStyle(): BoosterStyle = when (this) {
     PackTier.STANDARD -> BoosterStyle.Silver
     PackTier.GOLD -> BoosterStyle.Gold
@@ -117,6 +148,7 @@ fun BoosterPackTemplate(
     title: String = "CUT",
     subtitle: String = "CINÉ ULTIMATE TEAM"
 ) {
+    val material = style.material
     Box(
         modifier = modifier
             .width(270.dp)
@@ -135,38 +167,39 @@ fun BoosterPackTemplate(
             painter = painterResource(id = R.drawable.bg_booster_cinema),
             contentDescription = "Fond de booster cinéma",
             contentScale = ContentScale.Crop,
+            colorFilter = material?.backgroundFilter,
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
                     compositingStrategy = CompositingStrategy.Offscreen
                 }
-                .drawWithContent {
-                    // Les bandes de fermeture (haut/bas) sont exclues : elles gardent la couleur du cadre
-                    clipRect(
-                        top = size.height * SEAL_TOP_FRACTION,
-                        bottom = size.height * SEAL_BOTTOM_FRACTION
-                    ) {
-                        this@drawWithContent.drawContent()
-                        drawImage(
-                            image = frameMask,
-                            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
-                            blendMode = BlendMode.DstIn
-                        )
+                .drawWithCache {
+                    val sheen = material?.sheenBrush(size)
+                    val shade = material?.shadeBrush(size)
+                    onDrawWithContent {
+                        // Les bandes de fermeture (haut/bas) sont exclues : elles gardent la couleur du cadre
+                        clipRect(
+                            top = size.height * SEAL_TOP_FRACTION,
+                            bottom = size.height * SEAL_BOTTOM_FRACTION
+                        ) {
+                            this@onDrawWithContent.drawContent()
+                            sheen?.let { drawRect(it, blendMode = BlendMode.Screen) }
+                            shade?.let { drawRect(it, blendMode = BlendMode.Multiply) }
+                            drawImage(
+                                image = frameMask,
+                                dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                                blendMode = BlendMode.DstIn
+                            )
+                        }
                     }
                 }
         )
 
-        // --- COUCHE 2 : Cadre 3D Aluminium (jamais teinté) dessiné PAR-DESSUS en BlendMode.Multiply ---
-        Image(
-            painter = painterResource(id = R.drawable.frame_booster_3d),
-            contentDescription = "Cadre 3D Aluminium",
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    blendMode = BlendMode.Multiply
-                }
-        )
+        // --- COUCHE 2 : Cadre 3D (aluminium, ou métal du niveau) dessiné PAR-DESSUS en BlendMode.Multiply ---
+        // Ses plis ombrent le fond. Les bandes de fermeture (haut et bas) gardent l'aluminium d'origine quel que soit le
+        // niveau : seule la partie entre elles prend le métal du niveau.
+        FrameLayer(colorFilter = null, sealsOnly = material != null)
+        if (material != null) FrameLayer(colorFilter = material.frameFilter, sealsOnly = false, betweenSeals = true)
 
         // --- COUCHE 3 : Typographie centrale "CUT" + Sous-titre avec ombre 3D ---
         Column(
@@ -212,15 +245,42 @@ fun BoosterPackTemplate(
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF121212)
+@Preview(showBackground = true, backgroundColor = 0xFF121212, widthDp = 1180)
 @Composable
 fun BoosterPackTemplatePreview() {
     Row(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         modifier = Modifier.padding(16.dp)
     ) {
-        BoosterPackTemplate(style = BoosterStyle.Silver)
-        BoosterPackTemplate(style = BoosterStyle.Gold)
-        BoosterPackTemplate(style = BoosterStyle.Diamond)
+        PackTier.entries.forEach { BoosterPackTemplate(style = it.boosterStyle()) }
     }
+}
+
+/**
+ * Cadre 3D posé en Multiply. [sealsOnly] : seulement les bandes de fermeture ; [betweenSeals] : seulement la partie entre
+ * elles ; ni l'un ni l'autre : tout le cadre.
+ */
+@Composable
+private fun FrameLayer(colorFilter: ColorFilter?, sealsOnly: Boolean, betweenSeals: Boolean = false) {
+    Image(
+        painter = painterResource(id = R.drawable.frame_booster_3d),
+        contentDescription = null,
+        contentScale = ContentScale.FillBounds,
+        colorFilter = colorFilter,
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer { blendMode = BlendMode.Multiply }
+            .drawWithContent {
+                val top = size.height * SEAL_TOP_FRACTION
+                val bottom = size.height * SEAL_BOTTOM_FRACTION
+                when {
+                    betweenSeals -> clipRect(top = top, bottom = bottom) { this@drawWithContent.drawContent() }
+                    sealsOnly -> {
+                        clipRect(bottom = top) { this@drawWithContent.drawContent() }
+                        clipRect(top = bottom) { this@drawWithContent.drawContent() }
+                    }
+                    else -> drawContent()
+                }
+            },
+    )
 }

@@ -1,6 +1,5 @@
 package com.saturne.cut.ui.screens.shop
 
-import com.saturne.cut.domain.gacha.PackFamily
 import com.saturne.cut.domain.gacha.PackTier
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.shop.PurchaseOutcome
@@ -50,60 +49,44 @@ class ShopUiStateTest {
     }
 
     @Test fun `quantite maximale selon le solde, de un a cinq`() {
-        assertEquals(1, maxQuantity(balance = 0, unitPrice = 500))
-        assertEquals(1, maxQuantity(balance = 499, unitPrice = 500))
-        assertEquals(2, maxQuantity(balance = 1_000, unitPrice = 500))
-        assertEquals(5, maxQuantity(balance = 2_500, unitPrice = 500))
-        assertEquals(5, maxQuantity(balance = 1_000_000, unitPrice = 500))
+        assertEquals(1, maxQuantity(balance = 0, unitPrice = 5))
+        assertEquals(1, maxQuantity(balance = 4, unitPrice = 5))
+        assertEquals(2, maxQuantity(balance = 10, unitPrice = 5))
+        assertEquals(5, maxQuantity(balance = 25, unitPrice = 5))
+        assertEquals(5, maxQuantity(balance = 1_000, unitPrice = 5))
     }
 
     @Test fun `quantite choisie bornee a un a cinq et au solde`() {
-        // Films Standard : 500 billets
+        // Standard : 5 statuettes
         fun quantityAfter(requested: Int, balance: Int) = (preview.withQuantity(requested, balance).sheet as ShopSheet.Preview).quantity
-        assertEquals(3, quantityAfter(3, balance = 10_000))
-        assertEquals(5, quantityAfter(9, balance = 10_000))
-        assertEquals(1, quantityAfter(0, balance = 10_000))
-        assertEquals(1, quantityAfter(-4, balance = 10_000))
-        assertEquals(2, quantityAfter(5, balance = 1_200))
-        assertEquals(1, quantityAfter(4, balance = 100))
+        assertEquals(3, quantityAfter(3, balance = 100))
+        assertEquals(5, quantityAfter(9, balance = 100))
+        assertEquals(1, quantityAfter(0, balance = 100))
+        assertEquals(1, quantityAfter(-4, balance = 100))
+        assertEquals(2, quantityAfter(5, balance = 12))
+        assertEquals(1, quantityAfter(4, balance = 4))
     }
 
     @Test fun `changer la quantite efface l'ancien message`() {
-        val after = preview.copy(notice = ShopNotice.InsufficientFunds(10)).withQuantity(2, balance = 10_000)
+        val after = preview.copy(notice = ShopNotice.InsufficientFunds(10)).withQuantity(2, balance = 100)
         assertNull(after.notice)
     }
 
     @Test fun `quantite sans effet hors apercu ou pendant le paiement`() {
         val rates = ShopUiState(sheet = ShopSheet.Rates(PackTier.GOLD))
-        assertEquals(rates, rates.withQuantity(3, balance = 10_000))
+        assertEquals(rates, rates.withQuantity(3, balance = 100))
         val paying = preview.copy(purchasing = true)
-        assertEquals(paying, paying.withQuantity(3, balance = 10_000))
+        assertEquals(paying, paying.withQuantity(3, balance = 100))
     }
 
-    @Test fun `changement d'onglet ferme le panneau et change les prix`() {
-        val after = preview.copy(notice = ShopNotice.BuyerChanged).withFamily(PackFamily.PEOPLE)
-        assertEquals(PackFamily.PEOPLE, after.family)
-        assertNull(after.sheet)
-        assertNull(after.notice)
-        assertEquals(450, after.offers.first().price.amount)
-        assertEquals(500, ShopUiState().offers.first().price.amount)
+    @Test fun `quatre packs aux prix du catalogue`() {
+        assertEquals(PackTier.entries, ShopUiState().offers.map { it.tier })
+        assertEquals(5, ShopUiState().offers.first().price.amount)
     }
 
-    @Test fun `changement d'onglet refuse pendant un paiement ou une ouverture`() {
-        val paying = preview.copy(purchasing = true)
-        assertEquals(paying, paying.withFamily(PackFamily.SERIES))
-        val opening = ShopUiState(opening = true)
-        assertEquals(opening, opening.withFamily(PackFamily.SERIES))
-    }
-
-    @Test fun `films par defaut, quatre packs par onglet`() {
-        assertEquals(PackFamily.MOVIES, ShopUiState().family)
-        PackFamily.entries.forEach { assertEquals(PackTier.entries, ShopUiState(family = it).offers.map { offer -> offer.tier }) }
-    }
-
-    @Test fun `regles d'un onglet lues dans ses raretes, tous types tant qu'elles se chargent`() {
+    @Test fun `regles lues dans les raretes du catalogue, toutes tant qu'elles se chargent`() {
         val withoutMythic = CardRarity.entries.toSet() - CardRarity.MYTHIC
-        val state = ShopUiState(family = PackFamily.PEOPLE, rarities = mapOf(PackFamily.PEOPLE to withoutMythic))
+        val state = ShopUiState(rarities = withoutMythic)
         assertEquals(0f, com.saturne.cut.domain.gacha.PackOdds(state.rulesFor(PackTier.RUBY)).cardChancesPercent().getValue(CardRarity.MYTHIC))
         assertTrue(
             com.saturne.cut.domain.gacha.PackOdds(ShopUiState().rulesFor(PackTier.RUBY)).cardChancesPercent().getValue(CardRarity.MYTHIC) > 0f,

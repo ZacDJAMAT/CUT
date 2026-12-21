@@ -1,6 +1,5 @@
 package com.saturne.cut.domain.shop
 
-import com.saturne.cut.domain.gacha.PackFamily
 import com.saturne.cut.domain.gacha.PackTier
 import com.saturne.cut.domain.wallet.Currency
 import com.saturne.cut.domain.wallet.InsufficientFundsException
@@ -12,10 +11,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
-/** Commande : [quantity] packs de niveau [tier] et de type [family], payés d'un seul débit. */
-data class PurchaseOrder(val tier: PackTier, val family: PackFamily, val quantity: Int) {
+/** Commande : [quantity] packs de niveau [tier], payés d'un seul débit. */
+data class PurchaseOrder(val tier: PackTier, val quantity: Int) {
     /** Prix d'un pack. */
-    val unitPrice: ShopPrice get() = ShopCatalog.price(tier, family)
+    val unitPrice: ShopPrice get() = ShopCatalog.price(tier)
 
     /** Prix de toute la commande : prix unitaire × quantité, sans remise. */
     val total: ShopPrice get() = unitPrice * quantity

@@ -19,11 +19,9 @@ import com.saturne.cut.domain.gacha.PackOdds
 import com.saturne.cut.domain.gacha.PackTier
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.shop.ShopPrice
-import com.saturne.cut.domain.wallet.Currency
 import com.saturne.cut.ui.components.sheet.SheetLinkButton
 import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
 import com.saturne.cut.ui.components.sheet.SheetText
-import com.saturne.cut.ui.screens.shop.formatAmount
 import com.saturne.cut.ui.screens.shop.nameRes
 
 private val DETAILS_SPACING_DP = 8.dp
@@ -48,28 +46,34 @@ internal fun ShopOfferDetails(
     ) {
         Text(stringResource(tier.nameRes()), style = SheetText.HeaderName, modifier = Modifier.semantics { heading() })
         Text(packContentsLabel(guaranteed), style = SheetText.HeaderDetail, textAlign = TextAlign.Center)
-        SheetPrimaryButton(text = payLabel(price), onClick = onPay)
+        PayButton(price, onClick = onPay)
         Box(Modifier.heightIn(min = RATES_LINK_MIN_HEIGHT_DP), contentAlignment = Alignment.Center) {
             SheetLinkButton(stringResource(R.string.shop_rates_link), onClick = onShowRates)
         }
     }
 }
 
-/** « 5 cartes · au moins 1 Rare » : la garantie est celle du niveau et du type, lue dans les règles du tirage. */
+/** « 5 cartes · au moins 1 Rare » : la garantie est celle du niveau, lue dans les règles du tirage. */
 @Composable
 internal fun packContentsLabel(guaranteed: CardRarity): String =
     pluralStringResource(R.plurals.shop_pack_contents, PackOdds.CARDS_PER_PACK, PackOdds.CARDS_PER_PACK, guaranteed.label)
 
-/** « Payer 1 000 billets » : le prix est dans le bouton. */
+/** Le prix seul, nombre et icône, fait le bouton d'achat ; TalkBack l'annonce « Payer 12 statuettes ». */
 @Composable
-internal fun payLabel(price: ShopPrice): String = stringResource(R.string.shop_pay, amountLabel(price.currency, price.amount))
-
-/** « 1 000 billets », « 3 statuettes ». */
-@Composable
-internal fun amountLabel(currency: Currency, amount: Int): String = stringResource(
-    when (currency) {
-        Currency.BILLET -> R.string.shop_amount_billets
-        Currency.STATUETTE -> R.string.shop_amount_statuettes
-    },
-    formatAmount(amount),
-)
+internal fun PayButton(
+    price: ShopPrice,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+) {
+    SheetPrimaryButton(onClick, modifier, enabled, busy) { labelModifier ->
+        AmountText(
+            price.amount,
+            style = SheetText.Action,
+            modifier = labelModifier,
+            textAlign = TextAlign.Center,
+            spokenTemplate = R.string.shop_pay,
+        )
+    }
+}

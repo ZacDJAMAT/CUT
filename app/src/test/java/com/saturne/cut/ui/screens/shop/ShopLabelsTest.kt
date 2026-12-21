@@ -1,6 +1,5 @@
 package com.saturne.cut.ui.screens.shop
 
-import com.saturne.cut.domain.gacha.PackFamily
 import com.saturne.cut.domain.gacha.PackOdds
 import com.saturne.cut.domain.gacha.PackRules
 import com.saturne.cut.domain.gacha.PackTier
@@ -46,18 +45,13 @@ class ShopLabelsTest {
     @Test fun `chaque niveau a son sachet et son nom`() {
         assertEquals(PackTier.entries.size, PackTier.entries.map { it.boosterStyle() }.toSet().size)
         assertEquals(PackTier.entries.size, PackTier.entries.map { it.nameRes() }.toSet().size)
-        assertEquals(PackFamily.entries.size, PackFamily.entries.map { it.labelRes() }.toSet().size)
     }
 
-    @Test fun `taux affiches par type ceux du tirage dans le pool du type`() {
-        val withoutMythic = CardRarity.entries.toSet() - CardRarity.MYTHIC
+    @Test fun `taux d'un pack mixte tous les types de cartes y compris Mythique`() {
         PackTier.entries.forEach { tier ->
-            val people = PackOdds(PackRules.forRarities(tier, withoutMythic))
-            assertEquals(tier.name, 0f, people.cardChancesPercent().getValue(CardRarity.MYTHIC))
-            assertEquals(tier.name, 100f, people.cardChancesPercent().values.sum(), 0.001f)
-            assertTrue(tier.name, people.cardChancesPercent().getValue(CardRarity.LEGENDARY) > 0f)
-            val all = PackOdds(PackRules.forRarities(tier, CardRarity.entries.toSet()))
-            assertTrue(tier.name, all.cardChancesPercent().getValue(CardRarity.MYTHIC) > 0f)
+            val odds = PackOdds(PackRules.forRarities(tier, CardRarity.entries.toSet()))
+            assertEquals(tier.name, 100f, odds.cardChancesPercent().values.sum(), 0.001f)
+            assertTrue(tier.name, odds.cardChancesPercent().getValue(CardRarity.MYTHIC) > 0f)
         }
     }
 }

@@ -7,7 +7,6 @@ import com.saturne.cut.appContainer
 import com.saturne.cut.data.local.GachaStatePrefs
 import com.saturne.cut.data.repository.CollectionRepository
 import com.saturne.cut.data.repository.LocalCardRepository
-import com.saturne.cut.domain.gacha.PackFamily
 import com.saturne.cut.domain.gacha.PackTier
 import com.saturne.cut.domain.shop.PackPurchase
 import com.saturne.cut.domain.shop.PurchaseOrder
@@ -21,7 +20,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Boutique : onglets par type de cartes, carrousel des 4 packs, aperçu avant paiement (1 à 5 packs), achat. Le lot payé
+ * Boutique : carrousel des 4 packs mixtes, aperçu avant paiement (1 à 5 packs), achat. Le lot payé
  * est écrit dans la collection avant d'être remis à l'écran d'ouverture ([opening]) ; le stock de recharge de l'onglet Boosters n'est jamais touché.
  */
 class ShopViewModel(application: Application) : AndroidViewModel(application) {
@@ -53,21 +52,14 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
         loadRarities()
     }
 
-    /** Raretés de chaque type, lues une fois : les taux affichés sont ceux du tirage dans le pool du type. */
+    /** Raretés du catalogue, lues une fois : les taux affichés sont ceux du tirage dans tout le pool. */
     private fun loadRarities() {
         viewModelScope.launch {
-            PackFamily.entries.forEach { family ->
-                localRepository.getOrLoadRarityIdPool(family).onSuccess { pool ->
-                    val present = pool.filterValues { it.isNotEmpty() }.keys
-                    _uiState.update { it.copy(rarities = it.rarities + (family to present)) }
-                }
+            localRepository.getOrLoadRarityIdPool().onSuccess { pool ->
+                val present = pool.filterValues { it.isNotEmpty() }.keys
+                _uiState.update { it.copy(rarities = present) }
             }
         }
-    }
-
-    /** Onglet d'un type de cartes : refusé pendant un paiement ou une ouverture. */
-    fun onFamilySelected(family: PackFamily) {
-        _uiState.update { it.withFamily(family) }
     }
 
     /** Bouton « Payer » du carrousel : n'achète rien, ouvre l'aperçu à 1 pack. */
@@ -81,7 +73,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Quantité choisie dans l'aperçu : bornée à 1..5 et au nombre de packs que le solde paie. */
     fun onQuantityChanged(quantity: Int) {
-        _uiState.update { it.withQuantity(quantity, wallet.value.billets) }
+        _uiState.update { it.withQuantity(quantity, wallet.value.statuettes) }
     }
 
     /** Panneau fermé (geste, « Retour », « Annuler ») : refusé pendant le paiement, dont l'issue s'affiche dans l'aperçu. */
@@ -93,7 +85,7 @@ class ShopViewModel(application: Application) : AndroidViewModel(application) {
     fun onPaymentConfirmed() {
         val preview = _uiState.value.sheet as? ShopSheet.Preview ?: return
         val started = _uiState.value.startPurchase() ?: return
-        val order = PurchaseOrder(preview.tier, started.family, preview.quantity)
+        val order = PurchaseOrder(preview.tier, preview.quantity)
         _uiState.value = started
         viewModelScope.launch {
             val outcome = purchase.buy(order)

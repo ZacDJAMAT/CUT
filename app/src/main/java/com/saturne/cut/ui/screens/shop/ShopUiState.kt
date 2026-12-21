@@ -1,6 +1,5 @@
 package com.saturne.cut.ui.screens.shop
 
-import com.saturne.cut.domain.gacha.PackFamily
 import com.saturne.cut.domain.gacha.PackRules
 import com.saturne.cut.domain.gacha.PackTier
 import com.saturne.cut.domain.model.CardRarity
@@ -30,10 +29,8 @@ sealed interface ShopNotice {
 }
 
 data class ShopUiState(
-    /** Onglet affiché : le type de cartes des 4 packs. */
-    val family: PackFamily = PackFamily.MOVIES,
-    /** Raretés qui ont des cartes, par type (lues une fois en base) : les taux affichés en dépendent. */
-    val rarities: Map<PackFamily, Set<CardRarity>> = emptyMap(),
+    /** Raretés qui ont des cartes (lues une fois en base) : les taux affichés en dépendent. */
+    val rarities: Set<CardRarity>? = null,
     val sheet: ShopSheet? = null,
     /** Paiement confirmé, en cours : aucune autre confirmation n'est acceptée. */
     val purchasing: Boolean = false,
@@ -41,11 +38,11 @@ data class ShopUiState(
     /** Un lot payé est en cours d'ouverture : le carrousel laisse la place à l'écran d'ouverture. */
     val opening: Boolean = false,
 ) {
-    /** Les 4 packs du type affiché. */
-    val offers: List<ShopOffer> get() = ShopCatalog.offers(family)
+    /** Les 4 packs. */
+    val offers: List<ShopOffer> get() = ShopCatalog.offers()
 
-    /** Règles d'un pack de [tier] pour le type affiché : celles du tirage (catalogue complet tant que les raretés se chargent). */
-    fun rulesFor(tier: PackTier): PackRules = PackRules.forRarities(tier, rarities[family] ?: CardRarity.entries.toSet())
+    /** Règles d'un pack de [tier] : celles du tirage (toutes les raretés tant qu'elles se chargent). */
+    fun rulesFor(tier: PackTier): PackRules = PackRules.forRarities(tier, rarities ?: CardRarity.entries.toSet())
 }
 
 /** Plus grande quantité proposée : jusqu'à [ShopCatalog.MAX_PACKS_PER_PURCHASE], dans la limite du solde (1 au moins). */
@@ -55,13 +52,9 @@ internal fun maxQuantity(balance: Int, unitPrice: Int): Int = (balance / unitPri
 internal fun ShopUiState.withQuantity(quantity: Int, balance: Int): ShopUiState {
     val preview = sheet as? ShopSheet.Preview ?: return this
     if (purchasing) return this
-    val max = maxQuantity(balance, ShopCatalog.price(preview.tier, family).amount)
+    val max = maxQuantity(balance, ShopCatalog.price(preview.tier).amount)
     return copy(sheet = preview.copy(quantity = quantity.coerceIn(1, max)), notice = null)
 }
-
-/** Changement d'onglet : refusé pendant un paiement ou une ouverture ; le panneau et le message ne suivent pas. */
-internal fun ShopUiState.withFamily(family: PackFamily): ShopUiState =
-    if (purchasing || opening) this else copy(family = family, sheet = null, notice = null)
 
 /** « Payer » confirmé dans l'aperçu : null si aucun achat ne doit partir (pas d'aperçu, achat ou ouverture en cours). */
 internal fun ShopUiState.startPurchase(): ShopUiState? {

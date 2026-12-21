@@ -14,6 +14,7 @@ Jeu Android de collection de cartes de cinéma : Kotlin, Jetpack Compose (Materi
 
 - Code : skill `ponytail` (le plus petit changement complet), en suivant les structures déjà présentes.
 - Réponses : skill `caveman`, en français.
+- Rendu graphique (couleurs, matières, variantes cohérentes comme les niveaux de packs) : agent `game-graphic-designer`.
 - Visuel d'un écran ou d'un composant : skill `unslop:unslop`, traduit en Compose ; le thème (`ui/theme/`) et les composants partagés restent la référence.
 - Feature ou audit du jeu : skill `game-team`. Ouverture de packs : skill `gambling-feature`. Pipeline Python : agent `data-pipeline`. Schéma Room : `/room-migration`. Code partagé touché : `/verif-combat`.
 - Branche `feat/…` ou `fix/…`, jamais de travail direct sur `master`.

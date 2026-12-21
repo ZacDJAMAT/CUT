@@ -84,6 +84,23 @@ fun SheetPrimaryButton(
     enabled: Boolean = true,
     busy: Boolean = false,
 ) {
+    SheetPrimaryButton(onClick, modifier, enabled, busy) { labelModifier ->
+        Text(text.uppercase(), style = SheetText.Action, textAlign = TextAlign.Center, modifier = labelModifier)
+    }
+}
+
+/**
+ * Bouton principal au libellé libre (texte et icône, par exemple un prix) : [label] reçoit un modificateur qui le rend
+ * invisible pendant l'attente tout en gardant sa place ; il doit porter lui-même sa description pour TalkBack.
+ */
+@Composable
+fun SheetPrimaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    busy: Boolean = false,
+    label: @Composable (Modifier) -> Unit,
+) {
     val shape = RoundedCornerShape(BUTTON_CORNER)
     val busyLabel = stringResource(R.string.action_busy)
     Box(
@@ -98,7 +115,7 @@ fun SheetPrimaryButton(
         contentAlignment = Alignment.Center,
     ) {
         // Pendant l'attente, le libellé reste en place, invisible : TalkBack le lit encore et le bouton garde sa taille
-        Text(text.uppercase(), style = SheetText.Action, textAlign = TextAlign.Center, modifier = Modifier.alpha(if (busy) 0f else 1f))
+        label(Modifier.alpha(if (busy) 0f else 1f))
         if (busy) {
             CircularProgressIndicator(color = BattleColors.Gold, strokeWidth = 2.dp, modifier = Modifier.size(BUSY_INDICATOR_SIZE))
         }

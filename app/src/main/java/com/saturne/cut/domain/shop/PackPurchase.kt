@@ -1,5 +1,7 @@
 package com.saturne.cut.domain.shop
 
+import com.saturne.cut.domain.gacha.PackFamily
+import com.saturne.cut.domain.gacha.PackTier
 import com.saturne.cut.domain.wallet.Currency
 import com.saturne.cut.domain.wallet.InsufficientFundsException
 import com.saturne.cut.domain.wallet.WalletOwnerChangedException
@@ -10,16 +12,25 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 
+/** Commande : [quantity] packs de niveau [tier] et de type [family], payés d'un seul débit. */
+data class PurchaseOrder(val tier: PackTier, val family: PackFamily, val quantity: Int) {
+    /** Prix d'un pack. */
+    val unitPrice: ShopPrice get() = ShopCatalog.price(tier, family)
+
+    /** Prix de toute la commande : prix unitaire × quantité, sans remise. */
+    val total: ShopPrice get() = unitPrice * quantity
+}
+
 /** Issue d'un achat de pack. */
 sealed interface PurchaseOutcome<out P> {
-    /** Pack payé et déjà écrit dans la collection. */
+    /** Lot payé et déjà écrit dans la collection. */
     data class Bought<P>(val pack: P) : PurchaseOutcome<P>
 
     /** Solde insuffisant : rien n'est tiré ni débité. */
     data class InsufficientFunds(val missing: Int) : PurchaseOutcome<Nothing>
 
-    /** Pack pas encore en vente. */
-    data object NotForSale : PurchaseOutcome<Nothing>
+    /** Quantité hors de 1..[ShopCatalog.MAX_PACKS_PER_PURCHASE] : rien n'est tiré ni débité. */
+    data object InvalidQuantity : PurchaseOutcome<Nothing>
 
     /** Un achat est déjà en cours : cette confirmation est ignorée. */
     data object AlreadyBuying : PurchaseOutcome<Nothing>
@@ -39,8 +50,8 @@ interface PurchaseSteps<P> {
     /** Propriétaire courant (compte ou invité), relu juste avant le débit. */
     fun buyer(): String
 
-    /** Tire le pack en mémoire pour [buyer], sans rien écrire. */
-    suspend fun draw(buyer: String): P
+    /** Tire les packs de [order] en mémoire pour [buyer], sans rien écrire ; le résultat est le lot entier. */
+    suspend fun draw(buyer: String, order: PurchaseOrder): P
 
     /**
      * Débite [price] du portefeuille de [buyer], rendu dès que le débit est appliqué sur l'appareil. Échoue avec
@@ -56,22 +67,24 @@ interface PurchaseSteps<P> {
 }
 
 /**
- * Achat d'un pack : le tirage est prêt avant le débit, et les cartes sont écrites juste après, avant toute animation.
+ * Achat de 1 à [ShopCatalog.MAX_PACKS_PER_PURCHASE] packs : un seul débit du total, un seul remboursement.
+ * Le tirage est prêt avant le débit, et les cartes sont écrites juste après, avant toute animation.
  * Une fois le prix débité, l'achat va au bout même si l'écran disparaît ; si l'écriture échoue, le prix est rendu.
  * Un seul achat à la fois : une seconde confirmation pendant le premier est ignorée.
  */
 class PackPurchase<P>(private val steps: PurchaseSteps<P>) {
     private val inFlight = Mutex()
 
-    suspend fun buy(offer: ShopOffer): PurchaseOutcome<P> {
-        val price = offer.price ?: return PurchaseOutcome.NotForSale
+    suspend fun buy(order: PurchaseOrder): PurchaseOutcome<P> {
+        if (order.quantity !in 1..ShopCatalog.MAX_PACKS_PER_PURCHASE) return PurchaseOutcome.InvalidQuantity
+        val price = order.total
         if (!inFlight.tryLock()) return PurchaseOutcome.AlreadyBuying
         try {
             val buyer = steps.buyer()
             val missing = price.amount - steps.balance(price.currency)
             if (missing > 0) return PurchaseOutcome.InsufficientFunds(missing)
             val pack = try {
-                steps.draw(buyer)
+                steps.draw(buyer, order)
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (error: Exception) {

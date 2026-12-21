@@ -63,7 +63,7 @@ fun CutAppScaffold(
 ) {
     // Droits selon le rôle du compte (AccessPolicy), et aiguillage de connexion
     val chrome by appSessionViewModel.uiState.collectAsState()
-    SessionGate(chrome.gate, chrome.sessionKey) { CutAppShell(chrome, appSessionViewModel.wallet, modifier) }
+    SessionGate(chrome.gate, chrome.sessionKey) { CutAppShell(chrome, appSessionViewModel.wallet, appSessionViewModel::setWallet, modifier) }
 }
 
 /**
@@ -73,7 +73,12 @@ fun CutAppScaffold(
  * le rôle est rechargé et, faute de droit au premier affichage, le Profil revient à son accueil.
  */
 @Composable
-private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modifier: Modifier = Modifier) {
+private fun CutAppShell(
+    chrome: AppChromeState,
+    wallet: StateFlow<Wallet>,
+    onSetWallet: (billets: Int, statuettes: Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val access = chrome.access
     val nav = rememberAppNavigationState()
     val tabStates = rememberSaveableStateHolder()
@@ -204,7 +209,10 @@ private fun CutAppShell(chrome: AppChromeState, wallet: StateFlow<Wallet>, modif
                             }
                         }
                         if (showHeader) {
-                            WalletHeader(titleOf(nav.currentTab), wallet, packStock, Modifier.align(Alignment.TopStart))
+                            WalletHeader(
+                                titleOf(nav.currentTab), wallet, packStock, Modifier.align(Alignment.TopStart),
+                                onSetWallet = if (access.editWallet) onSetWallet else null,
+                            )
                         }
                     }
                 }
@@ -226,12 +234,33 @@ private fun ToastLayer(toaster: Toaster, content: @Composable () -> Unit) {
 
 /**
  * En-tête commun : seul à lire le portefeuille et le stock de packs, leurs changements ne recomposent donc pas la coque.
+ * Un administrateur ([onSetWallet] non nul) touche les monnaies pour inscrire son solde.
  * Le stock est lu dans sa section ([PackStockHeader]) : son compte à rebours ne recompose que lui.
  */
 @Composable
-private fun WalletHeader(title: String, wallet: StateFlow<Wallet>, packStock: StateFlow<StockReading>, modifier: Modifier = Modifier) {
+private fun WalletHeader(
+    title: String,
+    wallet: StateFlow<Wallet>,
+    packStock: StateFlow<StockReading>,
+    modifier: Modifier = Modifier,
+    onSetWallet: ((billets: Int, statuettes: Int) -> Unit)? = null,
+) {
     val current by wallet.collectAsState()
-    AppHeader(title, current, modifier, packs = { PackStockHeader(packStock) })
+    var editing by remember { mutableStateOf(false) }
+    AppHeader(
+        title, current, modifier, packs = { PackStockHeader(packStock) },
+        onWalletClick = if (onSetWallet != null) ({ editing = true }) else null,
+    )
+    if (editing && onSetWallet != null) {
+        WalletEditDialog(
+            current,
+            onSave = { billets, statuettes ->
+                onSetWallet(billets, statuettes)
+                editing = false
+            },
+            onDismiss = { editing = false },
+        )
+    }
 }
 
 /** Packs du joueur dans l'en-tête, sur tous les onglets. */

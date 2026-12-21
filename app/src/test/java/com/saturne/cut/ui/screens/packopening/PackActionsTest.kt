@@ -78,4 +78,17 @@ class PackActionsTest {
         assertFalse(result.enabled)
         assertNull(result.countdownTargetMs)
     }
+
+    @Test fun `mode boutique le bouton ouvre tout le lot paye, sans stock ni compte a rebours`() {
+        (1..5).forEach { count ->
+            val result = packActions(PackPhase.SEALED_PACK, PackStock.Unknown, starter = false, preparingBundle = false, purchasedCount = count)
+            assertEquals(PackActions(true, true, count, null), result)
+        }
+    }
+
+    @Test fun `mode boutique ignore le stock gratuit et son compte a rebours`() {
+        val result = packActions(PackPhase.SEALED_PACK, limited(0), starter = false, preparingBundle = false, purchasedCount = 3)
+        assertEquals(3, result.openCount)
+        assertNull(result.countdownTargetMs)
+    }
 }

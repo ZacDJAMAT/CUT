@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.packopening
 
+import com.saturne.cut.domain.gacha.PackTier
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
 import com.saturne.cut.domain.gacha.model.PlayerGachaState
 import com.saturne.cut.domain.model.CardKind
@@ -12,8 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StaleDrawTest {
-    private val drawnFrom = PlayerGachaState(totalPacksOpened = 4, packsSinceLastRare = 0, packsSinceLastEpic = 4)
-    private val afterPurchase = drawnFrom.copy(totalPacksOpened = 5, packsSinceLastEpic = 5)
+    private val drawnFrom = PlayerGachaState(totalPacksOpened = 4)
+    private val afterPurchase = drawnFrom.copy(totalPacksOpened = 5)
     private val pack = BoosterPackResult(emptyList(), CardRarity.RARE, isGodPack = false, updatedState = afterPurchase)
     private val sealed = PackOpeningUiState(phase = PackPhase.SEALED_PACK, currentPack = pack)
 
@@ -69,5 +70,34 @@ class StaleDrawTest {
         assertEquals(setOf("1"), shown.newCardIdsInCurrentPack)
         assertEquals(mapOf("2" to 50), shown.duplicateRewards)
         assertNull(shown.starterPackNumber)
+    }
+
+    @Test fun `lot paye de plusieurs packs la pile et les cartes fusionnees sans demande d'approche`() {
+        val merged = pack.copy(isGodPack = true)
+        val drawn = DrawnPack(
+            pack, drawnFrom, PackOwnership(setOf("7"), mapOf("8" to 20)), billetsBefore = 100,
+            revealPack = merged, packCount = 3, tier = PackTier.RUBY,
+        )
+        val before = PackOpeningUiState(bundleRequest = 0)
+        val shown = before.withPurchasedPack(drawn)
+        assertEquals(PackPhase.SEALED_PACK, shown.phase)
+        assertTrue(shown.currentPack === pack)
+        assertTrue(shown.revealPack === merged)
+        assertEquals(3, shown.bundleSize)
+        assertEquals(3, shown.purchasedCount)
+        assertEquals(PackTier.RUBY, shown.packTier)
+        assertEquals(before.bundleRequest, shown.bundleRequest)
+        assertEquals(setOf("7"), shown.newCardIdsInCurrentPack)
+        assertEquals(mapOf("8" to 20), shown.duplicateRewards)
+        assertEquals(100, shown.billetsBeforePack)
+    }
+
+    @Test fun `groupe prepare dans l'onglet Boosters avance le jeton d'approche`() {
+        val merged = pack.copy(isGodPack = true)
+        val shown = sealed.withBundle(PreparedBundle(4, merged, PackOwnership(emptySet(), emptyMap())))
+        assertEquals(4, shown.bundleSize)
+        assertTrue(shown.revealPack === merged)
+        assertEquals(sealed.bundleRequest + 1, shown.bundleRequest)
+        assertNull(shown.purchasedCount)
     }
 }

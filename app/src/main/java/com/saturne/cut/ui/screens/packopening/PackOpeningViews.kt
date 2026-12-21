@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.domain.gacha.model.BoosterPackResult
+import com.saturne.cut.ui.components.BoosterStyle
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.screens.packopening.components.SealedBoosterPackView
 import com.saturne.cut.ui.screens.packopening.components.animations.rememberPackSpotlight
@@ -38,6 +39,7 @@ internal object PackOpeningColors {
  * @param bestRarity couleur de la lumière : la meilleure carte du pack, ou de tous les packs d'un groupe
  * @param packCount packs ouverts par la découpe (pile derrière le premier plan)
  * @param motion horloges de la lévitation, partagées avec le sachet décoratif
+ * @param style logo du pack acheté
  * @param restingBottomInset bas recouvert par la barre des boutons au repos
  */
 @Composable
@@ -48,6 +50,7 @@ internal fun SealedPackLayer(
     packCount: Int,
     motion: PackMotion,
     restingBottomInset: Dp,
+    style: BoosterStyle,
     onCutTick: () -> Unit,
     onCut: () -> Unit,
     onOpened: (skipped: Boolean) -> Unit,
@@ -69,6 +72,7 @@ internal fun SealedPackLayer(
             packCount = packCount,
             motion = motion,
             restingBottomInset = restingBottomInset,
+            style = style,
             modifier = Modifier.fillMaxSize(),
             restingPackModifier = restingPackModifier,
         )

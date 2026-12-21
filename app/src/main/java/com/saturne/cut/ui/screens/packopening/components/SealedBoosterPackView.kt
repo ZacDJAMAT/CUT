@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.ui.screens.packopening.components.animations.drawCutScrim
+import com.saturne.cut.ui.components.BoosterStyle
 import com.saturne.cut.ui.screens.packopening.components.animations.drawPackSpotlight
 import com.saturne.cut.ui.screens.packopening.components.animations.PackSpotlight
 import com.saturne.cut.ui.screens.packopening.components.sealed.BundleStack
@@ -87,6 +88,7 @@ private val InstructionFontSize = 14.sp
  * @param packCount packs ouverts par la découpe : au-delà d'un, les autres s'empilent derrière ([BundleStack]) et
  * cèdent à leur tour ; la lumière, unique, attend la dernière découpe.
  * @param motion horloges de la lévitation, partagées avec le sachet décoratif pour qu'un pack qui revient ne saute pas.
+ * @param style logo du pack acheté : seule la couleur du logo change d'un niveau à l'autre
  * @param restingBottomInset bas du conteneur recouvert au repos (barre des boutons) : seule la position de repos s'en écarte.
  */
 @Composable
@@ -102,6 +104,7 @@ internal fun SealedBoosterPackView(
     packCount: Int,
     motion: PackMotion,
     restingBottomInset: Dp,
+    style: BoosterStyle,
     modifier: Modifier = Modifier,
     restingPackModifier: Modifier = Modifier,
 ) {
@@ -182,6 +185,7 @@ internal fun SealedBoosterPackView(
                 geometry = geometry,
                 motion = motion,
                 bob = bob,
+                style = style,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .size(PackWidth, PackHeight),
@@ -191,6 +195,7 @@ internal fun SealedBoosterPackView(
                 geometry = geometry,
                 motion = motion,
                 bob = bob,
+                style = style,
                 showTapHint = state.stage == PackStage.IDLE && !touching,
                 modifier = Modifier
                     .align(Alignment.TopCenter)

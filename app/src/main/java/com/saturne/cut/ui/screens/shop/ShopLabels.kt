@@ -2,8 +2,8 @@ package com.saturne.cut.ui.screens.shop
 
 import androidx.annotation.StringRes
 import com.saturne.cut.R
-import com.saturne.cut.domain.shop.ShopPackId
-import com.saturne.cut.ui.components.BoosterStyle
+import com.saturne.cut.domain.gacha.PackFamily
+import com.saturne.cut.domain.gacha.PackTier
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -20,17 +20,17 @@ internal fun formatPercent(percent: Float): String = NumberFormat.getNumberInsta
 
 /** Nom affiché du pack. */
 @StringRes
-internal fun ShopPackId.nameRes(): Int = when (this) {
-    ShopPackId.STANDARD -> R.string.shop_pack_standard
-    ShopPackId.GOLD -> R.string.shop_pack_gold
-    ShopPackId.DIAMOND -> R.string.shop_pack_diamond
-    ShopPackId.RUBY -> R.string.shop_pack_ruby
+internal fun PackTier.nameRes(): Int = when (this) {
+    PackTier.STANDARD -> R.string.shop_pack_standard
+    PackTier.GOLD -> R.string.shop_pack_gold
+    PackTier.DIAMOND -> R.string.shop_pack_diamond
+    PackTier.RUBY -> R.string.shop_pack_ruby
 }
 
-/** Sachet du pack : le Standard est celui de l'onglet Boosters. */
-internal fun ShopPackId.boosterStyle(): BoosterStyle = when (this) {
-    ShopPackId.STANDARD -> BoosterStyle.Silver
-    ShopPackId.GOLD -> BoosterStyle.Gold
-    ShopPackId.DIAMOND -> BoosterStyle.Diamond
-    ShopPackId.RUBY -> BoosterStyle.Ruby
+/** Nom de l'onglet du type de cartes. */
+@StringRes
+internal fun PackFamily.labelRes(): Int = when (this) {
+    PackFamily.MOVIES -> R.string.shop_family_movies
+    PackFamily.SERIES -> R.string.shop_family_series
+    PackFamily.PEOPLE -> R.string.shop_family_people
 }

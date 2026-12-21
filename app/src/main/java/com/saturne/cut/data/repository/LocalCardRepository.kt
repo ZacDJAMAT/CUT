@@ -9,11 +9,13 @@ import com.saturne.cut.data.local.MediaTypeCode
 import com.saturne.cut.data.local.PersonRoleCode
 import com.saturne.cut.data.remote.TmdbNetworkClient
 import com.saturne.cut.domain.collection.CardGroupCount
+import com.saturne.cut.domain.gacha.PackFamily
 import com.saturne.cut.domain.gacha.StarterSlot
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
 import com.saturne.cut.domain.model.CutCardModel
 import kotlinx.coroutines.Dispatchers
+import java.util.Collections
 import kotlinx.coroutines.withContext
 
 data class CardWeight(val id: Int, val weight: Double)
@@ -24,7 +26,9 @@ private const val MAX_IDS_PER_QUERY = 500
 class LocalCardRepository(context: Context) {
     private val db by lazy { CutDatabase.create(context) }
     private var cachedWeightedPool: Map<CardRarity, List<CardWeight>>? = null
-    private var cachedRarityIds: Map<CardRarity, List<Int>>? = null
+    /** Pools par type de pack ; la clé `null` est le catalogue complet. Synchronisé : lu depuis plusieurs fils d'I/O. */
+    private val cachedRarityIds: MutableMap<PackFamily?, Map<CardRarity, List<Int>>> =
+        Collections.synchronizedMap(HashMap())
 
     suspend fun loadWeightedPool(): Result<Map<CardRarity, List<CardWeight>>> = withContext(Dispatchers.IO) {
         runCatching {
@@ -47,22 +51,25 @@ class LocalCardRepository(context: Context) {
     }
 
     /**
-     * Charge uniquement l'index des 20 440 IDs groupés par rareté.
+     * Identifiants groupés par rareté, du catalogue complet ([family] null, packs gratuits) ou des cartes d'un type de
+     * pack. Une rareté sans carte de ce type a une liste vide (voir `PackRules.forPool`).
      * Temps d'exécution : < 5 ms grâce à l'index couvrant `idx_cards_rarity`.
      */
-    suspend fun getOrLoadRarityIdPool(): Result<Map<CardRarity, List<Int>>> = withContext(Dispatchers.IO) {
-        runCatching {
-            cachedRarityIds?.let { return@runCatching it }
+    suspend fun getOrLoadRarityIdPool(family: PackFamily? = null): Result<Map<CardRarity, List<Int>>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                cachedRarityIds[family]?.let { return@runCatching it }
 
-            val dao = db.cardDao()
-            val pool = CardRarity.entries.associateWith { rarity ->
-                val rarityId = rarity.ordinal + 1 // 1 = COMMON ... 5 = MYTHIC
-                dao.idsByRarity(rarityId)
+                val dao = db.cardDao()
+                val mediaType = family?.mediaType()
+                val pool = CardRarity.entries.associateWith { rarity ->
+                    val rarityId = rarity.ordinal + 1 // 1 = COMMON ... 5 = MYTHIC
+                    if (mediaType == null) dao.idsByRarity(rarityId) else dao.idsByRarityAndType(rarityId, mediaType)
+                }
+                cachedRarityIds[family] = pool
+                pool
             }
-            cachedRarityIds = pool
-            pool
         }
-    }
 
     /** Identifiants des cartes qui respectent une case de pack de départ (lecture seule). */
     suspend fun starterCandidates(slot: StarterSlot): List<Int> = withContext(Dispatchers.IO) {
@@ -197,6 +204,13 @@ class LocalCardRepository(context: Context) {
     }.recoverCatching {
         throw IllegalStateException("Erreur lors de la lecture de la base de données : ${it.localizedMessage}", it)
     }
+}
+
+/** Colonne `media_type` des cartes d'un type de pack. */
+private fun PackFamily.mediaType(): Int = when (this) {
+    PackFamily.MOVIES -> MediaTypeCode.MOVIE
+    PackFamily.SERIES -> MediaTypeCode.TV
+    PackFamily.PEOPLE -> MediaTypeCode.PERSON
 }
 
 private fun CardEntity.toModel() = CutCardModel(

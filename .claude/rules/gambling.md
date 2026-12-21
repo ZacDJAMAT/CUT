@@ -31,7 +31,7 @@ Les noms de classes cités décrivent les conventions du projet ; si le code a �
 
 ## Moteur de tirage — équité et transparence
 
-- Les probabilités et les seuils de pity ont une source unique dans le domaine (`RarityTable`, `PityRules`). Aucun taux en dur ailleurs ; tout taux affiché au joueur est lu depuis cette source.
+- Les probabilités et les raretés garanties ont une source unique dans le domaine (`RarityTable`, `PackTier`, `PackRules`). Aucun taux en dur ailleurs ; tout taux affiché au joueur est lu depuis cette source.
 - Le hasard passe par un `Random` injecté : jamais `Random.Default` ni `Math.random()` dans le moteur, pour rester testable.
 - La présentation ne ment jamais sur le résultat : pas de fausse rareté, pas de faux départ, pas de « presque gagné » simulé, pas d'animation qui suggère un autre résultat que le vrai.
 - Les raretés cachées restent visuellement indiscernables entre elles jusqu'à leur révélation (même rendu, mêmes timings).

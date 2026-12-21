@@ -11,6 +11,9 @@ enum class Currency { BILLET, STATUETTE }
 object WalletRules {
     /** Solde maximal d'une monnaie : le stockage ne dépasse jamais ce plafond. */
     const val MAX_BALANCE = 999_999
+
+    /** Solde saisi à la main : un entier entre 0 et [MAX_BALANCE] (espaces autour ignorés), sinon null. */
+    fun parseBalance(text: String): Int? = text.trim().toIntOrNull()?.takeIf { it in 0..MAX_BALANCE }
 }
 
 /**

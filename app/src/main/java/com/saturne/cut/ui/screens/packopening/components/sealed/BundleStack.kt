@@ -44,7 +44,14 @@ private const val BUNDLE_MAX_SHADE = 0.6f
  * gondole jamais (seul le devant se coupe au doigt), ce qui évite une capture par pack.
  */
 @Composable
-internal fun BundleStack(state: SealedPackState, geometry: PackGeometry, motion: PackMotion, bob: () -> Float, modifier: Modifier = Modifier) {
+internal fun BundleStack(
+    state: SealedPackState,
+    geometry: PackGeometry,
+    motion: PackMotion,
+    bob: () -> Float,
+    style: BoosterStyle,
+    modifier: Modifier = Modifier,
+) {
     val count = rememberShownPackCount(state)
     if (count < 2) return
     Box(
@@ -54,7 +61,7 @@ internal fun BundleStack(state: SealedPackState, geometry: PackGeometry, motion:
         }
     ) {
         for (rank in count - 1 downTo 1) {
-            key(rank) { BehindPack(state, geometry, rank) }
+            key(rank) { BehindPack(state, geometry, rank, style) }
         }
     }
 }
@@ -76,11 +83,11 @@ private fun rememberShownPackCount(state: SealedPackState): Int {
 
 /** Un pack de derrière, remonté de [rank] fois [BUNDLE_PEEK_DP] : corps et rabat séparés par la ligne de découpe. */
 @Composable
-private fun BehindPack(state: SealedPackState, geometry: PackGeometry, rank: Int) {
+private fun BehindPack(state: SealedPackState, geometry: PackGeometry, rank: Int, style: BoosterStyle) {
     val packMs = { state.timeline.packMs(state.openingMs, rank) }
     Box(Modifier.graphicsLayer { translationY = -BUNDLE_PEEK_DP.toPx() * rank }) {
         BoosterPackTemplate(
-            style = BoosterStyle.Silver,
+            style = style,
             modifier = Modifier
                 .graphicsLayer {
                     translationY = bodyDropY(state.lightMs, geometry.exitDistance(state.focus.value))
@@ -98,7 +105,7 @@ private fun BehindPack(state: SealedPackState, geometry: PackGeometry, rank: Int
                 },
         )
         BoosterPackTemplate(
-            style = BoosterStyle.Silver,
+            style = style,
             modifier = Modifier
                 .graphicsLayer {
                     val flight = easeInOutCubic(OpeningTimeline.flapFlight(packMs()))

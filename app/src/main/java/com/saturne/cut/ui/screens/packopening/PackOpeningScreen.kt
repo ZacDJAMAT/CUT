@@ -120,9 +120,10 @@ fun PackOpeningScreen(
     LaunchedEffect(state.revealPack) {
         state.revealPack?.let { preloadPackAssets(context, it) }
     }
-    // Groupe prêt (« Ouverture ×N ») : le sachet s'approche pour la découpe
+    // Groupe prêt (« Ouverture ×N ») : le sachet s'approche pour la découpe. Un lot payé arrive sans jeton (0) : il
+    // attend le bouton
     LaunchedEffect(state.bundleRequest) {
-        if (state.bundleSize > 1 && state.phase == PackPhase.SEALED_PACK) focusRequestedFor = state.currentPack
+        if (state.bundleRequest > 0 && state.bundleSize > 1 && state.phase == PackPhase.SEALED_PACK) focusRequestedFor = state.currentPack
     }
 
     // Mêmes gestes que les boutons « PASSER » et « Envoyer dans la collection », partagés avec « Retour »
@@ -204,12 +205,13 @@ fun PackOpeningScreen(
 
         // Par-dessus la pile pendant sa sortie : le corps descend pendant que la première carte monte
         val sealedPack = state.currentPack
-        val actions = packActions(state.phase, state.stock, state.starterPackNumber != null, state.preparingBundle)
+        val actions = packActions(state.phase, state.stock, state.starterPackNumber != null, state.preparingBundle, state.purchasedCount)
         SealedStage(
             phase = state.phase,
             pack = sealedPack,
             revealPack = state.revealPack,
             bundleSize = state.bundleSize,
+            tier = state.packTier,
             isPackExiting = isPackExiting,
             focusRequested = sealedPack != null && focusRequestedFor === sealedPack,
             actions = actions,
@@ -231,8 +233,10 @@ fun PackOpeningScreen(
                         viewModel.dropBundle()
                     }
                 },
-                // Un pack : le sachet s'approche tout de suite ; plusieurs : il s'approche quand le groupe est prêt
-                onOpen = { if (actions.isBundle) viewModel.prepareBundle() else focusRequestedFor = state.currentPack },
+                // Un pack ou un lot déjà tiré (boutique) : le sachet s'approche tout de suite ; sinon quand le groupe est prêt
+                onOpen = {
+                    if (actions.isBundle && state.bundleSize < actions.openCount) viewModel.prepareBundle() else focusRequestedFor = state.currentPack
+                },
             ),
         )
 

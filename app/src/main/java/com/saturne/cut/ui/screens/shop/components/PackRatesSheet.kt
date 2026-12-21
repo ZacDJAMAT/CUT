@@ -16,7 +16,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -25,13 +24,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.saturne.cut.R
 import com.saturne.cut.domain.gacha.PackOdds
+import com.saturne.cut.domain.gacha.PackFamily
+import com.saturne.cut.domain.gacha.PackTier
 import com.saturne.cut.domain.model.CardRarity
-import com.saturne.cut.domain.shop.ShopOffer
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetLinkButton
 import com.saturne.cut.ui.components.sheet.SheetText
 import com.saturne.cut.ui.components.sheet.SheetTitle
 import com.saturne.cut.ui.screens.shop.formatPercent
+import com.saturne.cut.ui.screens.shop.labelRes
 import com.saturne.cut.ui.screens.shop.nameRes
 import com.saturne.cut.ui.theme.toPalette
 
@@ -45,22 +46,28 @@ private val BAR_SHAPE = RoundedCornerShape(3.dp)
 private const val FULL_PERCENT = 100f
 
 /**
- * Taux et garanties du pack, lus dans [PackOdds] (la source du tirage) : rien n'y est recopié. Les taux d'une carte
- * sont ceux du tirage avant les garanties, qui sont listées à part, comme le god pack.
+ * Taux et garanties du pack de niveau [tier] pour le type [family], lus dans [odds] (celles du tirage dans le pool de ce
+ * type) : rien n'y est recopié. Les taux d'une carte sont ceux du tirage avant les garanties, qui sont listées à part,
+ * comme le god pack.
  */
 @Composable
-internal fun PackRatesSheet(offer: ShopOffer, onDismiss: () -> Unit) {
+internal fun PackRatesSheet(tier: PackTier, family: PackFamily, odds: PackOdds, onDismiss: () -> Unit) {
+    val chances = odds.cardChancesPercent()
     ShopSheetFrame(canClose = true, onDismiss = onDismiss) {
-        SheetTitle(stringResource(offer.id.nameRes()), SheetColors.Accent)
+        SheetTitle(stringResource(tier.nameRes()), SheetColors.Accent)
+        Text(stringResource(family.labelRes()), style = SheetText.HeaderLabel, modifier = Modifier.padding(bottom = SECTION_SPACING_DP))
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(SECTION_SPACING_DP)) {
             Text(stringResource(R.string.shop_rates_per_card), style = SheetText.HeaderDetail)
-            RarityRates(PackOdds.cardChancesPercent())
+            RarityRates(chances)
+            // Un type sans carte d'une rareté ne la tire jamais : on le dit plutôt que de laisser un 0 % muet
+            if (chances[CardRarity.MYTHIC] == 0f) {
+                Text(stringResource(R.string.shop_rates_no_mythic), style = SheetText.HeaderDetail)
+            }
             SectionTitle(stringResource(R.string.shop_rates_guarantees))
-            Text(stringResource(R.string.shop_rates_guaranteed, PackOdds.guaranteedRarity.label), style = SheetText.HeaderDetail)
-            Text(pluralStringResource(R.plurals.shop_rates_pity, PackOdds.EPIC_PITY_PACKS, PackOdds.EPIC_PITY_PACKS, CardRarity.EPIC.label), style = SheetText.HeaderDetail)
+            Text(stringResource(R.string.shop_rates_guaranteed, odds.guaranteedRarity.label), style = SheetText.HeaderDetail)
             SectionTitle(stringResource(R.string.shop_rates_god_pack, formatPercent(PackOdds.GOD_PACK_CHANCE_PERCENT)))
-            Text(stringResource(R.string.shop_rates_god_pack_detail, PackOdds.godPackMinRarity.label), style = SheetText.HeaderDetail)
-            RarityRates(PackOdds.godPackCardChancesPercent())
+            Text(stringResource(R.string.shop_rates_god_pack_detail, odds.godPackMinRarity.label), style = SheetText.HeaderDetail)
+            RarityRates(odds.godPackCardChancesPercent())
         }
         SheetLinkButton(stringResource(R.string.shop_cancel_close), onClick = onDismiss, modifier = Modifier.padding(top = SECTION_SPACING_DP))
     }

@@ -15,6 +15,7 @@ class BoosterGachaEngineTest {
     private val pool: Map<CardRarity, List<Int>> = CardRarity.entries.associateWith { rarity ->
         List(40) { rarity.ordinal * 1000 + it }
     }
+    private val rules = PackRules.forPool(PackTier.STANDARD, pool)
     private val rarityOf: Map<Int, CardRarity> =
         pool.flatMap { (rarity, ids) -> ids.map { it to rarity } }.toMap()
 
@@ -22,8 +23,12 @@ class BoosterGachaEngineTest {
         ids.map { CutCardModel(id = it.toString(), name = "#$it", kind = CardKind.MOVIE, rarity = rarityOf.getValue(it)) }
     }
 
-    private fun open(engine: BoosterGachaEngine, state: PlayerGachaState) =
-        runBlocking { engine.openBoosterFromSqlPool(state, pool, hydrateCards = hydrate) }
+    private fun open(
+        engine: BoosterGachaEngine,
+        state: PlayerGachaState,
+        packPool: Map<CardRarity, List<Int>> = pool,
+        packRules: PackRules = rules,
+    ) = runBlocking { engine.openBoosterFromSqlPool(state, packPool, packRules, hydrateCards = hydrate) }
 
     @Test
     fun `every pack has five distinct cards and never only commons`() {
@@ -41,22 +46,69 @@ class BoosterGachaEngineTest {
     }
 
     @Test
-    fun `epic pity forces an epic or better`() {
-        val engine = BoosterGachaEngine(Random(2))
-        repeat(200) {
-            val result = open(engine, PlayerGachaState(packsSinceLastEpic = PityRules.EPIC_THRESHOLD))
-            assertTrue(result.cards.any { it.rarity >= CardRarity.EPIC })
-            assertEquals(0, result.updatedState.packsSinceLastEpic)
+    fun `each tier respects its guaranteed rarity`() {
+        PackTier.entries.forEachIndexed { index, tier ->
+            val engine = BoosterGachaEngine(Random(10 + index))
+            val tierRules = PackRules.forPool(tier, pool)
+            repeat(5_000) {
+                val result = open(engine, PlayerGachaState(), packRules = tierRules)
+                assertTrue(tier.name, result.cards.any { it.rarity >= tier.guaranteed })
+            }
         }
     }
 
     @Test
-    fun `god packs contain only epic or better cards`() {
-        val engine = BoosterGachaEngine(Random(3))
-        repeat(20_000) {
-            val result = open(engine, PlayerGachaState())
-            if (result.isGodPack) assertTrue(result.cards.all { it.rarity >= CardRarity.EPIC })
+    fun `card rarity frequencies match the displayed chances`() {
+        // Hors god pack et garantie, les quatre premières cartes suivent la table : on mesure toutes les cartes non
+        // touchées par la garantie en tirant directement la table du moteur
+        PackTier.entries.forEach { tier ->
+            val tierRules = PackRules.forPool(tier, pool)
+            val random = Random(tier.ordinal + 100)
+            val rolls = 100_000
+            val counts = List(rolls) { tierRules.cardTable.roll(random) }.groupingBy { it }.eachCount()
+            PackOdds(tierRules).cardChancesPercent().forEach { (rarity, percent) ->
+                val observed = 100f * (counts[rarity] ?: 0) / rolls
+                assertEquals("${tier.name} ${rarity.name}", percent, observed, 0.4f)
+            }
         }
+    }
+
+    @Test
+    fun `a pool without mythic never yields a mythic`() {
+        val noMythic = pool + (CardRarity.MYTHIC to emptyList())
+        PackTier.entries.forEach { tier ->
+            val engine = BoosterGachaEngine(Random(20 + tier.ordinal))
+            val tierRules = PackRules.forPool(tier, noMythic)
+            var godPacks = 0
+            repeat(20_000) {
+                val result = open(engine, PlayerGachaState(), noMythic, tierRules)
+                assertTrue(result.cards.none { it.rarity == CardRarity.MYTHIC })
+                assertEquals(BoosterGachaEngine.CARDS_PER_PACK, result.cards.size)
+                if (result.isGodPack) godPacks++
+            }
+            assertTrue("des god packs ont eu lieu", godPacks > 0)
+        }
+    }
+
+    @Test
+    fun `god packs come from the god pack roll and contain only epic or better`() {
+        val engine = BoosterGachaEngine(Random(3))
+        var godPacks = 0
+        var allEpicNotGod = 0
+        // Rubis : beaucoup de packs normaux n'ont que des Épique ou mieux, sans être des god packs
+        val ruby = PackRules.forPool(PackTier.RUBY, pool)
+        repeat(20_000) {
+            val result = open(engine, PlayerGachaState(), packRules = ruby)
+            if (result.isGodPack) {
+                godPacks++
+                assertTrue(result.cards.all { it.rarity >= CardRarity.EPIC })
+            } else if (result.cards.all { it.rarity >= CardRarity.EPIC }) {
+                allEpicNotGod++
+            }
+        }
+        // 1 % de god packs : environ 200 sur 20 000
+        assertTrue("god packs : $godPacks", godPacks in 120..280)
+        assertTrue("packs Épique+ sans jet god pack : $allEpicNotGod", allEpicNotGod > 0)
     }
 
     @Test
@@ -67,7 +119,7 @@ class BoosterGachaEngineTest {
         var state = PlayerGachaState()
         repeat(2_000) {
             val expected = open(plain, state)
-            val actual = runBlocking { excluding.openBoosterFromSqlPool(state, pool, outside, hydrate) }
+            val actual = runBlocking { excluding.openBoosterFromSqlPool(state, pool, rules, outside, hydrate) }
             assertEquals(expected, actual)
             state = expected.updatedState
         }
@@ -79,7 +131,7 @@ class BoosterGachaEngineTest {
         // Toutes les cartes de chaque rareté sauf 5 : les exclusions couvrent presque tout le pool
         val excluded = pool.values.flatMap { it.drop(5) }.toSet()
         repeat(2_000) {
-            val result = runBlocking { engine.openBoosterFromSqlPool(PlayerGachaState(), pool, excluded, hydrate) }
+            val result = runBlocking { engine.openBoosterFromSqlPool(PlayerGachaState(), pool, rules, excluded, hydrate) }
             assertTrue(result.cards.none { it.id.toInt() in excluded })
             assertEquals(BoosterGachaEngine.CARDS_PER_PACK, result.cards.map { it.id }.toSet().size)
         }

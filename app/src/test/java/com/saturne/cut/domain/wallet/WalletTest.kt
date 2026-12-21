@@ -7,6 +7,13 @@ import org.junit.Test
 
 class WalletTest {
 
+    @Test fun unSoldeSaisi_doitEtreUnEntierDansLesBornes() {
+        assertEquals(0, WalletRules.parseBalance("0"))
+        assertEquals(1_250, WalletRules.parseBalance(" 1250 "))
+        assertEquals(WalletRules.MAX_BALANCE, WalletRules.parseBalance("999999"))
+        listOf("", "abc", "-1", "1000000", "12,5", "99999999999").forEach { assertEquals(it, null, WalletRules.parseBalance(it)) }
+    }
+
     @Test fun leSoldeSeLitParMonnaie() {
         val wallet = Wallet(billets = 12, statuettes = 3)
         assertEquals(12, wallet[Currency.BILLET])

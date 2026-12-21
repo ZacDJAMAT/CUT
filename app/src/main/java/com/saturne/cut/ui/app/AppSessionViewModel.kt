@@ -11,6 +11,7 @@ import com.saturne.cut.domain.account.ActiveSession
 import com.saturne.cut.domain.account.AppGate
 import com.saturne.cut.domain.account.DisplayNameRules
 import com.saturne.cut.domain.account.SessionState
+import com.saturne.cut.domain.wallet.Currency
 import com.saturne.cut.domain.wallet.Wallet
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,7 +43,8 @@ class AppSessionViewModel(application: Application) : AndroidViewModel(applicati
     private val sessions = application.appContainer.sessionRepository
 
     /** Billets et statuettes affichés dans l'en-tête commun ; hors de [uiState] pour que leurs changements ne recomposent pas la coque. */
-    val wallet: StateFlow<Wallet> = application.appContainer.walletRepository.wallet
+    private val walletRepository = application.appContainer.walletRepository
+    val wallet: StateFlow<Wallet> = walletRepository.wallet
 
     // État de départ lu tout de suite : l'écran de connexion n'apparaît pas une image avant l'app d'un compte déjà ouvert
     private val _uiState = MutableStateFlow(chromeFor(sessions.state.value, sessions.activeSession.value))
@@ -53,6 +55,14 @@ class AppSessionViewModel(application: Application) : AndroidViewModel(applicati
             combine(sessions.state, sessions.activeSession, ::Pair).collect { (session, active) ->
                 _uiState.update { chromeFor(session, active) }
             }
+        }
+    }
+
+    /** Administrateur : fixe son solde de billets et de statuettes (les bornes sont aussi tenues par le portefeuille). */
+    fun setWallet(billets: Int, statuettes: Int) {
+        viewModelScope.launch {
+            walletRepository.setBalance(Currency.BILLET, billets)
+            walletRepository.setBalance(Currency.STATUETTE, statuettes)
         }
     }
 

@@ -53,13 +53,16 @@ internal fun PackOpeningUiState.withSinglePack(pack: BoosterPackResult, ownershi
 )
 
 /** Groupe prêt : la découpe ouvrira tous ses packs ; le jeton demande à l'écran d'approcher le sachet. */
-internal fun PackOpeningUiState.withBundle(bundle: PreparedBundle) = copy(
-    bundleSize = bundle.size,
-    revealPack = bundle.revealPack,
+internal fun PackOpeningUiState.withBundle(bundle: PreparedBundle) =
+    withBundleContents(bundle.size, bundle.revealPack, bundle.ownership).copy(bundleRequest = bundleRequest + 1)
+
+/** Contenu d'un groupe de [size] packs : ce que montrent la lumière, la révélation et le bilan. */
+internal fun PackOpeningUiState.withBundleContents(size: Int, revealPack: BoosterPackResult, ownership: PackOwnership) = copy(
+    bundleSize = size,
+    revealPack = revealPack,
     preparingBundle = false,
-    bundleRequest = bundleRequest + 1,
-    newCardIdsInCurrentPack = bundle.ownership.newCardIds,
-    duplicateRewards = bundle.ownership.duplicateRewards,
+    newCardIdsInCurrentPack = ownership.newCardIds,
+    duplicateRewards = ownership.duplicateRewards,
 )
 
 /** Carte suivante de la pile, ou le récapitulatif après la dernière. */

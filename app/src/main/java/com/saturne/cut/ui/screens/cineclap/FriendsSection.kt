@@ -108,7 +108,7 @@ internal fun FriendsSection(onOpenOnline: (startOnFriends: Boolean) -> Unit, onD
     val usable = lobby.access == LobbyAccess.READY || lobby.access == LobbyAccess.DECK_NOT_READY
     if (!usable || friends.access != FriendsAccess.READY) return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        lobby.resumable?.let { ResumeCard(it, actions) }
+        lobby.resumable?.let { ResumeCard(it, lobby.resumeStaked, lobby.resumeLocked, actions) }
         InviteNoticeToast(lobby.inviteNotice, actions.onDismissInviteNotice)
         FriendsCard(lobby, friends, actions, onAdd = { open(true) }, onDeckMissing = onDeckMissing)
     }

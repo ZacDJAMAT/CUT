@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +40,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.R
 import com.saturne.cut.data.remote.TmdbImageSize
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
@@ -87,6 +91,10 @@ fun EndGamePanel(
     onNewGame: (() -> Unit)?,
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Match en ligne misé : billets gagnés (négatif : perdus, 0 : mise rendue) ; null sans mise. */
+    billets: Int? = null,
+    /** Le gain n'est pas encore enregistré dans le match (concession du perdant attendue) : il s'annonce « en attente ». */
+    billetsConfirming: Boolean = false,
 ) {
     val word = when (end.result) {
         GameResult.VICTORY -> "VICTOIRE"
@@ -131,6 +139,7 @@ fun EndGamePanel(
                 "${end.roomsMine} – ${end.roomsTheirs}", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
                 modifier = Modifier.reveal(reveal, 0.46f, 0.61f, rise = 8f),
             )
+            billets?.let { StakeResult(it, billetsConfirming, Modifier.reveal(reveal, 0.50f, 0.65f, rise = 8f)) }
             end.tiebreakText?.let {
                 Text(
                     it, color = BattleColors.Gold, fontSize = 13.sp, textAlign = TextAlign.Center,
@@ -154,6 +163,37 @@ fun EndGamePanel(
                 }
             }
         }
+    }
+}
+
+/** Gain ou perte de la mise, sous le score : or pour un gain, rouge pour une perte, neutre pour une mise rendue. */
+@Composable
+private fun StakeResult(billets: Int, confirming: Boolean, modifier: Modifier = Modifier) {
+    val pending = confirming && billets > 0
+    val (text, description) = when {
+        pending -> stringResource(R.string.stake_end_won, billets) to stringResource(R.string.stake_end_pending_description, billets)
+        billets > 0 -> stringResource(R.string.stake_end_won, billets) to stringResource(R.string.stake_end_won_description, billets)
+        billets < 0 -> stringResource(R.string.stake_end_lost, -billets) to stringResource(R.string.stake_end_lost_description, -billets)
+        else -> stringResource(R.string.stake_end_refunded).let { it to it }
+    }
+    val tint = when {
+        billets > 0 -> BattleColors.Gold
+        billets < 0 -> BattleColors.Theirs
+        else -> BattleColors.OnDark
+    }
+    Column(
+        // Annoncé dès qu'il paraît (puis quand il est confirmé) : le gain ou la perte de la mise est le résultat qui compte
+        modifier.padding(top = 4.dp).semantics(mergeDescendants = true) {
+            contentDescription = description
+            liveRegion = LiveRegionMode.Polite
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(R.drawable.ic_currency_billet), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
+            Text(text, color = tint, fontSize = 20.sp, fontWeight = FontWeight.Black)
+        }
+        if (pending) Text(stringResource(R.string.stake_end_pending), color = BattleColors.OnDarkMuted, fontSize = 14.sp, textAlign = TextAlign.Center)
     }
 }
 

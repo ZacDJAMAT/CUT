@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -29,9 +30,11 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
+import com.saturne.cut.domain.battle.online.ClapStakes
 import com.saturne.cut.domain.battle.online.EndReason
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.sheet.SheetColors
@@ -62,7 +65,7 @@ internal fun OnlineBattleOverlay(
         }
     }
     // Victoire et défaite ont leur panneau de fin ; il ne reste ici que les fins sans vainqueur
-    online.ending?.takeIf { it.result == OnlineResult.NO_WINNER }?.let { OnlineEndDialog(it, onExit) }
+    online.ending?.takeIf { it.result == OnlineResult.NO_WINNER }?.let { OnlineEndDialog(it, refunded = online.stake != null, onExit) }
 }
 
 /** Erreur réseau : le message, et « Réessayer » qui relance l'échange en échec. */
@@ -89,14 +92,20 @@ private fun NetworkErrorCard(onRetry: () -> Unit) {
 
 /** Fin spéciale : même habillage que la confirmation d'abandon ; « Voir le plateau » referme le dialogue. */
 @Composable
-private fun OnlineEndDialog(ending: OnlineEnding, onExit: () -> Unit) {
+private fun OnlineEndDialog(ending: OnlineEnding, refunded: Boolean, onExit: () -> Unit) {
     var dismissed by rememberSaveable(ending) { mutableStateOf(false) }
     if (dismissed) return
     AlertDialog(
         onDismissRequest = { dismissed = true },
         containerColor = SheetColors.Background,
         title = { Text(stringResource(titleOf(ending)), style = SheetText.HeaderName) },
-        text = { Text(stringResource(messageOf(ending)), color = BattleColors.OnDark) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(messageOf(ending)), color = BattleColors.OnDark)
+                // Match misé sans vainqueur : chacun récupère ce qu'il avait engagé
+                if (refunded) Text(stringResource(R.string.stake_end_refunded_text), color = BattleColors.Gold, fontWeight = FontWeight.Bold)
+            }
+        },
         confirmButton = {
             TextButton(onClick = onExit, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.online_end_menu), color = BattleColors.Gold)
@@ -107,6 +116,64 @@ private fun OnlineEndDialog(ending: OnlineEnding, onExit: () -> Unit) {
                 Text(stringResource(R.string.online_end_view_board), color = SheetSoft)
             }
         },
+    )
+}
+
+/**
+ * Annonce du Clap! adverse, sous la barre du haut : la mise à venir, et ce que coûte quitter avant de l'accepter (jouer
+ * le tour suivant l'accepte). Lue par TalkBack dès qu'elle paraît.
+ */
+@Composable
+internal fun OpponentClapNotice(stake: OnlineStakeUi, modifier: Modifier = Modifier) {
+    StakeNotice(modifier) {
+        Text(stringResource(R.string.stake_opponent_clapped_title), color = BattleColors.Gold, fontSize = 17.sp, fontWeight = FontWeight.Black)
+        Text(
+            stringResource(
+                if (stake.acceptsNow) R.string.stake_opponent_clapped_now_text else R.string.stake_opponent_clapped_text,
+                stake.next ?: stake.stake * 2, stake.stake,
+            ),
+            color = BattleColors.OnDark, fontSize = 14.sp, textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** Mon coup n'est pas parti (Clap! adverse pas encore vu) : à rejouer pour accepter. */
+@Composable
+internal fun ClapReplayNotice(modifier: Modifier = Modifier) {
+    StakeNotice(modifier) {
+        Text(stringResource(R.string.stake_clap_replay), color = BattleColors.OnDark, fontSize = 15.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** Pourquoi mon Clap! est grisé, montré quand je touche le clap. */
+@Composable
+internal fun ClapBlockNotice(block: ClapBlock, modifier: Modifier = Modifier) {
+    StakeNotice(modifier) {
+        Text(clapBlockText(block), color = BattleColors.OnDark, fontSize = 15.sp, textAlign = TextAlign.Center)
+    }
+}
+
+/** Texte d'un Clap! grisé (annonce et lecture de TalkBack). */
+@Composable
+internal fun clapBlockText(block: ClapBlock): String = when (block) {
+    ClapBlock.USED -> stringResource(R.string.stake_clap_blocked_used)
+    ClapBlock.LATE -> stringResource(R.string.stake_clap_blocked_late, ClapStakes.LAST_CLAP_TURN)
+    ClapBlock.MOVE_SENT -> stringResource(R.string.stake_clap_blocked_move_sent)
+    ClapBlock.CAP -> stringResource(R.string.stake_clap_blocked_cap)
+}
+
+/** Encart des annonces de la mise, sous la barre du haut, lu par TalkBack dès qu'il paraît. */
+@Composable
+private fun StakeNotice(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier.widthIn(max = OverlayMaxWidth).padding(horizontal = 24.dp, vertical = 6.dp)
+            .background(BattleColors.Ink.copy(alpha = 0.92f), shape)
+            .border(1.dp, BattleColors.Gold, shape).padding(horizontal = 14.dp, vertical = 10.dp)
+            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        content = content,
     )
 }
 

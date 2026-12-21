@@ -64,7 +64,7 @@ internal fun HubContent(state: OnlineLobbyUiState, actions: LobbyActions, friend
         LobbyAccess.NOT_SIGNED_IN -> SheetBody(stringResource(R.string.online_lobby_not_signed_in), fontSize = 16.sp)
         LobbyAccess.READY, LobbyAccess.DECK_NOT_READY -> {
             val ready = state.access == LobbyAccess.READY
-            state.resumable?.let { ResumeCard(it, actions) }
+            state.resumable?.let { ResumeCard(it, state.resumeStaked, state.resumeLocked, actions) }
             if (!ready) {
                 SheetBody(stringResource(R.string.online_lobby_deck_not_ready), fontSize = 16.sp)
                 SheetPrimaryButton(stringResource(R.string.online_lobby_edit_deck), actions.onEditDeck)

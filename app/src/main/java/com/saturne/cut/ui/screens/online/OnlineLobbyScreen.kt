@@ -39,12 +39,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.R
+import com.saturne.cut.domain.battle.online.ClapStakes
 import com.saturne.cut.domain.battle.online.OnlineError
 import com.saturne.cut.domain.social.Friend
 import com.saturne.cut.ui.components.AppTopBar
 import com.saturne.cut.ui.components.AppTopBarNavigation
 import com.saturne.cut.ui.components.CutTabScaffold
 import com.saturne.cut.ui.components.sheet.SheetBody
+import com.saturne.cut.ui.components.sheet.SheetDialog
 import com.saturne.cut.ui.screens.battle.menu.VersusScreen
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetLinkButton
@@ -229,9 +231,14 @@ internal fun OnlineLobbyContent(
 /** Droits pour lesquels le hub propose les amis : un compte connecté, deck prêt ou non. */
 private val FRIENDS_ACCESS = setOf(LobbyAccess.READY, LobbyAccess.DECK_NOT_READY)
 
-/** Le match enregistré sur l'appareil : le reprendre, ou l'abandonner. */
+/**
+ * Le match enregistré sur l'appareil : le reprendre, ou l'abandonner. [staked] : match de la recherche d'adversaire,
+ * l'abandon (qui fait perdre la mise) se confirme d'abord. [locked] : je l'ai gagné aux points, le match attend
+ * sa fin : pas d'abandon proposé.
+ */
 @Composable
-internal fun ResumeCard(code: String, actions: LobbyActions) {
+internal fun ResumeCard(code: String, staked: Boolean, locked: Boolean, actions: LobbyActions) {
+    var confirming by rememberSaveable(code) { mutableStateOf(false) }
     Column(
         Modifier.fillMaxWidth().showcaseStage().padding(14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -243,7 +250,28 @@ internal fun ResumeCard(code: String, actions: LobbyActions) {
         )
         SheetBody(stringResource(R.string.online_lobby_resume_text, code), fontSize = 15.sp)
         SheetPrimaryButton(stringResource(R.string.online_lobby_resume), actions.onResume)
-        SheetLinkButton(stringResource(R.string.online_lobby_discard), actions.onDiscard, Modifier.heightIn(min = 48.dp))
+        if (!locked) {
+            SheetLinkButton(
+                stringResource(R.string.online_lobby_discard),
+                { if (staked) confirming = true else actions.onDiscard() },
+                Modifier.heightIn(min = 48.dp),
+            )
+        }
+    }
+    if (confirming) {
+        SheetDialog(
+            title = stringResource(R.string.online_lobby_discard_title),
+            confirmLabel = stringResource(R.string.online_lobby_discard),
+            onConfirm = {
+                confirming = false
+                actions.onDiscard()
+            },
+            onDismiss = { confirming = false },
+            busy = false,
+            danger = true,
+        ) {
+            SheetBody(stringResource(R.string.online_lobby_discard_staked_text, ClapStakes.BASE), fontSize = 15.sp)
+        }
     }
 }
 
@@ -265,8 +293,10 @@ private fun messageOf(error: LobbyError): Int = when (error) {
         OnlineError.VERSION_MISMATCH -> R.string.online_error_version_mismatch
         OnlineError.INVALID_DECK -> R.string.online_error_invalid_deck
         OnlineError.HOST_SILENT -> R.string.online_error_host_silent
-        OnlineError.NETWORK -> R.string.online_error_network
+        // Jamais rendu au salon (seulement à l'envoi d'un coup) : un message réseau au cas où
+        OnlineError.NETWORK, OnlineError.CLAP_UNSEEN -> R.string.online_error_network
         OnlineError.NOT_SIGNED_IN -> R.string.online_error_not_signed_in
+        OnlineError.NOT_ENOUGH_BILLETS -> R.string.online_error_not_enough_billets
     }
 }
 
@@ -281,7 +311,12 @@ private fun LobbyErrorPreview() = OnlineLobbyContent(
 private fun LobbyErrorToast(error: LobbyError?, onDismiss: () -> Unit) {
     if (error == null) return
     val toaster = LocalToaster.current
-    val text = stringResource(messageOf(error))
+    // Le refus faute de billets dit combien il en faut
+    val text = if (error == LobbyError.Online(OnlineError.NOT_ENOUGH_BILLETS)) {
+        stringResource(messageOf(error), ClapStakes.BASE)
+    } else {
+        stringResource(messageOf(error))
+    }
     val dismiss by rememberUpdatedState(onDismiss)
     LaunchedEffect(error) { toaster.show(Toast(text, ToastKind.ERROR, onDismiss = { dismiss() })) }
 }

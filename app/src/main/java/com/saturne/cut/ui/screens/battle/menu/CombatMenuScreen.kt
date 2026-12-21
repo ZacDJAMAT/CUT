@@ -40,7 +40,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
+import com.saturne.cut.domain.battle.online.ClapStakes
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.deck.OpponentDeckSetting
 import com.saturne.cut.ui.components.battle.BattleColors
@@ -121,7 +125,17 @@ fun CombatMenuScreen(
             )
             // Sans deck jouable, la fenêtre « Aucun deck valide » s'ouvre à la place de la recherche
             if (friendsSection != null) {
+                // La recherche d'adversaire engage une mise : son coût se lit avant de lancer
+                val stakeDescription = stringResource(R.string.home_online_stake_description, ClapStakes.BASE)
                 ModeCard(title = stringResource(R.string.home_online_title), icon = Icons.Filled.Public, tint = OnlineTint) {
+                    // La mise, au-dessus du bouton qu'elle engage
+                    Row(
+                        Modifier.clearAndSetSemantics { contentDescription = stakeDescription },
+                        horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(painterResource(R.drawable.ic_currency_billet), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
+                        Text(stringResource(R.string.home_online_stake, ClapStakes.BASE), color = BattleColors.OnDark, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    }
                     HomeButton(stringResource(R.string.home_online_play), onClick = { if (canPlay) onPlayOnline() else noDeckShown = true })
                 }
             }

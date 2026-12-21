@@ -26,8 +26,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.RoundRect
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.R
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.rememberMotionEnabled
 import kotlin.math.exp
@@ -66,6 +69,9 @@ import kotlinx.coroutines.launch
 import kotlin.time.Duration.Companion.milliseconds
 
 private const val CLAP_LABEL = "Clap!"
+
+/** Opacité du clap grisé (Clap! impossible). */
+private const val DIMMED_ALPHA = 0.38f
 
 /** Angles du clapet en degrés : ouvert, levé avant le claquement, plaqué, rebond et fermé au repos. */
 private const val CLAP_OPEN_DEG = -18f
@@ -200,7 +206,15 @@ fun ClapBadge(
     modifier: Modifier = Modifier,
     size: Dp = 56.dp,
     onClick: () -> Unit = {},
+    /**
+     * Vrai : clap grisé (Clap! impossible sur un match misé). Il reste touchable, sans le claquement : [onClick] est
+     * appelé tout de suite, pour expliquer pourquoi.
+     */
+    dimmed: Boolean = false,
+    /** Ce que TalkBack lit ; null : le nom du clap. */
+    description: String? = null,
 ) {
+    val spoken = description ?: stringResource(R.string.clap_description)
     val motion = rememberMotionEnabled()
     val transition = rememberInfiniteTransition(label = "clap_idle")
     val currentOnClick by rememberUpdatedState(onClick)
@@ -230,7 +244,7 @@ fun ClapBadge(
         }
     }
     // Sans animation, le clic est transmis tout de suite
-    val onTap: () -> Unit = { if (motion) tapCount++ else currentOnClick() }
+    val onTap: () -> Unit = { if (motion && !dimmed) tapCount++ else currentOnClick() }
     // Temps en secondes pour les particules : 1 unité par seconde, lu uniquement en phase de dessin
     val sparkleTime by transition.animateFloat(
         initialValue = 0f,
@@ -252,7 +266,8 @@ fun ClapBadge(
         modifier = modifier
             // requiredSize : la taille est imposée même si la barre du haut laisse moins de place, le clap ne se compresse plus
             .requiredSize(size)
-            .semantics { contentDescription = "Clap de cinéma 3D : Clap!" }
+            .semantics { contentDescription = spoken }
+            .alpha(if (dimmed) DIMMED_ALPHA else 1f)
             .graphicsLayer {
                 rotationX = 8f
                 cameraDistance = 12f * this.density

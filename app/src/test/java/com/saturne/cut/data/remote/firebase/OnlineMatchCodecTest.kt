@@ -8,6 +8,8 @@ import com.saturne.cut.domain.battle.model.TurnPlan
 import com.saturne.cut.domain.battle.online.EndReason
 import com.saturne.cut.domain.battle.online.IncomingTurn
 import com.saturne.cut.domain.battle.online.MatchEnd
+import com.saturne.cut.domain.battle.online.MatchStake
+import com.saturne.cut.domain.battle.online.StakeReceipt
 import com.saturne.cut.domain.battle.online.MatchStatus
 import com.saturne.cut.domain.battle.online.OnlineTurn
 import com.saturne.cut.domain.battle.online.Seat
@@ -150,5 +152,29 @@ class OnlineMatchCodecTest {
         assertEquals(listOf("waiting", "joined", "playing", "finished"), MatchStatus.entries.map { it.storageKey() })
         assertEquals("A", Seat.HOST.moveDocId())
         assertEquals("B", Seat.GUEST.moveDocId())
+    }
+
+    @Test fun match_stake_decodesOptionalFields() {
+        // Match privé ou d'une ancienne version : aucun champ de mise, pas de mise
+        assertNull(decodeMatch("ABC234", match())?.stake)
+        val staked = decodeMatch(
+            "ABC234",
+            match(
+                MatchFields.PUBLIC to true, MatchFields.CAP_A to 200L, MatchFields.CAP_B to 100L,
+                MatchFields.CLAP_A to 2L, MatchFields.ACCEPTED_A to true,
+            ),
+        )
+        assertEquals(MatchStake(capA = 200, capB = 100, clapA = 2, acceptedA = true), staked?.stake)
+        // Salon public pas encore rejoint : plafond de l'hôte seul, pas encore de mise
+        assertNull(decodeMatch("ABC234", match(MatchFields.PUBLIC to true, MatchFields.CAP_A to 200L))?.stake)
+        assertNull(decodeMatch("ABC234", match(MatchFields.CAP_A to "200")))
+        assertNull(decodeMatch("ABC234", match(MatchFields.ACCEPTED_B to "oui")))
+        assertNull(decodeMatch("ABC234", match(MatchFields.PUBLIC to 1L)))
+    }
+
+    @Test fun receipt_decodes_andAnUnreadableOneCountsAsSettled() {
+        assertNull(decodeReceipt(null))
+        assertEquals(StakeReceipt(100, settled = false), decodeReceipt(mapOf(StakeFields.PAID to 100L, StakeFields.SETTLED to false)))
+        assertEquals(StakeReceipt(0, settled = true), decodeReceipt(mapOf(StakeFields.PAID to "100", StakeFields.SETTLED to false)))
     }
 }

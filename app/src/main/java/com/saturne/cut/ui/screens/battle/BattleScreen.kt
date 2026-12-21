@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -59,6 +61,7 @@ import com.saturne.cut.data.remote.TmdbNetworkClient
 import com.saturne.cut.domain.battle.model.MythicAbility
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.BattleDensity
+import com.saturne.cut.ui.components.battle.BattleLayout
 import com.saturne.cut.ui.components.battle.ProvideMotionEnabled
 import com.saturne.cut.ui.components.battle.battleDensity
 import com.saturne.cut.ui.components.battle.board.BattleBackdrop
@@ -92,6 +95,10 @@ import com.saturne.cut.ui.components.battle.rememberSystemMotionEnabled
 import com.saturne.cut.ui.screens.battle.endgame.EndGameAnnouncement
 import com.saturne.cut.ui.screens.battle.endgame.EndGamePanel
 import com.saturne.cut.ui.screens.battle.online.OnlineBattleOverlay
+import com.saturne.cut.ui.screens.battle.online.ClapBlock
+import com.saturne.cut.ui.screens.battle.online.ClapBlockNotice
+import com.saturne.cut.ui.screens.battle.online.ClapReplayNotice
+import com.saturne.cut.ui.screens.battle.online.OpponentClapNotice
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 
@@ -117,6 +124,7 @@ fun BattleScreen(
             onNewGame = { viewModel.onNewGame() },
             onChooseStat = viewModel::onChooseStat, onChooseRushes = viewModel::onChooseRushes, onExit = exit, onRoomTestStep = viewModel::onRoomTestStep,
             onIdleForfeit = viewModel::onIdleForfeit, onActionPressed = viewModel::onActionPressed, onRetryOnline = viewModel::onRetryOnline,
+            onClap = viewModel::onClap,
         )
     }
     PreloadPosters(state.posterPaths)
@@ -162,6 +170,9 @@ private const val ERROR_VISIBLE_MILLIS = 4000L
 
 /** Une présentation de mythique ne bloque jamais la partie : elle se referme seule (15 s au plus, entrée comprise). */
 private const val INTRO_AUTO_MILLIS = 12_000L
+
+/** Durée d'une annonce de la mise (Clap! adverse, Clap! grisé), avant l'allongement demandé par l'accessibilité. */
+private const val CLAP_NOTICE_MILLIS = 8000L
 
 /** En ligne, la présentation d'une mythique se referme seule après ce délai : l'adversaire n'attend pas un toucher. */
 private const val ONLINE_INTRO_AUTO_MILLIS = 4000L
@@ -247,6 +258,29 @@ fun BattleContent(
 
     // En ligne, quitter un match en cours l'abandonne : toujours confirmé ; un match fini se quitte sans confirmation
     val online = state.online
+    // Clap! adverse : même choc que le mien, et une annonce de ce que coûte la suite
+    val opponentClap = online?.stake?.opponentClapTurn
+    var clapNoticeShown by remember(opponentClap) { mutableStateOf(opponentClap != null) }
+    // Durée d'une annonce de la mise, allongée si l'accessibilité le demande
+    val accessibility = LocalAccessibilityManager.current
+    val noticeMillis = remember(accessibility) {
+        accessibility?.calculateRecommendedTimeoutMillis(CLAP_NOTICE_MILLIS, containsText = true) ?: CLAP_NOTICE_MILLIS
+    }
+    LaunchedEffect(opponentClap) {
+        if (opponentClap == null) return@LaunchedEffect
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        clapBurst++
+        delay(noticeMillis.milliseconds)
+        clapNoticeShown = false
+    }
+    // Clap! grisé touché : la raison s'affiche (chaque toucher relance l'annonce)
+    // Remise à zéro à chaque tour : la raison d'un tour ne vaut pas pour le suivant
+    var clapBlockShown by remember(state.turn) { mutableStateOf<Pair<ClapBlock, Int>?>(null) }
+    LaunchedEffect(clapBlockShown) {
+        if (clapBlockShown == null) return@LaunchedEffect
+        delay(noticeMillis.milliseconds)
+        clapBlockShown = null
+    }
     val askAbandon = { if (online?.over == true) actions.onExit() else confirmAbandon = true }
     // Le geste retour ferme d'abord ce qui est ouvert, puis demande confirmation avant d'abandonner une partie entamée.
     BackHandler {
@@ -318,10 +352,20 @@ fun BattleContent(
                 BattleTopBar(
                     state = state, tight = tight,
                     onClapPositioned = { clapCenter = it },
-                    onClapClick = {
+                    onClapClick = click@{
+                        // Match misé, Clap! impossible : pas de choc, la raison s'affiche
+                        val stake = online?.stake
+                        if (stake != null && !stake.canClap) {
+                            // L'annonce adverse se ferme : une seule annonce à la fois sous la barre
+                            clapNoticeShown = false
+                            stake.blocked?.let { block -> clapBlockShown = block to (clapBlockShown?.second ?: 0) + 1 }
+                            return@click
+                        }
                         // Le choc du clapet : vibration du téléphone, secousse de l'écran et explosion partent ensemble
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         clapBurst++
+                        // Match misé : le Clap! double la mise (sans mise, l'effet seul)
+                        actions.onClap()
                     },
                 )
                 BannerZone(state, combat, tight, motion, actions)
@@ -403,7 +447,11 @@ fun BattleContent(
         if (end != null && state.endGameVisible) {
             if (introDone) {
                 // En ligne, pas de nouvelle partie : le match est joué, une revanche passe par le salon
-                EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onNewGame = actions.onNewGame.takeIf { online == null }, onMenu = actions.onExit)
+                EndGamePanel(
+                    end, onViewBoard = actions.onDismissEndGame, onNewGame = actions.onNewGame.takeIf { online == null }, onMenu = actions.onExit,
+                    billets = online?.stake?.net,
+                    billetsConfirming = online?.stake?.confirming == true,
+                )
             } else {
                 EndGameAnnouncement(end, motion, onDone = { introDone = true })
             }
@@ -474,6 +522,13 @@ fun BattleContent(
             )
         }
         shownAnnouncement?.let { BattleAnnouncementOverlay(it) }
+        val noticeSpot = Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = BattleLayout.topBarHeight)
+        when {
+            // Coup pas parti faute d'avoir vu le Clap! adverse : l'annonce reste tant que le tour n'est pas rejoué
+            online?.replayTurn == true -> ClapReplayNotice(noticeSpot)
+            else -> online?.stake?.takeIf { clapNoticeShown && !online.over }?.let { stake -> OpponentClapNotice(stake, noticeSpot) }
+                ?: clapBlockShown?.takeIf { online?.over == false }?.let { (block, _) -> ClapBlockNotice(block, noticeSpot) }
+        }
         // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers
         ClapBurstOverlay(trigger = clapBurst, origin = clapCenter)
     }
@@ -481,6 +536,12 @@ fun BattleContent(
 
     CardDetailSheet(state.detail, onDismiss = actions.onDismissDetail)
 
-    if (confirmAbandon) AbandonDialog(onConfirm = { confirmAbandon = false; actions.onExit() }, onDismiss = { confirmAbandon = false })
+    if (confirmAbandon) {
+        AbandonDialog(
+            onConfirm = { confirmAbandon = false; actions.onExit() }, onDismiss = { confirmAbandon = false },
+            // Quitter un match misé en cours, c'est perdre la mise en jeu (pas celle d'un Clap! pas encore accepté)
+            stakeLoss = online?.stake?.takeIf { !online.over }?.stake,
+        )
+    }
     state.rooms.getOrNull(roomInfo)?.let { room -> RoomInfoDialog(room, onClose = { roomInfo = -1 }) }
 }

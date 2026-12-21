@@ -631,7 +631,8 @@ class BattleViewModel(
      * calculée au rejeu est écrite dans le match.
      */
     fun resumeOnline(resume: OnlineResume, session: OnlineBattleSession) {
-        attachOnline(resume.setup, session)
+        // Mes coups des tours complets, et celui du tour ouvert s'il est parti : plus de Clap! jusque-là
+        attachOnline(resume.setup, session, sentTurn = resume.turns.size + if (resume.pending != null) 1 else 0)
         val restored = resume.restore(config)
         resetGame(resume.setup.seed)
         engineState = restored.state.seenBy(resume.setup.seat)
@@ -647,19 +648,24 @@ class BattleViewModel(
         endTurn(LocalTurn(pending.plan, pending.rushesPick))
     }
 
-    private fun attachOnline(setup: OnlineBattleSetup, session: OnlineBattleSession) {
+    private fun attachOnline(setup: OnlineBattleSetup, session: OnlineBattleSession, sentTurn: Int = 0) {
         online?.detach()
         clearLevel()
         roomTest = null
         config = baseConfig
         online = session
         opponent = RemoteOpponent(session, computeContext, onWaiting = ::publish)
-        session.attach(setup, viewModelScope, ::publish)
+        session.attach(setup, viewModelScope, ::publish, sentTurn)
     }
 
     /** Le joueur n'a plus touché l'écran et le compte à rebours est passé : défaite pour lui. */
     fun onIdleForfeit() {
         online?.forfeitIdle()
+    }
+
+    /** Clap! sur un match misé (au tour ouvert) ; sans mise, le clap reste un effet de l'écran seulement. */
+    fun onClap() {
+        online?.clap(engineState.turn)
     }
 
     /** Réessayer l'échange réseau qui a échoué (coup, fin, écoute du match). */
@@ -668,7 +674,7 @@ class BattleViewModel(
     }
 
     private fun publish() {
-        val onlineUi = online?.ui(waiting = opponent.isWaiting, scoreReached = engineState.outcome != null)
+        val onlineUi = online?.ui(waiting = opponent.isWaiting, scoreReached = engineState.outcome != null, turn = engineState.turn)
         // Match en ligne gagné ou perdu sans aller aux points : tout déroulé s'arrête et le panneau de fin s'ouvre
         val forfeit = onlineUi?.ending?.takeIf { it.result != OnlineResult.NO_WINNER }
         if (forfeit != null && !forfeited) {

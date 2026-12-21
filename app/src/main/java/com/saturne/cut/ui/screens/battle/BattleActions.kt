@@ -30,4 +30,6 @@ class BattleActions(
     /** Partie en ligne : abandonner pour inactivité, réessayer l'échange réseau en échec. */
     val onIdleForfeit: () -> Unit = {},
     val onRetryOnline: () -> Unit = {},
+    /** Clap! d'un match en ligne misé : double la mise. */
+    val onClap: () -> Unit = {},
 )

@@ -1,6 +1,8 @@
 package com.saturne.cut.ui.screens.battle
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.res.stringResource
+import com.saturne.cut.R
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,13 +46,25 @@ import com.saturne.cut.ui.components.battle.board.RoomUi
 
 /** Abandon : demande confirmation avant de perdre la partie en cours et de revenir au menu. */
 @Composable
-internal fun AbandonDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+internal fun AbandonDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    /** Match en ligne misé : les billets perdus en quittant ; null sinon. */
+    stakeLoss: Int? = null,
+) {
     // Même habillage que la confirmation « Passer le tutoriel » : fond de fiche, confirmation dorée, annulation discrète
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = SheetColors.Background,
         title = { Text("Abandonner la partie ?", style = SheetText.HeaderName) },
-        text = { Text("La partie en cours sera perdue et vous reviendrez au menu.", color = BattleColors.OnDark) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("La partie en cours sera perdue et vous reviendrez au menu.", color = BattleColors.OnDark)
+                stakeLoss?.let {
+                    Text(stringResource(R.string.stake_abandon_loss, it), color = BattleColors.Gold, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
         confirmButton = {
             TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text("Abandonner", color = BattleColors.Gold) }
         },

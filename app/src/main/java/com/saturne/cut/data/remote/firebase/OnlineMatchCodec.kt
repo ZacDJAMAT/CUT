@@ -46,6 +46,16 @@ internal object MatchFields {
     const val STARTED_AT = "startedAt"
     const val ENDED_AT = "endedAt"
     const val EXPIRES_AT = "expiresAt"
+    const val CAP_A = "capA"
+    const val CAP_B = "capB"
+    const val CLAP_A = "clapA"
+    const val CLAP_B = "clapB"
+    const val ACCEPTED_A = "acceptedA"
+    const val ACCEPTED_B = "acceptedB"
+
+    /** Clap! du camp de [seat] : tour du Clap!, puis « accepté par l'adversaire ». */
+    fun clapOf(seat: Seat): String = if (seat == Seat.HOST) CLAP_A else CLAP_B
+    fun acceptedOf(seat: Seat): String = if (seat == Seat.HOST) ACCEPTED_A else ACCEPTED_B
 }
 
 internal object MoveFields {
@@ -129,6 +139,9 @@ internal fun decodeMatch(code: String, data: Map<String, Any?>?): MatchInfo? {
     val end = if (status == MatchStatus.FINISHED) matchEnd(data) ?: return null else null
     if (OPTIONAL_TEXT.any { data[it] != null && data[it] !is String }) return null
     if (data[MatchFields.END_TURN] != null && data[MatchFields.END_TURN] !is Long) return null
+    // Mise : champs facultatifs (match privé, ancienne version), jamais d'un autre type
+    if (OPTIONAL_NUMBERS.any { data[it] != null && data[it] !is Long }) return null
+    if (OPTIONAL_FLAGS.any { data[it] != null && data[it] !is Boolean }) return null
     return MatchInfo(
         code = code,
         hostUid = (data[MatchFields.SEAT_A] as? String)?.takeIf { it.isNotEmpty() } ?: return null,
@@ -149,6 +162,13 @@ internal fun decodeMatch(code: String, data: Map<String, Any?>?): MatchInfo? {
         startedAtMillis = millis(data[MatchFields.STARTED_AT]),
         endedAtMillis = millis(data[MatchFields.ENDED_AT]),
         expiresAtMillis = millis(data[MatchFields.EXPIRES_AT]),
+        public = data[MatchFields.PUBLIC] == true,
+        capA = (data[MatchFields.CAP_A] as Long?)?.toInt(),
+        capB = (data[MatchFields.CAP_B] as Long?)?.toInt(),
+        clapA = (data[MatchFields.CLAP_A] as Long?)?.toInt(),
+        clapB = (data[MatchFields.CLAP_B] as Long?)?.toInt(),
+        acceptedA = data[MatchFields.ACCEPTED_A] == true,
+        acceptedB = data[MatchFields.ACCEPTED_B] == true,
     )
 }
 
@@ -168,6 +188,8 @@ private fun matchEnd(data: Map<String, Any?>): MatchEnd? {
 
 /** Champs facultatifs texte : absents (ou nuls) tant que l'étape qui les pose n'a pas eu lieu, jamais d'un autre type. */
 private val OPTIONAL_TEXT = listOf(MatchFields.SEAT_B, MatchFields.NAME_B, MatchFields.GUEST_SECRET, MatchFields.HOST_SECRET)
+private val OPTIONAL_NUMBERS = listOf(MatchFields.CAP_A, MatchFields.CAP_B, MatchFields.CLAP_A, MatchFields.CLAP_B)
+private val OPTIONAL_FLAGS = listOf(MatchFields.PUBLIC, MatchFields.ACCEPTED_A, MatchFields.ACCEPTED_B)
 
 internal fun millis(value: Any?): Long? = when (value) {
     is Timestamp -> value.toDate().time

@@ -34,6 +34,12 @@ fun OnlineLobbyViewModel.Companion.create(context: Context): OnlineLobbyViewMode
         friends = friends?.let { store -> flow { emitAll(store.observeFriends()) } } ?: emptyFlow(),
         myUid = { container.sessionRepository.activeSession.value?.uid },
         recordDuel = container::recordDuel,
+        // Profil lu d'abord : son portefeuille vide d'avant la lecture ne refuse pas la recherche à tort
+        billets = { container.walletRepository.loadedBillets(PROFILE_WAIT_MS) },
+        syncStake = container::syncStake,
+        syncStakeNow = container::syncStakeNow,
+        settleStakes = container::settleStakes,
+        background = container::launchInApp,
     )
 }
 
@@ -45,3 +51,6 @@ private suspend fun activeDeckIds(decks: DeckRepository, loader: OnlineDeckLoade
 }
 
 private const val DECK_CHECK_ID = "online-check"
+
+/** Attente du profil avant de lire le solde pour la mise, en millisecondes (comme une lecture réseau bornée). */
+private const val PROFILE_WAIT_MS = 20_000L

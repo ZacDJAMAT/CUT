@@ -235,18 +235,25 @@ class OnlineBattleSession(
     private suspend fun write(turn: Int, result: MatchEnd): Result<Unit> =
         if (result.reason == EndReason.DESYNC) store.markDesync(code, turn) else store.finish(code, turn, result)
 
-    /** Quitter la partie : abandon écrit au mieux (borné, sans relance) ; rien si la fin est déjà connue. */
-    fun abandon() {
+    /**
+     * Quitter la partie : la défaite est connue tout de suite ici (l'écran de fin s'ouvre, avec la mise perdue), puis
+     * l'abandon est écrit au mieux (borné, sans relance) ; rien si la fin est déjà connue. [openTurn] : tour ouvert à
+     * l'écran, pour savoir si le bonus du dernier tour est dû (comme le serveur : tour 6 ouvert). Le match enregistré est
+     * oublié tout de suite : un match abandonné ne se reprend pas, même si l'écriture échoue (l'adversaire réclamera, et
+     * la mise perdue se règle par son reçu).
+     */
+    fun abandon(openTurn: Int = 0) {
         if (end.value != null) return
         val launcher = scope ?: return
+        end.value = MatchEnd(EndReason.ABANDON, winner = seat.opponent)
+        endTurn = if (openTurn >= ClapStakes.LAST_TURN) ClapStakes.LAST_TURN else ClapStakes.LAST_TURN - 1
+        closeClaim()
+        onClosed()
+        onChange()
         launcher.launch {
             val written = withTimeoutOrNull(NETWORK_TIMEOUT_MS) { store.abandon(code) }
-            // Échec : le match reste enregistré, la reprise proposera de le quitter de nouveau
-            if (written?.isSuccess == true) {
-                // L'écran est déjà quitté (plus d'écoute) : la perte de la mise se règle d'ici
-                if (stake != null) onStakeChange(code)
-                onClosed()
-            }
+            // L'écran est peut-être déjà quitté (plus d'écoute) : la perte de la mise se règle d'ici, une fois
+            if (written?.isSuccess == true && stake != null && !recorded) onStakeChange(code)
         }
     }
 

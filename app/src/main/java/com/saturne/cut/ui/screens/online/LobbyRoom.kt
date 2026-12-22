@@ -54,7 +54,8 @@ internal fun RoomContent(state: OnlineLobbyUiState, actions: LobbyActions) {
         LobbyStep.Joining -> BusyWithCancel(stringResource(R.string.online_lobby_joining), actions.onCancel)
         // La recherche a son propre écran (VersusScreen), affiché par OnlineLobbyContent
         LobbyStep.Searching -> Unit
-        LobbyStep.Resuming -> BusyWithCancel(stringResource(R.string.online_lobby_resuming), actions.onCancel)
+        // Reprise d'office : pas d'annulation, le match en cours se rejoue
+        LobbyStep.Resuming -> SocialBusy(stringResource(R.string.online_lobby_resuming))
         LobbyStep.Starting -> SocialBusy(stringResource(R.string.online_lobby_starting))
         is LobbyStep.Hosting -> HostingRoom(state, step.code, actions)
         is LobbyStep.AwaitingHost -> BusyWithCancel(

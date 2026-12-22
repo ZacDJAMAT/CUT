@@ -189,6 +189,57 @@ class BattleViewModelClapTest {
     }
 
     @Test
+    fun `abandon confirmé, l'écran de défaite s'ouvre tout de suite avec la mise perdue, le match est oublié`() = runTest(dispatcher) {
+        val m = Match()
+        runCurrent()
+        m.host.onClap()
+        advanceUntilIdle()
+        val before = m.syncs.getValue(Seat.GUEST)
+        m.guest.onAbandonOnline()
+        // Avant toute réponse du réseau : défaite, perte de la mise montée (100), match enregistré oublié
+        val shown = m.guest.ui
+        assertEquals(com.saturne.cut.ui.screens.battle.GameResult.DEFEAT, shown.endGame?.result)
+        assertTrue(shown.endGameVisible)
+        assertTrue(shown.online?.over == true)
+        assertEquals(-100, m.guest.stake?.net)
+        assertTrue(m.closed.getValue(Seat.GUEST) >= 1)
+        advanceUntilIdle()
+        assertEquals(MatchEnd(EndReason.ABANDON, Seat.HOST), m.server.end)
+        assertEquals(1, m.server.abandons)
+        assertEquals(-100, m.guest.stake?.net)
+        // Règlement demandé par l'écriture et par l'écoute du match : idempotent (même état du match), jamais plus de deux
+        assertTrue(m.syncs.getValue(Seat.GUEST) - before in 1..2)
+        // Quitter ensuite depuis le panneau n'abandonne pas une seconde fois
+        m.guest.onLeaveBattle()
+        advanceUntilIdle()
+        assertEquals(1, m.server.abandons)
+        assertEquals(100, m.host.stake?.net)
+    }
+
+    @Test
+    fun `abandon au dernier tour ouvert, la défaite affichée compte le bonus`() = runTest(dispatcher) {
+        val m = Match()
+        runCurrent()
+        repeat(ClapStakes.LAST_CLAP_TURN) { playTurn(m) }
+        m.guest.onAbandonOnline()
+        assertEquals(-100, m.guest.stake?.net)
+        advanceUntilIdle()
+        assertEquals(6, m.server.match.value?.endTurn)
+        assertEquals(-100, m.guest.stake?.net)
+    }
+
+    @Test
+    fun `abandon sur un match sans mise, défaite sans montant`() = runTest(dispatcher) {
+        val m = Match(caps = null)
+        runCurrent()
+        m.guest.onAbandonOnline()
+        assertEquals(com.saturne.cut.ui.screens.battle.GameResult.DEFEAT, m.guest.ui.endGame?.result)
+        assertNull(m.guest.stake)
+        advanceUntilIdle()
+        assertEquals(1, m.server.abandons)
+    }
+
+    @Test
     fun `Clap! refusé par le serveur, il disparaît et reste possible`() = runTest(dispatcher) {
         val m = Match()
         runCurrent()

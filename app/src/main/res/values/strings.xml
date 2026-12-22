@@ -233,12 +233,6 @@
     <string name="online_lobby_share">Partager le code</string>
     <string name="online_lobby_share_title">Partager le code du salon</string>
     <string name="online_lobby_share_text">Rejoins-moi pour une Bataille de salles sur CUT. Code du salon\u00A0: %1$s</string>
-    <string name="online_lobby_resume_title">Match en cours</string>
-    <string name="online_lobby_resume_text">Le match %1$s n\'est pas terminé.</string>
-    <string name="online_lobby_resume">Reprendre</string>
-    <string name="online_lobby_discard">Abandonner ce match</string>
-    <string name="online_lobby_discard_title">Abandonner ce match\u00A0?</string>
-    <string name="online_lobby_discard_staked_text">Match de la recherche d\'adversaire\u00A0: si la partie a commencé, abandonner compte comme une défaite et vous perdez la mise.</string>
     <string name="online_lobby_no_accounts">Le jeu en ligne n\'est pas disponible dans cette version de l\'app.</string>
     <string name="online_lobby_not_signed_in">Le jeu en ligne est réservé aux comptes connectés. Connectez-vous pour affronter vos amis.</string>
     <string name="online_lobby_deck_not_ready">Votre deck n\'est pas complet\u00A0: terminez-le pour jouer en ligne.</string>

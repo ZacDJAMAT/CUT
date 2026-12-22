@@ -138,43 +138,17 @@ class OnlineLobbyStakeTest {
     }
 
     @Test
-    fun `abandonner le match enregistré demande le règlement de sa mise`() = runTest(dispatcher) {
-        server.match.value = FakeMatchServer("ABC234", deckA, deckB, caps = 200 to 200).match.value
-        val slot = Slot(SavedOnlineMatch("ABC234", Seat.GUEST, hostSecret = null))
-        val guest = lobby(Seat.GUEST, billets = 500, slot = slot)
-        guest.onOpen()
-        runCurrent()
-        guest.onDiscardSaved()
-        runCurrent()
-        assertEquals(listOf("ABC234"), synced)
-        assertEquals(Seat.HOST, server.end?.winner)
-        assertNull("oublié une fois réglé", slot.current)
-    }
-
-    @Test
-    fun `règlement en échec, le match quitté reste enregistré pour le rattrapage mais n'est plus proposé`() = runTest(dispatcher) {
-        server.match.value = FakeMatchServer("ABC234", deckA, deckB, caps = 200 to 200).match.value
-        syncOk = false
-        val slot = Slot(SavedOnlineMatch("ABC234", Seat.GUEST, hostSecret = null, public = true))
-        val guest = lobby(Seat.GUEST, billets = 500, slot = slot)
-        guest.onOpen()
-        runCurrent()
-        guest.onDiscardSaved()
-        runCurrent()
-        assertEquals("ABC234", slot.current?.code)
-        assertNull(guest.uiState.value.resumable)
-    }
-
-    @Test
-    fun `match gagné aux points, il ne s'abandonne pas depuis le salon`() = runTest(dispatcher) {
+    fun `match gagné aux points, il n'est pas repris d'office et ne s'abandonne pas`() = runTest(dispatcher) {
         server.match.value = FakeMatchServer("ABC234", deckA, deckB, caps = 200 to 200).match.value
         val slot = Slot(SavedOnlineMatch("ABC234", Seat.GUEST, hostSecret = null, public = true, wonOnScore = true))
         val guest = lobby(Seat.GUEST, billets = 500, slot = slot)
         guest.onOpen()
         runCurrent()
-        assertEquals(true, guest.uiState.value.resumeLocked)
-        guest.onDiscardSaved()
+        assertNull(guest.uiState.value.resumable)
+        guest.onResumeMatch()
         runCurrent()
+        assertNull(guest.uiState.value.launch)
+        assertEquals(LobbyStep.Home, guest.uiState.value.step)
         assertNull(server.end)
         assertEquals("ABC234", slot.current?.code)
     }
@@ -216,7 +190,7 @@ class OnlineLobbyStakeTest {
     }
 
     @Test
-    fun `le match de la recherche est gardé comme public, son abandon se confirme`() = runTest(dispatcher) {
+    fun `le match de la recherche est gardé comme public`() = runTest(dispatcher) {
         val slot = Slot()
         val host = lobby(Seat.HOST, billets = 500, slot = slot)
         host.onOpen()
@@ -224,21 +198,12 @@ class OnlineLobbyStakeTest {
         host.onFindMatch()
         runCurrent()
         assertEquals(true, slot.current?.public)
-        host.onCancel()
-        runCurrent()
-        val friend = Slot(SavedOnlineMatch("ABC234", Seat.GUEST, hostSecret = null))
-        val guest = lobby(Seat.GUEST, billets = 500, slot = friend)
-        guest.onOpen()
-        assertEquals(false, guest.uiState.value.resumeStaked)
-        val staked = lobby(Seat.GUEST, billets = 500, slot = Slot(SavedOnlineMatch("ABC234", Seat.GUEST, hostSecret = null, public = true)))
-        staked.onOpen()
-        assertEquals(true, staked.uiState.value.resumeStaked)
     }
 
     @Test
     fun `match en cours mais expiré, la reprise le referme et règle la mise, sans rien rejouer`() = runTest(dispatcher) {
         server.match.value = FakeMatchServer("ABC234", deckA, deckB, caps = 200 to 200).match.value?.copy(expiresAtMillis = -1)
-        val slot = Slot(SavedOnlineMatch("ABC234", Seat.GUEST, hostSecret = null, public = true, wonOnScore = true))
+        val slot = Slot(SavedOnlineMatch("ABC234", Seat.GUEST, hostSecret = null, public = true))
         val guest = lobby(Seat.GUEST, billets = 500, slot = slot)
         guest.onOpen()
         runCurrent()

@@ -70,6 +70,16 @@ import com.saturne.cut.ui.screens.battle.EndRoomUi
 import com.saturne.cut.ui.screens.battle.GameResult
 import com.saturne.cut.ui.screens.battle.RoomResult
 
+/** Taille du mot de résultat (« VICTOIRE », « DÉFAITE »), en sp. */
+private const val RESULT_WORD_SIZE_SP = 32
+
+/** Montant gagné ou perdu de la mise sous le score : taille du texte (sp) et de l'icône de billet (dp). */
+private const val STAKE_TEXT_SIZE_SP = 20
+private const val STAKE_ICON_SIZE_DP = 32
+
+/** Espace entre le montant et l'icône du billet. */
+private const val STAKE_GAP_DP = 0
+
 /** Durée de l'apparition du panneau, élément après élément. */
 private const val PANEL_REVEAL_MILLIS = 1200
 
@@ -130,7 +140,7 @@ fun EndGamePanel(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                word, color = tint, fontSize = 32.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                word, color = tint, fontSize = RESULT_WORD_SIZE_SP.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
                 modifier = Modifier.reveal(reveal, 0.40f, 0.55f, rise = 8f).semantics { heading(); liveRegion = LiveRegionMode.Assertive },
             )
             // Forfait : pas de score, les salles n'ont pas été départagées
@@ -186,9 +196,9 @@ private fun StakeResult(billets: Int, modifier: Modifier = Modifier) {
         },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, color = tint, fontSize = 20.sp, fontWeight = FontWeight.Black)
-            Icon(painterResource(R.drawable.ic_currency_billet), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(STAKE_GAP_DP.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, color = tint, fontSize = STAKE_TEXT_SIZE_SP.sp, fontWeight = FontWeight.Black)
+            Icon(painterResource(R.drawable.ic_currency_billet), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(STAKE_ICON_SIZE_DP.dp))
         }
     }
 }

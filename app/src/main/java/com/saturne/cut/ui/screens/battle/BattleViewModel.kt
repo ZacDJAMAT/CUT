@@ -530,7 +530,7 @@ class BattleViewModel(
     /** Quitter le combat : fin du mode test (ou abandon du match en ligne), et une partie propre attend le prochain lancement. */
     fun onLeaveBattle() {
         online?.let { session ->
-            session.abandon()
+            session.abandon(engineState.turn)
             session.detach()
             online = null
             opponent = ai
@@ -656,6 +656,11 @@ class BattleViewModel(
         online = session
         opponent = RemoteOpponent(session, computeContext, onWaiting = ::publish)
         session.attach(setup, viewModelScope, ::publish, sentTurn)
+    }
+
+    /** Abandon confirmé d'un match en ligne : la défaite s'affiche tout de suite, le joueur quitte depuis le panneau de fin. */
+    fun onAbandonOnline() {
+        online?.abandon(engineState.turn)
     }
 
     /** Le joueur n'a plus touché l'écran et le compte à rebours est passé : défaite pour lui. */

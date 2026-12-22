@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.app
 
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -116,9 +117,18 @@ private fun CutAppShell(
     val joining by remember(lobby) {
         lobby.uiState.map { it.step.let { step -> step != LobbyStep.Home && step != LobbyStep.Searching && step !is LobbyStep.Hosting } }.distinctUntilChanged()
     }.collectAsState(initial = false)
+    // Match en ligne non terminé (app rouverte, processus tué) : sans choix, l'app ouvre le combat en ligne, qui le reprend
+    val resumableMatch by remember(lobby) { lobby.uiState.map { it.resumable != null }.distinctUntilChanged() }.collectAsState(initial = false)
     var onlineMatchShown by remember { mutableStateOf(false) }
     var openOnline by remember { mutableStateOf(false) }
     var soloMatchShown by remember { mutableStateOf(false) }
+    val signedIn = chrome.displayName != null
+    LaunchedEffect(resumableMatch, signedIn, tuto.active) {
+        if (onlineAvailable && resumableMatch && signedIn && !tuto.active && !onlineMatchShown && !soloMatchShown) {
+            nav.selectTab(AppTab.COMBAT)
+            openOnline = true
+        }
+    }
     // En partie : les amis le voient, et aucun défi ne m'est envoyé
     val inMatch = soloMatchShown || onlineMatchShown || tuto.inMatch
     val presence = context.appContainer.presenceBeacon

@@ -76,12 +76,8 @@ data class OnlineLobbyUiState(
     /** Saisie du code, déjà en majuscules, au plus [OnlineProtocol.CODE_LENGTH] caractères. */
     val codeInput: String = "",
     val error: LobbyError? = null,
-    /** Code du match en cours enregistré sur l'appareil, à reprendre ; null s'il n'y en a pas. */
+    /** Code du match en cours enregistré sur l'appareil : le salon le reprend d'office ; null s'il n'y en a pas. */
     val resumable: String? = null,
-    /** Le match à reprendre vient de la recherche d'adversaire : il est (ou peut être) misé, l'abandon se confirme. */
-    val resumeStaked: Boolean = false,
-    /** J'ai gagné ce match aux points : il attend la concession du perdant, « Abandonner » n'est pas proposé. */
-    val resumeLocked: Boolean = false,
     val launch: LobbyLaunch? = null,
     /** Invitations reçues encore vivantes ; vide sans invitations (build sans Firebase, invité) : section absente. */
     val invites: List<GameInvite> = emptyList(),

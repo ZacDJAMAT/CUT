@@ -101,7 +101,15 @@ fun OnlineLobbyScreen(
     }
     var searchStarted by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(startSearching) {
-        if (startSearching && !searchStarted) { searchStarted = true; viewModel.onFindMatch() }
+        // Un match non terminé se reprend avant toute recherche
+        if (startSearching && !searchStarted && viewModel.uiState.value.resumable == null) { searchStarted = true; viewModel.onFindMatch() }
+    }
+    // Match non terminé (processus tué, app rouverte) : repris d'office, sans choix. Un échec (réseau) ne reboucle pas : le
+    // hub propose « Réessayer », et la prochaine ouverture du salon retente d'elle-même
+    LaunchedEffect(state.resumable, state.access, state.step) {
+        if (state.resumable != null && state.access == LobbyAccess.READY && state.step == LobbyStep.Home && state.error == null) {
+            viewModel.onResumeMatch()
+        }
     }
     // Recherche d'adversaire et application quittée : personne ne jouerait la partie trouvée
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
@@ -119,7 +127,7 @@ fun OnlineLobbyScreen(
     val actions = remember(viewModel, onExit, onEditDeck) {
         LobbyActions(
             onCodeChange = viewModel::onCodeChange, onCreate = viewModel::onCreateLobby, onJoin = viewModel::onJoin,
-            onResume = viewModel::onResumeMatch, onDiscard = viewModel::onDiscardSaved,
+            onResume = viewModel::onResumeMatch,
             // Le salon s'ouvre depuis la page Bataille : l'annuler y ramène, sans repasser par l'ancien accueil
             onCancel = { viewModel.onLeave(); onExit() },
             onDismissError = viewModel::onDismissError,
@@ -145,6 +153,8 @@ fun OnlineLobbyScreen(
         )
     } else {
         BackHandler(onBack = actions.onBack)
+        // Reprise d'office d'un match en cours : on n'en sort pas, sauf en l'abandonnant dans la partie
+        BackHandler(enabled = state.step == LobbyStep.Resuming) {}
         OnlineLobbyContent(state, actions, modifier, friends, friendActions)
     }
 }
@@ -162,7 +172,6 @@ internal class LobbyActions(
     val onCreate: () -> Unit = {},
     val onJoin: () -> Unit = {},
     val onResume: () -> Unit = {},
-    val onDiscard: () -> Unit = {},
     val onCancel: () -> Unit = {},
     val onDismissError: () -> Unit = {},
     val onBack: () -> Unit = {},
@@ -230,50 +239,6 @@ internal fun OnlineLobbyContent(
 
 /** Droits pour lesquels le hub propose les amis : un compte connecté, deck prêt ou non. */
 private val FRIENDS_ACCESS = setOf(LobbyAccess.READY, LobbyAccess.DECK_NOT_READY)
-
-/**
- * Le match enregistré sur l'appareil : le reprendre, ou l'abandonner. [staked] : match de la recherche d'adversaire,
- * l'abandon (qui fait perdre la mise) se confirme d'abord. [locked] : je l'ai gagné aux points, le match attend
- * sa fin : pas d'abandon proposé.
- */
-@Composable
-internal fun ResumeCard(code: String, staked: Boolean, locked: Boolean, actions: LobbyActions) {
-    var confirming by rememberSaveable(code) { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxWidth().showcaseStage().padding(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            stringResource(R.string.online_lobby_resume_title), color = SheetColors.Gold, fontSize = 17.sp, fontWeight = FontWeight.Black,
-            modifier = Modifier.semantics { heading() },
-        )
-        SheetBody(stringResource(R.string.online_lobby_resume_text, code), fontSize = 15.sp)
-        SheetPrimaryButton(stringResource(R.string.online_lobby_resume), actions.onResume)
-        if (!locked) {
-            SheetLinkButton(
-                stringResource(R.string.online_lobby_discard),
-                { if (staked) confirming = true else actions.onDiscard() },
-                Modifier.heightIn(min = 48.dp),
-            )
-        }
-    }
-    if (confirming) {
-        SheetDialog(
-            title = stringResource(R.string.online_lobby_discard_title),
-            confirmLabel = stringResource(R.string.online_lobby_discard),
-            onConfirm = {
-                confirming = false
-                actions.onDiscard()
-            },
-            onDismiss = { confirming = false },
-            busy = false,
-            danger = true,
-        ) {
-            SheetBody(stringResource(R.string.online_lobby_discard_staked_text), fontSize = 15.sp)
-        }
-    }
-}
 
 /** Attente d'une étape avec « Annuler » (ou [cancelLabel]) dessous. */
 @Composable

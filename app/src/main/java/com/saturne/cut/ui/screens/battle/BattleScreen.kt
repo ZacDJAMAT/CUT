@@ -118,7 +118,7 @@ fun BattleScreen(
             onNewGame = { viewModel.onNewGame() },
             onChooseStat = viewModel::onChooseStat, onChooseRushes = viewModel::onChooseRushes, onExit = exit, onRoomTestStep = viewModel::onRoomTestStep,
             onIdleForfeit = viewModel::onIdleForfeit, onActionPressed = viewModel::onActionPressed, onRetryOnline = viewModel::onRetryOnline,
-            onClap = viewModel::onClap,
+            onClap = viewModel::onClap, onAbandon = viewModel::onAbandonOnline,
         )
     }
     PreloadPosters(state.posterPaths)
@@ -213,6 +213,8 @@ fun BattleContent(
     modifier: Modifier = Modifier,
     /** Aperçus seulement : fige l'animation de la capacité à cet instant (0 à 1), sur le vrai plateau mesuré. */
     scenePreviewProgress: Float? = null,
+    /** Aperçus seulement : le panneau de fin s'affiche d'emblée, sans l'annonce qui le précède. */
+    skipEndAnnouncement: Boolean = false,
 ) {
     val dropState = remember { BattleDropState() }
     // Ondes de choc enflammées des mythiques révélées : les cartes les déclenchent, l'overlay les dessine, le plateau se déforme à leur passage
@@ -235,7 +237,7 @@ fun BattleContent(
     }
     // Annonce de fin (2 s, passable d'un toucher) puis panneau ; une nouvelle fin rejoue l'annonce
     val end = state.endGame
-    var introDone by remember(end) { mutableStateOf(false) }
+    var introDone by remember(end) { mutableStateOf(skipEndAnnouncement) }
     // Panneau de fin apparu : la barre du bas disparaît et le titre de fin remplace la main
     val endPanelShown = end != null && introDone
 
@@ -525,7 +527,8 @@ fun BattleContent(
 
     if (confirmAbandon) {
         AbandonDialog(
-            onConfirm = { confirmAbandon = false; actions.onExit() }, onDismiss = { confirmAbandon = false },
+            onConfirm = { confirmAbandon = false; if (online != null) actions.onAbandon() else actions.onExit() }, onDismiss = { confirmAbandon = false },
+            online = online != null,
         )
     }
     state.rooms.getOrNull(roomInfo)?.let { room -> RoomInfoDialog(room, onClose = { roomInfo = -1 }) }

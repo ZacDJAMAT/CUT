@@ -59,11 +59,10 @@ import com.saturne.cut.ui.screens.online.LobbyAccess
 import com.saturne.cut.ui.screens.online.LobbyActions
 import com.saturne.cut.ui.screens.online.InviteNoticeToast
 import com.saturne.cut.ui.screens.online.OnlineLobbyUiState
-import com.saturne.cut.ui.screens.online.ResumeCard
 import com.saturne.cut.ui.screens.online.onlineLobbyViewModel
 
 /**
- * « Contre un ami » sur la page Bataille : le match à reprendre, puis mes amis (touche-en un, « Défier »),
+ * « Contre un ami » sur la page Bataille : mes amis (touche-en un, « Défier »),
  * « Créer un salon » et « Entrer un code ». Tout part d'ici sans ouvrir de page : la salle d'attente, elle, s'ouvre par
  * [onOpenOnline] (true : sur « Mes amis », pour « Ajouter »). Même ViewModel de salon et même ViewModel d'amis que le reste
  * de l'app. Rien sans compte connecté.
@@ -90,8 +89,6 @@ internal fun FriendsSection(onOpenOnline: (startOnFriends: Boolean) -> Unit, onD
         LobbyActions(
             onCodeChange = lobbyViewModel::onCodeChange,
             onJoin = { lobbyViewModel.onJoin(); open(false) },
-            onResume = { lobbyViewModel.onResumeMatch(); open(false) },
-            onDiscard = lobbyViewModel::onDiscardSaved,
             onDismissInviteNotice = lobbyViewModel::onDismissInviteNotice,
             onCreate = { lobbyViewModel.onCreateLobby(); open(false) },
             // Le salon ne s'ouvre que si le défi part (ami pas déjà en partie)
@@ -108,7 +105,6 @@ internal fun FriendsSection(onOpenOnline: (startOnFriends: Boolean) -> Unit, onD
     val usable = lobby.access == LobbyAccess.READY || lobby.access == LobbyAccess.DECK_NOT_READY
     if (!usable || friends.access != FriendsAccess.READY) return
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        lobby.resumable?.let { ResumeCard(it, lobby.resumeStaked, lobby.resumeLocked, actions) }
         InviteNoticeToast(lobby.inviteNotice, actions.onDismissInviteNotice)
         FriendsCard(lobby, friends, actions, onAdd = { open(true) }, onDeckMissing = onDeckMissing)
     }

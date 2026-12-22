@@ -85,7 +85,8 @@ class OnlineLobbyViewModel(
 
     private val background: (suspend () -> Unit) -> Unit = background ?: { block -> viewModelScope.launch { block() } }
 
-    private val _uiState = MutableStateFlow(OnlineLobbyUiState())
+    // Un match enregistré non terminé est repris d'office par l'écran du salon (voir resumable) ; gagné aux points, il ne l'est pas
+    private val _uiState = MutableStateFlow(OnlineLobbyUiState(resumable = saved.current?.takeIf { !it.wonOnScore }?.code))
     val uiState: StateFlow<OnlineLobbyUiState> = _uiState.asStateFlow()
 
     /** Création, arrivée, attente ou reprise en cours. */
@@ -117,7 +118,7 @@ class OnlineLobbyViewModel(
         // Mises de matchs finis ou expirés pendant que le salon était fermé
         settleStakes()
         if (_uiState.value.step != LobbyStep.Home || job?.isActive == true) return
-        _uiState.update { it.copy(resumable = resumableNow()?.code, resumeStaked = resumableNow()?.public == true, resumeLocked = resumableNow()?.wonOnScore == true) }
+        _uiState.update { it.copy(resumable = resumableNow()?.code) }
         job = viewModelScope.launch {
             val access = accessNow()
             _uiState.update { it.copy(access = access) }
@@ -141,7 +142,7 @@ class OnlineLobbyViewModel(
      */
     fun onChallenge(uid: String, onStart: () -> Unit = {}) {
         val state = _uiState.value
-        if (state.access != LobbyAccess.READY || state.step != LobbyStep.Home || job?.isActive == true) return
+        if (state.access != LobbyAccess.READY || state.step != LobbyStep.Home || job?.isActive == true || resumableNow() != null) return
         val store = store ?: return
         job = viewModelScope.launch {
             if (invitations?.isBusy(uid) == true) {
@@ -162,7 +163,7 @@ class OnlineLobbyViewModel(
      */
     fun onFindMatch() {
         val store = store ?: return
-        if (_uiState.value.step != LobbyStep.Home) return
+        if (_uiState.value.step != LobbyStep.Home || resumableNow() != null) return
         // L'écran qui s'ouvre vérifie encore les droits (onOpen) : la recherche attend la fin de cette vérification
         val checking = job
         _uiState.update { it.copy(step = LobbyStep.Searching, error = null, playerName = accountName(), searchOpponent = null) }
@@ -177,16 +178,13 @@ class OnlineLobbyViewModel(
         start(LobbyStep.Joining) { store -> join(store, code) }
     }
 
+    /**
+     * Reprend le match enregistré, sans choix pour le joueur : le salon l'appelle dès qu'il peut (compte connecté, deck
+     * prêt). Sans effet s'il n'y a rien à reprendre ou si une étape est déjà en cours.
+     */
     fun onResumeMatch() {
-        val match = saved.current ?: return
+        val match = resumableNow() ?: return
         start(LobbyStep.Resuming) { store -> resume(store, match) }
-    }
-
-    /** Quitter le match enregistré sans le reprendre : abandon (au mieux) et oubli ; refusé sur un match gagné aux points. */
-    fun onDiscardSaved() {
-        if (job?.isActive == true || saved.current?.wonOnScore == true) return
-        saved.current?.let(::closeMatch)
-        _uiState.update { it.copy(resumable = null, error = null) }
     }
 
     /** Annuler le salon en cours (création, attente de l'invité ou de l'hôte) : le match, pas encore commencé, se ferme sans vainqueur. */
@@ -199,7 +197,7 @@ class OnlineLobbyViewModel(
         // Match lancé que l'écran n'a jamais ouvert : abandonné, pour que l'adversaire ne joue pas contre personne
         if (_uiState.value.launch != null) saved.current?.let(::closeMatch)
         endInvites()
-        _uiState.update { it.copy(step = LobbyStep.Home, launch = null, resumable = resumableNow()?.code, resumeStaked = resumableNow()?.public == true, resumeLocked = resumableNow()?.wonOnScore == true, hostName = null, hostingExpiresAtMillis = null, playerName = null, searchOpponent = null) }
+        _uiState.update { it.copy(step = LobbyStep.Home, launch = null, resumable = resumableNow()?.code, hostName = null, hostingExpiresAtMillis = null, playerName = null, searchOpponent = null) }
     }
 
     /** Quitter l'écran du salon : comme [onCancel], sans message affiché au retour ; l'écoute des amis s'arrête. */
@@ -242,6 +240,8 @@ class OnlineLobbyViewModel(
         val store = store ?: return
         // Acceptée depuis le toast, n'importe où : un salon ouvert ou une recherche en cours sont quittés d'abord
         if (_uiState.value.step != LobbyStep.Home) onCancel()
+        // Un match non terminé se reprend avant tout autre (le salon s'ouvre et le reprend)
+        if (resumableNow() != null) return
         // Une vérification des droits encore en cours (onOpen) est attendue, comme pour la recherche
         val checking = job
         _uiState.update { it.copy(step = LobbyStep.Joining, error = null) }
@@ -289,6 +289,8 @@ class OnlineLobbyViewModel(
     private fun start(step: LobbyStep, block: suspend (OnlineMatchStore) -> Unit) {
         val store = store ?: return
         if (job?.isActive == true) return
+        // Un match non terminé se reprend avant tout autre : seule la reprise passe ici
+        if (resumableNow() != null && step != LobbyStep.Resuming) return
         _uiState.update { it.copy(step = step, error = null) }
         job = viewModelScope.launch { block(store) }
     }
@@ -567,8 +569,11 @@ class OnlineLobbyViewModel(
     /** Matchs quittés dont le règlement est en cours : plus proposés à la reprise. */
     private val closing = mutableSetOf<String>()
 
-    /** Le match à proposer à la reprise : celui enregistré, sauf s'il est en train d'être quitté. */
-    private fun resumableNow(): SavedOnlineMatch? = saved.current?.takeIf { it.code !in closing }
+    /**
+     * Le match à reprendre d'office : celui enregistré, sauf s'il est en train d'être quitté, ou gagné aux points (il est fini
+     * pour moi : son gain se règle par le rattrapage, sans me renvoyer dans la partie).
+     */
+    private fun resumableNow(): SavedOnlineMatch? = saved.current?.takeIf { it.code !in closing && !it.wonOnScore }
 
     /** Oublie le match [code] s'il est encore celui enregistré. */
     private fun forget(code: String) {
@@ -585,7 +590,7 @@ class OnlineLobbyViewModel(
     private fun toHome(error: LobbyError?) {
         challenge = null
         endInvites()
-        _uiState.update { it.copy(step = LobbyStep.Home, error = error, resumable = resumableNow()?.code, resumeStaked = resumableNow()?.public == true, resumeLocked = resumableNow()?.wonOnScore == true, hostName = null, hostingExpiresAtMillis = null, playerName = null, searchOpponent = null) }
+        _uiState.update { it.copy(step = LobbyStep.Home, error = error, resumable = resumableNow()?.code, hostName = null, hostingExpiresAtMillis = null, playerName = null, searchOpponent = null) }
     }
 
     companion object {

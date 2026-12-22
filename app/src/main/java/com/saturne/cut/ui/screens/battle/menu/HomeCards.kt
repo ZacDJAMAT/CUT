@@ -225,7 +225,7 @@ internal fun OnlineModeCard(onPlay: () -> Unit, modifier: Modifier = Modifier, a
             stringResource(R.string.home_online_play), onClick = onPlay,
             subline = {
                 BilletAmount(
-                    amount, fontSize = 12.sp, color = BattleColors.Gold, iconSize = 13.dp,
+                    amount, fontSize = 12.sp, color = Color.White, iconSize = 18.dp,
                     modifier = Modifier.clearAndSetSemantics { contentDescription = stakeDescription },
                 )
             },

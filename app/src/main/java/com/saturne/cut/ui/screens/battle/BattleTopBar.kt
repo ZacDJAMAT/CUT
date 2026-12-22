@@ -4,6 +4,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,8 +72,8 @@ private val STAKE_ICON = 24.dp
 private const val STAKE_PULSE_SCALE = 1.25f
 private const val STAKE_PULSE_MS = 70
 
-/** Marge entre le bas du clap et le montant. */
-private val STAKE_OVERLAP = 0.dp
+/** Combien la rangée cagnotte et mise peut dépasser à droite de la bannière, vers le centre libre sous le clap. */
+private val STAKE_ROW_OVERFLOW = 16.dp
 
 /** Ombre du montant : lisible sur le clap sans fond. */
 private val STAKE_SHADOW = Shadow(Color.Black.copy(alpha = 0.9f), Offset(0f, 4f), blurRadius = 14f)
@@ -80,22 +82,29 @@ private val STAKE_SHADOW = Shadow(Color.Black.copy(alpha = 0.9f), Offset(0f, 4f)
 private const val WALLET_SCALE = 0.72f
 private val WALLET_GAP = 3.dp
 
+/** Marge à gauche de la cagnotte : le badge ne touche pas le bord de l'écran. */
+private val WALLET_MARGIN = 6.dp
+
+/** Fond sombre du montant de la mise. */
+private val STAKE_BACKDROP = Color.Black.copy(alpha = 0.45f)
+
 /**
  * Pose [content] sous son parent sans lui prendre de place : le parent garde sa taille, le contenu déborde (la barre du
- * haut se dessine au-dessus du reste, rien ne le coupe). Mesuré sans borne de hauteur, pour qu'aucun texte ne soit tronqué.
+ * haut se dessine au-dessus du reste, rien ne le coupe). Mesuré sans borne de hauteur, pour qu'aucun texte ne soit tronqué ;
+ * [extraWidth] le laisse aussi déborder à droite.
  */
 @Composable
-private fun Hanging(offsetY: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+private fun Hanging(offsetY: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier, extraWidth: androidx.compose.ui.unit.Dp = 0.dp, content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, constraints ->
-        val placeables = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = Constraints.Infinity)) }
+        val maxWidth = constraints.maxWidth + extraWidth.roundToPx()
+        val placeables = measurables.map { it.measure(Constraints(0, maxWidth, 0, Constraints.Infinity)) }
         val width = placeables.maxOfOrNull { it.width } ?: 0
         layout(width, 0) { placeables.forEach { it.placeRelative(0, offsetY.roundToPx()) } }
     }
 }
 
 /**
- * La mise sous le clap : le montant et l'icône des billets, droits, en blanc. Elle ne prend aucune place dans la barre et se
- * lit avec le clap par TalkBack ([clapDescription]). Le montant gonfle un instant à chaque changement, et sa position est
+ * La mise sous ma bannière, à droite de la cagnotte : le montant et l'icône des billets, droits, en blanc. Elle se lit avec le clap par TalkBack ([clapDescription]). Le montant gonfle un instant à chaque changement, et sa position est
  * celle que visent les billets ([anchors]).
  */
 @Composable
@@ -111,15 +120,16 @@ private fun StakeAmount(amount: Int, anchors: StakeAnchors?) {
         scale.animateTo(STAKE_PULSE_SCALE, tween(STAKE_PULSE_MS))
         scale.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy))
     }
-    Hanging(STAKE_OVERLAP) {
-        BilletAmount(
-            amount, fontSize = STAKE_AMOUNT_SP.sp, color = Color.White, iconSize = STAKE_ICON, shadow = STAKE_SHADOW, gap = 0.dp,
-            modifier = Modifier
-                .onGloballyPositioned { anchors?.pot = it.boundsInRoot().center }
-                .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
-                .clearAndSetSemantics {},
-        )
-    }
+    BilletAmount(
+        amount, fontSize = STAKE_AMOUNT_SP.sp, color = Color.White, iconSize = STAKE_ICON, shadow = STAKE_SHADOW, gap = 0.dp,
+        modifier = Modifier
+            .onGloballyPositioned { anchors?.pot = it.boundsInRoot().center }
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+            // Fond sombre : le montant se lit quel que soit le décor derrière
+            .background(STAKE_BACKDROP, RoundedCornerShape(50))
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .clearAndSetSemantics {},
+    )
 }
 
 /**
@@ -137,14 +147,10 @@ private fun MyWallet(stake: OnlineStakeUi, transfer: StakeTransfer?, anchors: St
         stake.net != null && known -> wallet.billets
         else -> before - (transfer?.moved ?: stake.stake)
     }.coerceAtLeast(0)
-    Hanging(WALLET_GAP) {
-        CurrencyBadge(
-            shown, CurrencyLook.BILLET, rememberSystemMotionEnabled(), scale = WALLET_SCALE,
-            modifier = Modifier
-                .padding(start = 4.dp)
-                .onGloballyPositioned { anchors?.wallet = it.boundsInRoot().center },
-        )
-    }
+    CurrencyBadge(
+        shown, CurrencyLook.BILLET, rememberSystemMotionEnabled(), scale = WALLET_SCALE,
+        modifier = Modifier.padding(start = WALLET_MARGIN).onGloballyPositioned { anchors?.wallet = it.boundsInRoot().center },
+    )
 }
 
 /** Ce que TalkBack lit sur le clap d'un match misé : la mise, puis ce que fait le clap. */
@@ -190,7 +196,15 @@ internal fun BattleTopBar(
         // Deux bandeaux au même poids : l'emplacement central est exactement au milieu de la barre
         Column(Modifier.weight(1f)) {
             PlayerBanner(state.playerName, isMine = true, modifier = Modifier.fillMaxWidth().height(bannerHeight))
-            if (stake != null) MyWallet(stake, transfer, anchors)
+            // Sous ma bannière, sans prendre de place dans la barre : la cagnotte à gauche, la mise à droite
+            if (stake != null) {
+                Hanging(WALLET_GAP, extraWidth = STAKE_ROW_OVERFLOW) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        MyWallet(stake, transfer, anchors)
+                        StakeAmount(transfer?.pot ?: (stake.stake * 2), anchors)
+                    }
+                }
+            }
         }
 
         // Centre : libellé de l'acte au-dessus du clap, pour toujours savoir où l'on en est
@@ -205,7 +219,7 @@ internal fun BattleTopBar(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.5.sp,
             )
-            // Centre : Clap de cinéma 3D stylisé ("Clap!") ; en ligne sur un match misé, la mise est juste dessous
+            // Centre : Clap de cinéma 3D stylisé ("Clap!") 
             val clapSize = if (tight) 40.dp else 46.dp
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 ClapBadge(
@@ -217,11 +231,6 @@ internal fun BattleTopBar(
                     dimmed = stake?.canClap == false,
                     description = stake?.let { clapDescription(it) } ?: stringResource(R.string.clap_description),
                 )
-            }
-            if (stake != null) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    StakeAmount(transfer?.pot ?: (stake.stake * 2), anchors)
-                }
             }
         }
 

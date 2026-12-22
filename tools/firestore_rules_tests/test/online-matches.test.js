@@ -500,3 +500,137 @@ describe('coup par défaut d\'un adversaire absent', () => {
     await assertSucceeds(updateDoc(matchRef(host()), ending('claim', 'A', 1)));
   });
 });
+
+describe('défaite d\'un adversaire absent (deux coups par défaut consécutifs)', () => {
+  const DIGEST = '00ab34cd56ef7890';
+  // Coups préparés sans les règles : réels (newMove) ou par défaut (marqueur forfeit), pour les tours donnés
+  async function seed(turns, seat, { forfeit = false } = {}) {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      for (const turn of turns) {
+        const move = forfeit
+          ? { uid: uidOf(seat), placements: [], moves: [], choices: {}, rushesPick: null, forfeit: true, digest: DIGEST,
+              createdAt: Timestamp.now(), expiresAt: Timestamp.fromMillis(Date.now() + DAY_MS) }
+          : newMove(uidOf(seat), { createdAt: Timestamp.now() });
+        await setDoc(moveRef(ctx.firestore(), turn, seat), move);
+      }
+    });
+  }
+  async function stakedMatch() {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(matchRef(ctx.firestore()), { public: true, capA: 100, capB: 100 });
+    });
+  }
+
+  test('deux coups par défaut consécutifs de l\'invité : l\'hôte déclare sa défaite', async () => {
+    await playing();
+    await seed([1, 2], 'A');
+    await seed([1, 2], 'B', { forfeit: true });
+    await assertSucceeds(updateDoc(matchRef(host()), ending('claim', 'A', 2)));
+  });
+
+  test('symétrique : l\'invité déclare la défaite de l\'hôte', async () => {
+    await playing();
+    await seed([1, 2, 3], 'B');
+    await seed([2, 3], 'A', { forfeit: true });
+    await assertSucceeds(updateDoc(matchRef(guest()), ending('claim', 'B', 3)));
+  });
+
+  test('refusé : un seul coup par défaut', async () => {
+    await playing();
+    await seed([1], 'A');
+    await seed([1], 'B', { forfeit: true });
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'A', 1)));
+  });
+
+  test('refusé : le coup du tour précédent est réel (chaîne rompue)', async () => {
+    await playing();
+    await seed([1, 2], 'A');
+    await seed([1], 'B');
+    await seed([2], 'B', { forfeit: true });
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'A', 2)));
+  });
+
+  test('refusé : le coup du tour en cours est réel', async () => {
+    await playing();
+    await seed([1, 2], 'A');
+    await seed([1], 'B', { forfeit: true });
+    await seed([2], 'B');
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'A', 2)));
+  });
+
+  test('refusé : mon coup du tour manque', async () => {
+    await playing();
+    await seed([1], 'A');
+    await seed([1, 2], 'B', { forfeit: true });
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'A', 2)));
+  });
+
+  test('refusé : le coup adverse du tour en cours manque, ou les tours ne sont pas consécutifs', async () => {
+    await playing();
+    await seed([1, 2, 3], 'A');
+    await seed([1, 3], 'B', { forfeit: true });
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'A', 2)));
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'A', 3)));
+  });
+
+  test('refusé : résultat pour l\'adversaire, tour hors bornes, forme de fin différente', async () => {
+    await playing();
+    await seed([1, 2], 'A');
+    await seed([1, 2], 'B', { forfeit: true });
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'B', 2)));
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'A', 1)));
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'A', 7)));
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'A')));
+    await assertFails(updateDoc(matchRef(host()), ending('abandon', 'A', 2)));
+    await assertFails(updateDoc(matchRef(host()), { ...ending('claim', 'A', 2), nameA: 'Pirate' }));
+  });
+
+  test('refusé : l\'adversaire déclare ma défaite alors que mes coups sont réels', async () => {
+    await playing();
+    await seed([1, 2], 'A');
+    await seed([1, 2], 'B', { forfeit: true });
+    await assertFails(updateDoc(matchRef(guest()), ending('claim', 'B', 2)));
+    await assertFails(updateDoc(matchRef(intruder()), ending('claim', 'A', 2)));
+  });
+
+  test('refusé : match pas en cours', async () => {
+    await joined();
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'A', 2)));
+  });
+
+  test('refusé : match déjà fini', async () => {
+    await playing();
+    await seed([1, 2], 'A');
+    await seed([1, 2], 'B', { forfeit: true });
+    await assertSucceeds(updateDoc(matchRef(host()), ending('claim', 'A', 2)));
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'A', 2)));
+  });
+
+  test('match misé : la défaite par absence passe pour le gagnant, pas pour l\'absent', async () => {
+    await playing();
+    await stakedMatch();
+    await seed([1, 2], 'A');
+    await seed([1, 2], 'B', { forfeit: true });
+    await assertFails(updateDoc(matchRef(guest()), ending('claim', 'B', 2)));
+    await assertSucceeds(updateDoc(matchRef(host()), ending('claim', 'A', 2)));
+  });
+
+  test('un coup par défaut n\'est pas fabricable par l\'adversaire à son profit sans délai : le tour 2 vide exige 70 s', async () => {
+    await playing();
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(matchRef(ctx.firestore()), { startedAt: Timestamp.fromMillis(Date.now() - 80 * 1000) });
+    });
+    await assertSucceeds(setDoc(moveRef(host(), 1, 'A'), newMove('host')));
+    await assertSucceeds(setDoc(moveRef(host(), 1, 'B'), {
+      uid: 'guest', placements: [], moves: [], choices: {}, rushesPick: null, forfeit: true, digest: '00ab34cd56ef7890',
+      createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + DAY_MS),
+    }));
+    await assertSucceeds(setDoc(moveRef(host(), 2, 'A'), newMove('host')));
+    // Le tour 2 vient de s'ouvrir : pas de second coup par défaut, donc pas de défaite
+    await assertFails(setDoc(moveRef(host(), 2, 'B'), {
+      uid: 'guest', placements: [], moves: [], choices: {}, rushesPick: null, forfeit: true, digest: '00ab34cd56ef7890',
+      createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + DAY_MS),
+    }));
+    await assertFails(updateDoc(matchRef(host()), ending('claim', 'A', 2)));
+  });
+});

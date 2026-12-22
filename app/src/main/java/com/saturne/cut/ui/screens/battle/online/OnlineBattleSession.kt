@@ -36,7 +36,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * (app fermée, réseau coupé), la victoire est réclamée toute seule [OnlineProtocol.CLAIM_DELAY_S]
  * (+ [OnlineProtocol.CLAIM_MARGIN_S]) après l'envoi de mon coup. Avant cela, un adversaire absent à la fin du temps du
  * tour ([OnlineProtocol.ABSENT_DELAY_S]) a son coup écrit par cet appareil, en tour vide ([armAbsent]) : la partie
- * continue sans lui. S'il revient, [send] lui rend le coup déjà enregistré à sa place.
+ * continue sans lui. S'il revient, [send] lui rend le coup déjà enregistré à sa place. S'il reste absent pendant
+ * [OnlineProtocol.ABSENT_FORFEIT_TURNS] tours consécutifs, sa défaite est déclarée ([noteOpponentTurn]).
  *
  * [onClosed] : appelé quand le match est fini (ou quitté) pour de bon, pour oublier le match enregistré pour la reprise.
  * [onFinished] : appelé une fois, avec la fin enregistrée dans le match (celle qui fait foi des deux côtés), pour le
@@ -88,6 +89,9 @@ class OnlineBattleSession(
     private var sentTurn = 0
     /** Tour de la fin calculée ici ou lue dans le match : 6 quand le dernier tour a été ouvert (bonus de mise dû). */
     private var endTurn: Int? = null
+    /** Coups par défaut consécutifs de l'adversaire lus jusqu'ici, et le tour du dernier ([noteOpponentTurn]). */
+    private var defaultStreak = 0
+    private var lastDefaultTurn = 0
     /** Vrai une fois que j'ai abandonné pour inactivité. */
     var idleForfeit = false
         private set
@@ -106,6 +110,8 @@ class OnlineBattleSession(
         stake = setup.stake
         clapping = null
         endTurn = null
+        defaultStreak = 0
+        lastDefaultTurn = 0
         this.sentTurn = sentTurn
         watchJob?.cancel()
         watchJob = scope.launch { watch() }
@@ -314,6 +320,27 @@ class OnlineBattleSession(
                 if (written?.isSuccess == true) return@launch
                 delay(ABSENT_RETRY_MS)
             }
+        }
+    }
+
+    // --- Adversaire absent pour de bon ----------------------------------------------------
+
+    /**
+     * Le coup adverse du tour [turn] est lu ([forfeit] : écrit par défaut à sa place). Au [OnlineProtocol.ABSENT_FORFEIT_TURNS]ᵉ
+     * coup par défaut consécutif, sa défaite est déclarée (fin « réclamation » à mon profit, au mieux comme les autres
+     * écritures) : un coup réel de sa part remet la chaîne à zéro. Un tour lu deux fois (reprise) ne compte qu'une fois.
+     */
+    internal fun noteOpponentTurn(turn: Int, forfeit: Boolean) {
+        if (!forfeit) {
+            defaultStreak = 0
+            lastDefaultTurn = 0
+            return
+        }
+        if (turn == lastDefaultTurn) return
+        defaultStreak = if (turn == lastDefaultTurn + 1) defaultStreak + 1 else 1
+        lastDefaultTurn = turn
+        if (defaultStreak == OnlineProtocol.ABSENT_FORFEIT_TURNS && end.value == null) {
+            scope?.launch { reliably { store.claim(code, turn) } }
         }
     }
 

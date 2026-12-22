@@ -181,6 +181,20 @@ service cloud.firestore {
         && hasMove(code, string(n.endTurn), mySide(m)) && !hasMove(code, string(n.endTurn), otherSide(m))
         && request.time >= get(movePath(code, string(n.endTurn), mySide(m))).data.createdAt + duration.value(120, 's');
     }
+    // Défaite d'un adversaire absent : ses coups des tours t et t-1 sont des coups par défaut (marqueur forfeit, que seule
+    // newDefaultMoveOk peut écrire, au plus un par tranche de 70 s) et mon coup du tour t est parti. Un coup réel de
+    // l'adversaire, immuable, rompt la chaîne. Même forme de fin que claimOk.
+    function isDefaultMove(code, turn, side) {
+      return hasMove(code, turn, side) && get(movePath(code, turn, side)).data.get('forfeit', false) == true;
+    }
+    function idleClaimOk(code, m, n) {
+      return m.status == 'playing'
+        && endingOk(n, ['status', 'endedBy', 'result', 'endedAt', 'endTurn'], 'claim')
+        && n.result == mySide(m) && validTurn(n.endTurn) && n.endTurn >= 2
+        && hasMove(code, string(n.endTurn), mySide(m))
+        && isDefaultMove(code, string(n.endTurn), otherSide(m))
+        && isDefaultMove(code, string(n.endTurn - 1), otherSide(m));
+    }
     // Fins calculées par les deux appareils : les deux coups du tour sont là. Fin aux points au dernier tour seulement,
     // désynchronisation seulement si les empreintes des deux coups diffèrent.
     // Match misé, fin aux points : seulement la victoire de l'adversaire (concession du perdant) ou l'égalité. Le
@@ -255,6 +269,7 @@ service cloud.firestore {
           revealOk(code, resource.data, request.resource.data)
           || abandonOk(code, resource.data, request.resource.data)
           || claimOk(code, resource.data, request.resource.data)
+          || idleClaimOk(code, resource.data, request.resource.data)
           // Clap! avant les fins : une fin lit endTurn, absent d'un Clap!
           || clapOk(code, resource.data, request.resource.data)
           || resolvedEndOk(code, resource.data, request.resource.data)

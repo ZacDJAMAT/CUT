@@ -118,7 +118,7 @@ fun BattleScreen(
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() },
             onChooseStat = viewModel::onChooseStat, onChooseRushes = viewModel::onChooseRushes, onExit = exit, onRoomTestStep = viewModel::onRoomTestStep,
-            onIdleForfeit = viewModel::onIdleForfeit, onActionPressed = viewModel::onActionPressed, onRetryOnline = viewModel::onRetryOnline,
+            onIdleForfeit = viewModel::onIdleForfeit, onIdleClockOpened = viewModel::onIdleClockOpened, onActionPressed = viewModel::onActionPressed, onRetryOnline = viewModel::onRetryOnline,
             onClap = viewModel::onClap, onAbandon = viewModel::onAbandonOnline,
         )
     }
@@ -488,11 +488,12 @@ fun BattleContent(
         // En ligne, trop longtemps sans action de jeu : compte à rebours puis défaite
         online?.let { match ->
             IdleForfeit(
-                watching = !match.waiting, over = match.over, turn = state.turn,
+                over = match.over, turn = state.turn,
                 // Le chrono du bouton « ACTION ! » court : annonces passées, aucun déroulé ni choix en attente
                 clockRunning = !match.waiting && !state.isResolving && !state.isFinished && announcement == null &&
                     shownTurn == state.turn && state.rushes.isEmpty() && state.choicePrompt == null,
-                plays = state.plays,
+                alertAtMillis = state.online?.idleAlertAtMillis,
+                onClockOpened = actions.onIdleClockOpened,
                 // Les fenêtres passeraient devant l'alerte : elles se ferment
                 onWarning = { confirmAbandon = false; roomInfo = -1; actions.onDismissDetail() },
                 onForfeit = actions.onIdleForfeit,

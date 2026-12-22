@@ -75,7 +75,11 @@ internal class RemoteOpponent(
             null -> return STOPPED
             // Coup adverse illisible : il perd, calculé pareil sur son appareil (son propre coup s'y lit pareil)
             IncomingTurn.Malformed -> return stop(turn, MatchEnd(EndReason.INVALID_MOVE, winner = seat))
-            is IncomingTurn.Valid -> incoming.turn
+            is IncomingTurn.Valid -> {
+                // Les coups par défaut consécutifs de l'adversaire finissent par le déclarer perdant
+                session.noteOpponentTurn(turn, incoming.forfeit)
+                incoming.turn
+            }
         }
         if (sent.digest != digest || theirs.digest != digest) return stop(turn, MatchEnd(EndReason.DESYNC, winner = null))
         val (turnA, turnB) = if (seat == Seat.HOST) sent to theirs else theirs to sent

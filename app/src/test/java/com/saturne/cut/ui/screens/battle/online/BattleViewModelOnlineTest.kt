@@ -8,6 +8,7 @@ import com.saturne.cut.domain.battle.model.RoomEffect
 import com.saturne.cut.domain.battle.online.EndReason
 import com.saturne.cut.domain.battle.online.IncomingTurn
 import com.saturne.cut.domain.battle.online.LockstepResolver
+import com.saturne.cut.domain.battle.online.MatchEnd
 import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.domain.battle.online.Seat
 import com.saturne.cut.ui.screens.battle.BattleUiState
@@ -62,7 +63,10 @@ class BattleViewModelOnlineTest {
     ).apply { setMotionEnabled(false) }
 
     /** Un match entre deux appareils, lancé au tour 1. */
-    private inner class Match(code: String = "ABC234", deckA: NamedDeck = RealDecks.all[0], deckB: NamedDeck = RealDecks.all[1]) {
+    private inner class Match(
+        code: String = "ABC234", deckA: NamedDeck = RealDecks.all[0], deckB: NamedDeck = RealDecks.all[1],
+        private val now: () -> Long = System::currentTimeMillis,
+    ) {
         val server = FakeMatchServer(code, deckA, deckB)
         val closed = mutableMapOf(Seat.HOST to 0, Seat.GUEST to 0)
         var host = join(Seat.HOST)
@@ -70,7 +74,7 @@ class BattleViewModelOnlineTest {
 
         fun session(seat: Seat) = OnlineBattleSession(server.view(seat)) { closed[seat] = closed.getValue(seat) + 1 }
 
-        private fun join(seat: Seat) = viewModel().also { it.startOnline(server.setup(seat), session(seat)) }
+        private fun join(seat: Seat) = viewModel(now).also { it.startOnline(server.setup(seat), session(seat)) }
 
         fun of(seat: Seat) = if (seat == Seat.HOST) host else guest
     }
@@ -408,19 +412,92 @@ class BattleViewModelOnlineTest {
     }
 
     @Test
-    fun adversaireAbsentJusqu_aLaFin_laPartieVaAuBoutEtSeTermineAuxPoints() = runTest(dispatcher) {
+    fun adversaireAbsentDeuxToursDeSuite_ilEstDeclarePerdant() = runTest(dispatcher) {
         val m = Match()
-        repeat(config.turns + 1) {
-            if (m.host.isOver()) return@repeat
-            m.host.playTurn(Seat.HOST)
-            advanceTimeBy(absentMillis)
-            runCurrent()
-            m.host.settle()
-        }
-        assertTrue(m.host.isOver())
-        assertNotNull(m.host.ui.endGame)
-        assertEquals(EndReason.SCORE, m.server.end?.reason)
-        assertEquals(config.turns, (1..config.turns).count { m.server.isDefault(it, Seat.GUEST) })
+        m.host.playTurn(Seat.HOST)
+        advanceTimeBy(absentMillis)
+        runCurrent()
+        m.host.settle()
+        assertTrue(m.server.isDefault(1, Seat.GUEST))
+        assertNull("un seul tour par défaut ne suffit pas", m.server.end)
+        m.host.playTurn(Seat.HOST)
+        advanceTimeBy(absentMillis)
+        runCurrent()
+        assertTrue(m.server.isDefault(2, Seat.GUEST))
+        assertEquals(MatchEnd(EndReason.CLAIM, Seat.HOST), m.server.end)
+        assertEquals(OnlineEnding(EndReason.CLAIM, OnlineResult.WON), m.host.ui.online?.ending)
+        assertFalse(m.host.ui.online!!.networkError)
+    }
+
+    @Test
+    fun coupReelIntercale_romptLaChaineDesCoupsParDefaut() = runTest(dispatcher) {
+        val m = Match()
+        m.host.playTurn(Seat.HOST)
+        advanceTimeBy(absentMillis)
+        runCurrent()
+        m.host.settle()
+        // L'invité revient : il adopte le tour 1 par défaut et joue vraiment le tour 2
+        m.guest.playTurn(Seat.GUEST)
+        advanceUntilIdle()
+        m.guest.settle()
+        m.host.playTurn(Seat.HOST)
+        m.guest.playTurn(Seat.GUEST)
+        advanceUntilIdle()
+        m.host.settle()
+        assertFalse(m.server.isDefault(2, Seat.GUEST))
+        // Il repart : le tour 3 puis le tour 4 par défaut sont de nouveau deux de suite, pas avant
+        m.host.playTurn(Seat.HOST)
+        advanceTimeBy(absentMillis)
+        runCurrent()
+        m.host.settle()
+        assertTrue(m.server.isDefault(3, Seat.GUEST))
+        assertNull("la chaîne repart de un", m.server.end)
+        m.host.playTurn(Seat.HOST)
+        advanceTimeBy(absentMillis)
+        runCurrent()
+        assertEquals(EndReason.CLAIM, m.server.end?.reason)
+        assertEquals(Seat.HOST, m.server.end?.winner)
+    }
+
+    @Test
+    fun repriseAvecUnCoupParDefautLu_laChaineContinueEtL_absentEstDeclarePerdant() = runTest(dispatcher) {
+        val m = Match()
+        m.server.serverMillis = SERVER_START
+        // L'hôte est absent : l'invité joue le tour 1, le tour vide de l'hôte est écrit, puis le processus de l'invité meurt
+        m.guest.playTurn(Seat.GUEST)
+        advanceTimeBy(absentMillis)
+        runCurrent()
+        assertTrue(m.server.isDefault(1, Seat.HOST))
+        val revived = m.reviveGuest(now = SERVER_START + 1_000)
+        assertEquals(2, revived.ui.turn)
+        assertNull(m.server.end)
+        revived.playTurn(Seat.GUEST)
+        advanceTimeBy(absentMillis)
+        runCurrent()
+        assertTrue(m.server.isDefault(2, Seat.HOST))
+        assertEquals(MatchEnd(EndReason.CLAIM, Seat.GUEST), m.server.end)
+        assertEquals(OnlineEnding(EndReason.CLAIM, OnlineResult.WON), revived.ui.online?.ending)
+    }
+
+    @Test
+    fun repriseAvecDeuxCoupsParDefautDejaLus_ladefaiteEstDeclareeTouteDeSuite() = runTest(dispatcher) {
+        val m = Match()
+        m.server.serverMillis = SERVER_START
+        // La réclamation n'a pas pu partir avant la mort du processus : les deux tours par défaut sont déjà écrits
+        m.guest.playTurn(Seat.GUEST)
+        advanceTimeBy(absentMillis)
+        runCurrent()
+        m.server.claimsDenied = true
+        m.guest.playTurn(Seat.GUEST)
+        advanceTimeBy(absentMillis)
+        runCurrent()
+        assertTrue(m.server.isDefault(2, Seat.HOST))
+        assertNull(m.server.end)
+        m.server.claimsDenied = false
+        val revived = m.reviveGuest(now = SERVER_START + 1_000)
+        runCurrent()
+        assertEquals(MatchEnd(EndReason.CLAIM, Seat.GUEST), m.server.end)
+        assertEquals(OnlineEnding(EndReason.CLAIM, OnlineResult.WON), revived.ui.online?.ending)
     }
 
     @Test
@@ -467,15 +544,59 @@ class BattleViewModelOnlineTest {
         assertEquals(2, m.host.ui.turn)
     }
 
+    private val idleMillis = IDLE_MILLIS
+
     @Test
-    fun boutonAction_compteCommeUneActionDeJeu_pasLeDepartAutomatique() = runTest(dispatcher) {
-        val m = Match()
-        val before = m.host.ui.plays
-        m.host.onEndTurn() // le chrono arrivé à zéro
+    fun chronoQuiEnvoieLeTourToutSeul_neRemetPasLInactiviteAZero() = runTest(dispatcher) {
+        var now = 0L
+        val m = Match(now = { now })
+        m.host.settle()
+        m.host.onIdleClockOpened(1)
+        assertNull(m.host.ui.online?.idleAlertAtMillis)
+        // « ACTION ! » parti tout seul au bout du chrono, puis le coup adverse arrive 10 s plus tard
+        now = idleMillis + 10_000
+        m.host.onEndTurn()
         runCurrent()
-        assertEquals(before, m.host.ui.plays)
-        m.guest.onActionPressed()
-        assertEquals(before + 1, m.guest.ui.plays)
+        now += 10_000
+        m.guest.playTurn(Seat.GUEST)
+        advanceUntilIdle()
+        m.host.settle()
+        // L'attente de l'adversaire ne compte pas, le reste oui : 90 s sans geste au tour 2
+        m.host.onIdleClockOpened(2)
+        assertEquals(now, m.host.ui.online?.idleAlertAtMillis)
+    }
+
+    @Test
+    fun boutonAction_estUnGesteQuiRemetLInactiviteAZero() = runTest(dispatcher) {
+        var now = 0L
+        val m = Match(now = { now })
+        m.host.settle()
+        now = idleMillis - 1_000
+        m.host.onActionPressed()
+        now += 60_000
+        m.host.onIdleClockOpened(1)
+        assertNull(m.host.ui.online?.idleAlertAtMillis)
+        m.host.onIdleClockOpened(2)
+        now += 40_000
+        m.host.onIdleClockOpened(3)
+        assertEquals(now, m.host.ui.online?.idleAlertAtMillis)
+        m.host.onActionPressed()
+        assertNull("un geste arrête l'alerte", m.host.ui.online?.idleAlertAtMillis)
+    }
+
+    @Test
+    fun inactiviteGardeeParLeViewModel_unEcranRecreeNeRepartPasDeZero() = runTest(dispatcher) {
+        var now = 0L
+        val m = Match(now = { now })
+        m.host.settle()
+        now = idleMillis + 1_000
+        m.host.onIdleClockOpened(1)
+        val alert = m.host.ui.online?.idleAlertAtMillis
+        assertEquals(now, alert)
+        // L'écran est recréé (le joueur quitte puis revient) : le chrono se rouvre sur le même tour, l'alerte ne repart pas
+        now += 10_000
+        m.host.onIdleClockOpened(1)
+        assertEquals(alert, m.host.ui.online?.idleAlertAtMillis)
     }
 
     @Test

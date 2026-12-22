@@ -26,7 +26,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Partie en ligne à reprendre après la mort du processus : le match relu, les coups des tours complets ([turns], hôte
  * puis invité), et [pending], mon coup déjà envoyé pour le tour suivant, sans réponse encore. [broken] : au tour qui suit
  * [turns], un coup illisible a arrêté la partie (fin « coup invalide » à écrire). [turnOpenedAtMillis] : instant (horloge du
- * serveur) où le tour ouvert a commencé, null s'il est inconnu ; il recale le chrono du tour.
+ * serveur) où le tour ouvert a commencé, null s'il est inconnu ; il recale le chrono du tour. [opponentDefaults] : pour
+ * chacun des [turns], le coup adverse était un tour par défaut (pour reprendre la chaîne qui mène à sa défaite).
  */
 class OnlineResume(
     val setup: OnlineBattleSetup,
@@ -34,6 +35,7 @@ class OnlineResume(
     internal val pending: OnlineTurn?,
     internal val broken: MatchEnd?,
     internal val turnOpenedAtMillis: Long? = null,
+    internal val opponentDefaults: List<Boolean> = emptyList(),
 )
 
 /**
@@ -86,6 +88,7 @@ private suspend fun readResume(
  */
 private suspend fun readTurns(store: OnlineMatchStore, setup: OnlineBattleSetup, startedAtMillis: Long?): OnlineResume {
     val turns = ArrayList<Pair<OnlineTurn, OnlineTurn>>()
+    val defaults = ArrayList<Boolean>()
     var openedAt = startedAtMillis
     for (turn in 1..MAX_TURNS) {
         val mine = bounded { store.fetchTurn(setup.code, turn, setup.seat) } ?: break
@@ -96,14 +99,15 @@ private suspend fun readTurns(store: OnlineMatchStore, setup: OnlineBattleSetup,
             theirs is IncomingTurn.Malformed -> setup.seat.opponent
             else -> null
         }
-        if (broken != null) return OnlineResume(setup, turns, null, MatchEnd(EndReason.INVALID_MOVE, winner = broken.opponent))
+        if (broken != null) return OnlineResume(setup, turns, null, MatchEnd(EndReason.INVALID_MOVE, winner = broken.opponent), opponentDefaults = defaults)
         val sent = (mine as IncomingTurn.Valid).turn
-        val receivedTurn = theirs as? IncomingTurn.Valid ?: return OnlineResume(setup, turns, sent, null, openedAt)
+        val receivedTurn = theirs as? IncomingTurn.Valid ?: return OnlineResume(setup, turns, sent, null, openedAt, defaults)
         val received = receivedTurn.turn
         turns += if (setup.seat == Seat.HOST) sent to received else received to sent
+        defaults += receivedTurn.forfeit
         openedAt = mine.createdAtMillis?.let { a -> receivedTurn.createdAtMillis?.let { b -> maxOf(a, b) } }
     }
-    return OnlineResume(setup, turns, null, null, openedAt)
+    return OnlineResume(setup, turns, null, null, openedAt, defaults)
 }
 
 /** Le match tel qu'il est maintenant (première valeur de l'écoute) ; une écoute refusée devient un échec. */

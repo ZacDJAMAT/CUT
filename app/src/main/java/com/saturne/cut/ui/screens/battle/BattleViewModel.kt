@@ -25,6 +25,7 @@ import com.saturne.cut.domain.battle.model.TurnPhase
 import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.ui.components.battle.card.CardDetailUi
 import com.saturne.cut.ui.screens.battle.devtools.RoomTestSetup
+import com.saturne.cut.ui.screens.battle.online.IdleClock
 import com.saturne.cut.ui.screens.battle.online.OnlineBattleSession
 import com.saturne.cut.ui.screens.battle.online.OnlineBattleSetup
 import com.saturne.cut.ui.screens.battle.online.OnlineResult
@@ -214,12 +215,15 @@ class BattleViewModel(
     }
 
     /** Alternative au glisser : toucher une salle pose la carte sélectionnée. Sans sélection, ou si la pose est refusée, rien ne se passe. */
-    /** Actions de jeu faites à la main (carte posée, déplacée, reprise, « ACTION ! ») : elles prouvent que le joueur est là. */
-    private var plays = 0
+    /** Inactivité du joueur en ligne : seuls ses gestes la remettent à zéro (voir [IdleClock]). */
+    private var idle = IdleClock(nowMillis())
+
+    /** Geste de jeu fait à la main (carte posée, déplacée, reprise, « ACTION ! ») : il prouve que le joueur est là. */
+    private fun played() = idle.gesture(nowMillis())
 
     /** Le joueur appuie sur « ACTION ! » (un tour parti tout seul au bout du chrono ne passe pas par ici). */
     fun onActionPressed() {
-        plays++
+        played()
         publish()
     }
 
@@ -239,13 +243,13 @@ class BattleViewModel(
     /** Pose la carte si le moteur l'accepte ; un refus ne change rien (ni pose, ni message). */
     private fun place(id: Int, roomIndex: Int, replaces: Int? = null) {
         if (isOnBoard(id)) {
-            plays++
+            played()
             move(id, roomIndex)
             return
         }
         val candidate = draft.withPlacement(PlaceCard(id, roomIndex, replaces))
         if (!isLegal(candidate)) return
-        plays++
+        played()
         // Une carte à choix (Bandersnatch) ouvre son panneau de choix tout de suite
         val placed = engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def as? FilmDef
         draft = if (placed?.ability == MythicAbility.CHOISIS_TON_HISTOIRE) candidate.copy(choiceFor = id) else candidate
@@ -321,7 +325,7 @@ class BattleViewModel(
     fun onUndoCard(cardId: String) {
         val id = cardId.toIntOrNull()
         if (canAct && id != null && draft.moves.any { it.instanceId == id }) {
-            plays++
+            played()
             draft = draft.withoutMove(id)
             dropUnfitting()
             selectedId = null
@@ -329,7 +333,7 @@ class BattleViewModel(
             return
         }
         if (!canAct || draft.placements.isEmpty()) return
-        plays++
+        played()
         draft = if (id != null) draft.withoutPlacement(id) else draft.withoutLastPlacement()
         selectedId = null
         errorText = null
@@ -655,6 +659,8 @@ class BattleViewModel(
         }
         opponent.onTurnOpened(engineState, config)
         restored.conclude?.let { (turn, end) -> session.conclude(turn, end) }
+        // Les coups par défaut déjà lus comptent pour la défaite de l'adversaire absent
+        resume.opponentDefaults.forEachIndexed { index, forfeit -> session.noteOpponentTurn(index + 1, forfeit) }
         if (engineState.outcome != null) endGameVisible = true
         publish()
         val pending = restored.pending ?: return
@@ -667,6 +673,7 @@ class BattleViewModel(
         online?.detach()
         resumedTurn = null
         clockTurn = 0
+        idle = IdleClock(nowMillis())
         clearLevel()
         roomTest = null
         config = baseConfig
@@ -701,6 +708,11 @@ class BattleViewModel(
         return (clockStartMillis + delayMillis - nowMillis()).coerceIn(0L, delayMillis)
     }
 
+    /** Le chrono du tour [turn] est ouvert à l'écran : l'alerte d'inactivité peut se lever (une fois par tour, gardée ici). */
+    fun onIdleClockOpened(turn: Int) {
+        if (online != null && idle.clockOpened(turn, nowMillis())) publish()
+    }
+
     /** Le joueur n'a plus touché l'écran et le compte à rebours est passé : défaite pour lui. */
     fun onIdleForfeit() {
         online?.forfeitIdle()
@@ -717,8 +729,12 @@ class BattleViewModel(
     }
 
     private fun publish() {
+        if (online != null) idle.waiting(nowMillis(), opponent.isWaiting)
         val onlineUi = online?.ui(waiting = opponent.isWaiting, scoreReached = engineState.outcome != null, turn = engineState.turn)
-            ?.copy(resumedTurn = resumedTurn, turnClockStartMillis = clockStartMillis.takeIf { clockTurn == engineState.turn })
+            ?.copy(
+                resumedTurn = resumedTurn, turnClockStartMillis = clockStartMillis.takeIf { clockTurn == engineState.turn },
+                idleAlertAtMillis = idle.alertAtMillis,
+            )
         // Match en ligne gagné ou perdu sans aller aux points : tout déroulé s'arrête et le panneau de fin s'ouvre
         val forfeit = onlineUi?.ending?.takeIf { it.result != OnlineResult.NO_WINNER }
         if (forfeit != null && !forfeited) {
@@ -754,7 +770,6 @@ class BattleViewModel(
             // En ligne, le bandeau d'attente nomme l'adversaire (voir online)
             opponentThinking = opponent.isWaiting && online == null,
             online = onlineUi,
-            plays = plays,
             endGame = forfeit?.let { forfeitEndGame(it, online?.setup?.opponentName.orEmpty(), idle = online?.idleForfeit == true) } ?: base.endGame,
             combat = if (shown == null || frame == null) null else CombatUi(
                 shown.index, shown.frames.size, frame.holdMillis, frame.focusRoom, frame.attack, frame.damage, frame.intro,

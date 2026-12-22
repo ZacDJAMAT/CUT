@@ -63,6 +63,8 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
     var defaultAttempts = 0
         private set
     private val defaults = mutableSetOf<Pair<Int, Seat>>()
+    /** Les réclamations sont refusées (réseau, ou l'écriture n'a pas pu partir). */
+    var claimsDenied = false
 
     /** Le coup du tour [turn] de [seat] est un coup par défaut, écrit par l'adversaire. */
     fun isDefault(turn: Int, seat: Seat) = (turn to seat) in defaults
@@ -113,7 +115,7 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
 
     /** Un coup tel que le lit un appareil : altéré par [tamper], horodaté par le serveur. */
     private fun read(turn: Int, seat: Seat, move: OnlineTurn): IncomingTurn =
-        tamper(turn, seat, move).let { if (it is IncomingTurn.Valid) it.copy(createdAtMillis = moveTimes[turn to seat]) else it }
+        tamper(turn, seat, move).let { if (it is IncomingTurn.Valid) it.copy(createdAtMillis = moveTimes[turn to seat], forfeit = isDefault(turn, seat)) else it }
 
     fun view(me: Seat): OnlineMatchStore = object : OnlineMatchStore {
         override suspend fun create(code: String, name: String, deck: List<String>, seedHash: String, public: Boolean, cap: Int?): Result<MatchInfo> {
@@ -210,7 +212,11 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
             Result.success(moves.value[turn to seat]?.let { read(turn, seat, it) })
 
         override suspend fun claim(code: String, turn: Int): Result<Unit> {
-            if (!hasMove(turn, me) || hasMove(turn, me.opponent)) return denied()
+            // Comme claimOk (coup adverse absent) ou idleClaimOk (ses coups des tours t et t-1 sont des coups par défaut)
+            val absent = hasMove(turn, me) && !hasMove(turn, me.opponent)
+            if (claimsDenied) return denied()
+            val abandoned = turn >= 2 && hasMove(turn, me) && isDefault(turn, me.opponent) && isDefault(turn - 1, me.opponent)
+            if (!absent && !abandoned) return denied()
             close(MatchEnd(EndReason.CLAIM, me), turn)
             return Result.success(Unit)
         }

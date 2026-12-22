@@ -59,7 +59,8 @@ class OnlineMatchCodecTest {
         val fields = empty.toDefaultFields("uid-absent")
         assertEquals(true, fields[MoveFields.FORFEIT])
         assertEquals("uid-absent", fields[MoveFields.UID])
-        assertEquals(IncomingTurn.Valid(empty, createdAtMillis = 1_000L), decodeTurn(stored(fields), rooms))
+        // Le marqueur est exposé : il sert à compter les tours par défaut consécutifs d'un adversaire absent
+        assertEquals(IncomingTurn.Valid(empty, createdAtMillis = 1_000L, forfeit = true), decodeTurn(stored(fields), rooms))
         // Un coup normal ne porte pas le marqueur ; un marqueur autre que vrai est illisible
         assertEquals(false, MoveFields.FORFEIT in empty.toFields("uid-1"))
         assertEquals(IncomingTurn.Malformed, decoded { it[MoveFields.FORFEIT] = false })

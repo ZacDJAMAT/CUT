@@ -30,6 +30,8 @@ class BattleActions(
     val onRoomTestStep: (Int) -> Unit = {},
     /** Partie en ligne : abandonner pour inactivité, réessayer l'échange réseau en échec. */
     val onIdleForfeit: () -> Unit = {},
+    /** Le chrono d'un tour en ligne s'ouvre : l'inactivité est jugée (par le ViewModel, qui garde le compteur). */
+    val onIdleClockOpened: (Int) -> Unit = {},
     val onRetryOnline: () -> Unit = {},
     /** Abandon confirmé d'un match en ligne : l'écran de défaite s'ouvre (solo : [onExit]). */
     val onAbandon: () -> Unit = {},

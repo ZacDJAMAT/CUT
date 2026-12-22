@@ -15,9 +15,9 @@ data class OnlineTurn(val plan: TurnPlan, val rushesPick: Int?, val digest: Stri
 /**
  * Coup adverse reçu : décodé, ou illisible (hors bornes, champ manquant), ce qui termine la partie en « coup invalide ».
  * [Valid.createdAtMillis] : instant où le serveur a enregistré le coup (il sert à recaler le chrono d'un tour repris) ; null
- * s'il n'est pas encore posé.
+ * s'il n'est pas encore posé. [Valid.forfeit] : le coup est un tour par défaut écrit à la place d'un adversaire absent.
  */
 sealed interface IncomingTurn {
-    data class Valid(val turn: OnlineTurn, val createdAtMillis: Long? = null) : IncomingTurn
+    data class Valid(val turn: OnlineTurn, val createdAtMillis: Long? = null, val forfeit: Boolean = false) : IncomingTurn
     data object Malformed : IncomingTurn
 }

@@ -17,7 +17,8 @@ data class OnlineEnding(val reason: EndReason, val result: OnlineResult)
  * et pour une fin aux points (l'écran de fin du combat s'en charge). [over] : le match est terminé. [resumedTurn] : tour
  * ouvert à la reprise du match (null pour une partie lancée ici) : son annonce et le remplissage de la mise ont déjà eu
  * lieu avant la coupure. [turnClockStartMillis] : instant (horloge de l'appareil) où le chrono du tour ouvert a démarré,
- * null s'il n'a pas encore démarré ; un chrono recréé en cours de tour s'y recale.
+ * null s'il n'a pas encore démarré ; un chrono recréé en cours de tour s'y recale. [idleAlertAtMillis] : instant où l'alerte
+ * d'inactivité (lueur rouge et décompte) a commencé, null sans alerte ; son décompte s'y recale.
  */
 @Immutable
 data class OnlineBattleUi(
@@ -30,6 +31,7 @@ data class OnlineBattleUi(
     val stake: OnlineStakeUi? = null,
     val resumedTurn: Int? = null,
     val turnClockStartMillis: Long? = null,
+    val idleAlertAtMillis: Long? = null,
 )
 
 /**

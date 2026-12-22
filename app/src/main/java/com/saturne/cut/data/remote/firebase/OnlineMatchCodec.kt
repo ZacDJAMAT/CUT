@@ -132,7 +132,10 @@ internal fun decodeTurn(data: Map<String, Any?>, roomCount: Int): IncomingTurn {
     val pickField = data[MoveFields.RUSHES_PICK]
     val rushesPick = if (pickField == null) null else instanceId(pickField) ?: return IncomingTurn.Malformed
     val digest = (data[MoveFields.DIGEST] as? String)?.takeIf(DIGEST_FORMAT::matches) ?: return IncomingTurn.Malformed
-    return IncomingTurn.Valid(OnlineTurn(TurnPlan(placements, choices, moves), rushesPick, digest), millis(data[MoveFields.CREATED_AT]))
+    return IncomingTurn.Valid(
+        OnlineTurn(TurnPlan(placements, choices, moves), rushesPick, digest), millis(data[MoveFields.CREATED_AT]),
+        forfeit = data[MoveFields.FORFEIT] == true,
+    )
 }
 
 /** Match lu ; null si le document est absent ou illisible. Les horodatages pas encore posés par le serveur restent null. */

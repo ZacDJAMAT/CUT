@@ -37,6 +37,13 @@ object OnlineProtocol {
      */
     const val ABSENT_DELAY_S = TURN_LIMIT_S + ABSENT_GRACE_S
 
+    /**
+     * Nombre de coups par défaut consécutifs de l'adversaire (le dernier étant celui du tour en cours) après lequel sa défaite
+     * peut être déclarée : un adversaire parti pour de bon est sanctionné, un seul tour manqué ne l'est pas. Les règles
+     * Firestore (`idleClaimOk`) exigent les coups des tours t et t-1 : à garder à 2.
+     */
+    const val ABSENT_FORFEIT_TURNS = 2
+
     /** Pause, en secondes, entre deux essais d'écriture d'un coup par défaut refusé (trop tôt pour le serveur, réseau). */
     const val ABSENT_RETRY_S = 5
 

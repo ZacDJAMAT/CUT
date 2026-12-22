@@ -16,16 +16,13 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import com.saturne.cut.ui.screens.packopening.components.duplicate.BILL_FLIGHT_MS
 import com.saturne.cut.ui.screens.packopening.components.duplicate.BILL_STAGGER_MS
-import com.saturne.cut.ui.screens.packopening.components.duplicate.BURST_RADIUS_MIN_PX
-import com.saturne.cut.ui.screens.packopening.components.duplicate.BURST_RADIUS_RANGE_PX
 import com.saturne.cut.ui.screens.packopening.components.duplicate.FlyingBill
 import com.saturne.cut.ui.screens.packopening.components.duplicate.FlyingBills
+import com.saturne.cut.ui.screens.packopening.components.duplicate.scatteredBill
 import com.saturne.cut.ui.screens.packopening.components.duplicate.splitBillets
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.cos
-import kotlin.math.sin
 import kotlin.random.Random
 
 /** Un billet pour tant de billets mis : de 3 à 10 billets volent de chaque côté. */
@@ -85,16 +82,7 @@ internal class StakeTransfer(initialPot: Int) {
         val random = Random(nextId + if (mine) 1 else 2)
         val values = splitBillets(amount, (amount / BILLS_PER_BILLET).coerceIn(BILLS_MIN, BILLS_MAX))
         values.forEachIndexed { index, value ->
-            val angle = random.nextFloat() * 2f * Math.PI.toFloat()
-            val radius = BURST_RADIUS_MIN_PX + random.nextFloat() * BURST_RADIUS_RANGE_PX
-            val bill = FlyingBill(
-                id = nextId++,
-                from = from,
-                burst = from + Offset(cos(angle) * radius, sin(angle) * radius),
-                to = to,
-                value = value,
-                spin = (random.nextFloat() - 0.5f) * 90f,
-            )
+            val bill = scatteredBill(nextId++, from, to, value, random)
             launch {
                 delay(index * BILL_STAGGER_MS)
                 bills += bill

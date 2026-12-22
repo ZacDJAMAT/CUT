@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,28 +28,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.R
-import com.saturne.cut.domain.battle.online.ClapStakes
 import com.saturne.cut.domain.battle.online.OnlineError
 import com.saturne.cut.domain.social.Friend
 import com.saturne.cut.ui.components.AppTopBar
 import com.saturne.cut.ui.components.AppTopBarNavigation
 import com.saturne.cut.ui.components.CutTabScaffold
-import com.saturne.cut.ui.components.sheet.SheetBody
-import com.saturne.cut.ui.components.sheet.SheetDialog
 import com.saturne.cut.ui.screens.battle.menu.VersusScreen
-import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetLinkButton
-import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
 import com.saturne.cut.ui.components.sheet.SheetSpacing
 import com.saturne.cut.ui.components.social.SocialBusy
 import com.saturne.cut.ui.components.toast.LocalToaster
@@ -62,7 +51,6 @@ import com.saturne.cut.ui.screens.friends.FriendsViewModel
 import com.saturne.cut.ui.screens.friends.components.FriendsDialogs
 import com.saturne.cut.ui.screens.friends.friendsViewModel
 import com.saturne.cut.ui.screens.profile.components.FriendsCornerButton
-import com.saturne.cut.ui.screens.profile.components.showcaseStage
 
 /** Largeur maximale du contenu du salon, pour rester lisible sur tablette. */
 private val LobbyMaxWidth = 520.dp

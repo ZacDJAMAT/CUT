@@ -108,7 +108,9 @@ private fun Hanging(offsetY: androidx.compose.ui.unit.Dp, modifier: Modifier = M
  * celle que visent les billets ([anchors]).
  */
 @Composable
-private fun StakeAmount(amount: Int, anchors: StakeAnchors?) {
+private fun StakeAmount(pot: () -> Int, anchors: StakeAnchors?) {
+    // Lu ici seulement : un billet arrivé ne recompose que le montant, pas toute la barre
+    val amount = pot()
     val motion = rememberSystemMotionEnabled()
     val scale = remember { Animatable(1f) }
     var shown by remember { mutableIntStateOf(amount) }
@@ -201,7 +203,7 @@ internal fun BattleTopBar(
                 Hanging(WALLET_GAP, extraWidth = STAKE_ROW_OVERFLOW) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         MyWallet(stake, transfer, anchors)
-                        StakeAmount(transfer?.pot ?: (stake.stake * 2), anchors)
+                        StakeAmount({ transfer?.pot ?: (stake.stake * 2) }, anchors)
                     }
                 }
             }

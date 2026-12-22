@@ -77,9 +77,6 @@ private const val RESULT_WORD_SIZE_SP = 32
 private const val STAKE_TEXT_SIZE_SP = 20
 private const val STAKE_ICON_SIZE_DP = 32
 
-/** Espace entre le montant et l'icône du billet. */
-private const val STAKE_GAP_DP = 0
-
 /** Durée de l'apparition du panneau, élément après élément. */
 private const val PANEL_REVEAL_MILLIS = 1200
 
@@ -188,18 +185,16 @@ private fun StakeResult(billets: Int, modifier: Modifier = Modifier) {
         billets < 0 -> BattleColors.Theirs
         else -> BattleColors.OnDark
     }
-    Column(
+    Row(
         // Annoncé dès qu'il paraît (puis quand il est confirmé) : le gain ou la perte de la mise est le résultat qui compte
         modifier.padding(top = 4.dp).semantics(mergeDescendants = true) {
             contentDescription = description
             liveRegion = LiveRegionMode.Polite
         },
-        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(STAKE_GAP_DP.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(text, color = tint, fontSize = STAKE_TEXT_SIZE_SP.sp, fontWeight = FontWeight.Black)
-            Icon(painterResource(R.drawable.ic_currency_billet), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(STAKE_ICON_SIZE_DP.dp))
-        }
+        Text(text, color = tint, fontSize = STAKE_TEXT_SIZE_SP.sp, fontWeight = FontWeight.Black)
+        Icon(painterResource(R.drawable.ic_currency_billet), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(STAKE_ICON_SIZE_DP.dp))
     }
 }
 

@@ -71,8 +71,8 @@ internal const val BILL_STAGGER_MS = 40L
 internal const val BILL_FLIGHT_MS = 750
 private const val BLAST_MS = 380
 private const val TAG_MS = 1100
-internal const val BURST_RADIUS_MIN_PX = 90f
-internal const val BURST_RADIUS_RANGE_PX = 110f
+private const val BURST_RADIUS_MIN_PX = 90f
+private const val BURST_RADIUS_RANGE_PX = 110f
 
 /**
  * Séquence des doublons au bilan d'un pack : tous les doublons explosent en même temps, leurs billets filent vers le compteur
@@ -177,16 +177,7 @@ internal class DuplicateSequence(val items: List<DuplicateItem>, private val bas
         val random = Random(item.cardId.hashCode())
         val values = splitBillets(item.billets, billCount(item.rarity))
         values.forEachIndexed { index, value ->
-            val angle = random.nextFloat() * 2f * Math.PI.toFloat()
-            val radius = BURST_RADIUS_MIN_PX + random.nextFloat() * BURST_RADIUS_RANGE_PX
-            val bill = FlyingBill(
-                id = nextId++,
-                from = center,
-                burst = center + Offset(cos(angle) * radius, sin(angle) * radius),
-                to = target(),
-                value = value,
-                spin = (random.nextFloat() - 0.5f) * 90f,
-            )
+            val bill = scatteredBill(nextId++, center, target(), value, random)
             launch {
                 delay(index * BILL_STAGGER_MS)
                 bills += bill
@@ -197,4 +188,11 @@ internal class DuplicateSequence(val items: List<DuplicateItem>, private val bas
             }
         }
     }
+}
+
+/** Un billet qui éclate de [from] dans une direction au hasard, puis file vers [to] : le même envol pour les doublons et pour la mise. */
+internal fun scatteredBill(id: Int, from: Offset, to: Offset, value: Int, random: Random): FlyingBill {
+    val angle = random.nextFloat() * 2f * Math.PI.toFloat()
+    val radius = BURST_RADIUS_MIN_PX + random.nextFloat() * BURST_RADIUS_RANGE_PX
+    return FlyingBill(id, from, from + Offset(cos(angle) * radius, sin(angle) * radius), to, value, spin = (random.nextFloat() - 0.5f) * 90f)
 }

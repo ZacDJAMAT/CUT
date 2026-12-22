@@ -341,7 +341,7 @@ fun BattleContent(
                         // Le choc du clapet : vibration du téléphone, secousse de l'écran et explosion partent ensemble
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         clapBurst++
-                        // Match misé : le Clap! double la mise (sans mise, l'effet seul)
+                        // Match misé : le Clap! ajoute 50 à la mise de chaque joueur (sans mise, l'effet seul)
                         actions.onClap()
                     },
                 )

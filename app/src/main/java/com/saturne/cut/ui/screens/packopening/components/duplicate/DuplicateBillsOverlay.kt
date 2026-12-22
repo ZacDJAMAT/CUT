@@ -26,7 +26,7 @@ import com.saturne.cut.ui.screens.packopening.components.animations.easeOutCubic
 import com.saturne.cut.ui.screens.packopening.components.animations.lerpFloat
 import kotlin.math.roundToInt
 
-internal val BILL_SIZE = 46.dp
+private val BILL_SIZE = 46.dp
 private val BLAST_MAX_RADIUS = 80.dp
 /** Montée du badge pendant qu'il se dissipe. */
 private val TAG_RISE = 24.dp
@@ -37,16 +37,16 @@ private const val TAG_FADE_PORTION = 0.3f
 private val BLAST_COLOR = Color(0xFFE8F1EA)
 
 /** Part du vol consacrée à l'éclatement vers l'extérieur ; le reste est la course vers le compteur. */
-internal const val BURST_PORTION = 0.3f
+private const val BURST_PORTION = 0.3f
 
 /** Billet réduit à l'arrivée, comme s'il entrait dans le compteur. */
-internal const val ARRIVAL_SCALE = 0.55f
+private const val ARRIVAL_SCALE = 0.55f
 
 /** Part finale du vol pendant laquelle le billet s'efface. */
-internal const val FADE_PORTION = 0.12f
+private const val FADE_PORTION = 0.12f
 
 /** Position d'un billet : il éclate depuis la carte puis accélère vers le compteur. */
-internal fun FlyingBill.position(progress: Float): Offset = if (progress < BURST_PORTION) {
+private fun FlyingBill.position(progress: Float): Offset = if (progress < BURST_PORTION) {
     lerp(from, burst, easeOutCubic(progress / BURST_PORTION))
 } else {
     val t = (progress - BURST_PORTION) / (1f - BURST_PORTION)
@@ -100,10 +100,11 @@ internal fun DuplicateBillsOverlay(sequence: DuplicateSequence, modifier: Modifi
 /** Les billets en vol, dessinés depuis [origin] (le coin de la couche dans la racine) : la même image pour les doublons et pour la mise. */
 @Composable
 internal fun FlyingBills(bills: List<FlyingBill>, origin: Offset) {
+    val painter = painterResource(R.drawable.ic_currency_billet)
     bills.forEach { bill ->
         key(bill.id) {
             Image(
-                painterResource(R.drawable.ic_currency_billet),
+                painter,
                 contentDescription = null,
                 modifier = Modifier
                     .size(BILL_SIZE)

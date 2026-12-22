@@ -1,9 +1,6 @@
 package com.saturne.cut.ui.screens.battle
 
 import androidx.compose.foundation.background
-import androidx.compose.ui.res.stringResource
-import com.saturne.cut.R
-import com.saturne.cut.ui.components.BilletAmount
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box

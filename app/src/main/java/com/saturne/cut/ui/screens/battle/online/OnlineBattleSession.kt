@@ -133,7 +133,6 @@ class OnlineBattleSession(
                 OnlineStakeUi(
                     stake = s.stakeAt(turn),
                     base = s.stake,
-                    lastTurnBonus = s.stakeAt(turn) > s.stake,
                     canClap = ended == null && s.canClap(seat, turn, moveSent = turn <= sentTurn),
                     blocked = clapBlock(s, turn, ended != null),
                     clapped = s.clapOf(seat) != null,

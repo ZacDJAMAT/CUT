@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.SmartToy
@@ -48,10 +47,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import com.saturne.cut.ui.components.BilletAmount
 import com.saturne.cut.domain.battle.ai.DifficultyLevel
-import com.saturne.cut.domain.battle.online.ClapStakes
 import com.saturne.cut.domain.deck.DeckStructure
 import com.saturne.cut.domain.deck.OpponentDeckSetting
 import com.saturne.cut.ui.components.battle.BattleColors

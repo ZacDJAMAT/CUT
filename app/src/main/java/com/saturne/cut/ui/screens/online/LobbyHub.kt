@@ -37,11 +37,9 @@ import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.domain.social.Friend
 import com.saturne.cut.domain.social.FriendStatus
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.card.BattlePreviewSurface
 import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetError
-import com.saturne.cut.ui.components.sheet.SheetLinkButton
 import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
 import com.saturne.cut.ui.components.sheet.SheetSpacing
 import com.saturne.cut.ui.components.sheet.SheetTextField

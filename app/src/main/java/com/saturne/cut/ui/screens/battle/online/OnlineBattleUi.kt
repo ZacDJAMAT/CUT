@@ -29,8 +29,7 @@ data class OnlineBattleUi(
 
 /**
  * Mise d'un match public, en billets. [stake] : mise de chaque joueur maintenant, bonus du dernier tour compris (l'écran
- * affiche le double : la mise des deux) ; [base] : sans ce bonus, ce que les Clap! ont déjà monté ; [lastTurnBonus] :
- * le bonus du dernier tour est inclus dans [stake] ; [canClap] : le Clap! est possible maintenant ; [clapped] : mon Clap!
+ * affiche le double : la mise des deux) ; [base] : sans ce bonus, ce que les Clap! ont déjà monté ; ; [canClap] : le Clap! est possible maintenant ; [clapped] : mon Clap!
  * est fait ; [opponentClapTurn] : tour du Clap! adverse, null sans Clap! ; [net] : gain (négatif : perte) une fois le
  * match fini, null avant. [blocked] : pourquoi le Clap! est grisé, null s'il est possible ou si la partie est finie.
  * [confirming] : la fin est connue ici mais pas encore enregistrée dans le match (le gain attend sa confirmation).
@@ -39,7 +38,6 @@ data class OnlineBattleUi(
 data class OnlineStakeUi(
     val stake: Int,
     val base: Int = stake,
-    val lastTurnBonus: Boolean = false,
     val canClap: Boolean = false,
     val clapped: Boolean = false,
     val opponentClapTurn: Int? = null,
@@ -48,7 +46,10 @@ data class OnlineStakeUi(
     val confirming: Boolean = false,
     /** Mon solde avant la mise, pour la cagnotte affichée ; null s'il est inconnu (reprise d'un match). */
     val balance: Int? = null,
-)
+) {
+    /** Le bonus du dernier tour est inclus dans [stake]. */
+    val lastTurnBonus: Boolean get() = stake > base
+}
 
 /** Raison d'un Clap! grisé, expliquée au toucher. */
 enum class ClapBlock {

@@ -32,6 +32,6 @@ class BattleActions(
     val onRetryOnline: () -> Unit = {},
     /** Abandon confirmé d'un match en ligne : l'écran de défaite s'ouvre (solo : [onExit]). */
     val onAbandon: () -> Unit = {},
-    /** Clap! d'un match en ligne misé : double la mise. */
+    /** Clap! d'un match en ligne misé : ajoute 50 à la mise de chaque joueur. */
     val onClap: () -> Unit = {},
 )

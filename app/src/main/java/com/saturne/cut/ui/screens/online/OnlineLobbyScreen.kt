@@ -270,7 +270,7 @@ internal fun ResumeCard(code: String, staked: Boolean, locked: Boolean, actions:
             busy = false,
             danger = true,
         ) {
-            SheetBody(stringResource(R.string.online_lobby_discard_staked_text, ClapStakes.BASE), fontSize = 15.sp)
+            SheetBody(stringResource(R.string.online_lobby_discard_staked_text), fontSize = 15.sp)
         }
     }
 }
@@ -311,12 +311,7 @@ private fun LobbyErrorPreview() = OnlineLobbyContent(
 private fun LobbyErrorToast(error: LobbyError?, onDismiss: () -> Unit) {
     if (error == null) return
     val toaster = LocalToaster.current
-    // Le refus faute de billets dit combien il en faut
-    val text = if (error == LobbyError.Online(OnlineError.NOT_ENOUGH_BILLETS)) {
-        stringResource(messageOf(error), ClapStakes.BASE)
-    } else {
-        stringResource(messageOf(error))
-    }
+    val text = stringResource(messageOf(error))
     val dismiss by rememberUpdatedState(onDismiss)
     LaunchedEffect(error) { toaster.show(Toast(text, ToastKind.ERROR, onDismiss = { dismiss() })) }
 }

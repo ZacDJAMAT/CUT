@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -83,6 +84,8 @@ fun SheetPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     busy: Boolean = false,
+    /** Ligne en dessous du libellé, plus petite (par exemple un montant en billets). */
+    subline: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(BUTTON_CORNER)
     val busyLabel = stringResource(R.string.action_busy)
@@ -98,7 +101,10 @@ fun SheetPrimaryButton(
         contentAlignment = Alignment.Center,
     ) {
         // Pendant l'attente, le libellé reste en place, invisible : TalkBack le lit encore et le bouton garde sa taille
-        Text(text.uppercase(), style = SheetText.Action, textAlign = TextAlign.Center, modifier = Modifier.alpha(if (busy) 0f else 1f))
+        Column(Modifier.alpha(if (busy) 0f else 1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text.uppercase(), style = SheetText.Action, textAlign = TextAlign.Center)
+            subline?.invoke()
+        }
         if (busy) {
             CircularProgressIndicator(color = BattleColors.Gold, strokeWidth = 2.dp, modifier = Modifier.size(BUSY_INDICATOR_SIZE))
         }

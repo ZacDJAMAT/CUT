@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -18,11 +17,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -30,7 +29,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
@@ -102,8 +100,6 @@ private fun OnlineEndDialog(ending: OnlineEnding, refunded: Boolean, onExit: () 
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(messageOf(ending)), color = BattleColors.OnDark)
-                // Match misé sans vainqueur : chacun récupère ce qu'il avait engagé
-                if (refunded) Text(stringResource(R.string.stake_end_refunded_text), color = BattleColors.Gold, fontWeight = FontWeight.Bold)
             }
         },
         confirmButton = {
@@ -119,40 +115,6 @@ private fun OnlineEndDialog(ending: OnlineEnding, refunded: Boolean, onExit: () 
     )
 }
 
-/**
- * Annonce du Clap! adverse, sous la barre du haut : la mise à venir, et ce que coûte quitter avant de l'accepter (jouer
- * le tour suivant l'accepte). Lue par TalkBack dès qu'elle paraît.
- */
-@Composable
-internal fun OpponentClapNotice(stake: OnlineStakeUi, modifier: Modifier = Modifier) {
-    StakeNotice(modifier) {
-        Text(stringResource(R.string.stake_opponent_clapped_title), color = BattleColors.Gold, fontSize = 17.sp, fontWeight = FontWeight.Black)
-        Text(
-            stringResource(
-                if (stake.acceptsNow) R.string.stake_opponent_clapped_now_text else R.string.stake_opponent_clapped_text,
-                stake.next ?: stake.stake * 2, stake.stake,
-            ),
-            color = BattleColors.OnDark, fontSize = 14.sp, textAlign = TextAlign.Center,
-        )
-    }
-}
-
-/** Mon coup n'est pas parti (Clap! adverse pas encore vu) : à rejouer pour accepter. */
-@Composable
-internal fun ClapReplayNotice(modifier: Modifier = Modifier) {
-    StakeNotice(modifier) {
-        Text(stringResource(R.string.stake_clap_replay), color = BattleColors.OnDark, fontSize = 15.sp, textAlign = TextAlign.Center)
-    }
-}
-
-/** Pourquoi mon Clap! est grisé, montré quand je touche le clap. */
-@Composable
-internal fun ClapBlockNotice(block: ClapBlock, modifier: Modifier = Modifier) {
-    StakeNotice(modifier) {
-        Text(clapBlockText(block), color = BattleColors.OnDark, fontSize = 15.sp, textAlign = TextAlign.Center)
-    }
-}
-
 /** Texte d'un Clap! grisé (annonce et lecture de TalkBack). */
 @Composable
 internal fun clapBlockText(block: ClapBlock): String = when (block) {
@@ -160,21 +122,6 @@ internal fun clapBlockText(block: ClapBlock): String = when (block) {
     ClapBlock.LATE -> stringResource(R.string.stake_clap_blocked_late, ClapStakes.LAST_CLAP_TURN)
     ClapBlock.MOVE_SENT -> stringResource(R.string.stake_clap_blocked_move_sent)
     ClapBlock.CAP -> stringResource(R.string.stake_clap_blocked_cap)
-}
-
-/** Encart des annonces de la mise, sous la barre du haut, lu par TalkBack dès qu'il paraît. */
-@Composable
-private fun StakeNotice(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
-    val shape = RoundedCornerShape(14.dp)
-    Column(
-        modifier.widthIn(max = OverlayMaxWidth).padding(horizontal = 24.dp, vertical = 6.dp)
-            .background(BattleColors.Ink.copy(alpha = 0.92f), shape)
-            .border(1.dp, BattleColors.Gold, shape).padding(horizontal = 14.dp, vertical = 10.dp)
-            .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        content = content,
-    )
 }
 
 private fun titleOf(ending: OnlineEnding): Int =

@@ -3,6 +3,7 @@ package com.saturne.cut.ui.screens.battle
 import androidx.compose.foundation.background
 import androidx.compose.ui.res.stringResource
 import com.saturne.cut.R
+import com.saturne.cut.ui.components.BilletAmount
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,7 +62,10 @@ internal fun AbandonDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("La partie en cours sera perdue et vous reviendrez au menu.", color = BattleColors.OnDark)
                 stakeLoss?.let {
-                    Text(stringResource(R.string.stake_abandon_loss, it), color = BattleColors.Gold, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.stake_abandon_loss), color = BattleColors.Gold, fontWeight = FontWeight.Bold)
+                        BilletAmount(it, fontSize = 16.sp, color = BattleColors.Gold, iconSize = 18.dp)
+                    }
                 }
             }
         },

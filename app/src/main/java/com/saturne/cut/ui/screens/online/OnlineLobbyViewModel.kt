@@ -504,7 +504,9 @@ class OnlineLobbyViewModel(
         val seed = info.agreedSeed() ?: return null
         val deckA = loadDeck(info.hostDeck, DECK_A_ID, info.hostName) ?: return null
         val deckB = loadDeck(guestDeck, DECK_B_ID, guestName) ?: return null
-        return OnlineBattleSetup(info.code, seat, seed, deckA, deckB, info.hostName, guestName, info.uidOf(seat.opponent), info.stake)
+        return OnlineBattleSetup(info.code, seat, seed, deckA, deckB, info.hostName, guestName, info.uidOf(seat.opponent), info.stake,
+            // La mise n'est payée qu'au lancement de la partie : le solde lu ici est celui d'avant
+            startBalance = if (info.stake != null) billets() else null)
     }
 
     private fun newSession(store: OnlineMatchStore, code: String) = OnlineBattleSession(

@@ -26,7 +26,7 @@ import com.saturne.cut.ui.screens.packopening.components.animations.easeOutCubic
 import com.saturne.cut.ui.screens.packopening.components.animations.lerpFloat
 import kotlin.math.roundToInt
 
-private val BILL_SIZE = 46.dp
+internal val BILL_SIZE = 46.dp
 private val BLAST_MAX_RADIUS = 80.dp
 /** Montée du badge pendant qu'il se dissipe. */
 private val TAG_RISE = 24.dp
@@ -37,16 +37,16 @@ private const val TAG_FADE_PORTION = 0.3f
 private val BLAST_COLOR = Color(0xFFE8F1EA)
 
 /** Part du vol consacrée à l'éclatement vers l'extérieur ; le reste est la course vers le compteur. */
-private const val BURST_PORTION = 0.3f
+internal const val BURST_PORTION = 0.3f
 
 /** Billet réduit à l'arrivée, comme s'il entrait dans le compteur. */
-private const val ARRIVAL_SCALE = 0.55f
+internal const val ARRIVAL_SCALE = 0.55f
 
 /** Part finale du vol pendant laquelle le billet s'efface. */
-private const val FADE_PORTION = 0.12f
+internal const val FADE_PORTION = 0.12f
 
 /** Position d'un billet : il éclate depuis la carte puis accélère vers le compteur. */
-private fun FlyingBill.position(progress: Float): Offset = if (progress < BURST_PORTION) {
+internal fun FlyingBill.position(progress: Float): Offset = if (progress < BURST_PORTION) {
     lerp(from, burst, easeOutCubic(progress / BURST_PORTION))
 } else {
     val t = (progress - BURST_PORTION) / (1f - BURST_PORTION)
@@ -93,26 +93,32 @@ internal fun DuplicateBillsOverlay(sequence: DuplicateSequence, modifier: Modifi
                 ) { DuplicateBadge(tag.billets) }
             }
         }
-        sequence.bills.forEach { bill ->
-            key(bill.id) {
-                Image(
-                    painterResource(R.drawable.ic_currency_billet),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(BILL_SIZE)
-                        .graphicsLayer {
-                            val progress = bill.progress.value
-                            val point = bill.position(progress) - origin
-                            translationX = point.x - size.width / 2f
-                            translationY = point.y - size.height / 2f
-                            val scale = lerpFloat(1f, ARRIVAL_SCALE, ((progress - BURST_PORTION) / (1f - BURST_PORTION)).coerceIn(0f, 1f))
-                            scaleX = scale
-                            scaleY = scale
-                            rotationZ = bill.spin * progress
-                            alpha = ((1f - progress) / FADE_PORTION).coerceIn(0f, 1f)
-                        },
-                )
-            }
+        FlyingBills(sequence.bills, origin)
+    }
+}
+
+/** Les billets en vol, dessinés depuis [origin] (le coin de la couche dans la racine) : la même image pour les doublons et pour la mise. */
+@Composable
+internal fun FlyingBills(bills: List<FlyingBill>, origin: Offset) {
+    bills.forEach { bill ->
+        key(bill.id) {
+            Image(
+                painterResource(R.drawable.ic_currency_billet),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(BILL_SIZE)
+                    .graphicsLayer {
+                        val progress = bill.progress.value
+                        val point = bill.position(progress) - origin
+                        translationX = point.x - size.width / 2f
+                        translationY = point.y - size.height / 2f
+                        val scale = lerpFloat(1f, ARRIVAL_SCALE, ((progress - BURST_PORTION) / (1f - BURST_PORTION)).coerceIn(0f, 1f))
+                        scaleX = scale
+                        scaleY = scale
+                        rotationZ = bill.spin * progress
+                        alpha = ((1f - progress) / FADE_PORTION).coerceIn(0f, 1f)
+                    },
+            )
         }
     }
 }

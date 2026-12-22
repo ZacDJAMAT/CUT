@@ -32,6 +32,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.appContainer
 import com.saturne.cut.data.local.TutorialPrefs
 import com.saturne.cut.domain.wallet.Wallet
+import com.saturne.cut.ui.components.LocalWallet
 import com.saturne.cut.ui.components.CardZoomHost
 import com.saturne.cut.ui.components.AppHeader
 import com.saturne.cut.ui.components.AppHeaderDefaults
@@ -68,7 +69,12 @@ fun CutAppScaffold(
 ) {
     // Droits selon le rôle du compte (AccessPolicy), et aiguillage de connexion
     val chrome by appSessionViewModel.uiState.collectAsState()
-    SessionGate(chrome.gate, chrome.sessionKey) { CutAppShell(chrome, appSessionViewModel.wallet, appSessionViewModel::setWallet, modifier) }
+    SessionGate(chrome.gate, chrome.sessionKey) {
+        // Le portefeuille est lu par les écrans qui en ont besoin (la cagnotte du combat), pas par la coque
+        CompositionLocalProvider(LocalWallet provides appSessionViewModel.wallet) {
+            CutAppShell(chrome, appSessionViewModel.wallet, appSessionViewModel::setWallet, modifier)
+        }
+    }
 }
 
 /**

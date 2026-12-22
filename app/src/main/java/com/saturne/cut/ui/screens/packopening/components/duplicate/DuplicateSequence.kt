@@ -67,12 +67,12 @@ internal class Blast(val id: Int, val center: Offset, initialProgress: Float = 0
 
 private const val START_DELAY_MS = 450L
 private const val EXPLODE_MS = 260L
-private const val BILL_STAGGER_MS = 40L
-private const val BILL_FLIGHT_MS = 750
+internal const val BILL_STAGGER_MS = 40L
+internal const val BILL_FLIGHT_MS = 750
 private const val BLAST_MS = 380
 private const val TAG_MS = 1100
-private const val BURST_RADIUS_MIN_PX = 90f
-private const val BURST_RADIUS_RANGE_PX = 110f
+internal const val BURST_RADIUS_MIN_PX = 90f
+internal const val BURST_RADIUS_RANGE_PX = 110f
 
 /**
  * Séquence des doublons au bilan d'un pack : tous les doublons explosent en même temps, leurs billets filent vers le compteur

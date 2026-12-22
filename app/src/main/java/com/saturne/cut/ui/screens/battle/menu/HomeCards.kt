@@ -52,6 +52,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
+import com.saturne.cut.ui.components.BilletAmount
+import com.saturne.cut.domain.battle.online.ClapStakes
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material.icons.filled.Public
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.battle.OctagonShape
 import com.saturne.cut.ui.components.battle.card.BattlePreviewSurface
@@ -138,11 +142,15 @@ internal fun ModeCard(
 
 /** Gros bouton de la page : le bouton principal de l'app (cadre et libellé dorés), sur un fond sombre opaque. */
 @Composable
-internal fun HomeButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun HomeButton(
+    text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    subline: (@Composable () -> Unit)? = null,
+) {
     SheetPrimaryButton(
         text, onClick,
         modifier.background(Color(0xFF0E0D16), RoundedCornerShape(10.dp)).heightIn(min = 54.dp),
         enabled = enabled,
+        subline = subline,
     )
 }
 
@@ -207,6 +215,31 @@ internal fun DeckBar(deck: ActiveDeckStatus?, decks: List<DeckSummary>, onSelect
 }
 
 private val PreviewDecks = (1..5).map { DeckSummary(it.toLong(), it, isActive = it == 2, slots = emptyList(), unplaced = emptyList(), isComplete = true) }
+
+/** La carte « En ligne » : le bouton Jouer, et la mise une ligne en dessous, plus petite (le montant et l'icône des billets). */
+@Composable
+internal fun OnlineModeCard(onPlay: () -> Unit, modifier: Modifier = Modifier, amount: Int = ClapStakes.BASE) {
+    val stakeDescription = stringResource(R.string.stake_description, amount)
+    ModeCard(title = stringResource(R.string.home_online_title), icon = Icons.Filled.Public, tint = OnlineTint, modifier = modifier) {
+        HomeButton(
+            stringResource(R.string.home_online_play), onClick = onPlay,
+            subline = {
+                BilletAmount(
+                    amount, fontSize = 12.sp, color = BattleColors.Gold, iconSize = 13.dp,
+                    modifier = Modifier.clearAndSetSemantics { contentDescription = stakeDescription },
+                )
+            },
+        )
+    }
+}
+
+@Preview(widthDp = 360, name = "Carte En ligne")
+@Composable
+private fun OnlineModeCardPreview() = BattlePreviewSurface { OnlineModeCard(onPlay = {}) }
+
+@Preview(widthDp = 360, fontScale = 2f, name = "Carte En ligne x2")
+@Composable
+private fun OnlineModeCardLargePreview() = BattlePreviewSurface { OnlineModeCard(onPlay = {}) }
 
 @Preview(widthDp = 360, name = "Barre du deck")
 @Composable

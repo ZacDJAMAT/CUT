@@ -94,7 +94,6 @@ fun EndGamePanel(
     /** Match en ligne misé : billets gagnés (négatif : perdus, 0 : mise rendue) ; null sans mise. */
     billets: Int? = null,
     /** Le gain n'est pas encore enregistré dans le match (concession du perdant attendue) : il s'annonce « en attente ». */
-    billetsConfirming: Boolean = false,
 ) {
     val word = when (end.result) {
         GameResult.VICTORY -> "VICTOIRE"
@@ -139,7 +138,7 @@ fun EndGamePanel(
                 "${end.roomsMine} – ${end.roomsTheirs}", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
                 modifier = Modifier.reveal(reveal, 0.46f, 0.61f, rise = 8f),
             )
-            billets?.let { StakeResult(it, billetsConfirming, Modifier.reveal(reveal, 0.50f, 0.65f, rise = 8f)) }
+            billets?.let { StakeResult(it, Modifier.reveal(reveal, 0.50f, 0.65f, rise = 8f)) }
             end.tiebreakText?.let {
                 Text(
                     it, color = BattleColors.Gold, fontSize = 13.sp, textAlign = TextAlign.Center,
@@ -168,10 +167,8 @@ fun EndGamePanel(
 
 /** Gain ou perte de la mise, sous le score : or pour un gain, rouge pour une perte, neutre pour une mise rendue. */
 @Composable
-private fun StakeResult(billets: Int, confirming: Boolean, modifier: Modifier = Modifier) {
-    val pending = confirming && billets > 0
+private fun StakeResult(billets: Int, modifier: Modifier = Modifier) {
     val (text, description) = when {
-        pending -> stringResource(R.string.stake_end_won, billets) to stringResource(R.string.stake_end_pending_description, billets)
         billets > 0 -> stringResource(R.string.stake_end_won, billets) to stringResource(R.string.stake_end_won_description, billets)
         billets < 0 -> stringResource(R.string.stake_end_lost, -billets) to stringResource(R.string.stake_end_lost_description, -billets)
         else -> stringResource(R.string.stake_end_refunded).let { it to it }
@@ -190,10 +187,9 @@ private fun StakeResult(billets: Int, confirming: Boolean, modifier: Modifier = 
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(painterResource(R.drawable.ic_currency_billet), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
             Text(text, color = tint, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            Icon(painterResource(R.drawable.ic_currency_billet), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(20.dp))
         }
-        if (pending) Text(stringResource(R.string.stake_end_pending), color = BattleColors.OnDarkMuted, fontSize = 14.sp, textAlign = TextAlign.Center)
     }
 }
 

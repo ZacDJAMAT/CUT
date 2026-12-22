@@ -20,6 +20,8 @@ data class OnlineBattleSetup(
     val opponentUid: String? = null,
     /** Mise du match tel qu'il a commencé (salon public) ; null pour un match entre amis. */
     val stake: MatchStake? = null,
+    /** Mon solde juste avant que la mise ne soit payée ; null à la reprise d'un match (le solde réel sert alors). */
+    val startBalance: Int? = null,
 ) {
     val myDeck: NamedDeck get() = if (seat == Seat.HOST) deckA else deckB
     val theirDeck: NamedDeck get() = if (seat == Seat.HOST) deckB else deckA

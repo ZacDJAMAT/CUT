@@ -66,10 +66,12 @@ private val DIGIT_SHADOW = Shadow(Color.Black.copy(alpha = 0.35f), Offset(0f, 1f
  * Une monnaie dans l'en-tête : le sticker déborde de la capsule à gauche, le solde est écrit à droite dans un dégradé clair
  * ombré. Le solde défile vers sa nouvelle valeur et le nombre « pop » à chaque changement (sans animation si elles sont réduites).
  *
+ * [scale] : réduit toute la capsule (cagnotte du combat).
+ *
  * Décoratif pour TalkBack : l'en-tête annonce lui-même les deux soldes en une phrase.
  */
 @Composable
-fun CurrencyBadge(balance: Int, look: CurrencyLook, motion: Boolean, modifier: Modifier = Modifier) {
+fun CurrencyBadge(balance: Int, look: CurrencyLook, motion: Boolean, modifier: Modifier = Modifier, scale: Float = 1f) {
     val shown by animateIntAsState(balance, if (motion) tween(COUNT_ANIMATION_MS) else snap(), label = "currencyCount")
     val pop = remember { Animatable(1f) }
     var first by remember { mutableStateOf(true) }
@@ -81,24 +83,25 @@ fun CurrencyBadge(balance: Int, look: CurrencyLook, motion: Boolean, modifier: M
         }
     }
     val format = remember { NumberFormat.getIntegerInstance(Locale.FRANCE) }
-    Box(modifier.height(CurrencyStickerSize), contentAlignment = Alignment.CenterStart) {
+    val sticker = CurrencyStickerSize * scale
+    Box(modifier.height(sticker), contentAlignment = Alignment.CenterStart) {
         Row(
             Modifier
-                .padding(start = CurrencyStickerSize / 2)
-                .height(CAPSULE_HEIGHT)
+                .padding(start = sticker / 2)
+                .height(CAPSULE_HEIGHT * scale)
                 .background(
                     Brush.horizontalGradient(listOf(look.accent.copy(alpha = CAPSULE_FILL_ALPHA), look.accent.copy(alpha = CAPSULE_END_ALPHA))),
                     CircleShape,
                 )
                 .border(1.dp, look.accent.copy(alpha = CAPSULE_BORDER_ALPHA), CircleShape)
-                .padding(start = CurrencyStickerSize / 2 + CAPSULE_TEXT_GAP, end = CAPSULE_END_PADDING),
+                .padding(start = sticker / 2 + CAPSULE_TEXT_GAP * scale, end = CAPSULE_END_PADDING * scale),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 format.format(shown),
                 style = TextStyle(
                     brush = Brush.verticalGradient(look.digits),
-                    fontSize = 15.sp,
+                    fontSize = 15.sp * scale,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.3.sp,
                     shadow = DIGIT_SHADOW,
@@ -111,7 +114,7 @@ fun CurrencyBadge(balance: Int, look: CurrencyLook, motion: Boolean, modifier: M
         Image(
             painterResource(look.icon),
             contentDescription = null,
-            modifier = Modifier.size(CurrencyStickerSize),
+            modifier = Modifier.size(sticker),
         )
     }
 }

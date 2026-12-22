@@ -177,7 +177,6 @@
 
     <!-- Clap! et mise des matchs de la recherche d'adversaire. Montants toujours de 50 billets ou plus : jamais de singulier,
          d'où PluralsCandidate ignoré. -->
-    <string name="stake_label">MISE</string>
     <string name="stake_description" tools:ignore="PluralsCandidate">Mise\u00A0: %1$d billets</string>
     <string name="stake_next_description" tools:ignore="PluralsCandidate">Mise\u00A0: %1$d billets, %2$d au prochain tour</string>
     <string name="stake_next_now_description" tools:ignore="PluralsCandidate">Mise\u00A0: %1$d billets, %2$d en jouant ce tour</string>
@@ -188,23 +187,14 @@
     <string name="stake_clap_blocked_used">Vous avez déjà fait votre Clap! dans ce match.</string>
     <string name="stake_clap_blocked_late">Le Clap! n\'est possible que jusqu\'au tour %1$d.</string>
     <string name="stake_clap_blocked_move_sent">Votre coup de ce tour est déjà parti\u00A0: Clap! possible au tour suivant.</string>
-    <string name="stake_clap_replay">Votre tour n\'est pas parti\u00A0: l\'adversaire a Clapé. Rejouez-le pour accepter.</string>
     <string name="stake_clap_blocked_cap">La mise est au maximum que l\'un de vous deux peut engager.</string>
-    <string name="stake_opponent_clapped_title">L\'adversaire a Clapé\u00A0!</string>
-    <string name="stake_opponent_clapped_text" tools:ignore="PluralsCandidate">Jouer le prochain tour monte la mise à %1$d billets. Quitter avant ne coûte que %2$d billets.</string>
-    <string name="stake_opponent_clapped_now_text" tools:ignore="PluralsCandidate">Jouer ce tour monte la mise à %1$d billets. Quitter avant ne coûte que %2$d billets.</string>
-    <string name="stake_abandon_loss" tools:ignore="PluralsCandidate">Vous perdrez votre mise\u00A0: %1$d billets.</string>
-    <string name="stake_end_won" tools:ignore="PluralsCandidate">+%1$d billets</string>
-    <string name="stake_end_lost" tools:ignore="PluralsCandidate">−%1$d billets</string>
+    <string name="stake_abandon_loss">Vous perdrez votre mise\u00A0:</string>
+    <string name="stake_end_won" tools:ignore="PluralsCandidate">+%1$d</string>
+    <string name="stake_end_lost" tools:ignore="PluralsCandidate">−%1$d</string>
     <string name="stake_end_won_description" tools:ignore="PluralsCandidate">Vous gagnez %1$d billets</string>
     <string name="stake_end_lost_description" tools:ignore="PluralsCandidate">Vous perdez %1$d billets</string>
     <string name="stake_end_refunded">Mise rendue</string>
-    <string name="stake_end_pending">En attente de confirmation de l\'adversaire</string>
-    <string name="stake_end_pending_description" tools:ignore="PluralsCandidate">Vous gagnez %1$d billets, en attente de confirmation de l\'adversaire</string>
-    <string name="stake_end_refunded_text">Votre mise vous est rendue.</string>
-    <string name="home_online_stake" tools:ignore="PluralsCandidate">Mise %1$d billets</string>
-    <string name="home_online_stake_description" tools:ignore="PluralsCandidate">Les parties de la recherche d\'adversaire se jouent avec une mise de %1$d billets\u00A0; celles entre amis sont sans mise</string>
-    <string name="online_error_not_enough_billets" tools:ignore="PluralsCandidate">Il faut au moins %1$d billets pour la recherche d\'adversaire, dont les parties se jouent avec une mise. Les parties entre amis restent sans mise.</string>
+    <string name="online_error_not_enough_billets">Solde insuffisant pour la mise.</string>
 
     <!-- Salon du combat en ligne -->
     <string name="online_play">Jouer en ligne</string>
@@ -251,7 +241,7 @@
     <string name="online_lobby_resume">Reprendre</string>
     <string name="online_lobby_discard">Abandonner ce match</string>
     <string name="online_lobby_discard_title">Abandonner ce match\u00A0?</string>
-    <string name="online_lobby_discard_staked_text" tools:ignore="PluralsCandidate">Match de la recherche d\'adversaire\u00A0: si la partie a commencé, abandonner compte comme une défaite et vous perdez la mise en jeu (au moins %1$d billets).</string>
+    <string name="online_lobby_discard_staked_text">Match de la recherche d\'adversaire\u00A0: si la partie a commencé, abandonner compte comme une défaite et vous perdez la mise.</string>
     <string name="online_lobby_no_accounts">Le jeu en ligne n\'est pas disponible dans cette version de l\'app.</string>
     <string name="online_lobby_not_signed_in">Le jeu en ligne est réservé aux comptes connectés. Connectez-vous pour affronter vos amis.</string>
     <string name="online_lobby_deck_not_ready">Votre deck n\'est pas complet\u00A0: terminez-le pour jouer en ligne.</string>

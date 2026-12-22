@@ -142,6 +142,8 @@ class OnlineBattleSession(
                     net = ended?.let { s.net(seat, it) },
                     confirming = ended != null && !recorded,
                     acceptsNow = s.mustAccept(seat, turn),
+                    engaged = s.engaged(seat),
+                    balance = setup.startBalance,
                 )
             },
             replayTurn = ended == null && unseenTurn == turn,

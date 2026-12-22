@@ -52,6 +52,10 @@ data class OnlineStakeUi(
     val confirming: Boolean = false,
     /** Le coup de ce tour accepte le Clap! adverse (sinon ce sera celui du tour suivant). */
     val acceptsNow: Boolean = false,
+    /** Billets que j'ai engagés (la mise en jeu, plus mon propre Clap! en attente). */
+    val engaged: Int = stake,
+    /** Mon solde avant la mise, pour la cagnotte affichée ; null s'il est inconnu (reprise d'un match). */
+    val balance: Int? = null,
 )
 
 /** Raison d'un Clap! grisé, expliquée au toucher. */

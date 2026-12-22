@@ -32,12 +32,16 @@ private fun Screen(ui: BattleUiState) = BattleContent(ui, BattleActions())
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Mise : en cours, 100 (50 chacun)")
 @Composable private fun Stake50Preview() = Screen(staked(previewCombat(), OnlineStakeUi(stake = 50, canClap = true, balance = 1000)))
 
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Mise : Clap! adverse en attente")
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Mise : Clap! adverse, 200 (100 chacun)")
 @Composable private fun OpponentClapPreview() =
-    Screen(staked(previewCombat(), OnlineStakeUi(stake = 50, next = 100, canClap = false, opponentClapTurn = 3, balance = 1000, acceptsNow = true)))
+    Screen(staked(previewCombat(), OnlineStakeUi(stake = 100, canClap = true, opponentClapTurn = 3, balance = 1000)))
 
-@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Mise : 400, Clap! grisé")
-@Composable private fun Stake200Preview() = Screen(staked(previewCombat(), OnlineStakeUi(stake = 200, clapped = true, balance = 1000)))
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Mise : mon Clap! fait, 200")
+@Composable private fun MyClapPreview() = Screen(staked(previewCombat(), OnlineStakeUi(stake = 100, clapped = true, balance = 1000)))
+
+@Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Mise : dernier tour, 400, Clap! grisé")
+@Composable private fun LastTurnPreview() =
+    Screen(staked(previewCombat(), OnlineStakeUi(stake = 200, base = 150, lastTurnBonus = true, clapped = true, opponentClapTurn = 2, balance = 1000)))
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, uiMode = NIGHT, name = "Mise : match sans mise")
 @Composable private fun NoStakePreview() = Screen(previewCombat().copy(online = OnlineBattleUi(opponentName = "Blockbusters")))
@@ -46,4 +50,4 @@ private fun Screen(ui: BattleUiState) = BattleContent(ui, BattleActions())
 @Composable private fun TightPreview() = Screen(staked(previewCombat(), OnlineStakeUi(stake = 100, canClap = true, balance = 1000)))
 
 @Preview(showBackground = true, backgroundColor = 0xFF0D0F17, widthDp = 360, heightDp = 800, fontScale = 2f, uiMode = NIGHT, name = "Mise : police ×2")
-@Composable private fun LargeFontPreview() = Screen(staked(previewCombat(), OnlineStakeUi(stake = 200, canClap = true, balance = 1000)))
+@Composable private fun LargeFontPreview() = Screen(staked(previewCombat(), OnlineStakeUi(stake = 200, base = 150, lastTurnBonus = true, balance = 1000)))

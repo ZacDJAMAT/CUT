@@ -132,7 +132,7 @@ private fun MyWallet(stake: OnlineStakeUi, transfer: StakeTransfer?, anchors: St
     val flow = LocalWallet.current ?: remember { MutableStateFlow(Wallet.EMPTY) }
     val wallet by flow.collectAsState()
     val known = LocalWallet.current != null
-    val before = stake.balance ?: if (known) wallet.billets + stake.engaged else return
+    val before = stake.balance ?: if (known) wallet.billets + stake.base else return
     val shown = when {
         stake.net != null && known -> wallet.billets
         else -> before - (transfer?.moved ?: stake.stake)
@@ -150,10 +150,7 @@ private fun MyWallet(stake: OnlineStakeUi, transfer: StakeTransfer?, anchors: St
 /** Ce que TalkBack lit sur le clap d'un match misé : la mise, puis ce que fait le clap. */
 @Composable
 private fun clapDescription(stake: OnlineStakeUi): String {
-    val amount = stake.next?.let {
-        stringResource(if (stake.acceptsNow) R.string.stake_next_now_description else R.string.stake_next_description, stake.stake, it)
-    }
-        ?: stringResource(R.string.stake_description, stake.stake)
+    val amount = stringResource(R.string.stake_description, stake.stake * 2)
     val blocked = stake.blocked
     val action = when {
         stake.canClap -> stringResource(R.string.stake_clap_action)

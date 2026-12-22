@@ -30,7 +30,7 @@ import org.junit.Test
 
 /**
  * Clap! d'un match misé, de bout en bout dans deux ViewModels reliés au même serveur en mémoire : mise affichée, Clap!
- * vu tout de suite par l'adversaire, accepté par son coup du tour suivant, règlement demandé au portefeuille.
+ * vu tout de suite par l'adversaire, mise montée pour les deux sans acceptation, bonus du dernier tour, règlement demandé au portefeuille.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class BattleViewModelClapTest {
@@ -111,7 +111,7 @@ class BattleViewModelClapTest {
     }
 
     @Test
-    fun `l'adversaire voit le Clap! tout de suite, et son coup du tour suivant l'accepte`() = runTest(dispatcher) {
+    fun `l'adversaire voit le Clap! tout de suite, la mise monte de 50 chacun sans attendre de coup`() = runTest(dispatcher) {
         val m = Match()
         runCurrent()
         m.host.onClap()
@@ -119,24 +119,51 @@ class BattleViewModelClapTest {
         assertTrue(m.host.stake!!.clapped)
         assertFalse(m.host.stake!!.canClap)
         assertEquals(ClapBlock.USED, m.host.stake?.blocked)
+        assertEquals(100, m.host.stake?.stake)
         advanceUntilIdle()
         assertEquals(1, m.server.match.value?.clapA)
-        assertEquals(OnlineStakeUi(stake = 50, next = 100, canClap = true, opponentClapTurn = 1), m.guest.stake)
-
-        // Le coup du même tour n'accepte rien : quitter coûte encore 50
+        assertEquals(OnlineStakeUi(stake = 100, canClap = true, opponentClapTurn = 1), m.guest.stake)
+        // Les deux doivent payer d'avance la nouvelle mise : le règlement est demandé aux deux
+        assertEquals(2, m.syncs[Seat.GUEST])
+        // Le Clap! reste affiché sans rien de plus au tour suivant
         playTurn(m)
-        assertFalse(m.server.match.value!!.acceptedA)
-        assertEquals(50, m.guest.stake?.stake)
-        // Le coup du tour suivant l'accepte : 100 en jeu
-        playTurn(m)
-        assertTrue(m.server.match.value!!.acceptedA)
         assertEquals(100, m.guest.stake?.stake)
-        assertNull(m.guest.stake?.opponentClapTurn)
-        assertNull(m.guest.stake?.next)
+        assertEquals(1, m.guest.stake?.opponentClapTurn)
     }
 
     @Test
-    fun `quitter pendant l'attente du Clap! adverse, l'ancienne mise perdue, et le règlement est demandé`() = runTest(dispatcher) {
+    fun `un Clap! de chaque joueur, 150 chacun, puis 200 au dernier tour`() = runTest(dispatcher) {
+        val m = Match()
+        runCurrent()
+        m.host.onClap()
+        advanceUntilIdle()
+        m.guest.onClap()
+        advanceUntilIdle()
+        assertEquals(150, m.host.stake?.stake)
+        assertEquals(150, m.guest.stake?.base)
+        assertFalse(m.host.stake!!.canClap)
+        repeat(ClapStakes.LAST_CLAP_TURN) { playTurn(m) }
+        assertEquals(200, m.host.stake?.stake)
+        assertEquals(150, m.host.stake?.base)
+        assertTrue(m.host.stake!!.lastTurnBonus)
+    }
+
+    @Test
+    fun `dernier tour, 50 de plus chacun d'office même sans Clap!, pas avant`() = runTest(dispatcher) {
+        val m = Match()
+        runCurrent()
+        repeat(ClapStakes.LAST_CLAP_TURN - 1) { playTurn(m) }
+        assertEquals(50, m.guest.stake?.stake)
+        assertFalse(m.guest.stake!!.lastTurnBonus)
+        playTurn(m)
+        assertEquals(100, m.guest.stake?.stake)
+        assertEquals(50, m.guest.stake?.base)
+        assertTrue(m.guest.stake!!.lastTurnBonus)
+        assertEquals(100, m.host.stake?.stake)
+    }
+
+    @Test
+    fun `quitter après un Clap!, la mise montée est perdue, endTurn 5 sans bonus`() = runTest(dispatcher) {
         val m = Match()
         runCurrent()
         m.host.onClap()
@@ -145,8 +172,20 @@ class BattleViewModelClapTest {
         m.guest.onLeaveBattle()
         advanceUntilIdle()
         assertEquals(MatchEnd(EndReason.ABANDON, Seat.HOST), m.server.end)
+        assertEquals(5, m.server.match.value?.endTurn)
         assertTrue("la perte se règle après l'abandon", m.syncs.getValue(Seat.GUEST) > before)
-        assertEquals(50, m.host.stake?.net)
+        assertEquals(100, m.host.stake?.net)
+    }
+
+    @Test
+    fun `quitter au dernier tour ouvert, endTurn 6 et le bonus est perdu aussi`() = runTest(dispatcher) {
+        val m = Match()
+        runCurrent()
+        repeat(ClapStakes.LAST_CLAP_TURN) { playTurn(m) }
+        m.guest.onLeaveBattle()
+        advanceUntilIdle()
+        assertEquals(6, m.server.match.value?.endTurn)
+        assertEquals(100, m.host.stake?.net)
     }
 
     @Test
@@ -197,8 +236,13 @@ class BattleViewModelClapTest {
         val end = requireNotNull(m.server.end)
         val stake = requireNotNull(m.server.match.value?.stake)
         assertEquals(100, stake.stake)
-        assertEquals(stake.net(Seat.HOST, end), m.host.stake?.net)
-        assertEquals(stake.net(Seat.GUEST, end), m.guest.stake?.net)
+        val endTurn = m.server.match.value?.endTurn
+        assertEquals(ClapStakes.LAST_TURN, endTurn)
+        assertEquals(stake.net(Seat.HOST, end, endTurn), m.host.stake?.net)
+        assertEquals(stake.net(Seat.GUEST, end, endTurn), m.guest.stake?.net)
+        // 100 après le Clap!, 150 avec le bonus du dernier tour (ou 0 à l'égalité)
+        assertEquals(150, stake.stakeAt(ClapStakes.LAST_TURN))
+        assertTrue(kotlin.math.abs(m.host.stake?.net ?: 0) in listOf(0, 150))
     }
 
     @Test
@@ -208,35 +252,6 @@ class BattleViewModelClapTest {
         repeat(ClapStakes.LAST_CLAP_TURN) { playTurn(m) }
         assertFalse(m.host.stake!!.canClap)
         assertEquals(ClapBlock.LATE, m.host.stake?.blocked)
-    }
-
-    @Test
-    fun `coup qui accepterait un Clap! pas encore vu, rien n'est envoyé, l'annonce puis le tour rejoué`() = runTest(dispatcher) {
-        val m = Match()
-        runCurrent()
-        // L'écoute de l'invité reste sur l'état d'avant le Clap! de l'hôte
-        m.server.frozenView.value = m.server.match.value
-        m.server.match.value = m.server.match.value?.copy(clapA = 1)
-        playTurn(m)
-        m.host.endTurn()
-        m.guest.endTurn()
-        // Pas plus loin : l'hôte réclamerait la victoire au bout du délai de réclamation
-        advanceTimeBy(RESOLVE_MS)
-        assertFalse("coup non envoyé", m.server.hasMove(2, Seat.GUEST))
-        assertFalse(m.server.match.value!!.acceptedA)
-        assertFalse("le tour se rejoue", m.guest.ui.isResolving)
-        assertTrue("l'écran demande de rejouer le tour", m.guest.ui.online!!.replayTurn)
-        assertFalse(m.guest.ui.online!!.networkError)
-        // L'écoute rattrape le serveur : le Clap! est annoncé, puis le coup rejoué l'accepte
-        m.server.frozenView.value = null
-        runCurrent()
-        assertEquals(1, m.guest.stake?.opponentClapTurn)
-        m.guest.endTurn()
-        advanceTimeBy(RESOLVE_MS)
-        assertTrue(m.server.hasMove(2, Seat.GUEST))
-        assertFalse(m.guest.ui.online!!.replayTurn)
-        assertTrue(m.server.match.value!!.acceptedA)
-        assertEquals(100, m.guest.stake?.stake)
     }
 
     /** Pose toutes les cartes de la main qu'elle peut (le moteur refuse les poses illégales sans rien changer). */

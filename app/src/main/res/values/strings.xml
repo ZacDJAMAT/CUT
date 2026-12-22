@@ -178,9 +178,7 @@
     <!-- Clap! et mise des matchs de la recherche d'adversaire. Montants toujours de 50 billets ou plus : jamais de singulier,
          d'où PluralsCandidate ignoré. -->
     <string name="stake_description" tools:ignore="PluralsCandidate">Mise\u00A0: %1$d billets</string>
-    <string name="stake_next_description" tools:ignore="PluralsCandidate">Mise\u00A0: %1$d billets, %2$d au prochain tour</string>
-    <string name="stake_next_now_description" tools:ignore="PluralsCandidate">Mise\u00A0: %1$d billets, %2$d en jouant ce tour</string>
-    <string name="stake_clap_action">Clap!\u00A0: doubler la mise</string>
+    <string name="stake_clap_action">Clap!\u00A0: augmenter la mise</string>
     <string name="stake_clap_done">Clap! déjà fait</string>
     <string name="stake_clap_unavailable">Clap! indisponible</string>
     <string name="clap_description">Clap!</string>
@@ -188,7 +186,6 @@
     <string name="stake_clap_blocked_late">Le Clap! n\'est possible que jusqu\'au tour %1$d.</string>
     <string name="stake_clap_blocked_move_sent">Votre coup de ce tour est déjà parti\u00A0: Clap! possible au tour suivant.</string>
     <string name="stake_clap_blocked_cap">La mise est au maximum que l\'un de vous deux peut engager.</string>
-    <string name="stake_abandon_loss">Vous perdrez votre mise\u00A0:</string>
     <string name="stake_end_won" tools:ignore="PluralsCandidate">+%1$d</string>
     <string name="stake_end_lost" tools:ignore="PluralsCandidate">−%1$d</string>
     <string name="stake_end_won_description" tools:ignore="PluralsCandidate">Vous gagnez %1$d billets</string>

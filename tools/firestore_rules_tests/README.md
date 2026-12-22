@@ -8,7 +8,7 @@ Vérifie `firestore.rules` (racine du dépôt) sur l'émulateur Firestore, cas a
   (`users/{uid}/social/limits`), demandes (`friendRequests/{from}_{to}`), acceptation en un batch, retrait
   (`users/{uid}/friends/{fid}`).
 - `test/clap-stakes.test.js` : Clap! et mise des salons publics (plafonds `capA` / `capB`, `clapA` / `clapB`,
-  acceptation avec le coup suivant) et reçus de mise (`users/{uid}/stakes/{code}`) écrits avec le solde.
+  Clap! sans acceptation, bonus du dernier tour par `endTurn`) et reçus de mise (`users/{uid}/stakes/{code}`) écrits avec le solde.
 - `test/game-invites.test.js` : invitations d'un ami à un salon en attente (`gameInvites/{from}_{to}`).
 - `test/profile-packs.test.js` : ancre de recharge des packs (`users/{uid}.packsRefillAt`) : avance d'au moins
   10 minutes, pas plus de 10 minutes dans le futur, jamais retirée ni posée à la création.

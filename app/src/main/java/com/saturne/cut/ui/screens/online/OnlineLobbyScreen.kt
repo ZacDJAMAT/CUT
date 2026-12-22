@@ -294,7 +294,7 @@ private fun messageOf(error: LobbyError): Int = when (error) {
         OnlineError.INVALID_DECK -> R.string.online_error_invalid_deck
         OnlineError.HOST_SILENT -> R.string.online_error_host_silent
         // Jamais rendu au salon (seulement à l'envoi d'un coup) : un message réseau au cas où
-        OnlineError.NETWORK, OnlineError.CLAP_UNSEEN -> R.string.online_error_network
+        OnlineError.NETWORK -> R.string.online_error_network
         OnlineError.NOT_SIGNED_IN -> R.string.online_error_not_signed_in
         OnlineError.NOT_ENOUGH_BILLETS -> R.string.online_error_not_enough_billets
     }

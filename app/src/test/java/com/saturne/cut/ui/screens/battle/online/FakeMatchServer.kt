@@ -139,7 +139,7 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
 
         override fun observe(code: String): Flow<MatchInfo?> = match.combine(frozenView) { live, frozen -> frozen ?: live }
 
-        override suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn, staked: Boolean, acceptsClap: Boolean): Result<Unit> {
+        override suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<Unit> {
             if (hangingSubmits > 0) {
                 hangingSubmits--
                 awaitCancellation()
@@ -151,12 +151,6 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
             if (seat != me || match.value?.status != MatchStatus.PLAYING) return denied()
             // Coup immuable : un renvoi après une coupure trouve le coup déjà enregistré
             if ((turn to seat) in moves.value) return Result.success(Unit)
-            // Le coup qui suit un Clap! adverse l'accepte dans la même écriture (comme la transaction de Firestore), s'il l'a vu
-            val accept = staked && match.value?.stake?.mustAccept(seat, turn) == true
-            if (accept && !acceptsClap) return Result.failure(OnlineMatchException(OnlineError.CLAP_UNSEEN))
-            if (accept) {
-                match.update { it?.let { m -> if (seat.opponent == Seat.HOST) m.copy(acceptedA = true) else m.copy(acceptedB = true) } }
-            }
             moves.update { it + ((turn to seat) to move) }
             return Result.success(Unit)
         }
@@ -192,7 +186,10 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
         override suspend fun abandon(code: String): Result<Unit> {
             abandons++
             val playing = match.value?.status == MatchStatus.PLAYING
-            close(MatchEnd(EndReason.ABANDON, if (playing) me.opponent else null), null)
+            // Match misé en cours : endTurn 6 si les deux coups du tour 5 existent (bonus dû), 5 sinon, comme FirestoreOnlineMatchStore
+            val lastTurnOpen = hasMove(5, Seat.HOST) && hasMove(5, Seat.GUEST)
+            val turn = if (playing && match.value?.stake != null) (if (lastTurnOpen) 6 else 5) else null
+            close(MatchEnd(EndReason.ABANDON, if (playing) me.opponent else null), turn)
             return Result.success(Unit)
         }
 

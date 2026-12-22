@@ -63,7 +63,10 @@ data class MatchInfo(
     val hostSecret: String?,
     val status: MatchStatus,
     val end: MatchEnd?,
-    /** Tour auquel le match s'est arrêté (réclamation, coup invalide, désynchronisation, dernier tour) ; null sinon. */
+    /**
+     * Tour auquel le match s'est arrêté (réclamation, coup invalide, désynchronisation, dernier tour) ; null sinon. Sur
+     * un match misé abandonné en cours : 6 si le dernier tour était ouvert (bonus de mise dû), 5 sinon.
+     */
     val endTurn: Int? = null,
     /** Horodatages du serveur, en millisecondes ; null tant que le serveur ne les a pas posés. */
     val createdAtMillis: Long? = null,
@@ -74,19 +77,17 @@ data class MatchInfo(
     /** Salon de la recherche d'adversaire (listé par [OnlineMatchStore.openLobbies]). */
     val public: Boolean = false,
     /**
-     * Mise ([MatchStake]) : plafonds posés à la création et au join, Clap! et acceptations. Absents d'un match privé ou
-     * d'une ancienne version de l'app.
+     * Mise ([MatchStake]) : plafonds posés à la création et au join, et Clap!. Absents d'un match privé ou d'une
+     * ancienne version de l'app.
      */
     val capA: Int? = null,
     val capB: Int? = null,
     val clapA: Int? = null,
     val clapB: Int? = null,
-    val acceptedA: Boolean = false,
-    val acceptedB: Boolean = false,
 ) {
     /** La mise du match ; null s'il n'en a pas (match privé, ou invité pas encore arrivé). */
     val stake: MatchStake?
-        get() = if (public && capA != null && capB != null) MatchStake(capA, capB, clapA, clapB, acceptedA, acceptedB) else null
+        get() = if (public && capA != null && capB != null) MatchStake(capA, capB, clapA, clapB) else null
 
     fun uidOf(seat: Seat): String? = if (seat == Seat.HOST) hostUid else guestUid
     fun deckOf(seat: Seat): List<String>? = if (seat == Seat.HOST) hostDeck else guestDeck
@@ -107,11 +108,6 @@ enum class OnlineError {
     NOT_SIGNED_IN,
     /** Moins que la mise de base ([ClapStakes.BASE]) : la recherche d'adversaire est refusée. */
     NOT_ENOUGH_BILLETS,
-    /**
-     * Le coup accepterait un Clap! adverse que l'écran n'a pas encore montré : il n'est pas envoyé, le joueur voit
-     * l'annonce puis rejoue (ou quitte). Jamais affiché par le salon.
-     */
-    CLAP_UNSEEN,
 }
 
 /** Échec typé, transporté par un [Result]. */

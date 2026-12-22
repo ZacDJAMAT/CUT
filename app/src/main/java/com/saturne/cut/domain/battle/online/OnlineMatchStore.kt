@@ -36,12 +36,8 @@ interface OnlineMatchStore {
     /** Le match au fil de ses changements ; null s'il n'existe pas (ou plus). */
     fun observe(code: String): Flow<MatchInfo?>
 
-    /**
-     * Envoie le coup de [seat] pour le tour [turn] ; réussi seulement une fois confirmé par le serveur. Match misé
-     * ([staked]) : le coup qui suit un Clap! adverse l'accepte dans la même écriture ([MatchStake.mustAccept]), seulement
-     * si l'écran l'a montré ([acceptsClap]) ; sinon rien n'est envoyé et l'échec est [OnlineError.CLAP_UNSEEN].
-     */
-    suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn, staked: Boolean = false, acceptsClap: Boolean = false): Result<Unit>
+    /** Envoie le coup de [seat] pour le tour [turn] ; réussi seulement une fois confirmé par le serveur. */
+    suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<Unit>
 
     /** Clap! de [seat] au tour [turn] (match misé) ; refusé par le serveur s'il n'est plus possible. */
     suspend fun clap(code: String, seat: Seat, turn: Int): Result<Unit> = Result.failure(OnlineMatchException(OnlineError.NETWORK))
@@ -58,6 +54,10 @@ interface OnlineMatchStore {
     /** Réclame la victoire au tour [turn] : l'adversaire n'a pas joué dans le délai. */
     suspend fun claim(code: String, turn: Int): Result<Unit>
 
+    /**
+     * Quitte la partie. Sur un match misé en cours, la fin porte `endTurn` : 6 si le dernier tour est ouvert (les deux
+     * coups du tour 5 existent, le bonus de mise est dû), 5 sinon.
+     */
     suspend fun abandon(code: String): Result<Unit>
 
     /**

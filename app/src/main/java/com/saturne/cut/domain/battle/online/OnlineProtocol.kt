@@ -8,8 +8,9 @@ object OnlineProtocol {
      * Version des règles du jeu : deux appareils ne jouent ensemble que s'ils ont la même. Gardée par
      * EngineFingerprintTest : si l'empreinte de référence change, le résultat d'une partie a changé, incrémenter ici.
      * 4 : Clap! et mise des salons publics (le moteur n'a pas changé) ; une app sans la mise ne rejoint pas une app qui l'a.
+     * 5 : Clap! sans acceptation, +50 chacun au dernier tour, fin d'abandon avec `endTurn` (le moteur n'a pas changé).
      */
-    const val RULES_VERSION = 4
+    const val RULES_VERSION = 5
 
     /** Délai sans coup adverse, en secondes, après lequel la victoire peut être réclamée (jugé par l'heure du serveur). */
     const val CLAIM_DELAY_S = 120

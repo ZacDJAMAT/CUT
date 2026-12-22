@@ -7,8 +7,6 @@ import com.saturne.cut.domain.battle.online.MatchEnd
 import com.saturne.cut.domain.battle.online.MatchInfo
 import com.saturne.cut.domain.battle.online.MatchStake
 import com.saturne.cut.domain.battle.online.MatchStatus
-import com.saturne.cut.domain.battle.online.OnlineError
-import com.saturne.cut.domain.battle.online.OnlineMatchException
 import com.saturne.cut.domain.battle.online.OnlineMatchStore
 import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.domain.battle.online.OnlineTurn
@@ -42,11 +40,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * bilan des duels.
  * [onWonOnScore] : j'ai gagné aux points un match misé ; la fin attend la concession du perdant, le match enregistré ne
  * doit plus proposer l'abandon.
- * [onStakeChange] : la mise du match a pu changer (partie lancée, Clap!, acceptation, fin) ; le portefeuille la règle
+ * [onStakeChange] : la mise du match a pu changer (partie lancée, Clap!, fin) ; le portefeuille la règle
  * hors de l'écran (paiement d'avance, gain ou perte), sans effet sur un match sans mise.
  *
  * Clap! (match misé seulement, [OnlineBattleSetup.stake]) : écrit par [clap], vu chez l'adversaire par l'écoute du
- * match ; le coup suivant de l'adversaire l'accepte (voir [OnlineMatchStore.submit]), seulement si l'écran l'a montré.
+ * match ; la mise monte tout de suite pour les deux, sans acceptation.
  *
  * Fin aux points d'un match misé : seul le perdant l'écrit (concession, tout de suite ou à sa reprise) ; le gagnant
  * n'écrit rien et attend, sans erreur ni « Réessayer » : son gain est versé quand la fin est enregistrée (écoute, sinon
@@ -84,8 +82,8 @@ class OnlineBattleSession(
     private var clapJob: Job? = null
     /** Dernier tour dont mon coup est parti (ou part) : plus de Clap! pour ce tour. */
     private var sentTurn = 0
-    /** Tour dont le coup n'est pas parti faute d'avoir vu le Clap! adverse : à rejouer ; null sinon. */
-    private var unseenTurn: Int? = null
+    /** Tour de la fin calculée ici ou lue dans le match : 6 quand le dernier tour a été ouvert (bonus de mise dû). */
+    private var endTurn: Int? = null
     /** Vrai une fois que j'ai abandonné pour inactivité. */
     var idleForfeit = false
         private set
@@ -103,7 +101,7 @@ class OnlineBattleSession(
         this.onChange = onChange
         stake = setup.stake
         clapping = null
-        unseenTurn = null
+        endTurn = null
         this.sentTurn = sentTurn
         watchJob?.cancel()
         watchJob = scope.launch { watch() }
@@ -133,20 +131,18 @@ class OnlineBattleSession(
             over = ended != null,
             stake = shownStake()?.let { s ->
                 OnlineStakeUi(
-                    stake = s.stake,
-                    next = s.next,
+                    stake = s.stakeAt(turn),
+                    base = s.stake,
+                    lastTurnBonus = s.stakeAt(turn) > s.stake,
                     canClap = ended == null && s.canClap(seat, turn, moveSent = turn <= sentTurn),
                     blocked = clapBlock(s, turn, ended != null),
                     clapped = s.clapOf(seat) != null,
-                    opponentClapTurn = s.clapOf(seat.opponent)?.takeIf { s.pending(seat.opponent) },
-                    net = ended?.let { s.net(seat, it) },
+                    opponentClapTurn = s.clapOf(seat.opponent),
+                    net = ended?.let { s.net(seat, it, endTurn) },
                     confirming = ended != null && !recorded,
-                    acceptsNow = s.mustAccept(seat, turn),
-                    engaged = s.engaged(seat),
                     balance = setup.startBalance,
                 )
             },
-            replayTurn = ended == null && unseenTurn == turn,
         )
     }
 
@@ -192,38 +188,13 @@ class OnlineBattleSession(
 
     // --- Coups -----------------------------------------------------------------------------
 
-    /**
-     * Envoie mon coup du tour [turn] ; vrai une fois confirmé par le serveur, faux si le match s'est terminé avant, ou si
-     * le coup accepterait un Clap! adverse que l'écran n'a pas encore montré : rien n'est alors envoyé, l'annonce
-     * s'affiche et le joueur rejoue son tour (ou quitte).
-     */
+    /** Envoie mon coup du tour [turn] ; vrai une fois confirmé par le serveur, faux si le match s'est terminé avant. */
     internal suspend fun send(turn: Int, move: OnlineTurn): Boolean {
-        val before = sentTurn
         sentTurn = maxOf(sentTurn, turn)
         onChange()
         // Un Clap! en cours d'écriture passe avant le coup : après lui, les règles le refuseraient
         clapJob?.join()
-        val staked = stake != null
-        // Seul un Clap! adverse déjà lu (donc annoncé à l'écran) peut être accepté par ce coup
-        val acceptsClap = stake?.mustAccept(seat, turn) == true
-        var unseen = false
-        val sent = reliably(giveUpOn = { it.isClapUnseen().also { u -> unseen = u } }) {
-            store.submit(code, turn, seat, move, staked, acceptsClap)
-        }
-        if (unseen) {
-            sentTurn = before
-            unseenTurn = turn
-            refreshStake()
-            return false
-        }
-        if (sent != null) unseenTurn = null
-        return sent != null
-    }
-
-    /** Relit le match une fois (borné) pour montrer la mise à jour, Clap! adverse compris. */
-    private suspend fun refreshStake() {
-        val info = withTimeoutOrNull(NETWORK_TIMEOUT_MS) { readMatch() }
-        if (info != null) see(info) else onChange()
+        return reliably { store.submit(code, turn, seat, move) } != null
     }
 
     /** Le coup adverse du tour [turn], sans limite de temps ; null si le match se termine avant qu'il n'arrive. */
@@ -245,7 +216,10 @@ class OnlineBattleSession(
         // Match misé : un coup invalide ne se prouve pas au serveur, la partie s'arrête toujours sans vainqueur (mise
         // rendue), quel que soit le fautif ; écrit tout de suite, elle ferme le match avant tout coup ou réclamation
         val result = if (stake != null && computed.reason == EndReason.INVALID_MOVE) computed.copy(winner = null) else computed
-        if (end.value == null) end.value = result
+        if (end.value == null) {
+            end.value = result
+            endTurn = turn
+        }
         closeClaim()
         onChange()
         if (stake != null && result.winner == seat && result.reason == EndReason.SCORE) {
@@ -260,15 +234,6 @@ class OnlineBattleSession(
 
     private suspend fun write(turn: Int, result: MatchEnd): Result<Unit> =
         if (result.reason == EndReason.DESYNC) store.markDesync(code, turn) else store.finish(code, turn, result)
-
-    /** Une lecture du match, null s'il a disparu ou si l'écoute échoue. */
-    private suspend fun readMatch(): MatchInfo? = try {
-        store.observe(code).first()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        null
-    }
 
     /** Quitter la partie : abandon écrit au mieux (borné, sans relance) ; rien si la fin est déjà connue. */
     fun abandon() {
@@ -327,12 +292,12 @@ class OnlineBattleSession(
                 awaitRetry()
                 continue
             }
-            record(finished.end ?: MatchEnd(EndReason.ABANDON, winner = null))
+            record(finished.end ?: MatchEnd(EndReason.ABANDON, winner = null), finished.endTurn)
             return
         }
     }
 
-    /** Un état du match lu : la mise (Clap! des deux camps, acceptations) suit ce qu'écrit le serveur. */
+    /** Un état du match lu : la mise (Clap! des deux camps) suit ce qu'écrit le serveur. */
     private fun see(info: MatchInfo) {
         val seen = info.stake ?: return
         if (seen == stake) return
@@ -343,10 +308,11 @@ class OnlineBattleSession(
     }
 
     /** La fin enregistrée dans le match, qui fait foi des deux côtés. */
-    private fun record(result: MatchEnd) {
+    private fun record(result: MatchEnd, turn: Int?) {
         if (recorded) return
         recorded = true
         end.value = result
+        endTurn = turn
         onFinished(setup, result)
         if (stake != null) onStakeChange(code)
         closeClaim()
@@ -360,13 +326,13 @@ class OnlineBattleSession(
 
     /**
      * Exécute [block] borné à [OnlineProtocol.NETWORK_TIMEOUT_S] ; en cas d'échec, attend « Réessayer » et recommence.
-     * Null si le match a été enregistré comme fini entre-temps, ou si l'échec est de ceux que [giveUpOn] abandonne.
+     * Null si le match a été enregistré comme fini entre-temps.
      */
-    private suspend fun <T> reliably(giveUpOn: (Throwable) -> Boolean = { false }, block: suspend () -> Result<T>): T? {
+    private suspend fun <T> reliably(block: suspend () -> Result<T>): T? {
         while (!recorded) {
             val result = withTimeoutOrNull(NETWORK_TIMEOUT_MS) { block() }
             if (result != null && result.isSuccess) return result.getOrNull()
-            if (recorded || result?.exceptionOrNull()?.let(giveUpOn) == true) break
+            if (recorded) break
             awaitRetry()
         }
         return null
@@ -394,5 +360,3 @@ class OnlineBattleSession(
         const val CLAIM_OPEN_MS = (OnlineProtocol.CLAIM_DELAY_S + OnlineProtocol.CLAIM_MARGIN_S) * MILLIS_PER_SECOND
     }
 }
-
-private fun Throwable.isClapUnseen(): Boolean = (this as? OnlineMatchException)?.error == OnlineError.CLAP_UNSEEN

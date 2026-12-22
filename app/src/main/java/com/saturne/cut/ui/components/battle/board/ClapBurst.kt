@@ -46,8 +46,11 @@ import kotlin.math.sin
 import kotlin.random.Random
 import androidx.compose.ui.graphics.Canvas as GraphicsCanvas
 
-/** Durée de l'explosion : les particules partent vite, puis flottent avant de s'éteindre. */
-private const val BURST_MS = 2400
+/**
+ * Durée de l'explosion, en millisecondes : les particules partent vite, puis flottent avant de s'éteindre. Publique : la
+ * mise attend la fin du Clap! avant de recevoir les billets.
+ */
+const val CLAP_BURST_MS = 2400
 private const val BURST_COUNT = 36
 
 /** Part de l'explosion pendant laquelle la lueur du clap brille. */
@@ -210,7 +213,7 @@ fun ClapBurstOverlay(trigger: Int, origin: Offset, modifier: Modifier = Modifier
     LaunchedEffect(trigger) {
         if (trigger > 0 && motion) {
             progress.snapTo(0f)
-            progress.animateTo(1f, tween(BURST_MS, easing = LinearEasing))
+            progress.animateTo(1f, tween(CLAP_BURST_MS, easing = LinearEasing))
         }
     }
 

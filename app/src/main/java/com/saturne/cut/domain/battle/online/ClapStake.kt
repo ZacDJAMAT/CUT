@@ -4,80 +4,78 @@ import com.saturne.cut.domain.wallet.WalletRules
 import kotlin.math.min
 
 /**
- * Mise en billets d'un match de la recherche d'adversaire (salon public), à la façon de Marvel Snap : 50 billets au
- * départ, doublés par chaque Clap! accepté (200 au plus). Chaque joueur a un Clap! par partie, aux tours 1 à 5 ; le Clap!
- * d'un camp est accepté par le premier coup adverse d'un tour qui suit celui du Clap!. Jusque-là, quitter coûte l'ancienne
- * mise. Les mêmes calculs sont dans `firestore.rules`.
+ * Mise en billets d'un match de la recherche d'adversaire (salon public), à la façon de Marvel Snap. Les deux joueurs
+ * misent la même somme ; le vainqueur gagne celle de l'adversaire. Départ à 50 billets chacun ; chaque Clap! (un par
+ * joueur, tours 1 à 5, avant son coup du tour) ajoute 50 chacun tout de suite, sans acceptation ; le dernier tour
+ * ([ClapStakes.LAST_TURN]) ajoute 50 chacun d'office, Clap! ou non. Au plus 200 chacun, 400 au total, dans le plafond de
+ * la partie. Les mêmes calculs sont dans `firestore.rules`.
  *
- * [capA] et [capB] : ce que chaque joueur pouvait payer en entrant (50, 100 ou 200) ; [clapA] et [clapB] : tour du Clap!
- * de ce camp, null sans Clap! ; [acceptedA] et [acceptedB] : le Clap! de ce camp a été accepté.
+ * [capA] et [capB] : ce que chaque joueur pouvait payer en entrant (50, 100, 150 ou 200) ; [clapA] et [clapB] : tour du
+ * Clap! de ce camp, null sans Clap!.
  */
 data class MatchStake(
     val capA: Int,
     val capB: Int,
     val clapA: Int? = null,
     val clapB: Int? = null,
-    val acceptedA: Boolean = false,
-    val acceptedB: Boolean = false,
 ) {
     /** Plafond de la partie : ce que le plus pauvre des deux peut payer. */
     val cap: Int get() = min(capA, capB)
 
     fun clapOf(seat: Seat): Int? = if (seat == Seat.HOST) clapA else clapB
 
-    fun acceptedOf(seat: Seat): Boolean = if (seat == Seat.HOST) acceptedA else acceptedB
-
-    private val acceptedCount: Int get() = listOf(acceptedA, acceptedB).count { it }
-
     private val clapCount: Int get() = listOfNotNull(clapA, clapB).size
 
-    /** Mise en jeu : ce que le vainqueur gagne et ce que le perdant perd, en billets. */
-    val stake: Int get() = ClapStakes.BASE shl acceptedCount
+    /**
+     * Mise de chaque joueur sans le bonus du dernier tour : la base plus 50 par Clap! ; c'est aussi ce qui est payé
+     * d'avance, par les deux joueurs, dès qu'un Clap! (même adverse) est écrit.
+     */
+    val stake: Int get() = ClapStakes.BASE * (1 + clapCount)
 
-    /** Le Clap! de [seat] attend encore d'être accepté par l'adversaire. */
-    fun pending(seat: Seat): Boolean = clapOf(seat) != null && !acceptedOf(seat)
+    /** Mise de chaque joueur au tour [turn] : le bonus du dernier tour s'ajoute dès qu'il est ouvert, dans le plafond. */
+    fun stakeAt(turn: Int): Int = stakeFor(lastTurnOpen = turn >= ClapStakes.LAST_TURN)
 
-    /** Mise que vaudra la partie si les Clap! en attente sont acceptés ; null sans Clap! en attente. */
-    val next: Int? get() = if (pending(Seat.HOST) || pending(Seat.GUEST)) ClapStakes.BASE shl clapCount else null
-
-    /** Billets engagés par [seat] : la mise en jeu, doublée par son propre Clap! en attente (payé d'avance). */
-    fun engaged(seat: Seat): Int = ClapStakes.BASE shl (acceptedCount + if (pending(seat)) 1 else 0)
+    /** Mise de chaque joueur, bonus du dernier tour compris si [lastTurnOpen] ; jamais au-delà du plafond. */
+    fun stakeFor(lastTurnOpen: Boolean): Int = min(stake + if (lastTurnOpen) ClapStakes.BASE else 0, cap)
 
     /**
      * [seat] peut Claper au tour [turn] : pas encore de Clap! de sa part, tour 1 à [ClapStakes.LAST_CLAP_TURN], son coup
-     * du tour pas encore parti, et la mise doublée encore dans le plafond.
+     * du tour pas encore parti, et la mise augmentée encore dans le plafond.
      */
     fun canClap(seat: Seat, turn: Int, moveSent: Boolean): Boolean =
-        clapOf(seat) == null && turn in 1..ClapStakes.LAST_CLAP_TURN && !moveSent && (ClapStakes.BASE shl (clapCount + 1)) <= cap
+        clapOf(seat) == null && turn in 1..ClapStakes.LAST_CLAP_TURN && !moveSent && ClapStakes.BASE * (clapCount + 2) <= cap
 
     fun withClap(seat: Seat, turn: Int): MatchStake = if (seat == Seat.HOST) copy(clapA = turn) else copy(clapB = turn)
 
-    /** Le coup de [seat] au tour [turn] accepte le Clap! adverse : il le suit et ne l'a pas encore accepté. */
-    fun mustAccept(seat: Seat, turn: Int): Boolean {
-        val clap = clapOf(seat.opponent) ?: return false
-        return turn > clap && !acceptedOf(seat.opponent)
-    }
-
-    /** Gain (ou perte, négatif) de [seat] à la fin [end] : la mise en jeu, 0 sans vainqueur ou avant la fin. */
-    fun net(seat: Seat, end: MatchEnd?): Int = when (end?.winner) {
-        null -> 0
-        seat -> stake
-        else -> -stake
+    /**
+     * Gain (ou perte, négatif) de [seat] à la fin [end] : la mise de chaque joueur, 0 sans vainqueur ou avant la fin.
+     * [endTurn] : tour de la fin, 6 quand le dernier tour a été ouvert (le bonus est alors dû, même non payé d'avance).
+     */
+    fun net(seat: Seat, end: MatchEnd?, endTurn: Int?): Int {
+        val amount = stakeFor(lastTurnOpen = endTurn == ClapStakes.LAST_TURN)
+        return when (end?.winner) {
+            null -> 0
+            seat -> amount
+            else -> -amount
+        }
     }
 }
 
 object ClapStakes {
-    /** Mise de base d'un match public, en billets : le coût d'une recherche d'adversaire. */
+    /** Mise de base de chaque joueur d'un match public, en billets : le coût d'une recherche d'adversaire. */
     const val BASE = 50
+
+    /** Dernier tour de la partie : la mise y monte d'office de [BASE] pour chacun. */
+    const val LAST_TURN = 6
 
     /** Dernier tour où l'on peut Claper. */
     const val LAST_CLAP_TURN = 5
 
-    /** Mise la plus haute, en billets (deux Clap! acceptés). */
+    /** Mise la plus haute de chaque joueur, en billets (deux Clap! et le dernier tour). */
     const val MAX_STAKE = BASE * 4
 
-    /** Plafond d'un joueur qui a [balance] billets : 200, 100 ou 50 ; null sous la mise de base (recherche refusée). */
-    fun capFor(balance: Int): Int? = listOf(MAX_STAKE, BASE * 2, BASE).firstOrNull { it <= balance }
+    /** Plafond d'un joueur qui a [balance] billets : 200, 150, 100 ou 50 ; null sous la mise de base (recherche refusée). */
+    fun capFor(balance: Int): Int? = listOf(MAX_STAKE, BASE * 3, BASE * 2, BASE).firstOrNull { it <= balance }
 }
 
 /** Reçu de mise d'un match (`users/{uid}/stakes/{code}`) : billets déjà débités, et règlement fait une fois pour toutes. */
@@ -100,9 +98,10 @@ sealed interface StakeStep {
  * suive le match [match] (null s'il a disparu) vu par le compte [uid], qui a [balance] billets. Idempotent : une fois
  * l'étape appliquée, le même appel rend [StakeStep.None].
  *
- * - Partie en cours : les billets engagés sont payés d'avance (si le solde le permet).
- * - Partie finie : le reçu est réglé ; on reçoit ce qu'on a payé, plus ou moins la mise en jeu. Un écart entre payé et
- *   engagé (Clap! refusé, app tuée avant de payer) se corrige ici.
+ * - Partie en cours : la mise (sans le bonus du dernier tour) est payée d'avance (si le solde le permet) ; un Clap!
+ *   adverse l'augmente aussi pour moi.
+ * - Partie finie : le reçu est réglé ; on reçoit ce qu'on a payé, plus ou moins la mise finale (bonus du dernier tour
+ *   compris, non payé d'avance). Un écart entre payé et dû (app tuée avant de payer) se corrige ici.
  * - Match expiré sans fin : ce qui a été payé est rendu. Match disparu (TTL) : rien, le reçu reste tel quel (les règles
  *   ne peuvent plus rien vérifier).
  *
@@ -118,13 +117,13 @@ object StakeLedger {
         return when (match.status) {
             MatchStatus.WAITING, MatchStatus.JOINED -> StakeStep.None
             MatchStatus.FINISHED -> {
-                val delta = paid + stake.net(seat, match.end)
+                val delta = paid + stake.net(seat, match.end, match.endTurn)
                 if (receipt == null && delta == 0) StakeStep.None else settle(paid, delta, balance)
             }
             MatchStatus.PLAYING -> {
                 val expired = match.expiresAtMillis?.let { nowMillis > it } == true
                 if (expired) return if (receipt == null) StakeStep.None else settle(paid, paid, balance)
-                val debit = stake.engaged(seat) - paid
+                val debit = stake.stake - paid
                 if (debit > 0 && balance >= debit) StakeStep.Pay(paid + debit, debit) else StakeStep.None
             }
         }

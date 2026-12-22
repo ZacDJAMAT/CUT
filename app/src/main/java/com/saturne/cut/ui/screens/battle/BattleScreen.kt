@@ -64,6 +64,7 @@ import com.saturne.cut.ui.components.battle.battleDensity
 import com.saturne.cut.ui.components.battle.board.BattleBackdrop
 import com.saturne.cut.ui.components.battle.board.BattleDropState
 import com.saturne.cut.ui.components.battle.board.BattleSmoke
+import com.saturne.cut.ui.components.battle.board.CLAP_BURST_MS
 import com.saturne.cut.ui.components.battle.board.ClapBurstOverlay
 import com.saturne.cut.ui.components.battle.board.HandCardSpot
 import com.saturne.cut.ui.components.battle.board.HandCardSpots
@@ -249,8 +250,9 @@ fun BattleContent(
     // En ligne, quitter un match en cours l'abandonne : toujours confirmé ; un match fini se quitte sans confirmation
     val online = state.online
     // La mise : démarre à 0, les billets de ma cagnotte et de la bannière adverse la remplissent quand le tour commence
-    val stakeOn = online?.stake != null
-    val stakeTransfer = remember(stakeOn) { StakeTransfer(if (stakeOn && state.turn > 1) (online?.stake?.stake ?: 0) * 2 else 0) }
+    val stakeUi = online?.stake
+    val stakeOn = stakeUi != null
+    val stakeTransfer = remember(stakeOn) { StakeTransfer(if (stakeUi != null && state.turn > 1) stakeUi.stake * 2 else 0) }
     val stakeAnchors = remember { StakeAnchors() }
     // Clap! adverse : même choc que le mien, le joueur comprend que la mise va changer
     val opponentClap = online?.stake?.opponentClapTurn
@@ -493,12 +495,24 @@ fun BattleContent(
                 onForfeit = actions.onIdleForfeit,
             )
         }
-        // Le tour commence (annonces passées, rien en attente) : les billets de la mise partent, et reviennent à chaque hausse de la mise
-        val stakeTarget = (online?.stake?.stake ?: 0) * 2
+        // Le tour commence (annonces passées, rien en attente) : les billets de la mise partent une première fois
         val turnLive = state.turn >= 1 && !state.isResolving && !state.isFinished && announcement == null &&
             shownTurn == state.turn && state.rushes.isEmpty() && state.choicePrompt == null
-        LaunchedEffect(stakeTarget, turnLive, stakeOn) {
-            if (stakeOn && turnLive) stakeTransfer.play(stakeTarget, stakeAnchors, animate = motion)
+        // Remplissage fait (ou mise déjà en place à la reprise) : les hausses suivantes n'attendent plus le début d'un tour
+        var stakeFilled by remember(stakeTransfer) { mutableStateOf(stakeTransfer.pot > 0) }
+        // Le bonus du dernier tour se joue quand ce tour est live, après son annonce ; jamais défait ensuite
+        var bonusLive by remember(stakeTransfer) { mutableStateOf(stakeTransfer.pot > 0 && stakeUi?.lastTurnBonus == true) }
+        LaunchedEffect(turnLive, stakeUi?.lastTurnBonus) { if (turnLive && stakeUi?.lastTurnBonus == true) bonusLive = true }
+        val stakeBase = (stakeUi?.base ?: 0) * 2
+        val stakeTarget = if (stakeUi?.lastTurnBonus == true && bonusLive) stakeUi.stake * 2 else stakeBase
+        val stakeReady = turnLive || stakeFilled
+        LaunchedEffect(stakeTarget, stakeBase, stakeReady, stakeOn) {
+            if (!stakeOn || !stakeReady) return@LaunchedEffect
+            // Un Clap! (le mien ou l'adverse) a monté la mise : les billets partent dès que son animation est finie, sans
+            // attendre ni ACTION ni le tour suivant. Premier remplissage et bonus du dernier tour : tout de suite.
+            if (motion && stakeBase > stakeTransfer.pot && stakeTransfer.pot > 0) delay(CLAP_BURST_MS.milliseconds)
+            stakeFilled = true
+            stakeTransfer.play(stakeTarget, stakeAnchors, animate = motion)
         }
         shownAnnouncement?.let { BattleAnnouncementOverlay(it) }
         // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers
@@ -512,8 +526,6 @@ fun BattleContent(
     if (confirmAbandon) {
         AbandonDialog(
             onConfirm = { confirmAbandon = false; actions.onExit() }, onDismiss = { confirmAbandon = false },
-            // Quitter un match misé en cours, c'est perdre la mise en jeu (pas celle d'un Clap! pas encore accepté)
-            stakeLoss = online?.stake?.takeIf { !online.over }?.stake,
         )
     }
     state.rooms.getOrNull(roomInfo)?.let { room -> RoomInfoDialog(room, onClose = { roomInfo = -1 }) }

@@ -86,13 +86,13 @@ class OnlineLobbyStakeTest {
 
     @Test
     fun `la recherche pose les plafonds des deux joueurs, la partie lancée porte la mise`() = runTest(dispatcher) {
-        val host = lobby(Seat.HOST, billets = 150)
+        val host = lobby(Seat.HOST, billets = 180)
         host.onOpen()
         runCurrent()
         host.onFindMatch()
         runCurrent()
         val code = requireNotNull(server.match.value).code
-        assertEquals(100, server.match.value?.capA)
+        assertEquals(150, server.match.value?.capA)
         assertEquals(true, server.match.value?.public)
 
         val guest = lobby(Seat.GUEST, billets = 5000)
@@ -106,8 +106,8 @@ class OnlineLobbyStakeTest {
         advanceTimeBy(2_000)
         runCurrent()
         assertEquals(MatchStatus.PLAYING, server.match.value?.status)
-        assertEquals(MatchStake(capA = 100, capB = 200), (host.uiState.value.launch as LobbyLaunch.Start).setup.stake)
-        assertEquals(MatchStake(capA = 100, capB = 200), (guest.uiState.value.launch as LobbyLaunch.Start).setup.stake)
+        assertEquals(MatchStake(capA = 150, capB = 200), (host.uiState.value.launch as LobbyLaunch.Start).setup.stake)
+        assertEquals(MatchStake(capA = 150, capB = 200), (guest.uiState.value.launch as LobbyLaunch.Start).setup.stake)
     }
 
     @Test

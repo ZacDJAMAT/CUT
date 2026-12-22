@@ -35,13 +35,7 @@ internal fun BottomBar(
     actions: BattleActions,
 ) {
     // Coup envoyé, le temps continue : il montre ce qu'il reste à l'adversaire
-    // Coup à rejouer après un Clap! adverse pas encore vu : du temps rendu, et rien ne part tout seul (pas d'acceptation
-    // sans que le joueur l'ait choisie)
-    val replay = state.online?.replayTurn == true
-    val clock = rememberTurnClock(
-        key = state.seed to state.turn, running = turnClockRunning || state.online?.waiting == true,
-        onExpire = { if (!replay) actions.onEndTurn() }, refill = replay,
-    )
+    val clock = rememberTurnClock(key = state.seed to state.turn, running = turnClockRunning || state.online?.waiting == true, onExpire = actions.onEndTurn)
     val usable = !busy && !state.isResolving && !state.isFinished
     val haptic = LocalHapticFeedback.current
     // Aucune carte jouable (énergie de départ trop basse ou épuisée par les poses) : le bouton ACTION ! appelle à appuyer

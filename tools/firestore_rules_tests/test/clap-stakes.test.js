@@ -1,13 +1,13 @@
-// Règles Firestore du Clap! et de la mise (salons publics) : plafonds, Clap!, acceptation avec le coup suivant, reçus de
-// mise payés d'avance puis réglés une seule fois. Lancement : voir ../README.md (projet demo-cut, jamais le vrai projet).
+// Règles Firestore du Clap! et de la mise (salons publics) : plafonds, Clap! sans acceptation, bonus du dernier tour (endTurn),
+// reçus de mise payés d'avance puis réglés une seule fois. Lancement : voir ../README.md (projet demo-cut, jamais le vrai projet).
 import { after, afterEach, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
 import {
-  Timestamp, collection, deleteDoc, doc, getDoc, getDocs, query, runTransaction, serverTimestamp, setDoc, setLogLevel,
-  updateDoc, where, writeBatch,
+  Timestamp, collection, deleteDoc, doc, getDoc, getDocs, query, serverTimestamp, setDoc, setLogLevel, updateDoc, where,
+  writeBatch,
 } from 'firebase/firestore';
 
 const CODE = 'ABC234';
@@ -29,7 +29,7 @@ const stakeRef = (store, uid, code = CODE) => doc(store, 'users', uid, 'stakes',
 const uidOf = (seat) => (seat === 'A' ? 'host' : 'guest');
 
 const newMatch = (overrides = {}) => ({
-  seatA: 'host', nameA: 'Hôte', deckA: deck(0), rulesVersion: 4, catalogVersion: 5,
+  seatA: 'host', nameA: 'Hôte', deckA: deck(0), rulesVersion: 5, catalogVersion: 5,
   seedHash: seedHash(CODE, HOST_SECRET), status: 'waiting', createdAt: serverTimestamp(),
   expiresAt: Timestamp.fromMillis(Date.now() + DAY_MS), public: true, capA: 200, ...overrides,
 });
@@ -97,13 +97,10 @@ function stakeWrite(store, uid, paid, settled, newBalance) {
   return batch.commit();
 }
 
-/** Coup de [seat] au tour [turn], avec l'acceptation du Clap! adverse si [accept]. */
-function moveWithAccept(seat, turn, accept) {
+/** Coup de [seat] au tour [turn]. */
+function playMove(seat, turn) {
   const store = seat === 'A' ? host() : guest();
-  const batch = writeBatch(store);
-  batch.set(moveRef(store, turn, seat), newMove(uidOf(seat)));
-  if (accept) batch.update(matchRef(store), { [accept]: true });
-  return batch.commit();
+  return setDoc(moveRef(store, turn, seat), newMove(uidOf(seat)));
 }
 
 before(async () => {
@@ -119,14 +116,18 @@ after(async () => { await env.cleanup(); });
 
 describe('plafonds de mise', () => {
   test('un salon public misé se crée avec un plafond couvert par le solde, puis se rejoint et commence', async () => {
-    await seedUsers({ host: 120, guest: 60 });
-    await assertSucceeds(setDoc(matchRef(host()), newMatch({ capA: 100 })));
+    await seedUsers({ host: 160, guest: 60 });
+    await assertSucceeds(setDoc(matchRef(host()), newMatch({ capA: 150 })));
     await assertSucceeds(updateDoc(matchRef(guest()), joinFields({ capB: 50 })));
     await assertSucceeds(updateDoc(matchRef(host()), revealFields()));
   });
 
   test('plafond refusé : au-delà du solde, hors des paliers, sur un salon privé, sans profil', async () => {
     await seedUsers({ host: 120 });
+    await assertSucceeds(setDoc(matchRef(host()), newMatch({ capA: 100 })));
+    await env.clearFirestore();
+    await seedUsers({ host: 120 });
+    await assertFails(setDoc(matchRef(host()), newMatch({ capA: 150 })));
     await assertFails(setDoc(matchRef(host()), newMatch({ capA: 200 })));
     await assertFails(setDoc(matchRef(host()), newMatch({ capA: 75 })));
     await assertFails(setDoc(matchRef(host()), omit(newMatch({ capA: 50 }), 'public')));
@@ -138,6 +139,7 @@ describe('plafonds de mise', () => {
     await assertSucceeds(setDoc(matchRef(host()), newMatch()));
     await assertFails(updateDoc(matchRef(guest()), omit(joinFields(), 'capB')));
     await assertFails(updateDoc(matchRef(guest()), joinFields({ capB: 100 })));
+    await assertFails(updateDoc(matchRef(guest()), joinFields({ capB: 75 })));
     await assertSucceeds(updateDoc(matchRef(guest()), joinFields({ capB: 50 })));
   });
 
@@ -155,10 +157,11 @@ describe('Clap!', () => {
     await assertFails(updateDoc(matchRef(host()), { clapA: 2 }));
   });
 
-  test('les deux joueurs Clapent si le plafond le permet (200), pas au-delà', async () => {
-    await seedMatch();
-    await assertSucceeds(updateDoc(matchRef(host()), { clapA: 1 }));
-    await assertSucceeds(updateDoc(matchRef(guest()), { clapB: 1 }));
+  test('les deux joueurs Clapent si le plafond le permet (150 chacun), sans rien accepter', async () => {
+    await seedMatch({ capA: 150, capB: 150 });
+    await seedMoves([1]);
+    await assertSucceeds(updateDoc(matchRef(host()), { clapA: 2 }));
+    await assertSucceeds(updateDoc(matchRef(guest()), { clapB: 2 }));
   });
 
   test('plafond de la partie : 50 interdit tout Clap!, 100 un seul', async () => {
@@ -199,44 +202,18 @@ describe('Clap!', () => {
   });
 });
 
-describe('acceptation du Clap!', () => {
-  test("le coup du tour suivant le Clap! adverse ne part qu'avec l'acceptation, dans la même écriture", async () => {
-    await seedMatch({ clapA: 1 });
-    // Au tour du Clap!, le coup adverse part sans rien accepter
-    await assertSucceeds(moveWithAccept('B', 1, null));
-    await seedMoves([1], ['A']);
-    await assertFails(moveWithAccept('B', 2, null));
-    await assertSucceeds(moveWithAccept('B', 2, 'acceptedA'));
-  });
-
-  test("dans une transaction qui relit le match, comme l'app", async () => {
-    await seedMatch({ clapB: 2 });
-    await seedMoves([1, 2]);
-    const store = host();
-    await assertSucceeds(runTransaction(store, async (tx) => {
-      const match = (await tx.get(matchRef(store))).data();
-      if ((await tx.get(moveRef(store, 3, 'A'))).exists()) return;
-      tx.set(moveRef(store, 3, 'A'), newMove('host'));
-      if (match.clapB < 3 && !match.acceptedB) tx.update(matchRef(store), { acceptedB: true });
-    }));
-  });
-
-  test('acceptation refusée : seule, sans Clap!, par le Clapeur, ou avec le coup du mauvais tour', async () => {
+describe("plus d'acceptation : un Clap! adverse ne bloque aucun coup", () => {
+  test('le coup du tour suivant le Clap! adverse part seul, sans écrire dans le match', async () => {
     await seedMatch({ clapA: 1 });
     await seedMoves([1]);
-    await assertFails(updateDoc(matchRef(guest()), { acceptedA: true }));
-    await assertFails(updateDoc(matchRef(host()), { acceptedA: true }));
-    await assertFails(moveWithAccept('B', 2, 'acceptedB'));
-    await env.clearFirestore();
-    await seedMatch();
-    await assertFails(moveWithAccept('B', 1, 'acceptedA'));
+    await assertSucceeds(playMove('B', 2));
+    await assertSucceeds(playMove('A', 2));
   });
 
-  test('après l’acceptation, les coups suivants partent normalement', async () => {
-    await seedMatch({ clapA: 1, acceptedA: true });
-    await seedMoves([1, 2]);
-    await assertSucceeds(moveWithAccept('B', 3, null));
-    await assertFails(moveWithAccept('A', 3, 'acceptedA'));
+  test("écrire un champ d'acceptation est refusé", async () => {
+    await seedMatch({ clapA: 1 });
+    await assertFails(updateDoc(matchRef(guest()), { acceptedA: true }));
+    await assertFails(updateDoc(matchRef(host()), { acceptedA: true }));
   });
 });
 
@@ -255,17 +232,23 @@ describe('reçus de mise', () => {
     await seedMatch();
     await assertFails(stakeWrite(host(), 'host', 50, false, 480));
     await assertFails(stakeWrite(host(), 'host', 100, false, 400));
+    await assertFails(stakeWrite(host(), 'host', 200, false, 300));
     await assertFails(setDoc(stakeRef(host(), 'host'), receipt(50, false)));
     await assertFails(stakeWrite(guest(), 'guest', 50, false, -20));
     await assertFails(stakeWrite(guest(), 'host', 50, false, 450));
   });
 
-  test('mon Clap! en attente se paie d’avance (100 engagés), puis l’acceptation adverse ne change rien pour moi', async () => {
+  test('un Clap! (même adverse) monte ce que chacun paie d’avance : 100 après un Clap!, 150 après deux, jamais le bonus', async () => {
     await seedUsers();
     await seedMatch({ clapA: 1 });
     await seedReceipt('host', 50);
+    await seedReceipt('guest', 50);
     await assertSucceeds(stakeWrite(host(), 'host', 100, false, 450));
-    await assertFails(stakeWrite(host(), 'host', 200, false, 350));
+    await assertSucceeds(stakeWrite(guest(), 'guest', 100, false, 450));
+    await assertFails(stakeWrite(host(), 'host', 150, false, 400));
+    await env.withSecurityRulesDisabled(async (ctx) => { await updateDoc(matchRef(ctx.firestore()), { clapB: 2 }); });
+    await assertSucceeds(stakeWrite(host(), 'host', 150, false, 400));
+    await assertFails(stakeWrite(guest(), 'guest', 200, false, 350));
   });
 
   test('paiement refusé hors partie (salon, match fini) et sur un match sans mise', async () => {
@@ -278,26 +261,73 @@ describe('reçus de mise', () => {
     await assertFails(stakeWrite(host(), 'host', 50, false, 450));
   });
 
-  test('victoire : je récupère ma mise et gagne la mise en jeu (Clap! accepté : 100)', async () => {
+  test('victoire au dernier tour : je récupère ma mise et gagne la mise finale, bonus compris (Clap! : 150)', async () => {
     await seedUsers({ host: 400, guest: 400 });
-    await seedMatch({ clapA: 1, acceptedA: true, status: 'finished', endedBy: 'score', result: 'A', endTurn: 6 });
+    await seedMatch({ clapA: 1, status: 'finished', endedBy: 'score', result: 'A', endTurn: 6 });
     await seedReceipt('host', 100);
-    await assertFails(stakeWrite(host(), 'host', 100, true, 550));
-    await assertSucceeds(stakeWrite(host(), 'host', 100, true, 600));
+    await assertFails(stakeWrite(host(), 'host', 100, true, 600));
+    await assertSucceeds(stakeWrite(host(), 'host', 100, true, 650));
     await seedReceipt('guest', 100);
-    await assertFails(stakeWrite(guest(), 'guest', 100, true, 500));
-    await assertSucceeds(stakeWrite(guest(), 'guest', 100, true, 400));
+    await assertFails(stakeWrite(guest(), 'guest', 100, true, 400));
+    await assertSucceeds(stakeWrite(guest(), 'guest', 100, true, 350));
   });
 
-  test("abandon pendant l'attente du Clap! adverse : l'ancienne mise seulement", async () => {
-    await seedUsers({ host: 400, guest: 450 });
-    await seedMatch({ clapA: 1, status: 'finished', endedBy: 'abandon', result: 'A' });
-    // Le Clapeur gagne 50 et récupère ses 100 payés d'avance
-    await seedReceipt('host', 100);
-    await assertSucceeds(stakeWrite(host(), 'host', 100, true, 550));
-    // Celui qui quitte perd ses 50 déjà payés
+  test('victoire sans Clap! au dernier tour : 100 en jeu (50 payés d’avance, 50 de bonus)', async () => {
+    await seedUsers({ host: 450, guest: 450 });
+    await seedMatch({ status: 'finished', endedBy: 'score', result: 'A', endTurn: 6 });
+    await seedReceipt('host', 50);
     await seedReceipt('guest', 50);
-    await assertSucceeds(stakeWrite(guest(), 'guest', 50, true, 450));
+    await assertSucceeds(stakeWrite(host(), 'host', 50, true, 600));
+    await assertSucceeds(stakeWrite(guest(), 'guest', 50, true, 400));
+  });
+
+  test('deux Clap! et dernier tour : 200 chacun, 400 en tout', async () => {
+    await seedUsers({ host: 350, guest: 350 });
+    await seedMatch({ clapA: 1, clapB: 2, status: 'finished', endedBy: 'score', result: 'B', endTurn: 6 });
+    await seedReceipt('host', 150);
+    await seedReceipt('guest', 150);
+    await assertSucceeds(stakeWrite(guest(), 'guest', 150, true, 700));
+    await assertSucceeds(stakeWrite(host(), 'host', 150, true, 300));
+  });
+
+  test('le bonus reste dans le plafond de la partie (50 ou 100)', async () => {
+    await seedUsers({ host: 450, guest: 450 });
+    await seedMatch({ capA: 50, status: 'finished', endedBy: 'score', result: 'A', endTurn: 6 });
+    await seedReceipt('host', 50);
+    await assertSucceeds(stakeWrite(host(), 'host', 50, true, 550));
+    await env.clearFirestore();
+    await seedUsers({ host: 400, guest: 400 });
+    await seedMatch({ capA: 100, clapA: 1, status: 'finished', endedBy: 'score', result: 'A', endTurn: 6 });
+    await seedReceipt('host', 100);
+    await assertSucceeds(stakeWrite(host(), 'host', 100, true, 600));
+  });
+
+  test('réclamation au tour 6 : bonus dû ; avant : mise sans bonus', async () => {
+    await seedUsers({ host: 450, guest: 450 });
+    await seedMatch({ status: 'finished', endedBy: 'claim', result: 'A', endTurn: 6 });
+    await seedReceipt('host', 50);
+    await assertSucceeds(stakeWrite(host(), 'host', 50, true, 600));
+    await env.clearFirestore();
+    await seedUsers({ host: 450, guest: 450 });
+    await seedMatch({ status: 'finished', endedBy: 'claim', result: 'A', endTurn: 5 });
+    await seedReceipt('host', 50);
+    await assertSucceeds(stakeWrite(host(), 'host', 50, true, 550));
+  });
+
+  test("abandon : la mise montée par le Clap! est perdue ; le bonus seulement si l'abandon est au tour 6", async () => {
+    await seedUsers({ host: 400, guest: 400 });
+    await seedMatch({ clapA: 1, status: 'finished', endedBy: 'abandon', result: 'A', endTurn: 5 });
+    await seedReceipt('host', 100);
+    await assertSucceeds(stakeWrite(host(), 'host', 100, true, 600));
+    await seedReceipt('guest', 100);
+    await assertSucceeds(stakeWrite(guest(), 'guest', 100, true, 400));
+    await env.clearFirestore();
+    await seedUsers({ host: 400, guest: 400 });
+    await seedMatch({ clapA: 1, status: 'finished', endedBy: 'abandon', result: 'A', endTurn: 6 });
+    await seedReceipt('host', 100);
+    await assertSucceeds(stakeWrite(host(), 'host', 100, true, 650));
+    await seedReceipt('guest', 100);
+    await assertSucceeds(stakeWrite(guest(), 'guest', 100, true, 350));
   });
 
   test('fin sans vainqueur ou égalité : mise rendue', async () => {
@@ -316,7 +346,7 @@ describe('reçus de mise', () => {
 
   test('réglé une seule fois : ni second règlement, ni retour en arrière, ni suppression', async () => {
     await seedUsers({ host: 400, guest: 450 });
-    await seedMatch({ status: 'finished', endedBy: 'abandon', result: 'A' });
+    await seedMatch({ status: 'finished', endedBy: 'abandon', result: 'A', endTurn: 5 });
     await seedReceipt('host', 50);
     await assertSucceeds(stakeWrite(host(), 'host', 50, true, 500));
     await assertFails(stakeWrite(host(), 'host', 50, true, 600));
@@ -391,16 +421,16 @@ describe('fins calculées d\'un match misé (concession seulement)', () => {
     await seedReceipt('host', 50);
     await seedReceipt('guest', 50);
     await assertSucceeds(updateDoc(matchRef(guest()), ending('score', 'A', 6)));
-    await assertSucceeds(stakeWrite(host(), 'host', 50, true, 550));
-    await assertSucceeds(stakeWrite(guest(), 'guest', 50, true, 450));
+    await assertSucceeds(stakeWrite(host(), 'host', 50, true, 600));
+    await assertSucceeds(stakeWrite(guest(), 'guest', 50, true, 400));
   });
 
   test('vainqueur sans reçu (paiement du lancement raté) : réglé quand même après la concession', async () => {
     await seedUsers({ host: 500, guest: 450 });
     await seedSix();
     await assertSucceeds(updateDoc(matchRef(guest()), ending('score', 'A', 6)));
-    await assertFails(stakeWrite(host(), 'host', 0, true, 600));
-    await assertSucceeds(stakeWrite(host(), 'host', 0, true, 550));
+    await assertFails(stakeWrite(host(), 'host', 0, true, 650));
+    await assertSucceeds(stakeWrite(host(), 'host', 0, true, 600));
   });
 
   test('perdant disparu : le match reste en cours, puis remboursement après expiration', async () => {
@@ -446,5 +476,48 @@ describe('fins calculées d\'un match misé (concession seulement)', () => {
     await seedMatch({ public: false });
     await seedMoves([1, 2, 3, 4, 5, 6]);
     await assertSucceeds(updateDoc(matchRef(host()), ending('score', 'A', 6)));
+  });
+});
+
+describe("abandon d'un match misé : endTurn dit si le dernier tour est ouvert", () => {
+  test('avant le tour 6 : endTurn 5 accepté, 6 refusé, absent refusé', async () => {
+    await seedMatch();
+    await seedMoves([1, 2, 3, 4]);
+    await assertFails(updateDoc(matchRef(host()), ending('abandon', 'B', 6)));
+    await assertFails(updateDoc(matchRef(host()), ending('abandon', 'B')));
+    await assertFails(updateDoc(matchRef(host()), ending('abandon', 'B', 7)));
+    await assertSucceeds(updateDoc(matchRef(host()), ending('abandon', 'B', 5)));
+  });
+
+  test('tour 6 ouvert (les deux coups du tour 5) : endTurn 6 accepté, 5 refusé', async () => {
+    await seedMatch();
+    await seedMoves([1, 2, 3, 4, 5]);
+    await assertFails(updateDoc(matchRef(guest()), ending('abandon', 'A', 5)));
+    await assertFails(updateDoc(matchRef(guest()), ending('abandon', 'A', 3)));
+    await assertSucceeds(updateDoc(matchRef(guest()), ending('abandon', 'A', 6)));
+  });
+
+  test("un seul coup du tour 5 : le dernier tour n'est pas ouvert", async () => {
+    await seedMatch();
+    await seedMoves([1, 2, 3, 4]);
+    await seedMoves([5], ['A']);
+    await assertFails(updateDoc(matchRef(host()), ending('abandon', 'B', 6)));
+    await assertSucceeds(updateDoc(matchRef(host()), ending('abandon', 'B', 5)));
+  });
+
+  test("match non misé : abandon inchangé, sans endTurn", async () => {
+    await seedMatch({ public: false });
+    await assertFails(updateDoc(matchRef(host()), ending('abandon', 'B', 5)));
+    await assertSucceeds(updateDoc(matchRef(host()), ending('abandon', 'B')));
+  });
+
+  test('salon pas encore lancé : fermé sans vainqueur et sans endTurn', async () => {
+    await seedMatch({ status: 'joined' });
+    await assertSucceeds(updateDoc(matchRef(host()), ending('abandon', 'none')));
+  });
+
+  test("abandon : le perdant désigné est l'auteur (pas de victoire pour soi)", async () => {
+    await seedMatch();
+    await assertFails(updateDoc(matchRef(host()), ending('abandon', 'A', 5)));
   });
 });

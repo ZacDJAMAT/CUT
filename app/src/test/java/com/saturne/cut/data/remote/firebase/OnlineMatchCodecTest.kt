@@ -161,14 +161,16 @@ class OnlineMatchCodecTest {
             "ABC234",
             match(
                 MatchFields.PUBLIC to true, MatchFields.CAP_A to 200L, MatchFields.CAP_B to 100L,
-                MatchFields.CLAP_A to 2L, MatchFields.ACCEPTED_A to true,
+                MatchFields.CLAP_A to 2L,
             ),
         )
-        assertEquals(MatchStake(capA = 200, capB = 100, clapA = 2, acceptedA = true), staked?.stake)
+        assertEquals(MatchStake(capA = 200, capB = 100, clapA = 2), staked?.stake)
         // Salon public pas encore rejoint : plafond de l'hôte seul, pas encore de mise
         assertNull(decodeMatch("ABC234", match(MatchFields.PUBLIC to true, MatchFields.CAP_A to 200L))?.stake)
         assertNull(decodeMatch("ABC234", match(MatchFields.CAP_A to "200")))
-        assertNull(decodeMatch("ABC234", match(MatchFields.ACCEPTED_B to "oui")))
+        assertNull(decodeMatch("ABC234", match(MatchFields.CLAP_B to "3")))
+        // Un ancien match d'abandon ou de réclamation porte son tour de fin
+        assertEquals(6, decodeMatch("ABC234", match(MatchFields.END_TURN to 6L))?.endTurn)
         assertNull(decodeMatch("ABC234", match(MatchFields.PUBLIC to 1L)))
     }
 

@@ -50,8 +50,6 @@ import com.saturne.cut.ui.components.battle.board.RoomUi
 internal fun AbandonDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
-    /** Match en ligne misé : les billets perdus en quittant ; null sinon. */
-    stakeLoss: Int? = null,
 ) {
     // Même habillage que la confirmation « Passer le tutoriel » : fond de fiche, confirmation dorée, annulation discrète
     AlertDialog(
@@ -59,15 +57,7 @@ internal fun AbandonDialog(
         containerColor = SheetColors.Background,
         title = { Text("Abandonner la partie ?", style = SheetText.HeaderName) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("La partie en cours sera perdue et vous reviendrez au menu.", color = BattleColors.OnDark)
-                stakeLoss?.let {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.stake_abandon_loss), color = BattleColors.Gold, fontWeight = FontWeight.Bold)
-                        BilletAmount(it, fontSize = 16.sp, color = BattleColors.Gold, iconSize = 18.dp)
-                    }
-                }
-            }
+            Text("La partie en cours sera perdue et vous reviendrez au menu.", color = BattleColors.OnDark)
         },
         confirmButton = {
             TextButton(onClick = onConfirm, modifier = Modifier.heightIn(min = 48.dp)) { Text("Abandonner", color = BattleColors.Gold) }

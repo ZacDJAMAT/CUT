@@ -36,8 +36,19 @@ interface OnlineMatchStore {
     /** Le match au fil de ses changements ; null s'il n'existe pas (ou plus). */
     fun observe(code: String): Flow<MatchInfo?>
 
-    /** Envoie le coup de [seat] pour le tour [turn] ; réussi seulement une fois confirmé par le serveur. */
-    suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<Unit>
+    /**
+     * Envoie le coup de [seat] pour le tour [turn] ; réussi seulement une fois confirmé par le serveur. Rend le coup
+     * enregistré : [move], ou celui déjà là à sa place (coup par défaut écrit par l'adversaire pendant une absence), que
+     * l'appelant adopte. Un coup déjà enregistré n'est donc pas une erreur.
+     */
+    suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<OnlineTurn>
+
+    /**
+     * Écrit [move], un tour vide, à la place de [seat], l'adversaire absent, pour le tour [turn]. Le serveur le refuse tant
+     * que le temps du tour plus la marge ne sont pas écoulés (échec : l'appelant réessaie plus tard). Réussi aussi si le
+     * coup de [seat] est déjà là (il est revenu à temps) : c'est alors le sien qu'on lira.
+     */
+    suspend fun submitDefault(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<Unit>
 
     /** Clap! de [seat] au tour [turn] (match misé) ; refusé par le serveur s'il n'est plus possible. */
     suspend fun clap(code: String, seat: Seat, turn: Int): Result<Unit> = Result.failure(OnlineMatchException(OnlineError.NETWORK))

@@ -140,20 +140,39 @@ class FirestoreOnlineMatchStore(
         awaitClose { registration.remove() }
     }
 
-    override suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<Unit> = onlineCall {
+    override suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<OnlineTurn> = onlineCall {
         val uid = requireUid()
         val document = moveDoc(code, turn, seat)
-        val fields = move.toFields(uid) + mapOf(
-            MoveFields.CREATED_AT to FieldValue.serverTimestamp(),
-            MoveFields.EXPIRES_AT to expiresAt(),
-        )
         try {
-            document.set(fields).await()
+            document.set(move.toFields(uid) + serverStamps()).await()
+            move
         } catch (e: FirebaseFirestoreException) {
-            // Coups immuables : après la mort du processus, l'envoi repris d'un coup déjà enregistré est refusé ; il est déjà parti
+            // Coups immuables : l'envoi repris d'un coup déjà enregistré (processus mort) est refusé, et celui d'un joueur
+            // absent aussi quand l'adversaire a écrit un coup par défaut à sa place : le coup enregistré fait foi
+            if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            val stored = document.get(Source.SERVER).await().data ?: throw e
+            (decodeTurn(stored, roomCount) as? IncomingTurn.Valid)?.turn ?: move
+        }
+    }
+
+    override suspend fun submitDefault(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<Unit> = onlineCall {
+        requireUid()
+        val info = decodeMatch(code, match(code).get(Source.SERVER).await().data) ?: throw OnlineMatchException(OnlineError.CODE_UNKNOWN)
+        // Le coup est celui de l'absent : son compte l'écrit (les règles le recoupent avec le match)
+        val absentUid = info.uidOf(seat) ?: throw OnlineMatchException(OnlineError.CODE_UNKNOWN)
+        val document = moveDoc(code, turn, seat)
+        try {
+            document.set(move.toDefaultFields(absentUid) + serverStamps()).await()
+        } catch (e: FirebaseFirestoreException) {
+            // Refusé car trop tôt pour le serveur : à réessayer ; refusé car son coup est là : rien à écrire
             if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED || !document.get(Source.SERVER).await().exists()) throw e
         }
     }
+
+    private fun serverStamps() = mapOf(
+        MoveFields.CREATED_AT to FieldValue.serverTimestamp(),
+        MoveFields.EXPIRES_AT to expiresAt(),
+    )
 
     override suspend fun clap(code: String, seat: Seat, turn: Int): Result<Unit> = onlineCall {
         requireUid()

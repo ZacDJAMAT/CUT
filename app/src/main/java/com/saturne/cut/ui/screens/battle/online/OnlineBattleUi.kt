@@ -14,7 +14,10 @@ data class OnlineEnding(val reason: EndReason, val result: OnlineResult)
  * Ce que l'écran de combat montre en plus en ligne ; null en solo. [waiting] : mon coup est parti, celui de l'adversaire
  * n'est pas encore là. [networkError] : une écriture ou
  * une lecture n'a pas abouti, l'écran propose de réessayer. [ending] : fin spéciale à annoncer ; null pendant la partie
- * et pour une fin aux points (l'écran de fin du combat s'en charge). [over] : le match est terminé.
+ * et pour une fin aux points (l'écran de fin du combat s'en charge). [over] : le match est terminé. [resumedTurn] : tour
+ * ouvert à la reprise du match (null pour une partie lancée ici) : son annonce et le remplissage de la mise ont déjà eu
+ * lieu avant la coupure. [turnClockStartMillis] : instant (horloge de l'appareil) où le chrono du tour ouvert a démarré,
+ * null s'il n'a pas encore démarré ; un chrono recréé en cours de tour s'y recale.
  */
 @Immutable
 data class OnlineBattleUi(
@@ -25,6 +28,8 @@ data class OnlineBattleUi(
     val over: Boolean = false,
     /** Mise du match (recherche d'adversaire) ; null pour un match entre amis : le Clap! reste alors décoratif. */
     val stake: OnlineStakeUi? = null,
+    val resumedTurn: Int? = null,
+    val turnClockStartMillis: Long? = null,
 )
 
 /**

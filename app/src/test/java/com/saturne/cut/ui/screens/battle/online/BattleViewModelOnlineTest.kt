@@ -45,14 +45,20 @@ class BattleViewModelOnlineTest {
         forcedRooms = listOf(RoomEffect.RUSHES, RoomEffect.TRAVELING_CINEMA, RoomEffect.SCRIPT_LEAK),
     )
 
+    private companion object {
+        /** Heure du serveur posée sur les coups des tests de reprise. */
+        const val SERVER_START = 1_700_000_000_000L
+    }
+
     private val picks = mutableMapOf(Seat.HOST to 0, Seat.GUEST to 0)
 
     @Before fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel() = BattleViewModel(
+    private fun viewModel(now: () -> Long = System::currentTimeMillis) = BattleViewModel(
         config, RealDecks.all, drawContext = dispatcher, thinkContext = dispatcher, thinkingScale = 0.0, computeContext = dispatcher,
+        nowMillis = now,
     ).apply { setMotionEnabled(false) }
 
     /** Un match entre deux appareils, lancé au tour 1. */
@@ -178,6 +184,73 @@ class BattleViewModelOnlineTest {
         assertEquals(handIds(m.host), before.hand.map { it.id }.toSet())
     }
 
+    /** L'invité reprend le match après la mort de son processus, sur un appareil dont l'horloge indique [now]. */
+    private suspend fun Match.reviveGuest(now: Long): BattleViewModel {
+        val decks = listOf(server.deckA, server.deckB)
+        val saved = SavedOnlineMatch(server.code, Seat.GUEST, hostSecret = null)
+        val resume = prepareResume(server.view(Seat.GUEST), saved) { ids, id, name ->
+            decks.first { d -> d.cards.map { it.id } == ids }.copy(id = id, name = name)
+        }.getOrThrow()
+        return viewModel { now }.also { it.resumeOnline(resume, session(Seat.GUEST)) }
+    }
+
+    @Test
+    fun repriseDansUnTour_lAnnonceEstDejaPasseeEtLeChronoSeCaleSurLeDebutReelDuTour() = runTest(dispatcher) {
+        val m = Match()
+        m.server.serverMillis = SERVER_START
+        playTurns(m, 2)
+        // Le tour 3 a commencé quand les deux coups du tour 2 ont été enregistrés ; l'invité y joue puis son processus meurt
+        m.server.serverMillis = SERVER_START + 50_000
+        m.guest.playTurn(Seat.GUEST)
+        advanceTimeBy(30_000)
+        runCurrent()
+        val revived = m.reviveGuest(now = SERVER_START + 20_000)
+        assertEquals(3, revived.ui.online?.resumedTurn)
+        assertEquals(SERVER_START, revived.ui.online?.turnClockStartMillis)
+        // Revenir plus tard ne redonne rien : le début reste celui du serveur
+        assertEquals(SERVER_START, m.reviveGuest(now = SERVER_START + 40_000).ui.online?.turnClockStartMillis)
+    }
+
+    @Test
+    fun repriseAvecUneHorlogeEnRetard_neDonnePasPlusDUnTourPlein() = runTest(dispatcher) {
+        val m = Match()
+        m.server.serverMillis = SERVER_START
+        playTurns(m, 1)
+        val revived = m.reviveGuest(now = SERVER_START - 30_000)
+        // Le début ne peut pas être dans le futur de l'appareil : au plus un tour plein à partir de maintenant
+        assertEquals(SERVER_START - 30_000, revived.ui.online?.turnClockStartMillis)
+    }
+
+    @Test
+    fun repriseAuTour1_leChronoPartDuDebutDuMatch() = runTest(dispatcher) {
+        val m = Match()
+        m.server.match.value = m.server.match.value!!.copy(startedAtMillis = SERVER_START)
+        val revived = m.reviveGuest(now = SERVER_START + 10_000)
+        assertEquals(1, revived.ui.online?.resumedTurn)
+        assertEquals(SERVER_START, revived.ui.online?.turnClockStartMillis)
+    }
+
+    @Test
+    fun partieLanceeIci_nEstPasReprise_etLeChronoNeSeRetientQuUneFoisParTour() = runTest(dispatcher) {
+        var now = 1_000L
+        val vm = viewModel { now }
+        val m = Match()
+        vm.startOnline(m.server.setup(Seat.HOST), m.session(Seat.HOST))
+        assertNull(vm.ui.online?.resumedTurn)
+        assertNull("le chrono n'a pas encore démarré", vm.ui.online?.turnClockStartMillis)
+        vm.onTurnClockStarted()
+        now = 9_000L
+        vm.onTurnClockStarted()
+        assertEquals(1_000L, vm.ui.online?.turnClockStartMillis)
+        vm.playTurn(Seat.HOST)
+        m.guest.playTurn(Seat.GUEST)
+        advanceUntilIdle()
+        vm.settle()
+        // Le tour suivant n'a pas encore démarré son chrono
+        assertEquals(2, vm.ui.turn)
+        assertNull(vm.ui.online?.turnClockStartMillis)
+    }
+
     @Test
     fun repriseApresLaMortDuProcessus_rejoueLaPartieEtAttendLeCoupDejaEnvoye() = runTest(dispatcher) {
         val m = Match()
@@ -258,6 +331,8 @@ class BattleViewModelOnlineTest {
     @Test
     fun adversaireMuet_victoireReclameeToutSeul() = runTest(dispatcher) {
         val m = Match()
+        // Le coup par défaut est refusé : la réclamation reste le recours
+        m.server.defaultFailures = Int.MAX_VALUE
         m.host.playTurn(Seat.HOST)
         runCurrent()
         assertTrue(m.host.ui.online!!.waiting)
@@ -268,6 +343,116 @@ class BattleViewModelOnlineTest {
         assertEquals(OnlineEnding(EndReason.CLAIM, OnlineResult.WON), m.host.ui.online?.ending)
         assertEquals(OnlineEnding(EndReason.CLAIM, OnlineResult.LOST), m.guest.ui.online?.ending)
         assertFalse(m.host.ui.online!!.waiting)
+    }
+
+    private val absentMillis = OnlineProtocol.ABSENT_DELAY_S * 1000L
+
+    @Test
+    fun adversaireAbsent_unTourVideEstEcritApresLeTempsEtLaMarge_laPartieContinue() = runTest(dispatcher) {
+        val m = Match()
+        m.host.playTurn(Seat.HOST)
+        advanceTimeBy(absentMillis - 1_000)
+        runCurrent()
+        assertEquals("pas avant la marge", 0, m.server.defaultAttempts)
+        assertTrue(m.host.ui.online!!.waiting)
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertTrue(m.server.isDefault(1, Seat.GUEST))
+        assertEquals(2, m.host.ui.turn)
+        assertFalse(m.host.ui.online!!.waiting)
+        assertNull(m.server.end)
+        assertFalse("pas d'erreur réseau", m.host.ui.online!!.networkError)
+    }
+
+    @Test
+    fun adversaireQuiJoueAvantLaMarge_aucunCoupParDefaut() = runTest(dispatcher) {
+        val m = Match()
+        m.host.playTurn(Seat.HOST)
+        advanceTimeBy(absentMillis - 1_000)
+        m.guest.playTurn(Seat.GUEST)
+        runCurrent()
+        advanceTimeBy(2_000)
+        runCurrent()
+        assertEquals(0, m.server.defaultAttempts)
+        assertFalse(m.server.isDefault(1, Seat.GUEST))
+        assertEquals(2, m.host.ui.turn)
+    }
+
+    @Test
+    fun coupParDefautRefuseTropTot_reessayeSansBoucleSerreeJusqu_aLHeureDuServeur() = runTest(dispatcher) {
+        val m = Match()
+        m.server.defaultFailures = 2
+        m.host.playTurn(Seat.HOST)
+        advanceTimeBy(absentMillis)
+        runCurrent()
+        assertEquals(1, m.server.defaultAttempts)
+        assertEquals("toujours en attente", 1, m.host.ui.turn)
+        advanceTimeBy(OnlineProtocol.ABSENT_RETRY_S * 1000L)
+        runCurrent()
+        assertEquals(2, m.server.defaultAttempts)
+        advanceTimeBy(OnlineProtocol.ABSENT_RETRY_S * 1000L)
+        runCurrent()
+        assertEquals(3, m.server.defaultAttempts)
+        assertEquals(2, m.host.ui.turn)
+        assertFalse("un refus d'écriture par défaut ne montre pas d'erreur", m.host.ui.online!!.networkError)
+    }
+
+    @Test
+    fun coupParDefautRefuseSansFin_lesEssaisSontBornes() = runTest(dispatcher) {
+        val m = Match()
+        m.server.defaultFailures = Int.MAX_VALUE
+        m.host.playTurn(Seat.HOST)
+        advanceTimeBy(absentMillis + OnlineProtocol.ABSENT_RETRY_S * 1000L * (OnlineProtocol.ABSENT_MAX_TRIES + 2))
+        runCurrent()
+        assertEquals(OnlineProtocol.ABSENT_MAX_TRIES, m.server.defaultAttempts)
+    }
+
+    @Test
+    fun adversaireAbsentJusqu_aLaFin_laPartieVaAuBoutEtSeTermineAuxPoints() = runTest(dispatcher) {
+        val m = Match()
+        repeat(config.turns + 1) {
+            if (m.host.isOver()) return@repeat
+            m.host.playTurn(Seat.HOST)
+            advanceTimeBy(absentMillis)
+            runCurrent()
+            m.host.settle()
+        }
+        assertTrue(m.host.isOver())
+        assertNotNull(m.host.ui.endGame)
+        assertEquals(EndReason.SCORE, m.server.end?.reason)
+        assertEquals(config.turns, (1..config.turns).count { m.server.isDefault(it, Seat.GUEST) })
+    }
+
+    @Test
+    fun adversaireRevenuApresLeCoupParDefaut_adopteLeTourVideEtRejointLaMemePartie() = runTest(dispatcher) {
+        val m = Match()
+        m.host.playTurn(Seat.HOST)
+        advanceTimeBy(absentMillis)
+        runCurrent()
+        m.host.settle()
+        assertTrue(m.server.isDefault(1, Seat.GUEST))
+        // L'invité revient : son coup du tour 1 est refusé car déjà écrit, sans erreur ; il joue celui qui est enregistré
+        m.guest.playTurn(Seat.GUEST)
+        advanceTimeBy(1_000)
+        runCurrent()
+        m.guest.settle()
+        assertEquals(2, m.guest.ui.turn)
+        assertFalse(m.guest.ui.online!!.networkError)
+        assertNull(m.server.end)
+        assertEquals(board(m.host).map { (mine, theirs) -> theirs to mine }, board(m.guest))
+    }
+
+    @Test
+    fun adversaireRevenuApresLaMortDuProcessus_repriseAvecLeCoupParDefaut() = runTest(dispatcher) {
+        val m = Match()
+        m.server.serverMillis = SERVER_START
+        m.host.playTurn(Seat.HOST)
+        advanceTimeBy(absentMillis)
+        runCurrent()
+        val revived = m.reviveGuest(now = SERVER_START + 80_000)
+        assertEquals(2, revived.ui.online?.resumedTurn)
+        assertEquals(2, revived.ui.turn)
+        assertFalse(revived.ui.online!!.networkError)
     }
 
     @Test

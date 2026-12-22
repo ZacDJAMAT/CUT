@@ -113,6 +113,7 @@ fun BattleScreen(
             canPlace = viewModel::canPlace, onClearError = viewModel::onClearError,
             onUndoCard = viewModel::onUndoCard,
             onEndTurn = viewModel::onEndTurn, onCombatAdvance = viewModel::onCombatAdvance, onTurnAnnounced = viewModel::onTurnAnnounced,
+            onTurnClockStarted = viewModel::onTurnClockStarted,
             onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() },
@@ -254,7 +255,7 @@ fun BattleContent(
     // La mise : démarre à 0, les billets de ma cagnotte et de la bannière adverse la remplissent quand le tour commence
     val stakeUi = online?.stake
     val stakeOn = stakeUi != null
-    val stakeTransfer = remember(stakeOn) { StakeTransfer(if (stakeUi != null && state.turn > 1) stakeUi.stake * 2 else 0) }
+    val stakeTransfer = remember(stakeOn) { StakeTransfer(if (stakeUi != null && (state.turn > 1 || online?.resumedTurn == state.turn)) stakeUi.stake * 2 else 0) }
     val stakeAnchors = remember { StakeAnchors() }
     // Clap! adverse : même choc que le mien, le joueur comprend que la mise va changer
     val opponentClap = online?.stake?.opponentClapTurn

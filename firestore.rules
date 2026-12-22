@@ -78,7 +78,7 @@ service cloud.firestore {
       }
     }
     // ---------- Combat en ligne entre amis (docs/COMBAT_EN_LIGNE.md) ----------
-    // Constantes reprises de OnlineProtocol (Kotlin) : alphabet et longueur du code, CLAIM_DELAY_S = 120,
+    // Constantes reprises de OnlineProtocol (Kotlin) : alphabet et longueur du code, CLAIM_DELAY_S = 120, ABSENT_DELAY_S = 70,
     // LOBBY_TTL_MIN = 15, RETENTION_H = 24 (expiresAt toléré jusqu'à 48 h), 6 tours, decks de 12 cartes, 12 actions par coup.
     // Aucun serveur de jeu : les règles ne jugent que les transitions, les délais (request.time) et la présence des coups.
     function matchPath(code) { return /databases/$(db)/documents/onlineMatches/$(code); }
@@ -215,6 +215,32 @@ service cloud.firestore {
         && d.digest is string && d.digest.size() == 16
         && d.createdAt == request.time && validExpiry(d.expiresAt);
     }
+    // Coup par défaut d'un adversaire absent (voir OnlineProtocol.ABSENT_DELAY_S) : un participant écrit un tour vide à la
+    // place de son adversaire, seulement quand le temps du tour (60 s) plus une marge (10 s) sont écoulés à l'heure du serveur
+    // depuis le début du tour (startedAt au tour 1, sinon le plus tardif des deux coups du tour précédent), que son propre
+    // coup est parti et que celui de l'adversaire manque. Le document est strictement vide, marqué forfeit, au nom de
+    // l'adversaire, et porte l'empreinte de mon coup (les deux parties étant identiques, c'est aussi la sienne) : il ne peut
+    // pas provoquer de désynchronisation. Il ne touche ni à la mise ni au résultat : ceux-ci se règlent comme avant.
+    function absentDelay() { return duration.value(70, 's'); }
+    function absentLateEnough(code, m, turn) {
+      return (turn == '1' && request.time >= m.startedAt + absentDelay())
+        || (turn != '1'
+          && request.time >= get(movePath(code, string(int(turn) - 1), 'A')).data.createdAt + absentDelay()
+          && request.time >= get(movePath(code, string(int(turn) - 1), 'B')).data.createdAt + absentDelay());
+    }
+    function newDefaultMoveOk(code, turn, seat, m, d) {
+      return m.status == 'playing' && isParticipant(m) && seat == otherSide(m)
+        && turn in ['1', '2', '3', '4', '5', '6'] && (turn == '1' || bothMoves(code, string(int(turn) - 1)))
+        && hasMove(code, turn, mySide(m)) && !hasMove(code, turn, seat)
+        && absentLateEnough(code, m, turn)
+        && d.keys().hasOnly(['uid', 'placements', 'choices', 'moves', 'rushesPick', 'digest', 'forfeit', 'createdAt', 'expiresAt'])
+        && d.forfeit == true
+        && d.uid == (m.seatA == request.auth.uid ? m.get('seatB', null) : m.seatA)
+        && d.placements == [] && d.moves == [] && d.choices == {} && d.get('rushesPick', null) == null
+        && d.digest is string && d.digest.size() == 16
+        && d.digest == get(movePath(code, turn, mySide(m))).data.digest
+        && d.createdAt == request.time && validExpiry(d.expiresAt);
+    }
     match /onlineMatches/{code} {
       // Un match ne se trouve que par son code, sauf les salons publics en attente (recherche d'adversaire), listés pour joindre
       // l'un d'eux : la requête doit filtrer public == true et status == 'waiting'. Pas de suppression : la politique TTL s'en charge.
@@ -239,7 +265,8 @@ service cloud.firestore {
         // Le coup adverse n'est lisible qu'une fois le sien envoyé pour ce tour
         allow get: if signedIn() && isParticipant(get(matchPath(code)).data)
           && (seat == mySide(get(matchPath(code)).data) || hasMove(code, turn, mySide(get(matchPath(code)).data)));
-        allow create: if signedIn() && newMoveOk(code, turn, seat, get(matchPath(code)).data, request.resource.data);
+        allow create: if signedIn() && (newMoveOk(code, turn, seat, get(matchPath(code)).data, request.resource.data)
+          || newDefaultMoveOk(code, turn, seat, get(matchPath(code)).data, request.resource.data));
       }
     }
     // ---------- Amis et invitations à un combat en ligne ----------

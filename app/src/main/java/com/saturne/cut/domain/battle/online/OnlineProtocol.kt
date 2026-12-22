@@ -21,6 +21,28 @@ object OnlineProtocol {
      */
     const val CLAIM_MARGIN_S = 5
 
+    /** Durée d'un tour, en secondes : celle du chrono du combat (`TURN_LIMIT_MILLIS`). */
+    const val TURN_LIMIT_S = 60
+
+    /**
+     * Marge, en secondes, laissée à un adversaire après la fin de son chrono avant d'écrire un coup par défaut à sa place :
+     * son coup, parti à zéro, met un instant à arriver (réseau, animations plus lentes).
+     */
+    const val ABSENT_GRACE_S = 10
+
+    /**
+     * Délai, en secondes, après le début d'un tour (heure du serveur) à partir duquel un joueur dont le coup est parti peut
+     * écrire un coup par défaut (tour vide) à la place d'un adversaire absent. Jugé par les règles Firestore (70 s en dur) :
+     * à garder identique des deux côtés.
+     */
+    const val ABSENT_DELAY_S = TURN_LIMIT_S + ABSENT_GRACE_S
+
+    /** Pause, en secondes, entre deux essais d'écriture d'un coup par défaut refusé (trop tôt pour le serveur, réseau). */
+    const val ABSENT_RETRY_S = 5
+
+    /** Nombre maximal d'essais d'écriture d'un coup par défaut par tour : au-delà, la réclamation reste le recours. */
+    const val ABSENT_MAX_TRIES = 12
+
     /**
      * Borne d'une écriture ou d'une lecture ponctuelle (coup, reveal, fins), en secondes : au-delà, l'écran signale une
      * erreur réseau et propose de réessayer. L'attente du coup adverse, elle, n'a pas de borne (voir la réclamation).

@@ -1,5 +1,6 @@
 package com.saturne.cut.ui.screens.battle.online
 
+import com.saturne.cut.domain.battle.model.TurnPlan
 import com.saturne.cut.domain.battle.online.ClapStakes
 import com.saturne.cut.domain.battle.online.EndReason
 import com.saturne.cut.domain.battle.online.IncomingTurn
@@ -33,7 +34,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  * Chaque écriture et chaque lecture ponctuelle est bornée à [OnlineProtocol.NETWORK_TIMEOUT_S] : au-delà, l'écran
  * signale l'erreur et attend « Réessayer » ([retry]). L'adversaire inactif abandonne de lui-même ; s'il ne le peut pas
  * (app fermée, réseau coupé), la victoire est réclamée toute seule [OnlineProtocol.CLAIM_DELAY_S]
- * (+ [OnlineProtocol.CLAIM_MARGIN_S]) après l'envoi de mon coup.
+ * (+ [OnlineProtocol.CLAIM_MARGIN_S]) après l'envoi de mon coup. Avant cela, un adversaire absent à la fin du temps du
+ * tour ([OnlineProtocol.ABSENT_DELAY_S]) a son coup écrit par cet appareil, en tour vide ([armAbsent]) : la partie
+ * continue sans lui. S'il revient, [send] lui rend le coup déjà enregistré à sa place.
  *
  * [onClosed] : appelé quand le match est fini (ou quitté) pour de bon, pour oublier le match enregistré pour la reprise.
  * [onFinished] : appelé une fois, avec la fin enregistrée dans le match (celle qui fait foi des deux côtés), pour le
@@ -66,6 +69,7 @@ class OnlineBattleSession(
     private var onChange: () -> Unit = {}
     private var watchJob: Job? = null
     private var claimTimer: Job? = null
+    private var absentTimer: Job? = null
 
     /** Fin du match : calculée ici ([conclude]) en attendant celle que le serveur a enregistrée, qui la remplace. */
     private val end = MutableStateFlow<MatchEnd?>(null)
@@ -113,6 +117,7 @@ class OnlineBattleSession(
     fun detach() {
         watchJob?.cancel()
         claimTimer?.cancel()
+        absentTimer?.cancel()
         onChange = {}
     }
 
@@ -187,13 +192,16 @@ class OnlineBattleSession(
 
     // --- Coups -----------------------------------------------------------------------------
 
-    /** Envoie mon coup du tour [turn] ; vrai une fois confirmé par le serveur, faux si le match s'est terminé avant. */
-    internal suspend fun send(turn: Int, move: OnlineTurn): Boolean {
+    /**
+     * Envoie mon coup du tour [turn] ; rend le coup enregistré, une fois confirmé par le serveur : [move], ou le coup par
+     * défaut que l'adversaire a écrit à ma place pendant mon absence. Null si le match s'est terminé avant.
+     */
+    internal suspend fun send(turn: Int, move: OnlineTurn): OnlineTurn? {
         sentTurn = maxOf(sentTurn, turn)
         onChange()
         // Un Clap! en cours d'écriture passe avant le coup : après lui, les règles le refuseraient
         clapJob?.join()
-        return reliably { store.submit(code, turn, seat, move) } != null
+        return reliably { store.submit(code, turn, seat, move) }
     }
 
     /** Le coup adverse du tour [turn], sans limite de temps ; null si le match se termine avant qu'il n'arrive. */
@@ -280,9 +288,33 @@ class OnlineBattleSession(
         }
     }
 
-    /** Le coup adverse est arrivé (ou la partie s'arrête) : plus de réclamation pour ce tour. */
+    /** Le coup adverse est arrivé (ou la partie s'arrête) : plus de réclamation ni de coup par défaut pour ce tour. */
     internal fun closeClaim() {
         claimTimer?.cancel()
+        absentTimer?.cancel()
+    }
+
+    // --- Adversaire absent -----------------------------------------------------------------
+
+    /**
+     * Mon coup du tour [turn] est parti : si l'adversaire n'a toujours pas joué après [waitMillis] (fin de son temps plus la
+     * marge), un tour vide portant l'empreinte [digest] (la sienne serait la même, les deux parties étant identiques) est
+     * écrit à sa place. Le serveur le refuse s'il est trop tôt à son horloge : l'essai est repris toutes les
+     * [OnlineProtocol.ABSENT_RETRY_S] s, au plus [OnlineProtocol.ABSENT_MAX_TRIES] fois, en silence (pas de « Réessayer »).
+     * Le coup arrive ensuite par [receive], comme celui d'un adversaire présent.
+     */
+    internal fun armAbsent(turn: Int, digest: String, waitMillis: Long) {
+        absentTimer?.cancel()
+        absentTimer = scope?.launch {
+            delay(waitMillis)
+            repeat(OnlineProtocol.ABSENT_MAX_TRIES) {
+                if (end.value != null) return@launch
+                val empty = OnlineTurn(TurnPlan.EMPTY, rushesPick = null, digest = digest)
+                val written = withTimeoutOrNull(NETWORK_TIMEOUT_MS) { store.submitDefault(code, turn, seat.opponent, empty) }
+                if (written?.isSuccess == true) return@launch
+                delay(ABSENT_RETRY_MS)
+            }
+        }
     }
 
     // --- Écoute du match -------------------------------------------------------------------
@@ -363,6 +395,7 @@ class OnlineBattleSession(
     private companion object {
         const val MILLIS_PER_SECOND = 1000L
         const val NETWORK_TIMEOUT_MS = OnlineProtocol.NETWORK_TIMEOUT_S * MILLIS_PER_SECOND
+        const val ABSENT_RETRY_MS = OnlineProtocol.ABSENT_RETRY_S * MILLIS_PER_SECOND
         const val CLAIM_OPEN_MS = (OnlineProtocol.CLAIM_DELAY_S + OnlineProtocol.CLAIM_MARGIN_S) * MILLIS_PER_SECOND
     }
 }

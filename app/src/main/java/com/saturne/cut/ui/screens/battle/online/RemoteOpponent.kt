@@ -30,6 +30,8 @@ internal class RemoteOpponent(
     private val computeContext: CoroutineContext,
     /** Prévient le ViewModel que [isWaiting] a changé (à publier). */
     private val onWaiting: () -> Unit,
+    /** Temps à attendre, à partir de maintenant, avant d'écrire un coup par défaut au tour donné (tour entier plus marge). */
+    private val absentWaitMillis: (turn: Int) -> Long,
 ) : BattleOpponent {
     private val seat: Seat get() = session.seat
 
@@ -57,9 +59,11 @@ internal class RemoteOpponent(
         // L'état affiché peut déjà porter mon choix des Rushes : le moteur repart du tour ouvert, choix compris dans le coup
         val start = opened?.takeIf { it.turn == before.turn && !session.isOver } ?: return STOPPED
         val turn = start.turn
-        val sent = OnlineTurn(mine.plan, mine.rushesPick, StateDigest.of(start))
-        if (!session.send(turn, sent)) return STOPPED
+        val digest = StateDigest.of(start)
+        // Revenu après la fin du temps, mon coup est déjà écrit (tour vide) : c'est celui qui compte, des deux côtés
+        val sent = session.send(turn, OnlineTurn(mine.plan, mine.rushesPick, digest)) ?: return STOPPED
         session.armClaim(turn)
+        session.armAbsent(turn, digest, absentWaitMillis(turn))
         setWaiting(true)
         val incoming = try {
             session.receive(turn)
@@ -73,7 +77,7 @@ internal class RemoteOpponent(
             IncomingTurn.Malformed -> return stop(turn, MatchEnd(EndReason.INVALID_MOVE, winner = seat))
             is IncomingTurn.Valid -> incoming.turn
         }
-        if (theirs.digest != sent.digest) return stop(turn, MatchEnd(EndReason.DESYNC, winner = null))
+        if (sent.digest != digest || theirs.digest != digest) return stop(turn, MatchEnd(EndReason.DESYNC, winner = null))
         val (turnA, turnB) = if (seat == Seat.HOST) sent to theirs else theirs to sent
         val outcome = withContext(computeContext) { BattleTurnRunner.resolveOnline(start, turnA, turnB, config, seat) }
         return when (outcome) {

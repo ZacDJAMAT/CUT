@@ -62,13 +62,14 @@ internal object MoveFields {
     const val MOVES = "moves"
     const val RUSHES_PICK = "rushesPick"
     const val DIGEST = "digest"
+    const val FORFEIT = "forfeit"
     const val CREATED_AT = "createdAt"
     const val EXPIRES_AT = "expiresAt"
     const val CARD = "card"
     const val ROOM = "room"
     const val REPLACES = "replaces"
 
-    val ALL = setOf(UID, PLACEMENTS, CHOICES, MOVES, RUSHES_PICK, DIGEST, CREATED_AT, EXPIRES_AT)
+    val ALL = setOf(UID, PLACEMENTS, CHOICES, MOVES, RUSHES_PICK, DIGEST, FORFEIT, CREATED_AT, EXPIRES_AT)
     val PLACEMENT_KEYS = setOf(CARD, ROOM, REPLACES)
     val MOVE_KEYS = setOf(CARD, ROOM)
 }
@@ -110,9 +111,14 @@ internal fun OnlineTurn.toFields(uid: String): Map<String, Any?> = mapOf(
     MoveFields.DIGEST to digest,
 )
 
+/** Coup par défaut d'un adversaire absent : un tour vide, marqué `forfeit` (les règles n'acceptent que cette forme). */
+internal fun OnlineTurn.toDefaultFields(uid: String): Map<String, Any?> = toFields(uid) + (MoveFields.FORFEIT to true)
+
 /** Coup adverse : [IncomingTurn.Malformed] au moindre écart, ce qui termine la partie en « coup invalide ». */
 internal fun decodeTurn(data: Map<String, Any?>, roomCount: Int): IncomingTurn {
     if (!MoveFields.ALL.containsAll(data.keys)) return IncomingTurn.Malformed
+    // Le marqueur du coup par défaut se lit comme un coup valide (son plan vide est celui d'un tour sans action)
+    if (MoveFields.FORFEIT in data && data[MoveFields.FORFEIT] != true) return IncomingTurn.Malformed
     val placements = actions(data[MoveFields.PLACEMENTS], MoveFields.PLACEMENT_KEYS) { item ->
         val card = instanceId(item[MoveFields.CARD]) ?: return@actions null
         val room = room(item[MoveFields.ROOM], roomCount) ?: return@actions null
@@ -126,7 +132,7 @@ internal fun decodeTurn(data: Map<String, Any?>, roomCount: Int): IncomingTurn {
     val pickField = data[MoveFields.RUSHES_PICK]
     val rushesPick = if (pickField == null) null else instanceId(pickField) ?: return IncomingTurn.Malformed
     val digest = (data[MoveFields.DIGEST] as? String)?.takeIf(DIGEST_FORMAT::matches) ?: return IncomingTurn.Malformed
-    return IncomingTurn.Valid(OnlineTurn(TurnPlan(placements, choices, moves), rushesPick, digest))
+    return IncomingTurn.Valid(OnlineTurn(TurnPlan(placements, choices, moves), rushesPick, digest), millis(data[MoveFields.CREATED_AT]))
 }
 
 /** Match lu ; null si le document est absent ou illisible. Les horodatages pas encore posés par le serveur restent null. */

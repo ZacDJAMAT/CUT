@@ -48,9 +48,22 @@ class OnlineMatchCodecTest {
         decodeTurn(stored(turn.toFields("uid-1")).toMutableMap().also(change), rooms)
 
     @Test fun turn_roundTrips() {
-        assertEquals(IncomingTurn.Valid(turn), decodeTurn(stored(turn.toFields("uid-1")), rooms))
+        // L'horodatage du serveur est conservé : il recale le chrono d'un tour repris
+        assertEquals(IncomingTurn.Valid(turn, createdAtMillis = 1_000L), decodeTurn(stored(turn.toFields("uid-1")), rooms))
         val bare = OnlineTurn(TurnPlan.EMPTY, rushesPick = null, digest = "0000000000000000")
-        assertEquals(IncomingTurn.Valid(bare), decodeTurn(stored(bare.toFields("uid-1")), rooms))
+        assertEquals(IncomingTurn.Valid(bare, createdAtMillis = 1_000L), decodeTurn(stored(bare.toFields("uid-1")), rooms))
+    }
+
+    @Test fun defaultTurn_isWrittenEmptyAndMarked_andReadAsValid() {
+        val empty = OnlineTurn(TurnPlan.EMPTY, rushesPick = null, digest = "00ab34cd56ef7890")
+        val fields = empty.toDefaultFields("uid-absent")
+        assertEquals(true, fields[MoveFields.FORFEIT])
+        assertEquals("uid-absent", fields[MoveFields.UID])
+        assertEquals(IncomingTurn.Valid(empty, createdAtMillis = 1_000L), decodeTurn(stored(fields), rooms))
+        // Un coup normal ne porte pas le marqueur ; un marqueur autre que vrai est illisible
+        assertEquals(false, MoveFields.FORFEIT in empty.toFields("uid-1"))
+        assertEquals(IncomingTurn.Malformed, decoded { it[MoveFields.FORFEIT] = false })
+        assertEquals(IncomingTurn.Malformed, decoded { it[MoveFields.FORFEIT] = "oui" })
     }
 
     @Test fun turn_outOfBoundsValues_areMalformed() {

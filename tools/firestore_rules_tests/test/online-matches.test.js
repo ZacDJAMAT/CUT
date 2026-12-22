@@ -345,3 +345,158 @@ describe('fins', () => {
     await assertSucceeds(updateDoc(matchRef(guest()), ending('desync', 'none', 2)));
   });
 });
+
+describe('coup par défaut d\'un adversaire absent', () => {
+  const DIGEST = '00ab34cd56ef7890';
+  const SEC = 1000;
+  // Tour vide écrit par un participant à la place de l'autre (seat : le camp de l'absent)
+  const defaultMove = (seat, overrides = {}) => ({
+    uid: uidOf(seat), placements: [], moves: [], choices: {}, rushesPick: null, forfeit: true, digest: DIGEST,
+    createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + DAY_MS), ...overrides,
+  });
+  const omitKey = (object, key) => Object.fromEntries(Object.entries(object).filter(([k]) => k !== key));
+  // Le début du tour 1 (startedAt du match) il y a [ageMs]
+  async function startedAgo(ageMs) {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(matchRef(ctx.firestore()), { startedAt: Timestamp.fromMillis(Date.now() - ageMs) });
+    });
+  }
+  // Tour 1 : l'hôte a joué, l'invité est absent depuis [ageMs]
+  async function hostPlayedTurn1(ageMs = 80 * SEC) {
+    await playing();
+    await startedAgo(ageMs);
+    await assertSucceeds(setDoc(moveRef(host(), 1, 'A'), newMove('host')));
+  }
+
+  test('au tour 1, 70 s après le début, l\'hôte écrit le tour vide de l\'invité ; l\'invité le lit puis ne le réécrit pas', async () => {
+    await hostPlayedTurn1();
+    await assertSucceeds(setDoc(moveRef(host(), 1, 'B'), defaultMove('B')));
+    await assertSucceeds(getDoc(moveRef(guest(), 1, 'B')));
+    // Revenu, l'invité ne peut plus envoyer son coup du tour : le document existe, immuable
+    await assertFails(setDoc(moveRef(guest(), 1, 'B'), newMove('guest')));
+    // Le tour suivant s'ouvre : les deux coups du tour 1 existent
+    await assertSucceeds(setDoc(moveRef(host(), 2, 'A'), newMove('host')));
+  });
+
+  test('symétrique : l\'invité écrit le tour vide de l\'hôte absent', async () => {
+    await playing();
+    await startedAgo(80 * SEC);
+    await assertSucceeds(setDoc(moveRef(guest(), 1, 'B'), newMove('guest')));
+    await assertSucceeds(setDoc(moveRef(guest(), 1, 'A'), defaultMove('A')));
+    await assertSucceeds(getDoc(moveRef(host(), 1, 'A')));
+  });
+
+  test('trop tôt refusé à l\'heure du serveur, accepté une fois le délai passé', async () => {
+    await hostPlayedTurn1(65 * SEC);
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B')));
+    await startedAgo(75 * SEC);
+    await assertSucceeds(setDoc(moveRef(host(), 1, 'B'), defaultMove('B')));
+  });
+
+  test('aux tours suivants, le début est le plus tardif des deux coups du tour précédent', async () => {
+    await playing();
+    await seedMoves([1], ['A'], { createdAtMs: Date.now() - 200 * SEC });
+    await seedMoves([1], ['B'], { createdAtMs: Date.now() - 65 * SEC });
+    await seedMoves([2], ['A']);
+    await assertFails(setDoc(moveRef(host(), 2, 'B'), defaultMove('B')));
+    await seedMoves([1], ['B'], { createdAtMs: Date.now() - 75 * SEC });
+    await assertSucceeds(setDoc(moveRef(host(), 2, 'B'), defaultMove('B')));
+  });
+
+  test('plusieurs tours d\'affilée : chaque tour vide attend son propre délai', async () => {
+    await playing();
+    await seedMoves([1], ['A', 'B'], { createdAtMs: Date.now() - 80 * SEC });
+    await seedMoves([2], ['A']);
+    await assertSucceeds(setDoc(moveRef(host(), 2, 'B'), defaultMove('B')));
+    // Le tour 3 vient de s'ouvrir (le coup par défaut du tour 2 date d'à l'instant) : trop tôt
+    await assertSucceeds(setDoc(moveRef(host(), 3, 'A'), newMove('host')));
+    await assertFails(setDoc(moveRef(host(), 3, 'B'), defaultMove('B')));
+  });
+
+  test('refusé : coup non vide, marqueur absent ou faux, champ en trop', async () => {
+    await hostPlayedTurn1();
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B', { placements: [{ card: 1, room: 0, replaces: null }] })));
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B', { moves: [{ card: 1, room: 0 }] })));
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B', { choices: { 7: 'ATK' } })));
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B', { rushesPick: 4 })));
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), omitKey(defaultMove('B'), 'forfeit')));
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B', { forfeit: false })));
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B', { bonus: 1 })));
+    await assertSucceeds(setDoc(moveRef(host(), 1, 'B'), omitKey(defaultMove('B'), 'rushesPick')));
+  });
+
+  test('refusé : mauvais uid, mauvaise empreinte, date du client, échéance trop lointaine', async () => {
+    await hostPlayedTurn1();
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B', { uid: 'host' })));
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B', { uid: 'intruder' })));
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B', { digest: 'ffffffffffffffff' })));
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B', { digest: 'abc' })));
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B', { createdAt: Timestamp.now() })));
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B', { expiresAt: Timestamp.fromMillis(Date.now() + 30 * DAY_MS) })));
+  });
+
+  test('refusé : pas à sa propre place, pas un étranger, jamais sans mon coup', async () => {
+    await playing();
+    await startedAgo(80 * SEC);
+    // Mon coup n'est pas parti
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B')));
+    await assertSucceeds(setDoc(moveRef(host(), 1, 'A'), newMove('host')));
+    // Un tour vide à ma propre place, ou marqué sur la forme normale
+    await assertFails(setDoc(moveRef(guest(), 1, 'A'), defaultMove('A')));
+    await assertFails(setDoc(moveRef(host(), 1, 'A'), defaultMove('A')));
+    await assertFails(setDoc(moveRef(guest(), 1, 'B'), defaultMove('B', { uid: 'guest' })));
+    await assertFails(setDoc(moveRef(intruder(), 1, 'B'), defaultMove('B')));
+    await assertFails(setDoc(moveRef(db(null), 1, 'B'), defaultMove('B')));
+  });
+
+  test('la forme normale refuse le marqueur forfeit', async () => {
+    await playing();
+    await assertFails(setDoc(moveRef(host(), 1, 'A'), newMove('host', { forfeit: true })));
+    await assertFails(setDoc(moveRef(host(), 1, 'A'), defaultMove('A')));
+    await assertSucceeds(setDoc(moveRef(host(), 1, 'A'), newMove('host')));
+  });
+
+  test('refusé : le coup de l\'adversaire est déjà là, même tardif', async () => {
+    await playing();
+    await startedAgo(80 * SEC);
+    await assertSucceeds(setDoc(moveRef(host(), 1, 'A'), newMove('host')));
+    await assertSucceeds(setDoc(moveRef(guest(), 1, 'B'), newMove('guest')));
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B')));
+  });
+
+  test('refusé : tour précédent incomplet, tour hors partie, match pas en cours', async () => {
+    await playing();
+    await startedAgo(300 * SEC);
+    await seedMoves([1], ['A'], { createdAtMs: Date.now() - 200 * SEC });
+    await seedMoves([2], ['A']);
+    await assertFails(setDoc(moveRef(host(), 2, 'B'), defaultMove('B')));
+    await assertFails(setDoc(moveRef(host(), 7, 'B'), defaultMove('B')));
+    await seedMoves([1], ['B'], { createdAtMs: Date.now() - 200 * SEC });
+    await assertSucceeds(updateDoc(matchRef(guest()), ending('abandon', 'A')));
+    await assertFails(setDoc(moveRef(host(), 2, 'B'), defaultMove('B')));
+  });
+
+  test('refusé avant le reveal', async () => {
+    await joined();
+    await assertFails(setDoc(moveRef(host(), 1, 'B'), defaultMove('B')));
+  });
+
+  test('match misé : le tour vide passe, mais le gagnant ne s\'écrit toujours pas sa victoire aux points', async () => {
+    await playing();
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await updateDoc(matchRef(ctx.firestore()), { public: true, capA: 100, capB: 100, startedAt: Timestamp.fromMillis(Date.now() - 80 * SEC) });
+    });
+    await assertSucceeds(setDoc(moveRef(host(), 1, 'A'), newMove('host')));
+    await assertSucceeds(setDoc(moveRef(host(), 1, 'B'), defaultMove('B')));
+    await seedMoves([2, 3, 4, 5, 6]);
+    // Fin aux points : l'hôte ne peut pas se donner la victoire, l'invité (perdant) peut concéder
+    await assertFails(updateDoc(matchRef(host()), ending('score', 'A', 6)));
+    await assertSucceeds(updateDoc(matchRef(guest()), ending('score', 'A', 6)));
+  });
+
+  test('la réclamation après 120 s reste en place', async () => {
+    await playing();
+    await seedMoves([1], ['A'], { createdAtMs: Date.now() - 130 * SEC });
+    await assertSucceeds(updateDoc(matchRef(host()), ending('claim', 'A', 1)));
+  });
+});

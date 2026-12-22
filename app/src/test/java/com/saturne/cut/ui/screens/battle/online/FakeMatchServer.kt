@@ -48,12 +48,24 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
 
     /** Coup tel que l'adversaire le lit : intact par défaut. */
     var tamper: (turn: Int, seat: Seat, move: OnlineTurn) -> IncomingTurn = { _, _, move -> IncomingTurn.Valid(move) }
+    /** Heure du serveur posée sur les prochains coups enregistrés ; null : pas d'horodatage. */
+    var serverMillis: Long? = null
+    private val moveTimes = mutableMapOf<Pair<Int, Seat>, Long>()
     /** Prochains envois refusés (erreur réseau). */
     var submitFailures = 0
     /** Prochains envois qui ne répondent jamais (seule la borne de temps les arrête). */
     var hangingSubmits = 0
     var abandons = 0
         private set
+    /** Prochaines écritures d'un coup par défaut refusées (trop tôt pour le serveur, réseau). */
+    var defaultFailures = 0
+    /** Écritures d'un coup par défaut tentées par les appareils. */
+    var defaultAttempts = 0
+        private set
+    private val defaults = mutableSetOf<Pair<Int, Seat>>()
+
+    /** Le coup du tour [turn] de [seat] est un coup par défaut, écrit par l'adversaire. */
+    fun isDefault(turn: Int, seat: Seat) = (turn to seat) in defaults
 
     // --- Salon -------------------------------------------------------------------------------
 
@@ -99,6 +111,10 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
 
     private fun denied(): Result<Nothing> = Result.failure(OnlineMatchException(OnlineError.NETWORK))
 
+    /** Un coup tel que le lit un appareil : altéré par [tamper], horodaté par le serveur. */
+    private fun read(turn: Int, seat: Seat, move: OnlineTurn): IncomingTurn =
+        tamper(turn, seat, move).let { if (it is IncomingTurn.Valid) it.copy(createdAtMillis = moveTimes[turn to seat]) else it }
+
     fun view(me: Seat): OnlineMatchStore = object : OnlineMatchStore {
         override suspend fun create(code: String, name: String, deck: List<String>, seedHash: String, public: Boolean, cap: Int?): Result<MatchInfo> {
             if (code in takenCodes || match.value?.code == code) return Result.failure(OnlineMatchException(OnlineError.CODE_TAKEN))
@@ -139,7 +155,7 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
 
         override fun observe(code: String): Flow<MatchInfo?> = match.combine(frozenView) { live, frozen -> frozen ?: live }
 
-        override suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<Unit> {
+        override suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<OnlineTurn> {
             if (hangingSubmits > 0) {
                 hangingSubmits--
                 awaitCancellation()
@@ -149,8 +165,24 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
                 return denied()
             }
             if (seat != me || match.value?.status != MatchStatus.PLAYING) return denied()
-            // Coup immuable : un renvoi après une coupure trouve le coup déjà enregistré
-            if ((turn to seat) in moves.value) return Result.success(Unit)
+            // Coup immuable : un renvoi après une coupure, ou après un coup par défaut, trouve le coup déjà enregistré
+            moves.value[turn to seat]?.let { return Result.success(it) }
+            serverMillis?.let { moveTimes[turn to seat] = it }
+            moves.update { it + ((turn to seat) to move) }
+            return Result.success(move)
+        }
+
+        // Mêmes conditions que firestore.rules, hors l'heure (essais refusés : defaultFailures) : mon coup est parti, celui de l'absent non
+        override suspend fun submitDefault(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<Unit> {
+            defaultAttempts++
+            if (defaultFailures > 0) {
+                defaultFailures--
+                return denied()
+            }
+            if (seat == me || match.value?.status != MatchStatus.PLAYING || !hasMove(turn, me)) return denied()
+            if (hasMove(turn, seat)) return Result.success(Unit)
+            serverMillis?.let { moveTimes[turn to seat] = it }
+            defaults += turn to seat
             moves.update { it + ((turn to seat) to move) }
             return Result.success(Unit)
         }
@@ -171,11 +203,11 @@ internal class FakeMatchServer(val code: String, val deckA: NamedDeck, val deckB
 
         override suspend fun awaitTurn(code: String, turn: Int, seat: Seat): Result<IncomingTurn> {
             val move = moves.map { it[turn to seat] }.filterNotNull().first()
-            return Result.success(tamper(turn, seat, move))
+            return Result.success(read(turn, seat, move))
         }
 
         override suspend fun fetchTurn(code: String, turn: Int, seat: Seat): Result<IncomingTurn?> =
-            Result.success(moves.value[turn to seat]?.let { tamper(turn, seat, it) })
+            Result.success(moves.value[turn to seat]?.let { read(turn, seat, it) })
 
         override suspend fun claim(code: String, turn: Int): Result<Unit> {
             if (!hasMove(turn, me) || hasMove(turn, me.opponent)) return denied()

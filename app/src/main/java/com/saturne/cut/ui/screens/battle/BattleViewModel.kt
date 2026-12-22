@@ -22,6 +22,7 @@ import com.saturne.cut.domain.battle.model.PlaceCard
 import com.saturne.cut.domain.battle.model.Side
 import com.saturne.cut.domain.battle.model.StatChoice
 import com.saturne.cut.domain.battle.model.TurnPhase
+import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.ui.components.battle.card.CardDetailUi
 import com.saturne.cut.ui.screens.battle.devtools.RoomTestSetup
 import com.saturne.cut.ui.screens.battle.online.OnlineBattleSession
@@ -68,6 +69,8 @@ class BattleViewModel(
     private val thinkingScale: Double = 1.0,
     /** Où les tours sont calculés et préparés ; les tests du jeu en ligne y mettent leur répartiteur à temps virtuel. */
     private val computeContext: CoroutineContext = Dispatchers.Default,
+    /** Horloge de l'appareil, en millisecondes ; remplacée par les tests. */
+    private val nowMillis: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     /** Déroulé d'un tour à l'écran : une image du plateau après l'autre. */
@@ -96,6 +99,11 @@ class BattleViewModel(
     private var opponent: BattleOpponent = ai
     /** Match en ligne en cours ; null en solo. */
     private var online: OnlineBattleSession? = null
+    /** Tour ouvert à la reprise du match en ligne (annonce et mise déjà passées) ; null pour une partie lancée ici. */
+    private var resumedTurn: Int? = null
+    /** Chrono du tour en ligne : le tour concerné (0 : aucun) et l'instant, à l'heure de l'appareil, où il a démarré. */
+    private var clockTurn = 0
+    private var clockStartMillis = 0L
     private var opponentSource: OpponentDeckSource? = null
     /** Deck tiré pour le niveau affronté. */
     private var levelDeck: NamedDeck? = null
@@ -638,6 +646,13 @@ class BattleViewModel(
         engineState = restored.state.seenBy(resume.setup.seat)
         fullLog = emptyList()
         opening = null
+        resumedTurn = engineState.turn
+        // Le tour ouvert a commencé côté serveur : le chrono repart de son début réel. Une horloge d'appareil en retard sur
+        // le serveur ne donne pas de temps de plus (début ramené à maintenant au plus tard, soit au plus 60 s)
+        resume.turnOpenedAtMillis?.let { opened ->
+            clockTurn = engineState.turn
+            clockStartMillis = minOf(opened, nowMillis())
+        }
         opponent.onTurnOpened(engineState, config)
         restored.conclude?.let { (turn, end) -> session.conclude(turn, end) }
         if (engineState.outcome != null) endGameVisible = true
@@ -650,17 +665,40 @@ class BattleViewModel(
 
     private fun attachOnline(setup: OnlineBattleSetup, session: OnlineBattleSession, sentTurn: Int = 0) {
         online?.detach()
+        resumedTurn = null
+        clockTurn = 0
         clearLevel()
         roomTest = null
         config = baseConfig
         online = session
-        opponent = RemoteOpponent(session, computeContext, onWaiting = ::publish)
+        opponent = RemoteOpponent(session, computeContext, onWaiting = ::publish, absentWaitMillis = ::absentWaitMillis)
         session.attach(setup, viewModelScope, ::publish, sentTurn)
     }
 
     /** Abandon confirmé d'un match en ligne : la défaite s'affiche tout de suite, le joueur quitte depuis le panneau de fin. */
     fun onAbandonOnline() {
         online?.abandon(engineState.turn)
+    }
+
+    /**
+     * Le chrono du tour en ligne vient de démarrer (annonces passées) : l'instant est gardé ici pour qu'un écran recréé en
+     * cours de tour s'y recale. Sans effet s'il a déjà démarré pour ce tour (ou en reprise, où il est déjà posé).
+     */
+    fun onTurnClockStarted() {
+        if (online == null || clockTurn == engineState.turn) return
+        clockTurn = engineState.turn
+        clockStartMillis = nowMillis()
+        publish()
+    }
+
+    /**
+     * Temps à attendre avant d'écrire un coup par défaut à la place d'un adversaire absent au tour [turn] : la fin de son
+     * temps plus la marge, à partir du début du chrono. Sans début connu, le délai entier à partir de maintenant.
+     */
+    private fun absentWaitMillis(turn: Int): Long {
+        val delayMillis = OnlineProtocol.ABSENT_DELAY_S * 1_000L
+        if (clockTurn != turn) return delayMillis
+        return (clockStartMillis + delayMillis - nowMillis()).coerceIn(0L, delayMillis)
     }
 
     /** Le joueur n'a plus touché l'écran et le compte à rebours est passé : défaite pour lui. */
@@ -680,6 +718,7 @@ class BattleViewModel(
 
     private fun publish() {
         val onlineUi = online?.ui(waiting = opponent.isWaiting, scoreReached = engineState.outcome != null, turn = engineState.turn)
+            ?.copy(resumedTurn = resumedTurn, turnClockStartMillis = clockStartMillis.takeIf { clockTurn == engineState.turn })
         // Match en ligne gagné ou perdu sans aller aux points : tout déroulé s'arrête et le panneau de fin s'ouvre
         val forfeit = onlineUi?.ending?.takeIf { it.result != OnlineResult.NO_WINNER }
         if (forfeit != null && !forfeited) {

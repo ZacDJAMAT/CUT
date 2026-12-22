@@ -1,6 +1,7 @@
 package com.saturne.cut.ui.app
 
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.appContainer
 import com.saturne.cut.data.local.TutorialPrefs
 import com.saturne.cut.domain.wallet.Wallet
+import com.saturne.cut.ui.components.LocalWallet
 import com.saturne.cut.ui.components.CardZoomHost
 import com.saturne.cut.ui.components.AppHeader
 import com.saturne.cut.ui.components.AppHeaderDefaults
@@ -68,7 +70,12 @@ fun CutAppScaffold(
 ) {
     // Droits selon le rôle du compte (AccessPolicy), et aiguillage de connexion
     val chrome by appSessionViewModel.uiState.collectAsState()
-    SessionGate(chrome.gate, chrome.sessionKey) { CutAppShell(chrome, appSessionViewModel.wallet, appSessionViewModel::setWallet, modifier) }
+    SessionGate(chrome.gate, chrome.sessionKey) {
+        // Le portefeuille est lu par les écrans qui en ont besoin (la cagnotte du combat), pas par la coque
+        CompositionLocalProvider(LocalWallet provides appSessionViewModel.wallet) {
+            CutAppShell(chrome, appSessionViewModel.wallet, appSessionViewModel::setWallet, modifier)
+        }
+    }
 }
 
 /**
@@ -110,9 +117,18 @@ private fun CutAppShell(
     val joining by remember(lobby) {
         lobby.uiState.map { it.step.let { step -> step != LobbyStep.Home && step != LobbyStep.Searching && step !is LobbyStep.Hosting } }.distinctUntilChanged()
     }.collectAsState(initial = false)
+    // Match en ligne non terminé (app rouverte, processus tué) : sans choix, l'app ouvre le combat en ligne, qui le reprend
+    val resumableMatch by remember(lobby) { lobby.uiState.map { it.resumable != null }.distinctUntilChanged() }.collectAsState(initial = false)
     var onlineMatchShown by remember { mutableStateOf(false) }
     var openOnline by remember { mutableStateOf(false) }
     var soloMatchShown by remember { mutableStateOf(false) }
+    val signedIn = chrome.displayName != null
+    LaunchedEffect(resumableMatch, signedIn, tuto.active) {
+        if (onlineAvailable && resumableMatch && signedIn && !tuto.active && !onlineMatchShown && !soloMatchShown) {
+            nav.selectTab(AppTab.COMBAT)
+            openOnline = true
+        }
+    }
     // En partie : les amis le voient, et aucun défi ne m'est envoyé
     val inMatch = soloMatchShown || onlineMatchShown || tuto.inMatch
     val presence = context.appContainer.presenceBeacon

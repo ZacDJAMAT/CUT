@@ -5,6 +5,7 @@ import com.saturne.cut.domain.account.AuthUser
 import com.saturne.cut.domain.account.Role
 import com.saturne.cut.domain.account.SessionState
 import com.saturne.cut.domain.account.UserProfile
+import com.saturne.cut.domain.battle.online.StakeStore
 import com.saturne.cut.domain.wallet.Currency
 import com.saturne.cut.domain.wallet.InsufficientFundsException
 import com.saturne.cut.domain.wallet.LocalWalletStore
@@ -176,5 +177,48 @@ class WalletRepositoryTest {
         assertTrue(repository.spendFor("guest", Currency.BILLET, 1_000).isSuccess)
         assertEquals(Wallet(billets = 200), repository.wallet.value)
         assertTrue(repository.spendFor("guest", Currency.BILLET, 1_000).exceptionOrNull() is InsufficientFundsException)
+    }
+
+    /** Reçus de mise en mémoire : codes non réglés et règlements demandés. */
+    private class FakeStakes(val open: MutableList<String>) : StakeStore {
+        val synced = mutableListOf<String>()
+        override suspend fun sync(code: String): Result<Unit> {
+            synced += code
+            open -= code
+            return Result.success(Unit)
+        }
+        override suspend fun unsettled(): Result<List<String>> = Result.success(open.toList())
+    }
+
+    @Test fun rattrapage_chaqueMiseNonRegleeEstRelue_puisPlusRien() = runBlocking {
+        val stakes = FakeStakes(mutableListOf("ABC234", "XYZ789"))
+        val withStakes = WalletRepository(session, profiles, local, scope, stakes)
+        assertTrue(withStakes.settleStakes().isSuccess)
+        assertEquals(listOf("ABC234", "XYZ789"), stakes.synced)
+        assertTrue(withStakes.settleStakes().isSuccess)
+        assertEquals(2, stakes.synced.size)
+        assertTrue(withStakes.syncStake("KLM456").isSuccess)
+        assertEquals("KLM456", stakes.synced.last())
+    }
+
+    @Test fun rattrapage_leMatchGardePourLaRepriseEstRegleAussi_sansDoublon() = runBlocking {
+        val stakes = FakeStakes(mutableListOf("ABC234"))
+        val withStakes = WalletRepository(session, profiles, local, scope, stakes)
+        assertTrue(withStakes.settleStakes(extra = listOf("ABC234", "SAV567")).isSuccess)
+        assertEquals(listOf("ABC234", "SAV567"), stakes.synced)
+    }
+
+    @Test fun billetsCharges_attendLeProfil_nullSIlNArrivePas() = runBlocking {
+        signIn(wallet = null)
+        assertEquals(null, repository.loadedBillets(timeoutMillis = 50))
+        signIn(Wallet(billets = 120))
+        assertEquals(120, repository.loadedBillets(timeoutMillis = 50))
+        session.value = SessionState.Guest
+        assertEquals(0, repository.loadedBillets(timeoutMillis = 50))
+    }
+
+    @Test fun sansMagasinDeMises_rienAFaire() = runBlocking {
+        assertTrue(repository.settleStakes().isSuccess)
+        assertTrue(repository.syncStake("ABC234").isSuccess)
     }
 }

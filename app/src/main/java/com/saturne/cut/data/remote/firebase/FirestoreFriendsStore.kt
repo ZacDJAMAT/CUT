@@ -245,6 +245,9 @@ class FirestoreFriendsStore(
         // Un signal écrit entre-temps par l'app encore ouverte ne doit pas survivre au compte
         presenceDoc(uid).delete().await()
         limitsDoc(uid).delete().await()
+        // Reçus de mise (Clap!) : les règles n'en permettent la suppression qu'à un compte sans profil, pour qu'un compte
+        // actif ne puisse pas recréer le reçu d'un match déjà réglé
+        deleteAll(userDoc(uid).collection(STAKES_COLLECTION).get(Source.SERVER).await().documents.map { it.reference })
     }
 
     private suspend fun deleteAll(documents: List<DocumentReference>) {

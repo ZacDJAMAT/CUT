@@ -172,6 +172,24 @@
     <string name="online_end_view_board">Voir le plateau</string>
     <string name="online_end_menu">Retour au menu</string>
 
+    <!-- Clap! et mise des matchs de la recherche d'adversaire. Montants toujours de 50 billets ou plus : jamais de singulier,
+         d'où PluralsCandidate ignoré. -->
+    <string name="stake_description" tools:ignore="PluralsCandidate">Mise\u00A0: %1$d billets</string>
+    <string name="stake_clap_action">Clap!\u00A0: augmenter la mise</string>
+    <string name="stake_clap_done">Clap! déjà fait</string>
+    <string name="stake_clap_unavailable">Clap! indisponible</string>
+    <string name="clap_description">Clap!</string>
+    <string name="stake_clap_blocked_used">Vous avez déjà fait votre Clap! dans ce match.</string>
+    <string name="stake_clap_blocked_late">Le Clap! n\'est possible que jusqu\'au tour %1$d.</string>
+    <string name="stake_clap_blocked_move_sent">Votre coup de ce tour est déjà parti\u00A0: Clap! possible au tour suivant.</string>
+    <string name="stake_clap_blocked_cap">La mise est au maximum que l\'un de vous deux peut engager.</string>
+    <string name="stake_end_won" tools:ignore="PluralsCandidate">+%1$d</string>
+    <string name="stake_end_lost" tools:ignore="PluralsCandidate">−%1$d</string>
+    <string name="stake_end_won_description" tools:ignore="PluralsCandidate">Vous gagnez %1$d billets</string>
+    <string name="stake_end_lost_description" tools:ignore="PluralsCandidate">Vous perdez %1$d billets</string>
+    <string name="stake_end_refunded">Mise rendue</string>
+    <string name="online_error_not_enough_billets">Solde insuffisant pour la mise.</string>
+
     <!-- Salon du combat en ligne -->
     <string name="online_play">Jouer en ligne</string>
     <string name="online_play_short">En ligne</string>
@@ -212,10 +230,6 @@
     <string name="online_lobby_share">Partager le code</string>
     <string name="online_lobby_share_title">Partager le code du salon</string>
     <string name="online_lobby_share_text">Rejoins-moi pour une Bataille de salles sur CUT. Code du salon\u00A0: %1$s</string>
-    <string name="online_lobby_resume_title">Match en cours</string>
-    <string name="online_lobby_resume_text">Le match %1$s n\'est pas terminé.</string>
-    <string name="online_lobby_resume">Reprendre</string>
-    <string name="online_lobby_discard">Abandonner ce match</string>
     <string name="online_lobby_no_accounts">Le jeu en ligne n\'est pas disponible dans cette version de l\'app.</string>
     <string name="online_lobby_not_signed_in">Le jeu en ligne est réservé aux comptes connectés. Connectez-vous pour affronter vos amis.</string>
     <string name="online_lobby_deck_not_ready">Votre deck n\'est pas complet\u00A0: terminez-le pour jouer en ligne.</string>

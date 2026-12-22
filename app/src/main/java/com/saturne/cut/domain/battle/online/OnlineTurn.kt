@@ -12,8 +12,12 @@ import com.saturne.cut.domain.battle.model.TurnPlan
  */
 data class OnlineTurn(val plan: TurnPlan, val rushesPick: Int?, val digest: String)
 
-/** Coup adverse reçu : décodé, ou illisible (hors bornes, champ manquant), ce qui termine la partie en « coup invalide ». */
+/**
+ * Coup adverse reçu : décodé, ou illisible (hors bornes, champ manquant), ce qui termine la partie en « coup invalide ».
+ * [Valid.createdAtMillis] : instant où le serveur a enregistré le coup (il sert à recaler le chrono d'un tour repris) ; null
+ * s'il n'est pas encore posé. [Valid.forfeit] : le coup est un tour par défaut écrit à la place d'un adversaire absent.
+ */
 sealed interface IncomingTurn {
-    data class Valid(val turn: OnlineTurn) : IncomingTurn
+    data class Valid(val turn: OnlineTurn, val createdAtMillis: Long? = null, val forfeit: Boolean = false) : IncomingTurn
     data object Malformed : IncomingTurn
 }

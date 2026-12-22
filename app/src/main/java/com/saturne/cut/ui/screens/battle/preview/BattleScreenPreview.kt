@@ -97,8 +97,8 @@ internal fun previewLastDay(): BattleUiState = battle(
     hand = hand(7 to "green-lantern", 8 to "batman-forever"), energy = 6,
 )
 
-internal fun previewEnd(): BattleUiState {
-    val caps = RoomCaptures(listOf(Side.A, Side.B, Side.A), 21, 17)
+internal fun previewEnd(victory: Boolean = true): BattleUiState {
+    val caps = if (victory) RoomCaptures(listOf(Side.A, Side.B, Side.A), 21, 17) else RoomCaptures(listOf(Side.B, Side.A, Side.B), 15, 24)
     val ui = battle(
         turn = 6,
         rooms = listOf(
@@ -106,7 +106,7 @@ internal fun previewEnd(): BattleUiState {
             room(1, RoomEffect.DRIVE_IN, a = listOf(film("catwoman", 2)), b = listOf(film("suicide-squad", 13))),
             room(2, RoomEffect.ARMORED, a = listOf(film("batman-forever", 3)), b = listOf(film("green-lantern", 14, damage = 4))),
         ),
-        hand = emptyList(), outcome = GameOutcome.Win(Side.A, caps),
+        hand = emptyList(), outcome = GameOutcome.Win(if (victory) Side.A else Side.B, caps),
     )
     return ui.copy(endGameVisible = true)
 }

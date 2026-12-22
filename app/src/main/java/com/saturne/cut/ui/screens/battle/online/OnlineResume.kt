@@ -25,13 +25,17 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * Partie en ligne à reprendre après la mort du processus : le match relu, les coups des tours complets ([turns], hôte
  * puis invité), et [pending], mon coup déjà envoyé pour le tour suivant, sans réponse encore. [broken] : au tour qui suit
- * [turns], un coup illisible a arrêté la partie (fin « coup invalide » à écrire).
+ * [turns], un coup illisible a arrêté la partie (fin « coup invalide » à écrire). [turnOpenedAtMillis] : instant (horloge du
+ * serveur) où le tour ouvert a commencé, null s'il est inconnu ; il recale le chrono du tour. [opponentDefaults] : pour
+ * chacun des [turns], le coup adverse était un tour par défaut (pour reprendre la chaîne qui mène à sa défaite).
  */
 class OnlineResume(
     val setup: OnlineBattleSetup,
     internal val turns: List<Pair<OnlineTurn, OnlineTurn>>,
     internal val pending: OnlineTurn?,
     internal val broken: MatchEnd?,
+    internal val turnOpenedAtMillis: Long? = null,
+    internal val opponentDefaults: List<Boolean> = emptyList(),
 )
 
 /**
@@ -74,13 +78,18 @@ private suspend fun readResume(
     val nameB = info.guestName ?: fail(OnlineError.CODE_UNKNOWN)
     val deckA = loadDeck(info.hostDeck, DECK_A_ID, info.hostName) ?: fail(OnlineError.INVALID_DECK)
     val deckB = info.guestDeck?.let { loadDeck(it, DECK_B_ID, nameB) } ?: fail(OnlineError.INVALID_DECK)
-    val setup = OnlineBattleSetup(saved.code, saved.seat, seed, deckA, deckB, info.hostName, nameB, info.uidOf(saved.seat.opponent))
-    return readTurns(store, setup)
+    val setup = OnlineBattleSetup(saved.code, saved.seat, seed, deckA, deckB, info.hostName, nameB, info.uidOf(saved.seat.opponent), info.stake)
+    return readTurns(store, setup, info.startedAtMillis)
 }
 
-/** Coups des tours joués, jusqu'au premier tour dont un coup manque (ou est illisible). */
-private suspend fun readTurns(store: OnlineMatchStore, setup: OnlineBattleSetup): OnlineResume {
+/**
+ * Coups des tours joués, jusqu'au premier tour dont un coup manque (ou est illisible). Le tour ouvert a commencé au début du
+ * match ([startedAtMillis]) s'il est le premier, sinon quand le dernier des deux coups du tour précédent a été enregistré.
+ */
+private suspend fun readTurns(store: OnlineMatchStore, setup: OnlineBattleSetup, startedAtMillis: Long?): OnlineResume {
     val turns = ArrayList<Pair<OnlineTurn, OnlineTurn>>()
+    val defaults = ArrayList<Boolean>()
+    var openedAt = startedAtMillis
     for (turn in 1..MAX_TURNS) {
         val mine = bounded { store.fetchTurn(setup.code, turn, setup.seat) } ?: break
         // Le coup adverse n'est lisible qu'après le mien
@@ -90,12 +99,15 @@ private suspend fun readTurns(store: OnlineMatchStore, setup: OnlineBattleSetup)
             theirs is IncomingTurn.Malformed -> setup.seat.opponent
             else -> null
         }
-        if (broken != null) return OnlineResume(setup, turns, null, MatchEnd(EndReason.INVALID_MOVE, winner = broken.opponent))
+        if (broken != null) return OnlineResume(setup, turns, null, MatchEnd(EndReason.INVALID_MOVE, winner = broken.opponent), opponentDefaults = defaults)
         val sent = (mine as IncomingTurn.Valid).turn
-        val received = (theirs as? IncomingTurn.Valid)?.turn ?: return OnlineResume(setup, turns, sent, null)
+        val receivedTurn = theirs as? IncomingTurn.Valid ?: return OnlineResume(setup, turns, sent, null, openedAt, defaults)
+        val received = receivedTurn.turn
         turns += if (setup.seat == Seat.HOST) sent to received else received to sent
+        defaults += receivedTurn.forfeit
+        openedAt = mine.createdAtMillis?.let { a -> receivedTurn.createdAtMillis?.let { b -> maxOf(a, b) } }
     }
-    return OnlineResume(setup, turns, null, null)
+    return OnlineResume(setup, turns, null, null, openedAt, defaults)
 }
 
 /** Le match tel qu'il est maintenant (première valeur de l'écoute) ; une écoute refusée devient un échec. */

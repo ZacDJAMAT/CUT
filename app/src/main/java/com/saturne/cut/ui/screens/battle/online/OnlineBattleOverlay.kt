@@ -17,11 +17,11 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -32,6 +32,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.saturne.cut.R
+import com.saturne.cut.domain.battle.online.ClapStakes
 import com.saturne.cut.domain.battle.online.EndReason
 import com.saturne.cut.ui.components.battle.BattleColors
 import com.saturne.cut.ui.components.sheet.SheetColors
@@ -62,7 +63,7 @@ internal fun OnlineBattleOverlay(
         }
     }
     // Victoire et défaite ont leur panneau de fin ; il ne reste ici que les fins sans vainqueur
-    online.ending?.takeIf { it.result == OnlineResult.NO_WINNER }?.let { OnlineEndDialog(it, onExit) }
+    online.ending?.takeIf { it.result == OnlineResult.NO_WINNER }?.let { OnlineEndDialog(it, refunded = online.stake != null, onExit) }
 }
 
 /** Erreur réseau : le message, et « Réessayer » qui relance l'échange en échec. */
@@ -89,14 +90,18 @@ private fun NetworkErrorCard(onRetry: () -> Unit) {
 
 /** Fin spéciale : même habillage que la confirmation d'abandon ; « Voir le plateau » referme le dialogue. */
 @Composable
-private fun OnlineEndDialog(ending: OnlineEnding, onExit: () -> Unit) {
+private fun OnlineEndDialog(ending: OnlineEnding, refunded: Boolean, onExit: () -> Unit) {
     var dismissed by rememberSaveable(ending) { mutableStateOf(false) }
     if (dismissed) return
     AlertDialog(
         onDismissRequest = { dismissed = true },
         containerColor = SheetColors.Background,
         title = { Text(stringResource(titleOf(ending)), style = SheetText.HeaderName) },
-        text = { Text(stringResource(messageOf(ending)), color = BattleColors.OnDark) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(messageOf(ending)), color = BattleColors.OnDark)
+            }
+        },
         confirmButton = {
             TextButton(onClick = onExit, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(stringResource(R.string.online_end_menu), color = BattleColors.Gold)
@@ -108,6 +113,15 @@ private fun OnlineEndDialog(ending: OnlineEnding, onExit: () -> Unit) {
             }
         },
     )
+}
+
+/** Texte d'un Clap! grisé (annonce et lecture de TalkBack). */
+@Composable
+internal fun clapBlockText(block: ClapBlock): String = when (block) {
+    ClapBlock.USED -> stringResource(R.string.stake_clap_blocked_used)
+    ClapBlock.LATE -> stringResource(R.string.stake_clap_blocked_late, ClapStakes.LAST_CLAP_TURN)
+    ClapBlock.MOVE_SENT -> stringResource(R.string.stake_clap_blocked_move_sent)
+    ClapBlock.CAP -> stringResource(R.string.stake_clap_blocked_cap)
 }
 
 private fun titleOf(ending: OnlineEnding): Int =

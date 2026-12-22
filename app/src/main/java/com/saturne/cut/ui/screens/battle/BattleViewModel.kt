@@ -22,8 +22,10 @@ import com.saturne.cut.domain.battle.model.PlaceCard
 import com.saturne.cut.domain.battle.model.Side
 import com.saturne.cut.domain.battle.model.StatChoice
 import com.saturne.cut.domain.battle.model.TurnPhase
+import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.ui.components.battle.card.CardDetailUi
 import com.saturne.cut.ui.screens.battle.devtools.RoomTestSetup
+import com.saturne.cut.ui.screens.battle.online.IdleClock
 import com.saturne.cut.ui.screens.battle.online.OnlineBattleSession
 import com.saturne.cut.ui.screens.battle.online.OnlineBattleSetup
 import com.saturne.cut.ui.screens.battle.online.OnlineResult
@@ -68,6 +70,8 @@ class BattleViewModel(
     private val thinkingScale: Double = 1.0,
     /** Où les tours sont calculés et préparés ; les tests du jeu en ligne y mettent leur répartiteur à temps virtuel. */
     private val computeContext: CoroutineContext = Dispatchers.Default,
+    /** Horloge de l'appareil, en millisecondes ; remplacée par les tests. */
+    private val nowMillis: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
 
     /** Déroulé d'un tour à l'écran : une image du plateau après l'autre. */
@@ -96,6 +100,11 @@ class BattleViewModel(
     private var opponent: BattleOpponent = ai
     /** Match en ligne en cours ; null en solo. */
     private var online: OnlineBattleSession? = null
+    /** Tour ouvert à la reprise du match en ligne (annonce et mise déjà passées) ; null pour une partie lancée ici. */
+    private var resumedTurn: Int? = null
+    /** Chrono du tour en ligne : le tour concerné (0 : aucun) et l'instant, à l'heure de l'appareil, où il a démarré. */
+    private var clockTurn = 0
+    private var clockStartMillis = 0L
     private var opponentSource: OpponentDeckSource? = null
     /** Deck tiré pour le niveau affronté. */
     private var levelDeck: NamedDeck? = null
@@ -206,12 +215,15 @@ class BattleViewModel(
     }
 
     /** Alternative au glisser : toucher une salle pose la carte sélectionnée. Sans sélection, ou si la pose est refusée, rien ne se passe. */
-    /** Actions de jeu faites à la main (carte posée, déplacée, reprise, « ACTION ! ») : elles prouvent que le joueur est là. */
-    private var plays = 0
+    /** Inactivité du joueur en ligne : seuls ses gestes la remettent à zéro (voir [IdleClock]). */
+    private var idle = IdleClock(nowMillis())
+
+    /** Geste de jeu fait à la main (carte posée, déplacée, reprise, « ACTION ! ») : il prouve que le joueur est là. */
+    private fun played() = idle.gesture(nowMillis())
 
     /** Le joueur appuie sur « ACTION ! » (un tour parti tout seul au bout du chrono ne passe pas par ici). */
     fun onActionPressed() {
-        plays++
+        played()
         publish()
     }
 
@@ -231,13 +243,13 @@ class BattleViewModel(
     /** Pose la carte si le moteur l'accepte ; un refus ne change rien (ni pose, ni message). */
     private fun place(id: Int, roomIndex: Int, replaces: Int? = null) {
         if (isOnBoard(id)) {
-            plays++
+            played()
             move(id, roomIndex)
             return
         }
         val candidate = draft.withPlacement(PlaceCard(id, roomIndex, replaces))
         if (!isLegal(candidate)) return
-        plays++
+        played()
         // Une carte à choix (Bandersnatch) ouvre son panneau de choix tout de suite
         val placed = engineState.playerA.hand.firstOrNull { it.instanceId == id }?.def as? FilmDef
         draft = if (placed?.ability == MythicAbility.CHOISIS_TON_HISTOIRE) candidate.copy(choiceFor = id) else candidate
@@ -313,7 +325,7 @@ class BattleViewModel(
     fun onUndoCard(cardId: String) {
         val id = cardId.toIntOrNull()
         if (canAct && id != null && draft.moves.any { it.instanceId == id }) {
-            plays++
+            played()
             draft = draft.withoutMove(id)
             dropUnfitting()
             selectedId = null
@@ -321,7 +333,7 @@ class BattleViewModel(
             return
         }
         if (!canAct || draft.placements.isEmpty()) return
-        plays++
+        played()
         draft = if (id != null) draft.withoutPlacement(id) else draft.withoutLastPlacement()
         selectedId = null
         errorText = null
@@ -530,7 +542,7 @@ class BattleViewModel(
     /** Quitter le combat : fin du mode test (ou abandon du match en ligne), et une partie propre attend le prochain lancement. */
     fun onLeaveBattle() {
         online?.let { session ->
-            session.abandon()
+            session.abandon(engineState.turn)
             session.detach()
             online = null
             opponent = ai
@@ -631,14 +643,24 @@ class BattleViewModel(
      * calculée au rejeu est écrite dans le match.
      */
     fun resumeOnline(resume: OnlineResume, session: OnlineBattleSession) {
-        attachOnline(resume.setup, session)
+        // Mes coups des tours complets, et celui du tour ouvert s'il est parti : plus de Clap! jusque-là
+        attachOnline(resume.setup, session, sentTurn = resume.turns.size + if (resume.pending != null) 1 else 0)
         val restored = resume.restore(config)
         resetGame(resume.setup.seed)
         engineState = restored.state.seenBy(resume.setup.seat)
         fullLog = emptyList()
         opening = null
+        resumedTurn = engineState.turn
+        // Le tour ouvert a commencé côté serveur : le chrono repart de son début réel. Une horloge d'appareil en retard sur
+        // le serveur ne donne pas de temps de plus (début ramené à maintenant au plus tard, soit au plus 60 s)
+        resume.turnOpenedAtMillis?.let { opened ->
+            clockTurn = engineState.turn
+            clockStartMillis = minOf(opened, nowMillis())
+        }
         opponent.onTurnOpened(engineState, config)
         restored.conclude?.let { (turn, end) -> session.conclude(turn, end) }
+        // Les coups par défaut déjà lus comptent pour la défaite de l'adversaire absent
+        resume.opponentDefaults.forEachIndexed { index, forfeit -> session.noteOpponentTurn(index + 1, forfeit) }
         if (engineState.outcome != null) endGameVisible = true
         publish()
         val pending = restored.pending ?: return
@@ -647,19 +669,58 @@ class BattleViewModel(
         endTurn(LocalTurn(pending.plan, pending.rushesPick))
     }
 
-    private fun attachOnline(setup: OnlineBattleSetup, session: OnlineBattleSession) {
+    private fun attachOnline(setup: OnlineBattleSetup, session: OnlineBattleSession, sentTurn: Int = 0) {
         online?.detach()
+        resumedTurn = null
+        clockTurn = 0
+        idle = IdleClock(nowMillis())
         clearLevel()
         roomTest = null
         config = baseConfig
         online = session
-        opponent = RemoteOpponent(session, computeContext, onWaiting = ::publish)
-        session.attach(setup, viewModelScope, ::publish)
+        opponent = RemoteOpponent(session, computeContext, onWaiting = ::publish, absentWaitMillis = ::absentWaitMillis)
+        session.attach(setup, viewModelScope, ::publish, sentTurn)
+    }
+
+    /** Abandon confirmé d'un match en ligne : la défaite s'affiche tout de suite, le joueur quitte depuis le panneau de fin. */
+    fun onAbandonOnline() {
+        online?.abandon(engineState.turn)
+    }
+
+    /**
+     * Le chrono du tour en ligne vient de démarrer (annonces passées) : l'instant est gardé ici pour qu'un écran recréé en
+     * cours de tour s'y recale. Sans effet s'il a déjà démarré pour ce tour (ou en reprise, où il est déjà posé).
+     */
+    fun onTurnClockStarted() {
+        if (online == null || clockTurn == engineState.turn) return
+        clockTurn = engineState.turn
+        clockStartMillis = nowMillis()
+        publish()
+    }
+
+    /**
+     * Temps à attendre avant d'écrire un coup par défaut à la place d'un adversaire absent au tour [turn] : la fin de son
+     * temps plus la marge, à partir du début du chrono. Sans début connu, le délai entier à partir de maintenant.
+     */
+    private fun absentWaitMillis(turn: Int): Long {
+        val delayMillis = OnlineProtocol.ABSENT_DELAY_S * 1_000L
+        if (clockTurn != turn) return delayMillis
+        return (clockStartMillis + delayMillis - nowMillis()).coerceIn(0L, delayMillis)
+    }
+
+    /** Le chrono du tour [turn] est ouvert à l'écran : l'alerte d'inactivité peut se lever (une fois par tour, gardée ici). */
+    fun onIdleClockOpened(turn: Int) {
+        if (online != null && idle.clockOpened(turn, nowMillis())) publish()
     }
 
     /** Le joueur n'a plus touché l'écran et le compte à rebours est passé : défaite pour lui. */
     fun onIdleForfeit() {
         online?.forfeitIdle()
+    }
+
+    /** Clap! sur un match misé (au tour ouvert) ; sans mise, le clap reste un effet de l'écran seulement. */
+    fun onClap() {
+        online?.clap(engineState.turn)
     }
 
     /** Réessayer l'échange réseau qui a échoué (coup, fin, écoute du match). */
@@ -668,7 +729,12 @@ class BattleViewModel(
     }
 
     private fun publish() {
-        val onlineUi = online?.ui(waiting = opponent.isWaiting, scoreReached = engineState.outcome != null)
+        if (online != null) idle.waiting(nowMillis(), opponent.isWaiting)
+        val onlineUi = online?.ui(waiting = opponent.isWaiting, scoreReached = engineState.outcome != null, turn = engineState.turn)
+            ?.copy(
+                resumedTurn = resumedTurn, turnClockStartMillis = clockStartMillis.takeIf { clockTurn == engineState.turn },
+                idleAlertAtMillis = idle.alertAtMillis,
+            )
         // Match en ligne gagné ou perdu sans aller aux points : tout déroulé s'arrête et le panneau de fin s'ouvre
         val forfeit = onlineUi?.ending?.takeIf { it.result != OnlineResult.NO_WINNER }
         if (forfeit != null && !forfeited) {
@@ -704,7 +770,6 @@ class BattleViewModel(
             // En ligne, le bandeau d'attente nomme l'adversaire (voir online)
             opponentThinking = opponent.isWaiting && online == null,
             online = onlineUi,
-            plays = plays,
             endGame = forfeit?.let { forfeitEndGame(it, online?.setup?.opponentName.orEmpty(), idle = online?.idleForfeit == true) } ?: base.endGame,
             combat = if (shown == null || frame == null) null else CombatUi(
                 shown.index, shown.frames.size, frame.holdMillis, frame.focusRoom, frame.attack, frame.damage, frame.intro,

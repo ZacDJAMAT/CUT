@@ -7,8 +7,10 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.Source
+import com.google.firebase.firestore.Transaction
 import com.saturne.cut.data.local.CutDatabase
 import com.saturne.cut.domain.battle.catalog.RealBattleConfig
+import com.saturne.cut.domain.battle.online.ClapStakes
 import com.saturne.cut.domain.battle.online.EndReason
 import com.saturne.cut.domain.battle.online.IncomingTurn
 import com.saturne.cut.domain.battle.online.MatchEnd
@@ -49,7 +51,7 @@ class FirestoreOnlineMatchStore(
     private fun moveDoc(code: String, turn: Int, seat: Seat) =
         match(code).collection(TURNS_COLLECTION).document(turn.toString()).collection(MOVES_COLLECTION).document(seat.moveDocId())
 
-    override suspend fun create(code: String, name: String, deck: List<String>, seedHash: String, public: Boolean): Result<MatchInfo> =
+    override suspend fun create(code: String, name: String, deck: List<String>, seedHash: String, public: Boolean, cap: Int?): Result<MatchInfo> =
         onlineCall(denied = OnlineError.CODE_TAKEN) {
             val uid = requireUid()
             val fields = mapOf<String, Any>(
@@ -62,7 +64,9 @@ class FirestoreOnlineMatchStore(
                 MatchFields.STATUS to MatchStatus.WAITING.storageKey(),
                 MatchFields.CREATED_AT to FieldValue.serverTimestamp(),
                 MatchFields.EXPIRES_AT to expiresAt(),
-            ) + (if (public) mapOf(MatchFields.PUBLIC to true) else emptyMap())
+            ) + (if (public) mapOf(MatchFields.PUBLIC to true) else emptyMap()) +
+                // Plafond de mise : sur un salon public seulement (les règles le vérifient contre mon solde)
+                (if (public && cap != null) mapOf(MatchFields.CAP_A to cap) else emptyMap())
             // Transaction : le code n'est pris que s'il n'existe pas encore (lecture et création atomiques)
             firestore.runTransaction { tx ->
                 if (tx.get(match(code)).exists()) throw OnlineMatchException(OnlineError.CODE_TAKEN)
@@ -71,6 +75,7 @@ class FirestoreOnlineMatchStore(
             MatchInfo(
                 code, uid, null, name, null, deck, null, OnlineProtocol.RULES_VERSION, catalogVersion, seedHash,
                 guestSecret = null, hostSecret = null, status = MatchStatus.WAITING, end = null,
+                public = public, capA = cap.takeIf { public },
             )
         }
 
@@ -90,7 +95,7 @@ class FirestoreOnlineMatchStore(
             .sortedBy { it.createdAtMillis }
     }
 
-    override suspend fun join(code: String, name: String, deck: List<String>, guestSecret: String): Result<MatchInfo> =
+    override suspend fun join(code: String, name: String, deck: List<String>, guestSecret: String, cap: Int?): Result<MatchInfo> =
         onlineCall(denied = OnlineError.EXPIRED) {
             val uid = requireUid()
             firestore.runTransaction { tx ->
@@ -103,17 +108,17 @@ class FirestoreOnlineMatchStore(
                 }
                 val info = decodeMatch(code, snapshot.data) ?: throw OnlineMatchException(OnlineError.CODE_UNKNOWN)
                 checkJoinable(info, uid)
-                tx.update(
-                    match(code),
-                    mapOf(
-                        MatchFields.SEAT_B to uid,
-                        MatchFields.NAME_B to name,
-                        MatchFields.DECK_B to deck,
-                        MatchFields.GUEST_SECRET to guestSecret,
-                        MatchFields.STATUS to MatchStatus.JOINED.storageKey(),
-                    ),
-                )
-                info.copy(guestUid = uid, guestName = name, guestDeck = deck, guestSecret = guestSecret, status = MatchStatus.JOINED)
+                // Salon misé : mon plafond est obligatoire (les règles l'exigent aussi, borné par mon solde)
+                val myCap = if (info.capA != null) cap ?: throw OnlineMatchException(OnlineError.NOT_ENOUGH_BILLETS) else null
+                val fields = mapOf(
+                    MatchFields.SEAT_B to uid,
+                    MatchFields.NAME_B to name,
+                    MatchFields.DECK_B to deck,
+                    MatchFields.GUEST_SECRET to guestSecret,
+                    MatchFields.STATUS to MatchStatus.JOINED.storageKey(),
+                ) + (if (myCap != null) mapOf(MatchFields.CAP_B to myCap) else emptyMap())
+                tx.update(match(code), fields)
+                info.copy(guestUid = uid, guestName = name, guestDeck = deck, guestSecret = guestSecret, status = MatchStatus.JOINED, capB = myCap)
             }.await()
         }
 
@@ -135,19 +140,48 @@ class FirestoreOnlineMatchStore(
         awaitClose { registration.remove() }
     }
 
-    override suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<Unit> = onlineCall {
+    override suspend fun submit(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<OnlineTurn> = onlineCall {
         val uid = requireUid()
         val document = moveDoc(code, turn, seat)
-        val fields = move.toFields(uid) + mapOf(
-            MoveFields.CREATED_AT to FieldValue.serverTimestamp(),
-            MoveFields.EXPIRES_AT to expiresAt(),
-        )
         try {
-            document.set(fields).await()
+            document.set(move.toFields(uid) + serverStamps()).await()
+            move
         } catch (e: FirebaseFirestoreException) {
-            // Coups immuables : après la mort du processus, l'envoi repris d'un coup déjà enregistré est refusé ; il est déjà parti
+            // Coups immuables : l'envoi repris d'un coup déjà enregistré (processus mort) est refusé, et celui d'un joueur
+            // absent aussi quand l'adversaire a écrit un coup par défaut à sa place : le coup enregistré fait foi
+            if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            val stored = document.get(Source.SERVER).await().data ?: throw e
+            (decodeTurn(stored, roomCount) as? IncomingTurn.Valid)?.turn ?: move
+        }
+    }
+
+    override suspend fun submitDefault(code: String, turn: Int, seat: Seat, move: OnlineTurn): Result<Unit> = onlineCall {
+        requireUid()
+        val info = decodeMatch(code, match(code).get(Source.SERVER).await().data) ?: throw OnlineMatchException(OnlineError.CODE_UNKNOWN)
+        // Le coup est celui de l'absent : son compte l'écrit (les règles le recoupent avec le match)
+        val absentUid = info.uidOf(seat) ?: throw OnlineMatchException(OnlineError.CODE_UNKNOWN)
+        val document = moveDoc(code, turn, seat)
+        try {
+            document.set(move.toDefaultFields(absentUid) + serverStamps()).await()
+        } catch (e: FirebaseFirestoreException) {
+            // Refusé car trop tôt pour le serveur : à réessayer ; refusé car son coup est là : rien à écrire
             if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED || !document.get(Source.SERVER).await().exists()) throw e
         }
+    }
+
+    private fun serverStamps() = mapOf(
+        MoveFields.CREATED_AT to FieldValue.serverTimestamp(),
+        MoveFields.EXPIRES_AT to expiresAt(),
+    )
+
+    override suspend fun clap(code: String, seat: Seat, turn: Int): Result<Unit> = onlineCall {
+        requireUid()
+        // Transaction : hors ligne, échec immédiat plutôt qu'une écriture en attente qui partirait plus tard (Clap! fantôme)
+        firestore.runTransaction { tx ->
+            val info = decodeMatch(code, tx.get(match(code)).data) ?: throw OnlineMatchException(OnlineError.CODE_UNKNOWN)
+            if (info.status != MatchStatus.PLAYING || info.stake?.clapOf(seat) != null) throw OnlineMatchException(OnlineError.NETWORK)
+            tx.update(match(code), MatchFields.clapOf(seat), turn.toLong())
+        }.await()
     }
 
     override suspend fun awaitTurn(code: String, turn: Int, seat: Seat): Result<IncomingTurn> = onlineCall {
@@ -160,18 +194,31 @@ class FirestoreOnlineMatchStore(
         moveDoc(code, turn, seat).get(Source.SERVER).await().data?.let { decodeTurn(it, roomCount) }
     }
 
-    override suspend fun claim(code: String, turn: Int): Result<Unit> = endMatch(code) { mine ->
+    override suspend fun claim(code: String, turn: Int): Result<Unit> = endMatch(code) { mine, _ ->
         endFields(MatchEnd(EndReason.CLAIM, mine), turn)
     }
 
-    override suspend fun abandon(code: String): Result<Unit> = endMatch(code) { mine ->
+    override suspend fun abandon(code: String): Result<Unit> = endMatch(code) { mine, tx ->
         // Avant le reveal (salon seul, ou hôte qui ne révèle pas), la partie n'a pas commencé : fin sans vainqueur
-        endFields(MatchEnd(EndReason.ABANDON, if (status == MatchStatus.PLAYING) mine.opponent else null), turn = null)
+        val playing = status == MatchStatus.PLAYING
+        // Match misé en cours : le tour de la fin dit si le bonus du dernier tour est dû (les règles le recoupent)
+        val turn = if (playing && stake != null) abandonTurn(tx, code, mine) else null
+        endFields(MatchEnd(EndReason.ABANDON, if (playing) mine.opponent else null), turn)
     }
 
-    override suspend fun finish(code: String, turn: Int, end: MatchEnd): Result<Unit> = endMatch(code) { endFields(end, turn) }
+    /**
+     * 6 si les deux coups du tour 5 existent (le dernier tour est ouvert), 5 sinon. Le coup adverse n'est lisible qu'après
+     * le mien : sans mon coup du tour 5, il n'est pas lu.
+     */
+    private fun abandonTurn(tx: Transaction, code: String, mine: Seat): Int {
+        val lastTurn = ClapStakes.LAST_TURN - 1
+        val both = tx.get(moveDoc(code, lastTurn, mine)).exists() && tx.get(moveDoc(code, lastTurn, mine.opponent)).exists()
+        return if (both) ClapStakes.LAST_TURN else lastTurn
+    }
 
-    override suspend fun markDesync(code: String, turn: Int): Result<Unit> = endMatch(code) {
+    override suspend fun finish(code: String, turn: Int, end: MatchEnd): Result<Unit> = endMatch(code) { _, _ -> endFields(end, turn) }
+
+    override suspend fun markDesync(code: String, turn: Int): Result<Unit> = endMatch(code) { _, _ ->
         endFields(MatchEnd(EndReason.DESYNC, winner = null), turn)
     }
 
@@ -179,13 +226,13 @@ class FirestoreOnlineMatchStore(
      * Termine le match ([fields] selon le match lu et le siège du joueur). Sans effet si le match est déjà fini : l'autre
      * appareil a écrit la même fin, ou une autre que l'écoute du match fera connaître.
      */
-    private suspend fun endMatch(code: String, fields: MatchInfo.(mine: Seat) -> Map<String, Any?>): Result<Unit> = onlineCall {
+    private suspend fun endMatch(code: String, fields: MatchInfo.(mine: Seat, tx: Transaction) -> Map<String, Any?>): Result<Unit> = onlineCall {
         val uid = requireUid()
         firestore.runTransaction { tx ->
             val info = decodeMatch(code, tx.get(match(code)).data) ?: throw OnlineMatchException(OnlineError.CODE_UNKNOWN)
             if (info.status != MatchStatus.FINISHED) {
                 val mine = Seat.entries.firstOrNull { info.uidOf(it) == uid } ?: throw OnlineMatchException(OnlineError.CODE_UNKNOWN)
-                tx.update(match(code), info.fields(mine))
+                tx.update(match(code), info.fields(mine, tx))
             }
         }.await()
     }

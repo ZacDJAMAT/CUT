@@ -217,7 +217,9 @@ internal fun rememberTurnAnnouncement(state: BattleUiState, motion: Boolean, onD
     var announcement by remember { mutableStateOf<BattleAnnouncement?>(null) }
     LaunchedEffect(state.gameId, state.turn, state.isResolving, state.isFinished) {
         if (state.isResolving || state.isFinished || state.turn < 1) return@LaunchedEffect
-        if ((announcedTurn == state.turn && announcedGame == state.gameId) || !motion) {
+        // Partie reprise dans ce tour : il a déjà été annoncé avant la coupure, pas de rejeu
+        val resumed = state.online?.resumedTurn == state.turn
+        if ((announcedTurn == state.turn && announcedGame == state.gameId) || !motion || resumed) {
             onDone()
             return@LaunchedEffect
         }

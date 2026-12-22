@@ -46,6 +46,13 @@ internal object MatchFields {
     const val STARTED_AT = "startedAt"
     const val ENDED_AT = "endedAt"
     const val EXPIRES_AT = "expiresAt"
+    const val CAP_A = "capA"
+    const val CAP_B = "capB"
+    const val CLAP_A = "clapA"
+    const val CLAP_B = "clapB"
+
+    /** Clap! du camp de [seat] : tour du Clap!. */
+    fun clapOf(seat: Seat): String = if (seat == Seat.HOST) CLAP_A else CLAP_B
 }
 
 internal object MoveFields {
@@ -55,13 +62,14 @@ internal object MoveFields {
     const val MOVES = "moves"
     const val RUSHES_PICK = "rushesPick"
     const val DIGEST = "digest"
+    const val FORFEIT = "forfeit"
     const val CREATED_AT = "createdAt"
     const val EXPIRES_AT = "expiresAt"
     const val CARD = "card"
     const val ROOM = "room"
     const val REPLACES = "replaces"
 
-    val ALL = setOf(UID, PLACEMENTS, CHOICES, MOVES, RUSHES_PICK, DIGEST, CREATED_AT, EXPIRES_AT)
+    val ALL = setOf(UID, PLACEMENTS, CHOICES, MOVES, RUSHES_PICK, DIGEST, FORFEIT, CREATED_AT, EXPIRES_AT)
     val PLACEMENT_KEYS = setOf(CARD, ROOM, REPLACES)
     val MOVE_KEYS = setOf(CARD, ROOM)
 }
@@ -103,9 +111,14 @@ internal fun OnlineTurn.toFields(uid: String): Map<String, Any?> = mapOf(
     MoveFields.DIGEST to digest,
 )
 
+/** Coup par défaut d'un adversaire absent : un tour vide, marqué `forfeit` (les règles n'acceptent que cette forme). */
+internal fun OnlineTurn.toDefaultFields(uid: String): Map<String, Any?> = toFields(uid) + (MoveFields.FORFEIT to true)
+
 /** Coup adverse : [IncomingTurn.Malformed] au moindre écart, ce qui termine la partie en « coup invalide ». */
 internal fun decodeTurn(data: Map<String, Any?>, roomCount: Int): IncomingTurn {
     if (!MoveFields.ALL.containsAll(data.keys)) return IncomingTurn.Malformed
+    // Le marqueur du coup par défaut se lit comme un coup valide (son plan vide est celui d'un tour sans action)
+    if (MoveFields.FORFEIT in data && data[MoveFields.FORFEIT] != true) return IncomingTurn.Malformed
     val placements = actions(data[MoveFields.PLACEMENTS], MoveFields.PLACEMENT_KEYS) { item ->
         val card = instanceId(item[MoveFields.CARD]) ?: return@actions null
         val room = room(item[MoveFields.ROOM], roomCount) ?: return@actions null
@@ -119,7 +132,10 @@ internal fun decodeTurn(data: Map<String, Any?>, roomCount: Int): IncomingTurn {
     val pickField = data[MoveFields.RUSHES_PICK]
     val rushesPick = if (pickField == null) null else instanceId(pickField) ?: return IncomingTurn.Malformed
     val digest = (data[MoveFields.DIGEST] as? String)?.takeIf(DIGEST_FORMAT::matches) ?: return IncomingTurn.Malformed
-    return IncomingTurn.Valid(OnlineTurn(TurnPlan(placements, choices, moves), rushesPick, digest))
+    return IncomingTurn.Valid(
+        OnlineTurn(TurnPlan(placements, choices, moves), rushesPick, digest), millis(data[MoveFields.CREATED_AT]),
+        forfeit = data[MoveFields.FORFEIT] == true,
+    )
 }
 
 /** Match lu ; null si le document est absent ou illisible. Les horodatages pas encore posés par le serveur restent null. */
@@ -129,6 +145,9 @@ internal fun decodeMatch(code: String, data: Map<String, Any?>?): MatchInfo? {
     val end = if (status == MatchStatus.FINISHED) matchEnd(data) ?: return null else null
     if (OPTIONAL_TEXT.any { data[it] != null && data[it] !is String }) return null
     if (data[MatchFields.END_TURN] != null && data[MatchFields.END_TURN] !is Long) return null
+    // Mise : champs facultatifs (match privé, ancienne version), jamais d'un autre type
+    if (OPTIONAL_NUMBERS.any { data[it] != null && data[it] !is Long }) return null
+    if (data[MatchFields.PUBLIC] != null && data[MatchFields.PUBLIC] !is Boolean) return null
     return MatchInfo(
         code = code,
         hostUid = (data[MatchFields.SEAT_A] as? String)?.takeIf { it.isNotEmpty() } ?: return null,
@@ -149,6 +168,11 @@ internal fun decodeMatch(code: String, data: Map<String, Any?>?): MatchInfo? {
         startedAtMillis = millis(data[MatchFields.STARTED_AT]),
         endedAtMillis = millis(data[MatchFields.ENDED_AT]),
         expiresAtMillis = millis(data[MatchFields.EXPIRES_AT]),
+        public = data[MatchFields.PUBLIC] == true,
+        capA = (data[MatchFields.CAP_A] as Long?)?.toInt(),
+        capB = (data[MatchFields.CAP_B] as Long?)?.toInt(),
+        clapA = (data[MatchFields.CLAP_A] as Long?)?.toInt(),
+        clapB = (data[MatchFields.CLAP_B] as Long?)?.toInt(),
     )
 }
 
@@ -168,6 +192,7 @@ private fun matchEnd(data: Map<String, Any?>): MatchEnd? {
 
 /** Champs facultatifs texte : absents (ou nuls) tant que l'étape qui les pose n'a pas eu lieu, jamais d'un autre type. */
 private val OPTIONAL_TEXT = listOf(MatchFields.SEAT_B, MatchFields.NAME_B, MatchFields.GUEST_SECRET, MatchFields.HOST_SECRET)
+private val OPTIONAL_NUMBERS = listOf(MatchFields.CAP_A, MatchFields.CAP_B, MatchFields.CLAP_A, MatchFields.CLAP_B)
 
 internal fun millis(value: Any?): Long? = when (value) {
     is Timestamp -> value.toDate().time

@@ -63,7 +63,10 @@ data class MatchInfo(
     val hostSecret: String?,
     val status: MatchStatus,
     val end: MatchEnd?,
-    /** Tour auquel le match s'est arrêté (réclamation, coup invalide, désynchronisation, dernier tour) ; null sinon. */
+    /**
+     * Tour auquel le match s'est arrêté (réclamation, coup invalide, désynchronisation, dernier tour) ; null sinon. Sur
+     * un match misé abandonné en cours : 6 si le dernier tour était ouvert (bonus de mise dû), 5 sinon.
+     */
     val endTurn: Int? = null,
     /** Horodatages du serveur, en millisecondes ; null tant que le serveur ne les a pas posés. */
     val createdAtMillis: Long? = null,
@@ -71,7 +74,21 @@ data class MatchInfo(
     val endedAtMillis: Long? = null,
     /** Date après laquelle la politique TTL de Firestore peut supprimer le match. */
     val expiresAtMillis: Long? = null,
+    /** Salon de la recherche d'adversaire (listé par [OnlineMatchStore.openLobbies]). */
+    val public: Boolean = false,
+    /**
+     * Mise ([MatchStake]) : plafonds posés à la création et au join, et Clap!. Absents d'un match privé ou d'une
+     * ancienne version de l'app.
+     */
+    val capA: Int? = null,
+    val capB: Int? = null,
+    val clapA: Int? = null,
+    val clapB: Int? = null,
 ) {
+    /** La mise du match ; null s'il n'en a pas (match privé, ou invité pas encore arrivé). */
+    val stake: MatchStake?
+        get() = if (public && capA != null && capB != null) MatchStake(capA, capB, clapA, clapB) else null
+
     fun uidOf(seat: Seat): String? = if (seat == Seat.HOST) hostUid else guestUid
     fun deckOf(seat: Seat): List<String>? = if (seat == Seat.HOST) hostDeck else guestDeck
     fun nameOf(seat: Seat): String? = if (seat == Seat.HOST) hostName else guestName
@@ -89,6 +106,8 @@ enum class OnlineError {
     NETWORK,
     /** Aucun compte connecté : le jeu en ligne est réservé aux comptes. */
     NOT_SIGNED_IN,
+    /** Moins que la mise de base ([ClapStakes.BASE]) : la recherche d'adversaire est refusée. */
+    NOT_ENOUGH_BILLETS,
 }
 
 /** Échec typé, transporté par un [Result]. */

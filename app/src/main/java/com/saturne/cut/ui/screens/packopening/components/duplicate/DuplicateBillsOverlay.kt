@@ -93,26 +93,33 @@ internal fun DuplicateBillsOverlay(sequence: DuplicateSequence, modifier: Modifi
                 ) { DuplicateBadge(tag.billets) }
             }
         }
-        sequence.bills.forEach { bill ->
-            key(bill.id) {
-                Image(
-                    painterResource(R.drawable.ic_currency_billet),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(BILL_SIZE)
-                        .graphicsLayer {
-                            val progress = bill.progress.value
-                            val point = bill.position(progress) - origin
-                            translationX = point.x - size.width / 2f
-                            translationY = point.y - size.height / 2f
-                            val scale = lerpFloat(1f, ARRIVAL_SCALE, ((progress - BURST_PORTION) / (1f - BURST_PORTION)).coerceIn(0f, 1f))
-                            scaleX = scale
-                            scaleY = scale
-                            rotationZ = bill.spin * progress
-                            alpha = ((1f - progress) / FADE_PORTION).coerceIn(0f, 1f)
-                        },
-                )
-            }
+        FlyingBills(sequence.bills, origin)
+    }
+}
+
+/** Les billets en vol, dessinés depuis [origin] (le coin de la couche dans la racine) : la même image pour les doublons et pour la mise. */
+@Composable
+internal fun FlyingBills(bills: List<FlyingBill>, origin: Offset) {
+    val painter = painterResource(R.drawable.ic_currency_billet)
+    bills.forEach { bill ->
+        key(bill.id) {
+            Image(
+                painter,
+                contentDescription = null,
+                modifier = Modifier
+                    .size(BILL_SIZE)
+                    .graphicsLayer {
+                        val progress = bill.progress.value
+                        val point = bill.position(progress) - origin
+                        translationX = point.x - size.width / 2f
+                        translationY = point.y - size.height / 2f
+                        val scale = lerpFloat(1f, ARRIVAL_SCALE, ((progress - BURST_PORTION) / (1f - BURST_PORTION)).coerceIn(0f, 1f))
+                        scaleX = scale
+                        scaleY = scale
+                        rotationZ = bill.spin * progress
+                        alpha = ((1f - progress) / FADE_PORTION).coerceIn(0f, 1f)
+                    },
+            )
         }
     }
 }

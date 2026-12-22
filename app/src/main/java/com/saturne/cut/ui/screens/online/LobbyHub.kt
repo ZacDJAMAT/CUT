@@ -37,11 +37,9 @@ import com.saturne.cut.domain.battle.online.OnlineProtocol
 import com.saturne.cut.domain.social.Friend
 import com.saturne.cut.domain.social.FriendStatus
 import com.saturne.cut.ui.components.battle.BattleColors
-import com.saturne.cut.ui.components.battle.card.BattlePreviewSurface
 import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetError
-import com.saturne.cut.ui.components.sheet.SheetLinkButton
 import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
 import com.saturne.cut.ui.components.sheet.SheetSpacing
 import com.saturne.cut.ui.components.sheet.SheetTextField
@@ -53,7 +51,7 @@ import com.saturne.cut.ui.screens.friends.FriendsUiState
 import com.saturne.cut.ui.screens.friends.components.FriendList
 
 /**
- * Hub « Jouer avec un ami » : le match à reprendre, les invitations reçues, puis mes amis avec « Défier ». Sans droit de
+ * Hub « Jouer avec un ami » : les invitations reçues, puis mes amis avec « Défier ». Sans droit de
  * jouer, ce qui l'empêche (comptes, connexion, deck) à la place.
  */
 @Composable
@@ -64,7 +62,11 @@ internal fun HubContent(state: OnlineLobbyUiState, actions: LobbyActions, friend
         LobbyAccess.NOT_SIGNED_IN -> SheetBody(stringResource(R.string.online_lobby_not_signed_in), fontSize = 16.sp)
         LobbyAccess.READY, LobbyAccess.DECK_NOT_READY -> {
             val ready = state.access == LobbyAccess.READY
-            state.resumable?.let { ResumeCard(it, actions) }
+            // Match non terminé : le salon le reprend d'office ; après un échec, seul « Réessayer » est proposé
+            if (ready && state.resumable != null) {
+                SheetPrimaryButton(stringResource(R.string.online_retry), actions.onResume)
+                return
+            }
             if (!ready) {
                 SheetBody(stringResource(R.string.online_lobby_deck_not_ready), fontSize = 16.sp)
                 SheetPrimaryButton(stringResource(R.string.online_lobby_edit_deck), actions.onEditDeck)

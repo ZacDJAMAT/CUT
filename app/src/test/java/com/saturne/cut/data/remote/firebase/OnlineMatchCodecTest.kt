@@ -8,6 +8,8 @@ import com.saturne.cut.domain.battle.model.TurnPlan
 import com.saturne.cut.domain.battle.online.EndReason
 import com.saturne.cut.domain.battle.online.IncomingTurn
 import com.saturne.cut.domain.battle.online.MatchEnd
+import com.saturne.cut.domain.battle.online.MatchStake
+import com.saturne.cut.domain.battle.online.StakeReceipt
 import com.saturne.cut.domain.battle.online.MatchStatus
 import com.saturne.cut.domain.battle.online.OnlineTurn
 import com.saturne.cut.domain.battle.online.Seat
@@ -46,9 +48,23 @@ class OnlineMatchCodecTest {
         decodeTurn(stored(turn.toFields("uid-1")).toMutableMap().also(change), rooms)
 
     @Test fun turn_roundTrips() {
-        assertEquals(IncomingTurn.Valid(turn), decodeTurn(stored(turn.toFields("uid-1")), rooms))
+        // L'horodatage du serveur est conservé : il recale le chrono d'un tour repris
+        assertEquals(IncomingTurn.Valid(turn, createdAtMillis = 1_000L), decodeTurn(stored(turn.toFields("uid-1")), rooms))
         val bare = OnlineTurn(TurnPlan.EMPTY, rushesPick = null, digest = "0000000000000000")
-        assertEquals(IncomingTurn.Valid(bare), decodeTurn(stored(bare.toFields("uid-1")), rooms))
+        assertEquals(IncomingTurn.Valid(bare, createdAtMillis = 1_000L), decodeTurn(stored(bare.toFields("uid-1")), rooms))
+    }
+
+    @Test fun defaultTurn_isWrittenEmptyAndMarked_andReadAsValid() {
+        val empty = OnlineTurn(TurnPlan.EMPTY, rushesPick = null, digest = "00ab34cd56ef7890")
+        val fields = empty.toDefaultFields("uid-absent")
+        assertEquals(true, fields[MoveFields.FORFEIT])
+        assertEquals("uid-absent", fields[MoveFields.UID])
+        // Le marqueur est exposé : il sert à compter les tours par défaut consécutifs d'un adversaire absent
+        assertEquals(IncomingTurn.Valid(empty, createdAtMillis = 1_000L, forfeit = true), decodeTurn(stored(fields), rooms))
+        // Un coup normal ne porte pas le marqueur ; un marqueur autre que vrai est illisible
+        assertEquals(false, MoveFields.FORFEIT in empty.toFields("uid-1"))
+        assertEquals(IncomingTurn.Malformed, decoded { it[MoveFields.FORFEIT] = false })
+        assertEquals(IncomingTurn.Malformed, decoded { it[MoveFields.FORFEIT] = "oui" })
     }
 
     @Test fun turn_outOfBoundsValues_areMalformed() {
@@ -150,5 +166,31 @@ class OnlineMatchCodecTest {
         assertEquals(listOf("waiting", "joined", "playing", "finished"), MatchStatus.entries.map { it.storageKey() })
         assertEquals("A", Seat.HOST.moveDocId())
         assertEquals("B", Seat.GUEST.moveDocId())
+    }
+
+    @Test fun match_stake_decodesOptionalFields() {
+        // Match privé ou d'une ancienne version : aucun champ de mise, pas de mise
+        assertNull(decodeMatch("ABC234", match())?.stake)
+        val staked = decodeMatch(
+            "ABC234",
+            match(
+                MatchFields.PUBLIC to true, MatchFields.CAP_A to 200L, MatchFields.CAP_B to 100L,
+                MatchFields.CLAP_A to 2L,
+            ),
+        )
+        assertEquals(MatchStake(capA = 200, capB = 100, clapA = 2), staked?.stake)
+        // Salon public pas encore rejoint : plafond de l'hôte seul, pas encore de mise
+        assertNull(decodeMatch("ABC234", match(MatchFields.PUBLIC to true, MatchFields.CAP_A to 200L))?.stake)
+        assertNull(decodeMatch("ABC234", match(MatchFields.CAP_A to "200")))
+        assertNull(decodeMatch("ABC234", match(MatchFields.CLAP_B to "3")))
+        // Un ancien match d'abandon ou de réclamation porte son tour de fin
+        assertEquals(6, decodeMatch("ABC234", match(MatchFields.END_TURN to 6L))?.endTurn)
+        assertNull(decodeMatch("ABC234", match(MatchFields.PUBLIC to 1L)))
+    }
+
+    @Test fun receipt_decodes_andAnUnreadableOneCountsAsSettled() {
+        assertNull(decodeReceipt(null))
+        assertEquals(StakeReceipt(100, settled = false), decodeReceipt(mapOf(StakeFields.PAID to 100L, StakeFields.SETTLED to false)))
+        assertEquals(StakeReceipt(0, settled = true), decodeReceipt(mapOf(StakeFields.PAID to "100", StakeFields.SETTLED to false)))
     }
 }

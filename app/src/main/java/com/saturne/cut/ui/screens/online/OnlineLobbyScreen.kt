@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -29,14 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.saturne.cut.R
 import com.saturne.cut.domain.battle.online.OnlineError
@@ -44,11 +38,8 @@ import com.saturne.cut.domain.social.Friend
 import com.saturne.cut.ui.components.AppTopBar
 import com.saturne.cut.ui.components.AppTopBarNavigation
 import com.saturne.cut.ui.components.CutTabScaffold
-import com.saturne.cut.ui.components.sheet.SheetBody
 import com.saturne.cut.ui.screens.battle.menu.VersusScreen
-import com.saturne.cut.ui.components.sheet.SheetColors
 import com.saturne.cut.ui.components.sheet.SheetLinkButton
-import com.saturne.cut.ui.components.sheet.SheetPrimaryButton
 import com.saturne.cut.ui.components.sheet.SheetSpacing
 import com.saturne.cut.ui.components.social.SocialBusy
 import com.saturne.cut.ui.components.toast.LocalToaster
@@ -60,7 +51,6 @@ import com.saturne.cut.ui.screens.friends.FriendsViewModel
 import com.saturne.cut.ui.screens.friends.components.FriendsDialogs
 import com.saturne.cut.ui.screens.friends.friendsViewModel
 import com.saturne.cut.ui.screens.profile.components.FriendsCornerButton
-import com.saturne.cut.ui.screens.profile.components.showcaseStage
 
 /** Largeur maximale du contenu du salon, pour rester lisible sur tablette. */
 private val LobbyMaxWidth = 520.dp
@@ -99,7 +89,15 @@ fun OnlineLobbyScreen(
     }
     var searchStarted by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(startSearching) {
-        if (startSearching && !searchStarted) { searchStarted = true; viewModel.onFindMatch() }
+        // Un match non terminé se reprend avant toute recherche
+        if (startSearching && !searchStarted && viewModel.uiState.value.resumable == null) { searchStarted = true; viewModel.onFindMatch() }
+    }
+    // Match non terminé (processus tué, app rouverte) : repris d'office, sans choix. Un échec (réseau) ne reboucle pas : le
+    // hub propose « Réessayer », et la prochaine ouverture du salon retente d'elle-même
+    LaunchedEffect(state.resumable, state.access, state.step) {
+        if (state.resumable != null && state.access == LobbyAccess.READY && state.step == LobbyStep.Home && state.error == null) {
+            viewModel.onResumeMatch()
+        }
     }
     // Recherche d'adversaire et application quittée : personne ne jouerait la partie trouvée
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
@@ -117,7 +115,7 @@ fun OnlineLobbyScreen(
     val actions = remember(viewModel, onExit, onEditDeck) {
         LobbyActions(
             onCodeChange = viewModel::onCodeChange, onCreate = viewModel::onCreateLobby, onJoin = viewModel::onJoin,
-            onResume = viewModel::onResumeMatch, onDiscard = viewModel::onDiscardSaved,
+            onResume = viewModel::onResumeMatch,
             // Le salon s'ouvre depuis la page Bataille : l'annuler y ramène, sans repasser par l'ancien accueil
             onCancel = { viewModel.onLeave(); onExit() },
             onDismissError = viewModel::onDismissError,
@@ -143,6 +141,8 @@ fun OnlineLobbyScreen(
         )
     } else {
         BackHandler(onBack = actions.onBack)
+        // Reprise d'office d'un match en cours : on n'en sort pas, sauf en l'abandonnant dans la partie
+        BackHandler(enabled = state.step == LobbyStep.Resuming) {}
         OnlineLobbyContent(state, actions, modifier, friends, friendActions)
     }
 }
@@ -160,7 +160,6 @@ internal class LobbyActions(
     val onCreate: () -> Unit = {},
     val onJoin: () -> Unit = {},
     val onResume: () -> Unit = {},
-    val onDiscard: () -> Unit = {},
     val onCancel: () -> Unit = {},
     val onDismissError: () -> Unit = {},
     val onBack: () -> Unit = {},
@@ -229,24 +228,6 @@ internal fun OnlineLobbyContent(
 /** Droits pour lesquels le hub propose les amis : un compte connecté, deck prêt ou non. */
 private val FRIENDS_ACCESS = setOf(LobbyAccess.READY, LobbyAccess.DECK_NOT_READY)
 
-/** Le match enregistré sur l'appareil : le reprendre, ou l'abandonner. */
-@Composable
-internal fun ResumeCard(code: String, actions: LobbyActions) {
-    Column(
-        Modifier.fillMaxWidth().showcaseStage().padding(14.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            stringResource(R.string.online_lobby_resume_title), color = SheetColors.Gold, fontSize = 17.sp, fontWeight = FontWeight.Black,
-            modifier = Modifier.semantics { heading() },
-        )
-        SheetBody(stringResource(R.string.online_lobby_resume_text, code), fontSize = 15.sp)
-        SheetPrimaryButton(stringResource(R.string.online_lobby_resume), actions.onResume)
-        SheetLinkButton(stringResource(R.string.online_lobby_discard), actions.onDiscard, Modifier.heightIn(min = 48.dp))
-    }
-}
-
 /** Attente d'une étape avec « Annuler » (ou [cancelLabel]) dessous. */
 @Composable
 internal fun BusyWithCancel(text: String, onCancel: () -> Unit, cancelLabel: String = stringResource(R.string.online_lobby_cancel)) {
@@ -265,8 +246,10 @@ private fun messageOf(error: LobbyError): Int = when (error) {
         OnlineError.VERSION_MISMATCH -> R.string.online_error_version_mismatch
         OnlineError.INVALID_DECK -> R.string.online_error_invalid_deck
         OnlineError.HOST_SILENT -> R.string.online_error_host_silent
+        // Jamais rendu au salon (seulement à l'envoi d'un coup) : un message réseau au cas où
         OnlineError.NETWORK -> R.string.online_error_network
         OnlineError.NOT_SIGNED_IN -> R.string.online_error_not_signed_in
+        OnlineError.NOT_ENOUGH_BILLETS -> R.string.online_error_not_enough_billets
     }
 }
 

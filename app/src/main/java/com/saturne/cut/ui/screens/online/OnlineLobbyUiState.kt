@@ -76,7 +76,7 @@ data class OnlineLobbyUiState(
     /** Saisie du code, déjà en majuscules, au plus [OnlineProtocol.CODE_LENGTH] caractères. */
     val codeInput: String = "",
     val error: LobbyError? = null,
-    /** Code du match en cours enregistré sur l'appareil, à reprendre ; null s'il n'y en a pas. */
+    /** Code du match en cours enregistré sur l'appareil : le salon le reprend d'office ; null s'il n'y en a pas. */
     val resumable: String? = null,
     val launch: LobbyLaunch? = null,
     /** Invitations reçues encore vivantes ; vide sans invitations (build sans Firebase, invité) : section absente. */

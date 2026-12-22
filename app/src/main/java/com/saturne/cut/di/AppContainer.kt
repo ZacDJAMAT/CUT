@@ -3,6 +3,7 @@ package com.saturne.cut.di
 import android.app.Application
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.saturne.cut.data.local.OnlinePrefs
 import com.saturne.cut.data.account.AccountPrefs
 import com.saturne.cut.data.account.InitialShowcaseSnapshot
 import com.saturne.cut.data.account.LocalAccountPurge
@@ -20,6 +21,7 @@ import com.saturne.cut.data.remote.firebase.FirestoreFriendsStore
 import com.saturne.cut.data.remote.firebase.FirestoreGameInviteStore
 import com.saturne.cut.data.remote.firebase.FirestoreOnlineMatchStore
 import com.saturne.cut.data.remote.firebase.FirestoreProfileStore
+import com.saturne.cut.data.remote.firebase.FirestoreStakeStore
 import com.saturne.cut.data.remote.firebase.GoogleSignInConfig
 import com.saturne.cut.data.repository.CollectionSyncRepository
 import com.saturne.cut.data.repository.LocalCardRepository
@@ -42,6 +44,9 @@ import com.saturne.cut.domain.social.SocialEraser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
@@ -52,6 +57,9 @@ class AppContainer(application: Application) {
 
     /** Portée de l'application : survit aux écrans, la session et la synchronisation y tournent. */
     private val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    /** Match en ligne gardé pour la reprise : son règlement est rattrapé même sans reçu de mise. */
+    private val savedMatch = OnlinePrefs(application)
 
 
     /** Faux si la build n'a pas de configuration Firebase : l'app reste alors en invité. */
@@ -119,6 +127,7 @@ class AppContainer(application: Application) {
         profiles = profileStore,
         local = WalletPrefs(application),
         scope = applicationScope,
+        stakes = firestore?.let { store -> FirestoreStakeStore(store, currentUid = { FirebaseAuth.getInstance().currentUser?.uid }) },
     )
 
     /** Packs ordinaires disponibles (recharge) : ceux du compte connecté, ceux de l'appareil sans compte. */
@@ -175,8 +184,45 @@ class AppContainer(application: Application) {
         applicationScope.launch { store.recordDuel(opponent, setup.code, outcome) }
     }
 
+    /**
+     * Mise du match en ligne [code] (Clap!) ramenée à l'état du match : payée d'avance, puis réglée à la fin. Au mieux et
+     * hors de tout écran ; un échec est rattrapé au prochain appel ou au prochain lancement ([start]).
+     */
+    fun syncStake(code: String) {
+        applicationScope.launch { walletRepository.syncStake(code) }
+    }
+
+    /** Rattrapage des mises (voir [WalletRepository.settleStakes]), match gardé pour la reprise compris, hors de tout écran. */
+    fun settleStakes() {
+        applicationScope.launch { catchUpStakes() }
+    }
+
+    /**
+     * Mises non réglées, match gardé pour la reprise et matchs gagnés aux points en attente de concession (dont le reçu
+     * a pu manquer) : chaque mise est réglée ; un match gagné dont le règlement a abouti n'est plus suivi ici (son reçu
+     * l'est, par [WalletRepository.settleStakes]).
+     */
+    private suspend fun catchUpStakes() {
+        val wins = savedMatch.pendingWins
+        walletRepository.settleStakes(listOfNotNull(savedMatch.current?.code) + wins).onSuccess { synced ->
+            (wins intersect synced).forEach(savedMatch::removePendingWin)
+        }
+    }
+
+    /** Règlement de la mise du match [code], attendu : vrai s'il a abouti. */
+    suspend fun syncStakeNow(code: String): Boolean = walletRepository.syncStake(code).isSuccess
+
+    /** Tâche courte qui doit survivre à l'écran qui la lance (fermeture d'un match quitté, par exemple). */
+    fun launchInApp(block: suspend () -> Unit) {
+        applicationScope.launch { block() }
+    }
+
     /** Démarre les tâches de fond (appelé une fois par [com.saturne.cut.CutApplication]). */
     fun start() {
+        // Rattrapage des mises à chaque compte ouvert : matchs finis, disparus ou expirés pendant que l'app était fermée
+        applicationScope.launch {
+            sessionRepository.activeSession.filterNotNull().map { it.uid }.distinctUntilChanged().collect { catchUpStakes() }
+        }
         sessionRepository.start()
         collectionSyncer.start()
         initialShowcase.start()

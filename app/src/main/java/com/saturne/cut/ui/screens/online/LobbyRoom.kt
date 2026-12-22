@@ -19,7 +19,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -54,7 +53,8 @@ internal fun RoomContent(state: OnlineLobbyUiState, actions: LobbyActions) {
         LobbyStep.Joining -> BusyWithCancel(stringResource(R.string.online_lobby_joining), actions.onCancel)
         // La recherche a son propre écran (VersusScreen), affiché par OnlineLobbyContent
         LobbyStep.Searching -> Unit
-        LobbyStep.Resuming -> BusyWithCancel(stringResource(R.string.online_lobby_resuming), actions.onCancel)
+        // Reprise d'office : pas d'annulation, le match en cours se rejoue
+        LobbyStep.Resuming -> SocialBusy(stringResource(R.string.online_lobby_resuming))
         LobbyStep.Starting -> SocialBusy(stringResource(R.string.online_lobby_starting))
         is LobbyStep.Hosting -> HostingRoom(state, step.code, actions)
         is LobbyStep.AwaitingHost -> BusyWithCancel(

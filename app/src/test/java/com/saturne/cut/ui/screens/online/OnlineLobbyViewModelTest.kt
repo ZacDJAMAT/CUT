@@ -295,6 +295,65 @@ class OnlineLobbyViewModelTest {
     }
 
     @Test
+    fun `match enregistré, il est à reprendre dès la création du salon, sans action du joueur`() = runTest(dispatcher) {
+        val playing = FakeMatchServer("ABC234", deckA, deckB)
+        val vm = lobby(Seat.GUEST, Slot(SavedOnlineMatch("ABC234", Seat.GUEST, null)), store = playing.view(Seat.GUEST))
+        assertEquals("ABC234", vm.ui.resumable)
+        // Ce que fait l'écran du salon dès que l'accès est prêt
+        vm.onOpen()
+        runCurrent()
+        vm.onResumeMatch()
+        runCurrent()
+        assertTrue(vm.ui.launch is LobbyLaunch.Resume)
+        assertNull(vm.ui.resumable)
+    }
+
+    @Test
+    fun `match à reprendre, ni recherche, ni salon, ni code pour en commencer un autre`() = runTest(dispatcher) {
+        val playing = FakeMatchServer("ABC234", deckA, deckB)
+        val slot = Slot(SavedOnlineMatch("ABC234", Seat.GUEST, null))
+        val vm = lobby(Seat.GUEST, slot, store = playing.view(Seat.GUEST))
+        vm.onOpen()
+        runCurrent()
+        vm.onFindMatch()
+        vm.onCreateLobby()
+        vm.onCodeChange("ZZZZZZ")
+        vm.onJoin()
+        runCurrent()
+        assertEquals(LobbyStep.Home, vm.ui.step)
+        assertEquals("ABC234", slot.current?.code)
+        assertEquals("ABC234", vm.ui.resumable)
+    }
+
+    @Test
+    fun `match disparu du serveur, oublié et la main est rendue`() = runTest(dispatcher) {
+        val gone = FakeMatchServer("ABC234", deckA, deckB).apply { match.value = null }
+        val slot = Slot(SavedOnlineMatch("ABC234", Seat.GUEST, null))
+        val vm = lobby(Seat.GUEST, slot, store = gone.view(Seat.GUEST))
+        vm.onResumeMatch()
+        runCurrent()
+        assertNull(slot.current)
+        assertNull(vm.ui.resumable)
+        assertEquals(LobbyStep.Home, vm.ui.step)
+        // Plus rien à reprendre : l'écran ne relance pas la reprise
+        vm.onResumeMatch()
+        runCurrent()
+        assertEquals(LobbyStep.Home, vm.ui.step)
+    }
+
+    @Test
+    fun `match gagné aux points, pas repris d'office`() = runTest(dispatcher) {
+        val playing = FakeMatchServer("ABC234", deckA, deckB)
+        val slot = Slot(SavedOnlineMatch("ABC234", Seat.GUEST, null, public = true, wonOnScore = true))
+        val vm = lobby(Seat.GUEST, slot, store = playing.view(Seat.GUEST))
+        assertNull(vm.ui.resumable)
+        vm.onResumeMatch()
+        runCurrent()
+        assertNull(vm.ui.launch)
+        assertEquals(LobbyStep.Home, vm.ui.step)
+    }
+
+    @Test
     fun `reprise d'un salon qui attend encore son invité`() = runTest(dispatcher) {
         server.createdAtMillis = 0L
         server.view(Seat.HOST).create("ABC234", FakeMatchServer.NAME_A, ids(deckA), MatchSeed.commit("ABC234", server.hostSecret))

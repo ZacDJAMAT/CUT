@@ -16,11 +16,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,7 +30,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clipToBounds
@@ -64,6 +64,7 @@ import com.saturne.cut.ui.components.battle.battleDensity
 import com.saturne.cut.ui.components.battle.board.BattleBackdrop
 import com.saturne.cut.ui.components.battle.board.BattleDropState
 import com.saturne.cut.ui.components.battle.board.BattleSmoke
+import com.saturne.cut.ui.components.battle.board.CLAP_BURST_MS
 import com.saturne.cut.ui.components.battle.board.ClapBurstOverlay
 import com.saturne.cut.ui.components.battle.board.HandCardSpot
 import com.saturne.cut.ui.components.battle.board.HandCardSpots
@@ -112,11 +113,13 @@ fun BattleScreen(
             canPlace = viewModel::canPlace, onClearError = viewModel::onClearError,
             onUndoCard = viewModel::onUndoCard,
             onEndTurn = viewModel::onEndTurn, onCombatAdvance = viewModel::onCombatAdvance, onTurnAnnounced = viewModel::onTurnAnnounced,
+            onTurnClockStarted = viewModel::onTurnClockStarted,
             onShowDetail = viewModel::onShowDetail, onDismissDetail = viewModel::onDismissDetail,
             onDismissEndGame = viewModel::onDismissEndGame, onShowEndGame = viewModel::onShowEndGame,
             onNewGame = { viewModel.onNewGame() },
             onChooseStat = viewModel::onChooseStat, onChooseRushes = viewModel::onChooseRushes, onExit = exit, onRoomTestStep = viewModel::onRoomTestStep,
-            onIdleForfeit = viewModel::onIdleForfeit, onActionPressed = viewModel::onActionPressed, onRetryOnline = viewModel::onRetryOnline,
+            onIdleForfeit = viewModel::onIdleForfeit, onIdleClockOpened = viewModel::onIdleClockOpened, onActionPressed = viewModel::onActionPressed, onRetryOnline = viewModel::onRetryOnline,
+            onClap = viewModel::onClap, onAbandon = viewModel::onAbandonOnline,
         )
     }
     PreloadPosters(state.posterPaths)
@@ -211,6 +214,8 @@ fun BattleContent(
     modifier: Modifier = Modifier,
     /** Aperçus seulement : fige l'animation de la capacité à cet instant (0 à 1), sur le vrai plateau mesuré. */
     scenePreviewProgress: Float? = null,
+    /** Aperçus seulement : le panneau de fin s'affiche d'emblée, sans l'annonce qui le précède. */
+    skipEndAnnouncement: Boolean = false,
 ) {
     val dropState = remember { BattleDropState() }
     // Ondes de choc enflammées des mythiques révélées : les cartes les déclenchent, l'overlay les dessine, le plateau se déforme à leur passage
@@ -233,7 +238,7 @@ fun BattleContent(
     }
     // Annonce de fin (2 s, passable d'un toucher) puis panneau ; une nouvelle fin rejoue l'annonce
     val end = state.endGame
-    var introDone by remember(end) { mutableStateOf(false) }
+    var introDone by remember(end) { mutableStateOf(skipEndAnnouncement) }
     // Panneau de fin apparu : la barre du bas disparaît et le titre de fin remplace la main
     val endPanelShown = end != null && introDone
 
@@ -247,6 +252,18 @@ fun BattleContent(
 
     // En ligne, quitter un match en cours l'abandonne : toujours confirmé ; un match fini se quitte sans confirmation
     val online = state.online
+    // La mise : démarre à 0, les billets de ma cagnotte et de la bannière adverse la remplissent quand le tour commence
+    val stakeUi = online?.stake
+    val stakeOn = stakeUi != null
+    val stakeTransfer = remember(stakeOn) { StakeTransfer(if (stakeUi != null && (state.turn > 1 || online?.resumedTurn == state.turn)) stakeUi.stake * 2 else 0) }
+    val stakeAnchors = remember { StakeAnchors() }
+    // Clap! adverse : même choc que le mien, le joueur comprend que la mise va changer
+    val opponentClap = online?.stake?.opponentClapTurn
+    LaunchedEffect(opponentClap) {
+        if (opponentClap == null) return@LaunchedEffect
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        clapBurst++
+    }
     val askAbandon = { if (online?.over == true) actions.onExit() else confirmAbandon = true }
     // Le geste retour ferme d'abord ce qui est ouvert, puis demande confirmation avant d'abandonner une partie entamée.
     BackHandler {
@@ -318,10 +335,15 @@ fun BattleContent(
                 BattleTopBar(
                     state = state, tight = tight,
                     onClapPositioned = { clapCenter = it },
-                    onClapClick = {
+                    transfer = stakeTransfer.takeIf { stakeOn }, anchors = stakeAnchors.takeIf { stakeOn },
+                    onClapClick = click@{
+                        // Match misé, Clap! impossible : le clap grisé ne réagit pas
+                        if (online?.stake?.canClap == false) return@click
                         // Le choc du clapet : vibration du téléphone, secousse de l'écran et explosion partent ensemble
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         clapBurst++
+                        // Match misé : le Clap! ajoute 50 à la mise de chaque joueur (sans mise, l'effet seul)
+                        actions.onClap()
                     },
                 )
                 BannerZone(state, combat, tight, motion, actions)
@@ -403,7 +425,10 @@ fun BattleContent(
         if (end != null && state.endGameVisible) {
             if (introDone) {
                 // En ligne, pas de nouvelle partie : le match est joué, une revanche passe par le salon
-                EndGamePanel(end, onViewBoard = actions.onDismissEndGame, onNewGame = actions.onNewGame.takeIf { online == null }, onMenu = actions.onExit)
+                EndGamePanel(
+                    end, onViewBoard = actions.onDismissEndGame, onNewGame = actions.onNewGame.takeIf { online == null }, onMenu = actions.onExit,
+                    billets = online?.stake?.net,
+                )
             } else {
                 EndGameAnnouncement(end, motion, onDone = { introDone = true })
             }
@@ -463,24 +488,50 @@ fun BattleContent(
         // En ligne, trop longtemps sans action de jeu : compte à rebours puis défaite
         online?.let { match ->
             IdleForfeit(
-                watching = !match.waiting, over = match.over, turn = state.turn,
+                over = match.over, turn = state.turn,
                 // Le chrono du bouton « ACTION ! » court : annonces passées, aucun déroulé ni choix en attente
                 clockRunning = !match.waiting && !state.isResolving && !state.isFinished && announcement == null &&
                     shownTurn == state.turn && state.rushes.isEmpty() && state.choicePrompt == null,
-                plays = state.plays,
+                alertAtMillis = state.online?.idleAlertAtMillis,
+                onClockOpened = actions.onIdleClockOpened,
                 // Les fenêtres passeraient devant l'alerte : elles se ferment
                 onWarning = { confirmAbandon = false; roomInfo = -1; actions.onDismissDetail() },
                 onForfeit = actions.onIdleForfeit,
             )
         }
+        // Le tour commence (annonces passées, rien en attente) : les billets de la mise partent une première fois
+        val turnLive = state.turn >= 1 && !state.isResolving && !state.isFinished && announcement == null &&
+            shownTurn == state.turn && state.rushes.isEmpty() && state.choicePrompt == null
+        // Remplissage fait (ou mise déjà en place à la reprise) : les hausses suivantes n'attendent plus le début d'un tour
+        var stakeFilled by remember(stakeTransfer) { mutableStateOf(stakeTransfer.pot > 0) }
+        // Le bonus du dernier tour se joue quand ce tour est live, après son annonce ; jamais défait ensuite
+        var bonusLive by remember(stakeTransfer) { mutableStateOf(stakeTransfer.pot > 0 && stakeUi?.lastTurnBonus == true) }
+        LaunchedEffect(turnLive, stakeUi?.lastTurnBonus) { if (turnLive && stakeUi?.lastTurnBonus == true) bonusLive = true }
+        val stakeBase = (stakeUi?.base ?: 0) * 2
+        val stakeTarget = if (stakeUi?.lastTurnBonus == true && bonusLive) stakeUi.stake * 2 else stakeBase
+        val stakeReady = turnLive || stakeFilled
+        LaunchedEffect(stakeTarget, stakeBase, stakeReady, stakeOn) {
+            if (!stakeOn || !stakeReady) return@LaunchedEffect
+            // Un Clap! (le mien ou l'adverse) a monté la mise : les billets partent dès que son animation est finie, sans
+            // attendre ni ACTION ni le tour suivant. Premier remplissage et bonus du dernier tour : tout de suite.
+            if (motion && stakeBase > stakeTransfer.pot && stakeTransfer.pot > 0) delay(CLAP_BURST_MS.milliseconds)
+            stakeFilled = true
+            stakeTransfer.play(stakeTarget, stakeAnchors, animate = motion)
+        }
         shownAnnouncement?.let { BattleAnnouncementOverlay(it) }
         // Tout en haut de la pile : l'explosion traverse l'écran sans bloquer les touchers
+        if (stakeOn) StakeBillsOverlay(stakeTransfer, Modifier.fillMaxSize())
         ClapBurstOverlay(trigger = clapBurst, origin = clapCenter)
     }
     }
 
     CardDetailSheet(state.detail, onDismiss = actions.onDismissDetail)
 
-    if (confirmAbandon) AbandonDialog(onConfirm = { confirmAbandon = false; actions.onExit() }, onDismiss = { confirmAbandon = false })
+    if (confirmAbandon) {
+        AbandonDialog(
+            onConfirm = { confirmAbandon = false; if (online != null) actions.onAbandon() else actions.onExit() }, onDismiss = { confirmAbandon = false },
+            online = online != null,
+        )
+    }
     state.rooms.getOrNull(roomInfo)?.let { room -> RoomInfoDialog(room, onClose = { roomInfo = -1 }) }
 }

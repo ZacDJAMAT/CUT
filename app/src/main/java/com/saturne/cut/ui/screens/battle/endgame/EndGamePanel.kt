@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,6 +40,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.saturne.cut.R
 import com.saturne.cut.data.remote.TmdbImageSize
 import com.saturne.cut.domain.model.CardKind
 import com.saturne.cut.domain.model.CardRarity
@@ -65,6 +69,13 @@ import com.saturne.cut.ui.screens.battle.EndGameUi
 import com.saturne.cut.ui.screens.battle.EndRoomUi
 import com.saturne.cut.ui.screens.battle.GameResult
 import com.saturne.cut.ui.screens.battle.RoomResult
+
+/** Taille du mot de résultat (« VICTOIRE », « DÉFAITE »), en sp. */
+private const val RESULT_WORD_SIZE_SP = 32
+
+/** Montant gagné ou perdu de la mise sous le score : taille du texte (sp) et de l'icône de billet (dp). */
+private const val STAKE_TEXT_SIZE_SP = 20
+private const val STAKE_ICON_SIZE_DP = 32
 
 /** Durée de l'apparition du panneau, élément après élément. */
 private const val PANEL_REVEAL_MILLIS = 1200
@@ -87,6 +98,9 @@ fun EndGamePanel(
     onNewGame: (() -> Unit)?,
     onMenu: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Match en ligne misé : billets gagnés (négatif : perdus, 0 : mise rendue) ; null sans mise. */
+    billets: Int? = null,
+    /** Le gain n'est pas encore enregistré dans le match (concession du perdant attendue) : il s'annonce « en attente ». */
 ) {
     val word = when (end.result) {
         GameResult.VICTORY -> "VICTOIRE"
@@ -123,7 +137,7 @@ fun EndGamePanel(
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
-                word, color = tint, fontSize = 32.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
+                word, color = tint, fontSize = RESULT_WORD_SIZE_SP.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
                 modifier = Modifier.reveal(reveal, 0.40f, 0.55f, rise = 8f).semantics { heading(); liveRegion = LiveRegionMode.Assertive },
             )
             // Forfait : pas de score, les salles n'ont pas été départagées
@@ -131,6 +145,7 @@ fun EndGamePanel(
                 "${end.roomsMine} – ${end.roomsTheirs}", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center,
                 modifier = Modifier.reveal(reveal, 0.46f, 0.61f, rise = 8f),
             )
+            billets?.let { StakeResult(it, Modifier.reveal(reveal, 0.50f, 0.65f, rise = 8f)) }
             end.tiebreakText?.let {
                 Text(
                     it, color = BattleColors.Gold, fontSize = 13.sp, textAlign = TextAlign.Center,
@@ -154,6 +169,32 @@ fun EndGamePanel(
                 }
             }
         }
+    }
+}
+
+/** Gain ou perte de la mise, sous le score : or pour un gain, rouge pour une perte, neutre pour une mise rendue. */
+@Composable
+private fun StakeResult(billets: Int, modifier: Modifier = Modifier) {
+    val (text, description) = when {
+        billets > 0 -> stringResource(R.string.stake_end_won, billets) to stringResource(R.string.stake_end_won_description, billets)
+        billets < 0 -> stringResource(R.string.stake_end_lost, -billets) to stringResource(R.string.stake_end_lost_description, -billets)
+        else -> stringResource(R.string.stake_end_refunded).let { it to it }
+    }
+    val tint = when {
+        billets > 0 -> BattleColors.Gold
+        billets < 0 -> BattleColors.Theirs
+        else -> BattleColors.OnDark
+    }
+    Row(
+        // Annoncé dès qu'il paraît (puis quand il est confirmé) : le gain ou la perte de la mise est le résultat qui compte
+        modifier.padding(top = 4.dp).semantics(mergeDescendants = true) {
+            contentDescription = description
+            liveRegion = LiveRegionMode.Polite
+        },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, color = tint, fontSize = STAKE_TEXT_SIZE_SP.sp, fontWeight = FontWeight.Black)
+        Icon(painterResource(R.drawable.ic_currency_billet), contentDescription = null, tint = Color.Unspecified, modifier = Modifier.size(STAKE_ICON_SIZE_DP.dp))
     }
 }
 

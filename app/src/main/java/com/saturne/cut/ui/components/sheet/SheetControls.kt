@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -83,9 +84,14 @@ fun SheetPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     busy: Boolean = false,
+    /** Ligne en dessous du libellé, plus petite (par exemple un montant en billets). */
+    subline: (@Composable () -> Unit)? = null,
 ) {
     SheetPrimaryButton(onClick, modifier, enabled, busy) { labelModifier ->
-        Text(text.uppercase(), style = SheetText.Action, textAlign = TextAlign.Center, modifier = labelModifier)
+        Column(labelModifier, horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(text.uppercase(), style = SheetText.Action, textAlign = TextAlign.Center)
+            subline?.invoke()
+        }
     }
 }
 

@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.saturne.cut.data.local.SavedMatchSlot
 import com.saturne.cut.data.local.SavedOnlineMatch
 import com.saturne.cut.domain.battle.catalog.NamedDeck
+import com.saturne.cut.domain.battle.online.ClapStakes
 import com.saturne.cut.domain.battle.online.MatchEnd
 import com.saturne.cut.domain.battle.online.MatchInfo
 import com.saturne.cut.domain.battle.online.MatchSeed
@@ -53,6 +54,12 @@ import kotlin.random.Random
  * écoutées une fois pour l'app (`GameInviteWatcher`) ; [friends] : amis du compte, écoutés tant que l'écran est ouvert ;
  * [myUid] : compte connecté ; [recordDuel] : écrit le bilan contre l'adversaire quand le match est fini (hors de ce ViewModel,
  * qui peut être vidé avant la fin du match).
+ *
+ * Mise (recherche d'adversaire seulement) : [billets] lit mon solde une fois le profil lu (null s'il ne l'est pas à
+ * temps : erreur réseau) ; sous [ClapStakes.BASE], la recherche est refusée ([OnlineError.NOT_ENOUGH_BILLETS]). Mon
+ * plafond ([ClapStakes.capFor]) est posé sur le salon public créé ou rejoint. [syncStake] : règle la mise d'un match hors
+ * de ce ViewModel (pendant la partie, à la fin, après un abandon) ; [settleStakes] : rattrapage des mises, à l'ouverture
+ * du salon. [background] : lance une tâche qui survit à ce ViewModel (fermeture d'un match quitté).
  */
 class OnlineLobbyViewModel(
     private val store: OnlineMatchStore?,
@@ -68,9 +75,18 @@ class OnlineLobbyViewModel(
     private val friends: Flow<List<Friend>> = emptyFlow(),
     myUid: () -> String? = { null },
     private val recordDuel: (OnlineBattleSetup, MatchEnd) -> Unit = { _, _ -> },
+    private val billets: suspend () -> Int? = { ClapStakes.MAX_STAKE },
+    private val syncStake: (code: String) -> Unit = {},
+    /** Règlement attendu (fermeture d'un match quitté) : vrai s'il a abouti. */
+    private val syncStakeNow: suspend (code: String) -> Boolean = { true },
+    private val settleStakes: () -> Unit = {},
+    background: ((suspend () -> Unit) -> Unit)? = null,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(OnlineLobbyUiState())
+    private val background: (suspend () -> Unit) -> Unit = background ?: { block -> viewModelScope.launch { block() } }
+
+    // Un match enregistré non terminé est repris d'office par l'écran du salon (voir resumable) ; gagné aux points, il ne l'est pas
+    private val _uiState = MutableStateFlow(OnlineLobbyUiState(resumable = saved.current?.takeIf { !it.wonOnScore }?.code))
     val uiState: StateFlow<OnlineLobbyUiState> = _uiState.asStateFlow()
 
     /** Création, arrivée, attente ou reprise en cours. */
@@ -99,8 +115,10 @@ class OnlineLobbyViewModel(
     /** Le salon s'affiche : droits relus, amis écoutés. Sans effet sur les droits pendant une création, une attente ou une reprise. */
     fun onOpen() {
         watchFriends()
+        // Mises de matchs finis ou expirés pendant que le salon était fermé
+        settleStakes()
         if (_uiState.value.step != LobbyStep.Home || job?.isActive == true) return
-        _uiState.update { it.copy(resumable = saved.current?.code) }
+        _uiState.update { it.copy(resumable = resumableNow()?.code) }
         job = viewModelScope.launch {
             val access = accessNow()
             _uiState.update { it.copy(access = access) }
@@ -124,7 +142,7 @@ class OnlineLobbyViewModel(
      */
     fun onChallenge(uid: String, onStart: () -> Unit = {}) {
         val state = _uiState.value
-        if (state.access != LobbyAccess.READY || state.step != LobbyStep.Home || job?.isActive == true) return
+        if (state.access != LobbyAccess.READY || state.step != LobbyStep.Home || job?.isActive == true || resumableNow() != null) return
         val store = store ?: return
         job = viewModelScope.launch {
             if (invitations?.isBusy(uid) == true) {
@@ -145,7 +163,7 @@ class OnlineLobbyViewModel(
      */
     fun onFindMatch() {
         val store = store ?: return
-        if (_uiState.value.step != LobbyStep.Home) return
+        if (_uiState.value.step != LobbyStep.Home || resumableNow() != null) return
         // L'écran qui s'ouvre vérifie encore les droits (onOpen) : la recherche attend la fin de cette vérification
         val checking = job
         _uiState.update { it.copy(step = LobbyStep.Searching, error = null, playerName = accountName(), searchOpponent = null) }
@@ -160,16 +178,13 @@ class OnlineLobbyViewModel(
         start(LobbyStep.Joining) { store -> join(store, code) }
     }
 
+    /**
+     * Reprend le match enregistré, sans choix pour le joueur : le salon l'appelle dès qu'il peut (compte connecté, deck
+     * prêt). Sans effet s'il n'y a rien à reprendre ou si une étape est déjà en cours.
+     */
     fun onResumeMatch() {
-        val match = saved.current ?: return
+        val match = resumableNow() ?: return
         start(LobbyStep.Resuming) { store -> resume(store, match) }
-    }
-
-    /** Quitter le match enregistré sans le reprendre : abandon (au mieux) et oubli. */
-    fun onDiscardSaved() {
-        if (job?.isActive == true) return
-        saved.current?.let(::closeMatch)
-        _uiState.update { it.copy(resumable = null, error = null) }
     }
 
     /** Annuler le salon en cours (création, attente de l'invité ou de l'hôte) : le match, pas encore commencé, se ferme sans vainqueur. */
@@ -182,7 +197,7 @@ class OnlineLobbyViewModel(
         // Match lancé que l'écran n'a jamais ouvert : abandonné, pour que l'adversaire ne joue pas contre personne
         if (_uiState.value.launch != null) saved.current?.let(::closeMatch)
         endInvites()
-        _uiState.update { it.copy(step = LobbyStep.Home, launch = null, resumable = saved.current?.code, hostName = null, hostingExpiresAtMillis = null, playerName = null, searchOpponent = null) }
+        _uiState.update { it.copy(step = LobbyStep.Home, launch = null, resumable = resumableNow()?.code, hostName = null, hostingExpiresAtMillis = null, playerName = null, searchOpponent = null) }
     }
 
     /** Quitter l'écran du salon : comme [onCancel], sans message affiché au retour ; l'écoute des amis s'arrête. */
@@ -225,6 +240,8 @@ class OnlineLobbyViewModel(
         val store = store ?: return
         // Acceptée depuis le toast, n'importe où : un salon ouvert ou une recherche en cours sont quittés d'abord
         if (_uiState.value.step != LobbyStep.Home) onCancel()
+        // Un match non terminé se reprend avant tout autre (le salon s'ouvre et le reprend)
+        if (resumableNow() != null) return
         // Une vérification des droits encore en cours (onOpen) est attendue, comme pour la recherche
         val checking = job
         _uiState.update { it.copy(step = LobbyStep.Joining, error = null) }
@@ -272,6 +289,8 @@ class OnlineLobbyViewModel(
     private fun start(step: LobbyStep, block: suspend (OnlineMatchStore) -> Unit) {
         val store = store ?: return
         if (job?.isActive == true) return
+        // Un match non terminé se reprend avant tout autre : seule la reprise passe ici
+        if (resumableNow() != null && step != LobbyStep.Resuming) return
         _uiState.update { it.copy(step = step, error = null) }
         job = viewModelScope.launch { block(store) }
     }
@@ -327,6 +346,9 @@ class OnlineLobbyViewModel(
     private suspend fun search(store: OnlineMatchStore) {
         val name = accountName() ?: return denied(LobbyAccess.NOT_SIGNED_IN)
         val deck = myDeckIds() ?: return denied(LobbyAccess.DECK_NOT_READY)
+        // La recherche engage la mise de base : sans elle, personne n'est cherché
+        val balance = billets() ?: return fail(OnlineError.NETWORK)
+        val cap = ClapStakes.capFor(balance) ?: return fail(OnlineError.NOT_ENOUGH_BILLETS)
         val deadline = now() + MATCHMAKING_TIMEOUT_MS
         var own: SavedOnlineMatch? = null
         // Salons dont la jointure a échoué (pris, expiré, autre version) : pas réessayés pendant cette recherche
@@ -340,19 +362,19 @@ class OnlineLobbyViewModel(
                 mine?.let { closeMatch(it) }
                 lobbyMatch = null
                 own = null
-                val joined = bounded { store.join(target.code, name, deck, newSecret()) }
+                val joined = bounded { store.join(target.code, name, deck, newSecret(), cap) }
                 val info = joined.getOrElse { error ->
                     if (errorOf(error) == OnlineError.NETWORK) return fail(OnlineError.NETWORK)
                     refused += target.code
                     null
                 } ?: continue
-                val match = SavedOnlineMatch(target.code, Seat.GUEST, hostSecret = null)
+                val match = SavedOnlineMatch(target.code, Seat.GUEST, hostSecret = null, public = true)
                 keep(match)
                 showOpponent(info.hostName)
                 return awaitHost(store, match, info)
             }
             if (own == null) {
-                own = openPublicLobby(store, name, deck) ?: return
+                own = openPublicLobby(store, name, deck, cap) ?: return
                 _uiState.update { it.copy(step = LobbyStep.Searching) }
             }
             val waiting = own
@@ -377,13 +399,13 @@ class OnlineLobbyViewModel(
     }
 
     /** Mon salon public pour la recherche (un code déjà pris est tiré de nouveau) ; null si la création a échoué (l'erreur est affichée). */
-    private suspend fun openPublicLobby(store: OnlineMatchStore, name: String, deck: List<String>): SavedOnlineMatch? {
+    private suspend fun openPublicLobby(store: OnlineMatchStore, name: String, deck: List<String>, cap: Int): SavedOnlineMatch? {
         val secret = newSecret()
         repeat(MAX_CODE_ATTEMPTS) {
             val code = OnlineProtocol.newCode(random)
-            val created = bounded { store.create(code, name, deck, MatchSeed.commit(code, secret), public = true) }
+            val created = bounded { store.create(code, name, deck, MatchSeed.commit(code, secret), public = true, cap = cap) }
             val error = created.exceptionOrNull()?.let(::errorOf)
-            if (error == null) return SavedOnlineMatch(code, Seat.HOST, secret).also(::keep)
+            if (error == null) return SavedOnlineMatch(code, Seat.HOST, secret, public = true).also(::keep)
             if (error != OnlineError.CODE_TAKEN) { fail(error); return null }
         }
         fail(OnlineError.CODE_TAKEN)
@@ -404,8 +426,12 @@ class OnlineLobbyViewModel(
     private suspend fun join(store: OnlineMatchStore, code: String) {
         val name = accountName() ?: return denied(LobbyAccess.NOT_SIGNED_IN)
         val deck = myDeckIds() ?: return denied(LobbyAccess.DECK_NOT_READY)
-        val info = bounded { store.join(code, name, deck, newSecret()) }.getOrElse { return fail(errorOf(it)) }
-        val match = SavedOnlineMatch(code, Seat.GUEST, hostSecret = null)
+        // Un salon public rejoint par son code est misé comme les autres : mon plafond l'accompagne
+        // Salon entre amis : pas de mise, le profil n'a pas à être lu ; profil pas encore lu sur un salon misé : refusé
+        // par le magasin faute de plafond
+        val cap = billets()?.let(ClapStakes::capFor)
+        val info = bounded { store.join(code, name, deck, newSecret(), cap) }.getOrElse { return fail(errorOf(it)) }
+        val match = SavedOnlineMatch(code, Seat.GUEST, hostSecret = null, public = info.public)
         keep(match)
         awaitHost(store, match, info)
     }
@@ -440,6 +466,11 @@ class OnlineLobbyViewModel(
         if (info?.status == MatchStatus.WAITING || info?.status == MatchStatus.JOINED) lobbyMatch = match
         when {
             info == null || info.status == MatchStatus.FINISHED -> closed()
+            // Partie jamais finie (perdant disparu) : les mises sont rendues, rien à reprendre
+            info.status == MatchStatus.PLAYING && info.expiresAtMillis?.let { now() > it } == true -> {
+                syncStake(match.code)
+                closed()
+            }
             info.status == MatchStatus.WAITING && match.seat == Seat.HOST && match.hostSecret != null ->
                 awaitGuest(store, match, deadline = (info.createdAtMillis ?: now()) + LOBBY_TTL_MS)
             info.status == MatchStatus.WAITING -> close(match, null)
@@ -475,7 +506,9 @@ class OnlineLobbyViewModel(
         val seed = info.agreedSeed() ?: return null
         val deckA = loadDeck(info.hostDeck, DECK_A_ID, info.hostName) ?: return null
         val deckB = loadDeck(guestDeck, DECK_B_ID, guestName) ?: return null
-        return OnlineBattleSetup(info.code, seat, seed, deckA, deckB, info.hostName, guestName, info.uidOf(seat.opponent))
+        return OnlineBattleSetup(info.code, seat, seed, deckA, deckB, info.hostName, guestName, info.uidOf(seat.opponent), info.stake,
+            // La mise n'est payée qu'au lancement de la partie : le solde lu ici est celui d'avant
+            startBalance = if (info.stake != null) billets() else null)
     }
 
     private fun newSession(store: OnlineMatchStore, code: String) = OnlineBattleSession(
@@ -483,6 +516,12 @@ class OnlineLobbyViewModel(
         // La fin d'un ancien match n'oublie pas celui enregistré depuis
         onClosed = { if (saved.current?.code == code) onMatchClosed() },
         onFinished = recordDuel,
+        onStakeChange = syncStake,
+        // Gagné aux points : le match enregistré ne s'abandonne plus, et son gain reste suivi pour le rattrapage
+        onWonOnScore = {
+            saved.addPendingWin(code)
+            saved.current?.takeIf { it.code == code }?.let { saved.current = it.copy(wonOnScore = true) }
+        },
     )
 
     /** Le match existe : enregistré pour la reprise, et à fermer si le salon est annulé. */
@@ -512,13 +551,33 @@ class OnlineLobbyViewModel(
     }
 
     /**
-     * Abandon écrit au mieux, borné, hors de la tâche en cours (une annulation ne l'arrête pas) : avant le reveal, le
-     * match se termine sans vainqueur. Le match est oublié tout de suite ; s'il reste ouvert, son TTL le ferme.
+     * Abandon écrit au mieux, borné, hors de la tâche en cours et de ce ViewModel ([background] : quitter l'écran ne
+     * l'arrête pas) : avant le reveal, le match se termine sans vainqueur. Le match n'est plus proposé tout de suite, mais
+     * reste enregistré jusqu'au règlement de sa mise : en échec, le rattrapage le retrouve. S'il reste ouvert, son TTL le
+     * ferme.
      */
     private fun closeMatch(match: SavedOnlineMatch) {
-        if (saved.current?.code == match.code) saved.current = null
-        val store = store ?: return
-        viewModelScope.launch { withTimeoutOrNull(NETWORK_TIMEOUT_MS) { store.abandon(match.code) } }
+        closing += match.code
+        val store = store ?: return forget(match.code)
+        background {
+            withTimeoutOrNull(NETWORK_TIMEOUT_MS) { store.abandon(match.code) }
+            // Match misé quitté en cours de partie : la mise perdue se règle (sans effet pour un match sans mise)
+            if (syncStakeNow(match.code)) forget(match.code)
+        }
+    }
+
+    /** Matchs quittés dont le règlement est en cours : plus proposés à la reprise. */
+    private val closing = mutableSetOf<String>()
+
+    /**
+     * Le match à reprendre d'office : celui enregistré, sauf s'il est en train d'être quitté, ou gagné aux points (il est fini
+     * pour moi : son gain se règle par le rattrapage, sans me renvoyer dans la partie).
+     */
+    private fun resumableNow(): SavedOnlineMatch? = saved.current?.takeIf { it.code !in closing && !it.wonOnScore }
+
+    /** Oublie le match [code] s'il est encore celui enregistré. */
+    private fun forget(code: String) {
+        if (saved.current?.code == code) saved.current = null
     }
 
     private fun fail(error: OnlineError) {
@@ -531,7 +590,7 @@ class OnlineLobbyViewModel(
     private fun toHome(error: LobbyError?) {
         challenge = null
         endInvites()
-        _uiState.update { it.copy(step = LobbyStep.Home, error = error, resumable = saved.current?.code, hostName = null, hostingExpiresAtMillis = null, playerName = null, searchOpponent = null) }
+        _uiState.update { it.copy(step = LobbyStep.Home, error = error, resumable = resumableNow()?.code, hostName = null, hostingExpiresAtMillis = null, playerName = null, searchOpponent = null) }
     }
 
     companion object {

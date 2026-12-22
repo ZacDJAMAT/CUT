@@ -78,7 +78,7 @@ service cloud.firestore {
       }
     }
     // ---------- Combat en ligne entre amis (docs/COMBAT_EN_LIGNE.md) ----------
-    // Constantes reprises de OnlineProtocol (Kotlin) : alphabet et longueur du code, CLAIM_DELAY_S = 120,
+    // Constantes reprises de OnlineProtocol (Kotlin) : alphabet et longueur du code, CLAIM_DELAY_S = 120, ABSENT_DELAY_S = 70,
     // LOBBY_TTL_MIN = 15, RETENTION_H = 24 (expiresAt toléré jusqu'à 48 h), 6 tours, decks de 12 cartes, 12 actions par coup.
     // Aucun serveur de jeu : les règles ne jugent que les transitions, les délais (request.time) et la présence des coups.
     function matchPath(code) { return /databases/$(db)/documents/onlineMatches/$(code); }
@@ -99,10 +99,46 @@ service cloud.firestore {
     function validExpiry(t) { return t is timestamp && t > request.time && t < request.time + duration.value(48, 'h'); }
     function validTurn(t) { return t is int && t >= 1 && t <= 6; }
     function changedOnly(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+    // ---------- Clap! et mise (salons publics de la recherche d'adversaire, voir ClapStake.kt) ----------
+    // Mise de chaque joueur : 50 billets au départ, +50 par Clap! (immédiat, sans acceptation), +50 d'office au dernier
+    // tour (6) ; 200 au plus par joueur, dans le plafond de la partie. capA / capB : ce que chaque joueur peut payer (50,
+    // 100, 150 ou 200, au plus son solde), posés à la création et au join. clapA / clapB : tour du Clap! de ce camp (1 à
+    // 5). Tous facultatifs : un match privé, ou créé par une version de l'app sans mise, n'en a aucun. Payé d'avance :
+    // la mise sans le bonus du dernier tour ; le bonus se règle à la fin (endTurn == 6).
+    function billetsOf(d) { return d.get('billets', 0); }
+    function myBillets() { return billetsOf(get(/databases/$(db)/documents/users/$(request.auth.uid)).data); }
+    function validCap(c) { return c in [50, 100, 150, 200]; }
+    function staked(m) { return m.get('public', false) == true && 'capA' in m && 'capB' in m; }
+    function stakeCap(m) { return m.capA < m.capB ? m.capA : m.capB; }
+    function clapCount(m) { return ('clapA' in m ? 1 : 0) + ('clapB' in m ? 1 : 0); }
+    // Mise de chaque joueur avec n Clap!, sans le bonus du dernier tour : c'est ce qui est payé d'avance
+    function stakeOf(n) { return 50 * (n + 1); }
+    function engaged(m) { return stakeOf(clapCount(m)); }
+    // Mise finale de chaque joueur : le bonus du dernier tour est dû quand la fin est au tour 6, dans le plafond
+    function finalStake(m) {
+      let s = m.get('endTurn', 0) == 6 ? engaged(m) + 50 : engaged(m);
+      return s > stakeCap(m) ? stakeCap(m) : s;
+    }
+    // Gain d'un camp à la fin : la mise finale, perdue s'il a perdu, 0 sans vainqueur
+    function stakeNet(m, side) {
+      return m.result == side ? finalStake(m) : (m.result in ['A', 'B'] ? -finalStake(m) : 0);
+    }
+    // Clap! de mon camp au tour t : un seul par partie, aux tours 1 à 5, tour en cours (le précédent est complet) et mon
+    // coup pas encore envoyé, mise augmentée dans le plafond des deux joueurs
+    function clapOk(code, m, n) {
+      let side = mySide(m);
+      let f = 'clap' + side;
+      return m.status == 'playing' && staked(m) && !(f in m) && changedOnly([f])
+        && n[f] is int && n[f] >= 1 && n[f] <= 5
+        && (n[f] == 1 || bothMoves(code, string(n[f] - 1)))
+        && !hasMove(code, string(n[f]), side)
+        && stakeOf(clapCount(m) + 1) <= stakeCap(m);
+    }
     function newMatchOk(code, d) {
       return code.matches('[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}')
-        && d.keys().hasOnly(['seatA', 'nameA', 'deckA', 'rulesVersion', 'catalogVersion', 'seedHash', 'status', 'createdAt', 'expiresAt', 'public'])
+        && d.keys().hasOnly(['seatA', 'nameA', 'deckA', 'rulesVersion', 'catalogVersion', 'seedHash', 'status', 'createdAt', 'expiresAt', 'public', 'capA'])
         && (!('public' in d) || d.public == true)
+        && (!('capA' in d) || (d.get('public', false) == true && validCap(d.capA) && d.capA <= myBillets()))
         && d.seatA == request.auth.uid && validMatchName(d.nameA) && validDeck(d.deckA)
         && d.rulesVersion is int && d.catalogVersion is int && d.seedHash is string && d.seedHash.size() == 64
         && d.status == 'waiting' && d.createdAt == request.time && validExpiry(d.expiresAt);
@@ -110,9 +146,11 @@ service cloud.firestore {
     // L'invité prend la place B d'un salon de moins de 15 minutes
     function joinOk(m, n) {
       return m.status == 'waiting' && request.auth.uid != m.seatA && request.time < m.createdAt + duration.value(15, 'm')
-        && changedOnly(['seatB', 'nameB', 'deckB', 'guestSecret', 'status'])
+        && changedOnly(['seatB', 'nameB', 'deckB', 'guestSecret', 'status', 'capB'])
         && n.seatB == request.auth.uid && validMatchName(n.nameB) && validDeck(n.deckB) && validSecret(n.guestSecret)
-        && n.status == 'joined';
+        && n.status == 'joined'
+        // Salon misé : l'invité y entre avec son plafond (borné par son solde), et seulement là
+        && ('capB' in n) == ('capA' in m) && (!('capB' in n) || (validCap(n.capB) && n.capB <= myBillets()));
     }
     // L'hôte révèle le secret engagé à la création : seedHash = SHA-256 hexadécimal de "code:secret"
     function revealOk(code, m, n) {
@@ -125,11 +163,15 @@ service cloud.firestore {
       return changedOnly(keys) && n.status == 'finished' && n.endedBy == endedBy && n.endedAt == request.time;
     }
     // Quitter en cours de partie : la victoire va à l'adversaire. Avant le reveal (salon seul, ou hôte qui ne révèle
-    // pas), la partie n'a pas commencé : elle ferme sans vainqueur, qui que ce soit qui parte.
-    function abandonOk(m, n) {
+    // pas), la partie n'a pas commencé : elle ferme sans vainqueur, qui que ce soit qui parte. Match misé en cours :
+    // endTurn dit si le dernier tour est ouvert (6 : les deux coups du tour 5 existent, le bonus de mise est dû ; sinon 5).
+    function abandonOk(code, m, n) {
       return m.status in ['waiting', 'joined', 'playing']
-        && endingOk(n, ['status', 'endedBy', 'result', 'endedAt'], 'abandon')
-        && n.result == (m.status == 'playing' ? otherSide(m) : 'none');
+        && n.result == (m.status == 'playing' ? otherSide(m) : 'none')
+        && (m.status == 'playing' && staked(m)
+          ? (endingOk(n, ['status', 'endedBy', 'result', 'endedAt', 'endTurn'], 'abandon')
+            && validTurn(n.endTurn) && ((n.endTurn == 6) == bothMoves(code, '5')))
+          : endingOk(n, ['status', 'endedBy', 'result', 'endedAt'], 'abandon'));
     }
     // Réclamer : mon coup du tour envoyé depuis au moins 120 s (heure du serveur), celui de l'adversaire absent
     function claimOk(code, m, n) {
@@ -139,14 +181,38 @@ service cloud.firestore {
         && hasMove(code, string(n.endTurn), mySide(m)) && !hasMove(code, string(n.endTurn), otherSide(m))
         && request.time >= get(movePath(code, string(n.endTurn), mySide(m))).data.createdAt + duration.value(120, 's');
     }
+    // Défaite d'un adversaire absent : ses coups des tours t et t-1 sont des coups par défaut (marqueur forfeit, que seule
+    // newDefaultMoveOk peut écrire, au plus un par tranche de 70 s) et mon coup du tour t est parti. Un coup réel de
+    // l'adversaire, immuable, rompt la chaîne. Même forme de fin que claimOk.
+    function isDefaultMove(code, turn, side) {
+      return hasMove(code, turn, side) && get(movePath(code, turn, side)).data.get('forfeit', false) == true;
+    }
+    function idleClaimOk(code, m, n) {
+      return m.status == 'playing'
+        && endingOk(n, ['status', 'endedBy', 'result', 'endedAt', 'endTurn'], 'claim')
+        && n.result == mySide(m) && validTurn(n.endTurn) && n.endTurn >= 2
+        && hasMove(code, string(n.endTurn), mySide(m))
+        && isDefaultMove(code, string(n.endTurn), otherSide(m))
+        && isDefaultMove(code, string(n.endTurn - 1), otherSide(m));
+    }
     // Fins calculées par les deux appareils : les deux coups du tour sont là. Fin aux points au dernier tour seulement,
     // désynchronisation seulement si les empreintes des deux coups diffèrent.
+    // Match misé, fin aux points : seulement la victoire de l'adversaire (concession du perdant) ou l'égalité. Le
+    // gagnant n'écrit rien (sa victoire ne se prouve pas ici) : le match reste en cours jusqu'à la concession, sinon
+    // l'expiration rend les mises. Match privé : inchangé.
+    function scoreResultOk(m, n) {
+      return !staked(m) || n.result != mySide(m);
+    }
+    // Coup invalide d'un match misé : toujours sans vainqueur, quel que soit l'auteur (invérifiable ici)
+    function invalidResultOk(m, n) {
+      return staked(m) ? n.result == 'none' : n.result in ['A', 'B', 'none'];
+    }
     function resolvedEndOk(code, m, n) {
       return m.status == 'playing' && validTurn(n.endTurn) && bothMoves(code, string(n.endTurn))
         && (
           (endingOk(n, ['status', 'endedBy', 'result', 'endedAt', 'endTurn'], 'score')
-            && n.endTurn == 6 && n.result in ['A', 'B', 'draw'])
-          || (endingOk(n, ['status', 'endedBy', 'result', 'endedAt', 'endTurn'], 'invalid') && n.result in ['A', 'B', 'none'])
+            && n.endTurn == 6 && n.result in ['A', 'B', 'draw'] && scoreResultOk(m, n))
+          || (endingOk(n, ['status', 'endedBy', 'result', 'endedAt', 'endTurn'], 'invalid') && invalidResultOk(m, n))
           || (endingOk(n, ['status', 'endedBy', 'result', 'endedAt', 'endTurn'], 'desync') && n.result == 'none'
             && get(movePath(code, string(n.endTurn), 'A')).data.digest != get(movePath(code, string(n.endTurn), 'B')).data.digest)
         );
@@ -163,6 +229,32 @@ service cloud.firestore {
         && d.digest is string && d.digest.size() == 16
         && d.createdAt == request.time && validExpiry(d.expiresAt);
     }
+    // Coup par défaut d'un adversaire absent (voir OnlineProtocol.ABSENT_DELAY_S) : un participant écrit un tour vide à la
+    // place de son adversaire, seulement quand le temps du tour (60 s) plus une marge (10 s) sont écoulés à l'heure du serveur
+    // depuis le début du tour (startedAt au tour 1, sinon le plus tardif des deux coups du tour précédent), que son propre
+    // coup est parti et que celui de l'adversaire manque. Le document est strictement vide, marqué forfeit, au nom de
+    // l'adversaire, et porte l'empreinte de mon coup (les deux parties étant identiques, c'est aussi la sienne) : il ne peut
+    // pas provoquer de désynchronisation. Il ne touche ni à la mise ni au résultat : ceux-ci se règlent comme avant.
+    function absentDelay() { return duration.value(70, 's'); }
+    function absentLateEnough(code, m, turn) {
+      return (turn == '1' && request.time >= m.startedAt + absentDelay())
+        || (turn != '1'
+          && request.time >= get(movePath(code, string(int(turn) - 1), 'A')).data.createdAt + absentDelay()
+          && request.time >= get(movePath(code, string(int(turn) - 1), 'B')).data.createdAt + absentDelay());
+    }
+    function newDefaultMoveOk(code, turn, seat, m, d) {
+      return m.status == 'playing' && isParticipant(m) && seat == otherSide(m)
+        && turn in ['1', '2', '3', '4', '5', '6'] && (turn == '1' || bothMoves(code, string(int(turn) - 1)))
+        && hasMove(code, turn, mySide(m)) && !hasMove(code, turn, seat)
+        && absentLateEnough(code, m, turn)
+        && d.keys().hasOnly(['uid', 'placements', 'choices', 'moves', 'rushesPick', 'digest', 'forfeit', 'createdAt', 'expiresAt'])
+        && d.forfeit == true
+        && d.uid == (m.seatA == request.auth.uid ? m.get('seatB', null) : m.seatA)
+        && d.placements == [] && d.moves == [] && d.choices == {} && d.get('rushesPick', null) == null
+        && d.digest is string && d.digest.size() == 16
+        && d.digest == get(movePath(code, turn, mySide(m))).data.digest
+        && d.createdAt == request.time && validExpiry(d.expiresAt);
+    }
     match /onlineMatches/{code} {
       // Un match ne se trouve que par son code, sauf les salons publics en attente (recherche d'adversaire), listés pour joindre
       // l'un d'eux : la requête doit filtrer public == true et status == 'waiting'. Pas de suppression : la politique TTL s'en charge.
@@ -175,8 +267,11 @@ service cloud.firestore {
         joinOk(resource.data, request.resource.data)
         || (isParticipant(resource.data) && (
           revealOk(code, resource.data, request.resource.data)
-          || abandonOk(resource.data, request.resource.data)
+          || abandonOk(code, resource.data, request.resource.data)
           || claimOk(code, resource.data, request.resource.data)
+          || idleClaimOk(code, resource.data, request.resource.data)
+          // Clap! avant les fins : une fin lit endTurn, absent d'un Clap!
+          || clapOk(code, resource.data, request.resource.data)
           || resolvedEndOk(code, resource.data, request.resource.data)
         ))
       );
@@ -185,7 +280,8 @@ service cloud.firestore {
         // Le coup adverse n'est lisible qu'une fois le sien envoyé pour ce tour
         allow get: if signedIn() && isParticipant(get(matchPath(code)).data)
           && (seat == mySide(get(matchPath(code)).data) || hasMove(code, turn, mySide(get(matchPath(code)).data)));
-        allow create: if signedIn() && newMoveOk(code, turn, seat, get(matchPath(code)).data, request.resource.data);
+        allow create: if signedIn() && (newMoveOk(code, turn, seat, get(matchPath(code)).data, request.resource.data)
+          || newDefaultMoveOk(code, turn, seat, get(matchPath(code)).data, request.resource.data));
       }
     }
     // ---------- Amis et invitations à un combat en ligne ----------
@@ -352,6 +448,46 @@ service cloud.firestore {
       allow create: if isSelf(uid) && exists(friendPath(uid, fid)) && duelOk(request.resource.data, {});
       allow update: if isSelf(uid) && exists(friendPath(uid, fid)) && duelOk(request.resource.data, resource.data);
       allow delete: if isSelf(uid);
+    }
+    // Reçus de mise (Clap!) : billets payés d'avance pendant un match misé, puis règlement une seule fois. Chaque écriture
+    // du reçu porte la variation exacte du solde dans la même transaction (avant : get, après : getAfter). Le solde reste
+    // écrit par l'app (pas de serveur) : ces règles lient seulement le reçu, le match et le solde entre eux.
+    function stakeDocOk(d) {
+      return d.keys().hasOnly(['paid', 'settled', 'updatedAt']) && d.paid is int && d.paid >= 0 && d.paid <= 150
+        && d.settled is bool && d.updatedAt == request.time;
+    }
+    function balanceBefore(uid) { return billetsOf(get(userPath(uid)).data); }
+    function balanceAfter(uid) { return billetsOf(getAfter(userPath(uid)).data); }
+    function clampBalance(v) { return v < 0 ? 0 : (v > 999999 ? 999999 : v); }
+    // Paiement d'avance : le reçu monte, sans dépasser ce que j'ai engagé dans un match misé en cours, et le solde
+    // baisse d'autant (sans passer sous zéro)
+    function stakePayOk(uid, code, d, paid) {
+      return d.settled == false && d.paid > paid && exists(matchPath(code)) && payOnMatch(uid, d, paid, get(matchPath(code)).data);
+    }
+    function payOnMatch(uid, d, paid, m) {
+      return staked(m) && isParticipant(m) && m.status == 'playing' && d.paid <= engaged(m)
+        && balanceAfter(uid) == balanceBefore(uid) - (d.paid - paid);
+    }
+    // Règlement : je récupère ce que j'ai payé, plus ou moins la mise finale du match fini (bonus du dernier tour compris) ; match expiré sans fin : ce
+    // que j'ai payé est rendu. Match disparu : rien (le reçu reste tel quel). Le solde reste dans ses bornes.
+    function stakeSettleOk(uid, code, d, paid) {
+      return d.settled == true && d.paid == paid && exists(matchPath(code)) && settleOnMatch(uid, paid, get(matchPath(code)).data);
+    }
+    function settleOnMatch(uid, paid, m) {
+      return staked(m) && isParticipant(m) && (
+        (m.status == 'finished' && balanceAfter(uid) == clampBalance(balanceBefore(uid) + paid + stakeNet(m, mySide(m))))
+        || (m.status != 'finished' && request.time > m.expiresAt && balanceAfter(uid) == clampBalance(balanceBefore(uid) + paid)));
+    }
+    match /users/{uid}/stakes/{code} {
+      allow get, list: if isSelf(uid);
+      allow create: if isSelf(uid) && stakeDocOk(request.resource.data)
+        && (stakePayOk(uid, code, request.resource.data, 0) || stakeSettleOk(uid, code, request.resource.data, 0));
+      // Un reçu réglé ne change plus (settled jamais remis à faux)
+      allow update: if isSelf(uid) && resource.data.settled == false && stakeDocOk(request.resource.data)
+        && (stakePayOk(uid, code, request.resource.data, resource.data.paid)
+          || stakeSettleOk(uid, code, request.resource.data, resource.data.paid));
+      // Supprimé seulement avec le compte (profil déjà effacé) : sinon un reçu réglé pourrait être recréé et réglé de nouveau
+      allow delete: if isSelf(uid) && !exists(userPath(uid));
     }
     match /gameInvites/{id} {
       allow get: if resource == null ? isPairMember(id) : isPairDoc(resource.data);
